@@ -1,0 +1,566 @@
+{% extends "base.html" %}
+{% block title %}Budgeting · Pocket Ledger{% endblock %}
+{% block breadcrumb %}BUDGETING{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='/budgeting.css') }}?v=20261118.3">{% endblock %}
+{% block content %}
+<div class="page-heading budgeting-page-heading">
+    <div>
+        <p class="eyebrow">Planning workspace</p>
+        <h1>Budgeting</h1>
+        <p class="page-subtitle">Plan Spending and Savings for each Budget Cycle without changing transaction dates.</p>
+    </div>
+    <div class="selected-cycle-summary" aria-label="Selected Budget Cycle">
+        <span class="selected-cycle-label">Selected cycle</span>
+        {% if planning_period %}
+        <strong>{{ planning_period.start_date.strftime('%d %b %Y') }} – {{
+            planning_period.end_date.strftime('%d %b %Y') }}</strong>
+        <span>{{ 'Upcoming' if planning_period.start_date > today else 'Current' }}{% if budget %} · {{
+            'Payday' if budget.cycle_type == 'PAYDAY' else 'Calendar Month' }}{% endif %}</span>
+        {% else %}
+        <strong>No cycle selected</strong>
+        <span>{% if budget %}Create the current cycle below{% else %}Configure a cycle to begin{% endif %}</span>
+        {% endif %}
+    </div>
+</div>
+{% if error_message %}<div class="notice status-error" role="alert">{{ error_message }}</div>{% endif %}
+
+<div class="cycle-control-strip">
+    <details class="cycle-config-disclosure" {% if not budget %}open{% endif %}>
+        <summary>Budget Cycle Settings</summary>
+        <section class="surface cycle-settings-surface">
+            <form method="post" action="/budgeting/config" class="cycle-settings-form">
+                <fieldset class="cycle-type-options">
+                    <legend>Cycle Type</legend>
+                    <label><input type="radio" name="cycle_type" value="CALENDAR_MONTH" data-cycle-type required {% if
+                            budget and budget.cycle_type=='CALENDAR_MONTH' %}checked{% endif %}> Calendar Month</label>
+                    <label><input type="radio" name="cycle_type" value="PAYDAY" data-cycle-type required {% if budget and
+                            budget.cycle_type=='PAYDAY' %}checked{% endif %}> Payday</label>
+                </fieldset>
+                <div class="field" data-payday-anchor-field>
+                    <label for="payday-anchor">Payday Anchor
+                        <button class="button button-quiet payday-help" type="button"
+                            aria-label="Payday cycle information"
+                            title="Budget cycle starts on the selected payday and ends one day before the next cycle. Example: Payday 25 means 25 Nov–24 Dec. If the selected date does not exist in a month, the last day of that month is used. Early salary arrival does not automatically move the cycle.">i</button>
+                    </label>
+                    <input id="payday-anchor" name="payday_anchor" type="number" min="1" max="31" step="1"
+                        value="{{ budget.payday_anchor if budget and budget.payday_anchor else 25 }}" {% if not budget or
+                        budget.cycle_type!='PAYDAY' %}disabled{% else %}required{% endif %}>
+                </div>
+                <button class="button" type="submit">{{ 'Save Configuration' if not budget else 'Save Cycle' }}</button>
+            </form>
+        </section>
+    </details>
+    {% if next_cycle_source and next_cycle_dates %}
+    <details class="next-cycle-create">
+        <summary class="button button-secondary"><span aria-hidden="true">＋</span> Add Next Cycle</summary>
+        <form class="next-cycle-form" method="post" action="/budgeting/periods/{{ next_cycle_source.id }}/next">
+            <div>
+                <h3>Create Next Budget Cycle</h3>
+                <p>{{ next_cycle_dates[0].strftime('%d %b %Y') }} – {{ next_cycle_dates[1].strftime('%d %b %Y') }}</p>
+            </div>
+            <fieldset>
+                <legend>Planning</legend>
+                <label><input type="radio" name="copy_previous_plan" value="true" checked> Copy previous plan</label>
+                <label><input type="radio" name="copy_previous_plan" value="false"> Start empty</label>
+            </fieldset>
+            <div class="next-cycle-actions">
+                <a class="button button-secondary" href="/budgeting">Cancel</a>
+                <button class="button" type="submit">Create Cycle</button>
+            </div>
+        </form>
+    </details>
+    {% endif %}
+</div>
+
+<section class="cycle-planning-experience" aria-label="Selected Budget Cycle planning">
+    <section class="surface budgeting-summary">
+        <div class="section-head cycle-summary-heading">
+            <div>
+                <h2>Planning Summary</h2>
+                <p>Existing plan totals for the selected cycle.</p>
+            </div>
+            {% if planning_period %}
+            <div class="cycle-edit-toolbar">
+                {% if edit_mode %}
+                <span class="badge">Editing {{ 'Spending and Savings' if edit_section is none else edit_section|title
+                    }}</span>
+                {% else %}
+                <span class="table-secondary">Separate from transactions and account movements.</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        <section class="kpi-grid plan-kpi-grid" aria-label="Planning Summary">
+            <article class="kpi">
+                <div class="kpi-label">Planned Spending</div>
+                <p class="kpi-value">{{ planning_summary.planned_spending|idr }}</p>
+            </article>
+            <article class="kpi">
+                <div class="kpi-label">Planned Saving</div>
+                <p class="kpi-value">{{ planning_summary.planned_saving|idr }}</p>
+            </article>
+            <article class="kpi">
+                <div class="kpi-label">Total Planned</div>
+                <p class="kpi-value">{{ planning_summary.total_planned|idr }}</p>
+            </article>
+        </section>
+    </section>
+
+    <section class="surface budgeting-plan-section budgeting-spending-section" aria-labelledby="spending-plan-title">
+    <div class="section-head cycle-section-heading">
+        <div>
+            <h2 id="spending-plan-title">Spending Plan</h2>
+            <p>Active Expense categories · Actual Spent comes from Expenses assigned to this cycle.</p>
+        </div>
+        {% if planning_period and not edit_spending %}
+        <a class="button button-secondary plan-edit-action"
+            href="/budgeting?edit_period={{ planning_period.id }}&edit_section=spending" aria-label="Edit Spending Plan"
+            title="Edit Spending Plan">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z" />
+            </svg><span>Edit Spending</span>
+        </a>
+        {% endif %}
+    </div>
+    {% if planning_period and spending_plan %}
+    <section class="spending-plan-overview" aria-label="Spending Plan Overview">
+        {% if spending_plan.categories %}
+        <div class="plan-category-list" role="table" aria-label="Spending Overview by Category">
+            <div class="plan-category-header spending-overview-header" role="row">
+                <span role="columnheader">Category</span><span role="columnheader">Budget Ceiling</span>
+                <span role="columnheader">Allocated</span><span role="columnheader">Actual</span>
+                <span role="columnheader">Remaining</span><span role="columnheader">Open</span>
+            </div>
+            {% for category in spending_plan.categories %}
+            <article class="plan-category-card" data-spending-overview-row{% if selected_parent and selected_parent.id == category.id and edit_spending %} data-selected{% endif %} role="row">
+                <div class="plan-category-name" role="cell"><strong>{{ category.name }}</strong>{% if
+                    category.guidance %}<span class="table-secondary">{{ category.guidance }}</span>{% endif %}</div>
+                <div class="plan-category-planned" role="cell"><span class="plan-mobile-label">Budget Ceiling</span><strong>{{ category.planned|idr }}</strong></div>
+                <div class="plan-category-actual" role="cell"><span class="plan-mobile-label">Allocated</span><strong>{{ category.allocated|idr }}</strong></div>
+                <div class="plan-category-actual" role="cell"><span class="plan-mobile-label">Actual</span><strong>{{ category.actual_spent|idr }}</strong></div>
+                <div class="plan-category-remaining" role="cell"><span class="plan-mobile-label">Remaining</span><strong>{% if category.remaining < 0 %}Over plan by {{ (0 - category.remaining)|idr }}{% else %}{{ category.remaining|idr }}{% endif %}</strong></div>
+                <div role="cell">
+                    <a class="button button-secondary button-compact"
+                        href="/budgeting?edit_period={{ planning_period.id }}&edit_section=spending&parent_category_id={{ category.id }}">Open</a>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}<div class="empty-state"><strong>No active Expense categories</strong>Add or activate an Expense category in Settings.</div>{% endif %}
+    </section>
+    {% if edit_spending and selected_parent %}
+    <form id="spending-plan-form" method="post"
+        action="/budgeting/periods/{{ planning_period.id }}/spending-plan"
+        class="category-allocation-form" data-idr-form data-parent-plan-form>
+        <input type="hidden" name="parent_category_id" value="{{ selected_parent.id }}">
+        <input type="hidden" name="category_id" value="{{ selected_parent.id }}">
+        <div class="category-selector-row">
+            <div class="field">
+                <label for="parent-category-selector">Category</label>
+                <select id="parent-category-selector" name="parent_category_id"
+                    data-budget-category-selector data-current-value="{{ selected_parent.id }}">
+                    {% for category in spending_plan.categories %}<option value="{{ category.id }}"
+                        {% if category.id == selected_parent.id %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <span class="table-secondary">Opening another Category discards unsaved values only after confirmation.</span>
+        </div>
+        <div class="parent-plan-grid">
+            <div class="field parent-ceiling-field">
+                <label for="category-amount-{{ selected_parent.id }}">Budget Ceiling</label>
+                <div class="money-input"><span aria-hidden="true">Rp</span><input
+                    id="category-amount-{{ selected_parent.id }}" data-idr-visible type="text"
+                    inputmode="numeric" autocomplete="off" value="{{ selected_parent.planned }}" required>
+                    <input type="hidden" name="category_amount" data-idr-value value="{{ selected_parent.planned }}">
+                </div>
+            </div>
+            <div class="parent-plan-total"><span>Allocated</span><strong data-parent-allocated>{{ selected_parent.allocated|idr }}</strong></div>
+            <div class="parent-plan-total"><span>Unallocated</span><strong data-parent-unallocated>{{ selected_parent.unallocated|idr }}</strong></div>
+        </div>
+        <section class="child-allocation-editor" aria-label="{{ selected_parent.name }} Subcategories">
+            <div class="child-allocation-heading"><h3>{{ selected_parent.name }} Subcategories</h3><p>Allocations are a breakdown of the Budget Ceiling.</p></div>
+            {% if selected_parent.children %}
+            <div class="child-allocation-list">
+                {% for child in selected_parent.children %}
+                <div class="child-allocation-row">
+                    <input type="hidden" name="child_category_id" value="{{ child.id }}">
+                    <label for="child-amount-{{ child.id }}">{{ child.name }}</label>
+                    <div class="money-input"><span aria-hidden="true">Rp</span><input
+                        id="child-amount-{{ child.id }}" data-idr-visible data-child-allocation type="text"
+                        inputmode="numeric" autocomplete="off" value="{{ child.planned }}" required>
+                        <input type="hidden" name="child_amount" data-idr-value value="{{ child.planned }}">
+                    </div>
+                    <span class="table-secondary">Actual {{ child.actual_spent|idr }} · Remaining {{ child.remaining|idr }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state compact-empty-state"><strong>No Subcategories</strong>Save a Budget Ceiling for this parent-only Category.</div>
+            {% endif %}
+        </section>
+        <div class="plan-submit-row cycle-plan-save-row">
+            <a class="button button-secondary" href="/budgeting?view_period_id={{ planning_period.id }}">Cancel</a>
+            <button class="button" type="submit">Save Spending Plan</button>
+        </div>
+    </form>
+    {% endif %}
+    {% else %}
+    <section class="empty-state">
+        {% if budget and initial_cycle_dates %}
+        <strong>No current Budget Cycle</strong>
+        <p>Configured Cycle: {{ 'Payday' if budget.cycle_type == 'PAYDAY' else 'Calendar Month' }}{% if
+            budget.cycle_type == 'PAYDAY' %} · day {{ budget.payday_anchor }}{% endif %}</p>
+        <p>Calculated Current Cycle: {{ initial_cycle_dates[0].strftime('%d %b %Y') }} – {{
+            initial_cycle_dates[1].strftime('%d %b %Y') }}</p>
+        <form method="post" action="/budgeting/periods/current">
+            <button class="button" type="submit">Create Current Cycle</button>
+        </form>
+        {% elif not budget %}<strong>Configure a budget cycle above</strong>Save the cycle settings before creating a
+        Budget Cycle.
+        {% else %}<strong>Budget configuration is inactive</strong>Activate the budget configuration before creating a
+        cycle.{% endif %}
+    </section>{% endif %}
+    </section>
+
+    <section class="surface budgeting-plan-section budgeting-savings-section" aria-labelledby="savings-plan-title">
+    <div class="section-head cycle-section-heading">
+        <div>
+            <h2 id="savings-plan-title">Savings Plan</h2>
+            <p>Actual This Cycle counts only qualifying Transfers. Current Saved reflects the linked Reserved Asset
+                balance.
+                Projections are advisory.</p>
+        </div>
+        {% if planning_period and not edit_savings %}
+        <a class="button button-secondary savings-plan-edit-action"
+            href="/budgeting?edit_period={{ planning_period.id }}&edit_section=savings" aria-label="Edit Savings Plan"
+            title="Edit Savings Plan">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z" />
+            </svg><span>Edit Plan</span>
+        </a>
+        {% endif %}
+    </div>
+    {% if savings_assets %}
+    <details class="goal-create-disclosure">
+        <summary class="button button-secondary"><span aria-hidden="true">+</span> Add Savings Goal</summary>
+        <section class="surface goal-create-surface">
+            <form id="goal-create-form" method="post" action="/budgeting/goals" class="goal-create-form" data-idr-form>
+                <div class="goal-create-fields-row">
+                    <div class="field"><label for="goal-name">Name</label><input id="goal-name" name="name" type="text"
+                            maxlength="100" required></div>
+                    <div class="field"><label for="goal-account">Linked Savings Asset</label><select id="goal-account"
+                            name="account_id" required>
+                            <option value="">Choose account</option>{% for account in savings_assets %}<option
+                                value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+                        </select></div>
+                </div>
+                <div class="goal-create-fields-row">
+                    <div class="field"><label for="goal-target">Target Amount</label>
+                        <div class="money-input"><span aria-hidden="true">Rp</span><input id="goal-target"
+                                data-idr-visible type="text" inputmode="numeric" autocomplete="off" required>
+                            <input type="hidden" name="target_amount" data-idr-value>
+                        </div>
+                    </div>
+                    <div class="field"><label for="goal-date">Target Date (optional)</label><input id="goal-date"
+                            name="target_date" type="date"></div>
+                </div>
+                <div class="goal-submit-row">
+                    <a class="button button-secondary" href="/budgeting">Cancel</a>
+                    <button class="button" type="submit">Add Goal</button>
+                </div>
+            </form>
+        </section>
+    </details>
+    {% else %}<section class="notice">Create an active Asset account in Settings before linking a
+        Savings Goal.</section>{% endif %}
+
+    {% if edit_savings and active_savings_goal_count %}
+    <form id="savings-plan-form" method="post" action="/budgeting/periods/{{ planning_period.id }}/savings-plan"
+        data-idr-form>
+        <input type="hidden" name="budget_period_id" value="{{ planning_period.id }}">
+    </form>
+    {% endif %}
+    {% for goal in savings_goals %}
+    <section class="surface savings-goal-card" aria-label="Savings goal {{ goal.name }}">
+        <div class="section-head savings-goal-heading">
+            <div>
+                <h3>{{ goal.name }} {% if not goal.active %}<span class="badge badge-muted">Inactive</span>{% endif %}
+                </h3>
+                <p>{{ goal.account_name }} · {% if goal.target_date %}Target {{ goal.target_date.strftime('%d %b %Y')
+                    }}{%
+                    else %}No target date{% endif %}</p>
+            </div>
+            <div class="savings-goal-actions">
+                <form class="goal-lifecycle-form" method="post" action="/budgeting/goals/{{ goal.id }}/active">
+                    <label class="goal-active-toggle"><input type="hidden" name="active" value="false"><input
+                            type="checkbox" name="active" value="true" data-auto-submit {% if goal.active %}checked{%
+                            endif %}>
+                        Active</label>
+                </form>
+                {% if goal.can_delete %}
+                <form method="post" action="/budgeting/goals/{{ goal.id }}/delete">
+                    <button class="row-action row-action-delete" type="submit"
+                        aria-label="Delete unused Savings Goal {{ goal.name }}" title="Delete unused goal">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                        </svg>
+                    </button>
+                </form>
+                {% else %}
+                <span class="goal-delete-protection">Delete unavailable · Deactivate instead</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="goal-metric-groups">
+            <section class="goal-metric-group">
+                <div class="goal-metric-group-heading">
+                    <h4>LONG-TERM GOAL</h4>
+                    <details class="goal-edit-disclosure" {% if edit_goal_id==goal.id %}open{% endif %}>
+                        <summary class="row-action row-action-edit" aria-label="Edit long-term goal {{ goal.name }}"
+                            title="Edit long-term goal">
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z" />
+                            </svg>
+                        </summary>
+                        <form class="goal-edit-form" method="post" action="/budgeting/goals/{{ goal.id }}/edit"
+                            data-idr-form>
+                            <div class="field"><label for="edit-goal-name-{{ goal.id }}">Name</label><input
+                                    id="edit-goal-name-{{ goal.id }}" name="name" type="text" maxlength="100"
+                                    value="{{ goal.name }}" required></div>
+                            <div class="field"><label for="edit-goal-account-{{ goal.id }}">Linked Savings Asset</label>
+                                {% if goal.can_reassign_account %}
+                                <select id="edit-goal-account-{{ goal.id }}" name="account_id" required>
+                                    {% for account in goal.reassignment_assets %}<option value="{{ account.id }}" {% if
+                                        account.id==goal.account_id %}selected{% endif %}>{{ account.name }}</option>{%
+                                    endfor %}
+                                </select>
+                                {% else %}
+                                <input type="hidden" name="account_id" value="{{ goal.account_id }}">
+                                <p class="goal-reassignment-lock">Linked asset is locked because Savings history exists.
+                                </p>
+                                {% endif %}
+                            </div>
+                            <div class="field"><label for="edit-goal-target-{{ goal.id }}">Target Amount</label>
+                                <div class="money-input"><span aria-hidden="true">Rp</span><input
+                                        id="edit-goal-target-{{ goal.id }}" data-idr-visible type="text"
+                                        inputmode="numeric" autocomplete="off" value="{{ goal.target_amount }}"
+                                        required>
+                                    <input type="hidden" name="target_amount" data-idr-value
+                                        value="{{ goal.target_amount }}">
+                                </div>
+                            </div>
+                            <div class="field"><label for="edit-goal-date-{{ goal.id }}">Target Date (optional)</label>
+                                <input id="edit-goal-date-{{ goal.id }}" name="target_date" type="date"
+                                    value="{{ goal.target_date.isoformat() if goal.target_date else '' }}">
+                            </div>
+                            <p class="goal-edit-helper">Changes the long-term savings target. This does not change the
+                                current Budget Cycle plan.</p>
+                            <div class="goal-edit-actions">
+                                <a class="button button-secondary" href="/budgeting">Cancel</a>
+                                <button class="button button-secondary" type="submit">Save Goal</button>
+                            </div>
+                        </form>
+                    </details>
+                </div>
+                <div class="goal-metric-grid goal-long-term-metrics">
+                    <div><span>Current Saved</span><strong>{{ goal.current_saved|idr }}</strong></div>
+                    <div><span>Target</span><strong>{{ goal.target_amount|idr }}</strong></div>
+                    <div><span>Progress</span><strong>{{ '%.1f'|format(goal.progress_percent) }}%</strong></div>
+                </div>
+                {% if goal.current_saved >= goal.target_amount %}
+                <p class="goal-target-status"><strong>Goal reached</strong>{% if goal.current_saved > goal.target_amount
+                    %}<span>Exceeded target by {{ (goal.current_saved - goal.target_amount)|idr }}</span>{% endif %}</p>
+                {% endif %}
+            </section>
+            <section class="goal-metric-group">
+                <h4>THIS BUDGET CYCLE</h4>
+                {% if planning_period %}
+                <div class="goal-metric-grid goal-cycle-metrics">
+                    <div>
+                        {% if edit_savings and goal.active %}
+                        <input type="hidden" name="goal_id" form="savings-plan-form" value="{{ goal.id }}">
+                        <label class="goal-metric-label" for="planned-{{ goal.id }}">Planned This Cycle</label>
+                        <div class="money-input"><span aria-hidden="true">Rp</span><input id="planned-{{ goal.id }}"
+                                form="savings-plan-form" data-idr-visible type="text" inputmode="numeric"
+                                autocomplete="off" value="{{ goal.planned_this_cycle }}" required>
+                            <input type="hidden" name="planned_amount" form="savings-plan-form" data-idr-value
+                                value="{{ goal.planned_this_cycle }}">
+                        </div>
+                        {% else %}
+                        <div class="goal-cycle-value"><span>Planned This Cycle</span><strong>{{
+                                goal.planned_this_cycle|idr }}</strong></div>
+                        {% endif %}
+                    </div>
+                    <div><span>Actual This Cycle</span><strong>{{ goal.actual_this_cycle|idr }}</strong></div>
+                    <div><span>Remaining This Cycle</span><strong>{% if goal.remaining_this_cycle < 0 %}Over plan by {{
+                                (0 - goal.remaining_this_cycle)|idr }}{% else %}{{ goal.remaining_this_cycle|idr }}{%
+                                endif %}</strong>
+                    </div>
+                </div>
+                {% else %}
+                <div class="goal-no-cycle">
+                    <strong>No Budget Cycle selected</strong>
+                    <span>Select or create a cycle to plan this cycle's contribution.</span>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+        {% if goal.target_date %}<p class="advisory-note">Advisory · {% if goal.estimated_completion %}Estimated
+            completion {{ goal.estimated_completion.strftime('%d %b %Y') }}{% else %}Completion not estimable at the
+            current plan{% endif %}</p>{% endif %}
+    </section>
+    {% else %}<section class="empty-state"><strong>No Savings Goals yet</strong>
+        <p>Create a long-term goal such as Tabungan Anak or Dana Darurat.</p>
+        {% if savings_assets %}<p>Use Add Savings Goal above to create a long-term goal.</p>
+        {% elif not savings_assets %}<a class="button button-secondary" href="/settings">Add a Savings Asset in
+            Settings</a>
+        {% else %}<p>Create a Budget Cycle to add Savings Goals.</p>{% endif %}
+    </section>{% endfor %}
+    {% if edit_savings and active_savings_goal_count %}
+    <div class="plan-submit-row cycle-plan-save-row">
+        <a class="button button-secondary" href="/budgeting?view_period_id={{ planning_period.id }}">Cancel</a>
+        <button class="button" type="submit" form="savings-plan-form">Save Savings Plan</button>
+    </div>
+    {% endif %}
+    </section>
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Budget Cycles</h2>
+        <p>Current and upcoming cycles can be edited. Referenced history is retained. Page {{ history_page }} of {{
+            history_pages }}.</p>
+    </div>
+</div>
+<section class="surface table-wrap budget-period-history">
+    {% if periods %}
+    <table class="budget-period-table">
+        <thead>
+            <tr>
+                <th>Period</th>
+                <th>Total Planned</th>
+                <th>Planned Spending</th>
+                <th>Actual Spending</th>
+                <th>Planned Saving</th>
+                <th>Actual Saving</th>
+                <th>Lifecycle</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>{% for period in periods %}<tr>
+                <td class="table-primary">{{ period.start_date.strftime('%d %b %Y') }}<span
+                        class="table-secondary">through {{ period.end_date.strftime('%d %b %Y') }}</span></td>
+                <td>{{ period.planning_summary.total_planned|idr }}</td>
+                <td>{{ period.planning_summary.planned_spending|idr }}</td>
+                <td>{{ period.plan.actual_spending|idr }}</td>
+                <td>{{ period.planning_summary.planned_saving|idr }}</td>
+                <td>{{ period.planning_summary.actual_saving|idr }}</td>
+                <td><span class="badge {% if period.lifecycle == 'Current' %}{% else %}badge-muted{% endif %}">{{
+                        period.lifecycle }}</span></td>
+                <td>
+                    <div class="budget-period-actions">
+                        {% if period.editable %}<a class="row-action row-action-edit"
+                            href="/budgeting?edit_period={{ period.id }}&edit_section=spending"
+                            aria-label="Edit Spending Plan for {{ period.start_date.strftime('%d %b %Y') }}"
+                            title="Edit Spending Plan"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z" />
+                            </svg></a>{% else %}<span class="table-secondary">Read-only</span>{% endif %}
+                        {% if period.can_delete %}
+                        <form method="post" action="/budgeting/periods/{{ period.id }}/delete"
+                            onsubmit="return confirm('Delete this Budget Cycle and its Spending and Savings plans?');">
+                            <button class="row-action row-action-delete" type="submit"
+                                aria-label="Delete period and plans {{ period.start_date.strftime('%d %b %Y') }}"
+                                title="Delete cycle and its plans"><svg viewBox="0 0 24 24" aria-hidden="true"
+                                    focusable="false">
+                                    <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                                </svg></button></form>
+                        {% else %}
+                        <button class="row-action row-action-delete budget-period-delete" type="button" disabled
+                            aria-label="Delete unavailable: Expense history for period {{ period.start_date.strftime('%d %b %Y') }}"
+                            title="Cannot delete: period has Expense history">
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                            </svg>
+                        </button>
+                        <span class="budget-period-delete-reason">Expense history</span>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>{% endfor %}</tbody>
+    </table>
+    <div class="budget-period-cards">
+        {% for period in periods %}
+        <article class="budget-period-card">
+            <h3>{{ period.start_date.strftime('%d %b %Y') }} – {{ period.end_date.strftime('%d %b %Y') }}</h3>
+            <dl>
+                <div>
+                    <dt>Total Planned</dt>
+                    <dd>{{ period.planning_summary.total_planned|idr }}</dd>
+                </div>
+                <div>
+                    <dt>Planned Spending</dt>
+                    <dd>{{ period.planning_summary.planned_spending|idr }}</dd>
+                </div>
+                <div>
+                    <dt>Actual Spending</dt>
+                    <dd>{{ period.plan.actual_spending|idr }}</dd>
+                </div>
+                <div>
+                    <dt>Planned Saving</dt>
+                    <dd>{{ period.planning_summary.planned_saving|idr }}</dd>
+                </div>
+                <div>
+                    <dt>Actual Saving</dt>
+                    <dd>{{ period.planning_summary.actual_saving|idr }}</dd>
+                </div>
+                <div>
+                    <dt>State</dt>
+                    <dd>{{ period.lifecycle }}</dd>
+                </div>
+            </dl>
+            <div class="budget-period-actions">
+                {% if period.editable %}<a class="row-action row-action-edit"
+                    href="/budgeting?edit_period={{ period.id }}&edit_section=spending"
+                    aria-label="Edit Spending Plan for {{ period.start_date.strftime('%d %b %Y') }}"
+                    title="Edit Spending Plan"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z" />
+                    </svg></a>{% else %}<span class="table-secondary">Read-only</span>{% endif %}
+                {% if period.can_delete %}
+                <form method="post" action="/budgeting/periods/{{ period.id }}/delete"
+                    onsubmit="return confirm('Delete this Budget Cycle and its Spending and Savings plans?');">
+                    <button class="row-action row-action-delete" type="submit"
+                        aria-label="Delete period and plans {{ period.start_date.strftime('%d %b %Y') }}"
+                        title="Delete cycle and its plans">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                        </svg>
+                    </button>
+                </form>
+                {% else %}
+                <button class="row-action row-action-delete budget-period-delete" type="button" disabled
+                    aria-label="Delete unavailable: Expense history for period {{ period.start_date.strftime('%d %b %Y') }}"
+                    title="Cannot delete: period has Expense history">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                    </svg>
+                </button>
+                <span class="budget-period-delete-reason">Expense history</span>
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% if history_pages > 1 %}
+    <nav class="history-pagination" aria-label="Budget period history pages">
+        {% if history_page > 1 %}<a class="button button-secondary"
+            href="/budgeting?history_page={{ history_page - 1 }}">Previous</a>{% endif %}
+        <span>{{ history_page }} / {{ history_pages }}</span>
+        {% if history_page < history_pages %}<a class="button button-secondary"
+            href="/budgeting?history_page={{ history_page + 1 }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}<div class="empty-state"><strong>No budget periods</strong>Configure a cycle to generate its current
+        period.</div>{% endif %}
+</section>
+{% endblock %}

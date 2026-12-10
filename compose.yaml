@@ -1,0 +1,12 @@
+services:
+  pocket-ledger:
+    image: pocket-ledger-pocket-ledger:backend-20261205T1032Z
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: sqlite:////data/pocket_ledger.db
+    volumes:
+      - ./production-data:/data
+    ports:
+      - "127.0.0.1:8002:8000"

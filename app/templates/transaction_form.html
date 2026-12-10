@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+{% block title %}Add transaction · Pocket Ledger{% endblock %}
+{% block breadcrumb %}ADD TRANSACTION{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='/transactions.css') }}?v=20261203.uix02-p01">{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Ledger entry · {{ today.strftime('%d %b %Y') }}</p>
+        <h1>Add transaction</h1>
+        <p class="page-subtitle">Record one event with its actual date, account movement and category detail.</p>
+    </div>
+    <a class="button button-secondary" href="/transactions">History</a>
+</div>
+
+{% if error_message %}<div class="notice status-error" role="alert">{{ error_message }}</div>{% endif %}
+{% if not periods %}
+<section class="notice" role="status">
+    {% if budget %}
+    <strong>No current Budget Period</strong> Create one before recording Expenses.
+    <form method="post" action="/budgeting/periods/current">
+        <button class="button button-secondary" type="submit">Create Current Budget Period</button>
+    </form>
+    {% else %}<strong>Budget configuration is missing</strong>Configure a cycle in Budgeting before recording
+    Expenses.{% endif %}
+</section>
+{% endif %}
+
+<section class="surface" style="padding: 24px clamp(17px, 3vw, 34px)">
+    <form id="transaction-form" data-transaction-form method="post" action="/transactions" hx-post="/transactions"
+        hx-target="#form-status" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']"
+        data-cycle-context-url="{{ cycle_context_url }}" data-planned-period-id="{{ selected_period_id or '' }}">
+        <input type="hidden" name="tx_type" value="EXPENSE">
+
+        <div class="form-section">
+            <div class="form-section-title">
+                <div>
+                    <h2>Transaction type</h2>
+                    <p>Add one or more entries in the selected flow.</p>
+                </div>
+                <div class="mode-switch" role="group" aria-label="Transaction type">
+                    <button type="button" data-mode-select="EXPENSE" aria-pressed="true">Expense</button>
+                    <button type="button" data-mode-select="INCOME" aria-pressed="false">Income</button>
+                    <button type="button" data-mode-select="TRANSFER" aria-pressed="false">Transfer</button>
+                    <button type="button" data-mode-select="LIABILITY_REPAYMENT" aria-pressed="false">Repayment</button>
+                    <button type="button" data-mode-select="LIABILITY_DISBURSEMENT" aria-pressed="false">Loan proceeds</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section">
+            <div class="form-grid">
+                <div class="field span-4">
+                    <label for="tx-date">Actual date</label>
+                    <input id="tx-date" name="tx_date" type="date" value="{{ today.isoformat() }}" required>
+                </div>
+            </div>
+        </div>
+
+        <section data-mode-panel="EXPENSE" class="form-section" aria-label="Expense details">
+            <div class="form-grid">
+                <div class="field span-6">
+                    <label for="budget-period">Budget cycle</label>
+                    <select id="budget-period" name="budget_period_id" required>
+                        {% for period in periods %}
+                        <option value="{{ period.id }}" {% if period.id==selected_period_id %}selected{% endif %}>
+                            {{ period.start_date.strftime('%d %b %Y') }} – {{ period.end_date.strftime('%d %b %Y') }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <span class="table-secondary">Expense is explicitly assigned to this cycle; Actual Date is
+                        independent.</span>
+                </div>
+                <div class="field span-6">
+                    <label for="merchant">Merchant</label>
+                    <input id="merchant" name="merchant" maxlength="150" placeholder="Merchant or payee">
+                </div>
+            </div>
+
+            <div class="form-section" style="padding-bottom: 0">
+                <div class="form-section-title">
+                    <div>
+                        <h2>Expense entries</h2>
+                        <p>Each entry has a Category, optional Subcategory, Notes, and Amount.</p>
+                    </div>
+                    <div class="toolbar">
+                        <a class="button button-secondary" href="/settings" target="_blank" rel="noopener">Manage subcategories</a>
+                        <button class="button button-secondary" type="button" data-add-item><span
+                                aria-hidden="true">＋</span> Add expense entry</button>
+                    </div>
+                </div>
+                <div class="expense-entry-grid">
+                    <div class="expense-grid-header" aria-hidden="true">
+                        <span>Category</span>
+                        <span>Subcategory (optional)</span>
+                        <span>Notes</span>
+                        <span>Amount</span>
+                    </div>
+                    <div data-item-list data-row-list>
+                    {% include "partials/expense_entry_row.html" %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section" style="padding-bottom: 0">
+                <div class="form-section-title">
+                    <div>
+                        <h2>Paid from</h2>
+                        <p>Split the payment across one or more accounts.</p>
+                    </div>
+                    <button class="button button-secondary" type="button" data-add-payment><span
+                            aria-hidden="true">＋</span> Add payment</button>
+                </div>
+                <div data-payment-list data-row-list>
+                    {% include "partials/_payment_row.html" %}
+                </div>
+                <div class="allocation-strip" aria-live="polite">
+                    <div class="allocation-cell"><span class="allocation-label">Expense total</span><strong
+                            class="allocation-value" data-expense-total>Rp 0</strong></div>
+                    <div class="allocation-cell"><span class="allocation-label">Allocated</span><strong
+                            class="allocation-value" data-allocated-total>Rp 0</strong></div>
+                    <div class="allocation-cell"><span class="allocation-label">Remaining</span><strong
+                            class="allocation-value remaining-nonzero" data-remaining-total>Rp 0</strong></div>
+                </div>
+            </div>
+        </section>
+
+        <section data-mode-panel="INCOME" class="form-section hidden" aria-label="Income details">
+            <div class="form-section-title">
+                <div>
+                    <h2>Income entries</h2>
+                    <p>Each row records a separate Income transaction.</p>
+                </div>
+                <button class="button button-secondary" type="button" data-add-income><span aria-hidden="true">＋</span>
+                    Add income</button>
+            </div>
+            <div class="cycle-context-panel" data-income-cycle-context aria-live="polite">
+                <div><span class="badge badge-muted">AUTO · context only</span><strong>Cycle Context</strong></div>
+                <p data-income-cycle-label>{{ initial_cycle_context.cycle_label if initial_cycle_context else 'No
+                    configured cycle' }}</p>
+                <p class="table-secondary">Income is not assigned to a spending budget. The cycle is shown for planning
+                    context.</p>
+            </div>
+            <div class="batch-entry-list" data-income-list data-row-list>
+                <div class="repeating-row" data-entry-row data-expense-item>
+                    <div class="field"><label>Received to</label><select name="batch_income_destination_account_id"
+                            required>
+                            <option value="">Choose asset account</option>{% for account in accounts if account.kind ==
+                            'ASSET' %}
+                            <option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+                        </select></div>
+                    <div class="field"><label>Source</label><input name="batch_income_source" maxlength="150"
+                            placeholder="Employer or source"></div>
+                    <div class="field"><label>Category</label><select name="batch_income_category_id" required>
+                            <option value="">Choose category</option>{% for category in income_categories %}
+                            <option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+                        </select></div>
+                    <div class="field"><label>Amount</label><input name="batch_income_amount" type="number" min="1"
+                            step="1" required data-batch-amount inputmode="numeric" placeholder="0"></div>
+                    <button class="icon-button" type="button" data-remove-row aria-label="Remove Income row">×</button>
+                </div>
+            </div>
+            <p class="table-secondary">Batch total: <strong data-income-batch-total>Rp 0</strong></p>
+        </section>
+
+        <section data-mode-panel="TRANSFER" class="form-section hidden" aria-label="Transfer details">
+            <div class="form-section-title">
+                <div>
+                    <h2>Transfer entries</h2>
+                    <p>Each row records a separate Transfer transaction.</p>
+                </div>
+                <button class="button button-secondary" type="button" data-add-transfer><span
+                        aria-hidden="true">＋</span> Add transfer</button>
+            </div>
+            <div class="cycle-context-panel" data-transfer-cycle-context aria-live="polite">
+                <div><span class="badge badge-muted">AUTO · context only</span><strong>Cycle Context</strong></div>
+                <p data-transfer-cycle-label>{{ initial_cycle_context.cycle_label if initial_cycle_context else 'No
+                    configured cycle' }}</p>
+                <p class="table-secondary">Transfer is not assigned to a spending budget. The cycle is shown because
+                    Savings Plan actuals use qualifying Transfers that occur inside the cycle.</p>
+            </div>
+            <div class="batch-entry-list" data-transfer-list data-row-list>
+                <div class="repeating-row transfer-entry-row" data-entry-row data-transfer-row>
+                    <div class="field"><label>From account</label><select name="batch_transfer_source_account_id"
+                            required>
+                            <option value="">Choose source</option>{% for account in accounts %}<option
+                                value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+                        </select></div>
+                    <div class="field"><label>To account</label><select name="batch_transfer_destination_account_id"
+                            required data-transfer-destination>
+                            <option value="">Choose destination</option>{% for account in accounts %}<option
+                                value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+                        </select></div>
+                    <div class="field"><label>Amount</label><input name="batch_transfer_amount" type="number" min="1"
+                            step="1" required data-batch-amount inputmode="numeric" placeholder="0"></div>
+                    <div class="field"><label>Description</label><input name="batch_transfer_description"
+                            maxlength="500" placeholder="Optional detail"></div>
+                    <button class="icon-button" type="button" data-remove-row
+                        aria-label="Remove Transfer row">×</button>
+                    <section class="savings-transfer-context hidden" data-savings-transfer-context>
+                        <strong>Savings Plan Context</strong>
+                        <span>Goal: <b data-savings-goal-name></b></span>
+                        <span>Transfer Date: <b data-transfer-date>{{ today.strftime('%d %b %Y') }}</b></span>
+                        <span>Matched Cycle: <b data-row-cycle-label></b></span>
+                        <p class="cycle-context-warning hidden" data-cycle-warning></p>
+                    </section>
+                </div>
+            </div>
+            <p class="table-secondary">Batch total: <strong data-transfer-batch-total>Rp 0</strong></p>
+        </section>
+
+        <section data-mode-panel="LIABILITY_REPAYMENT" class="form-section hidden" aria-label="Liability repayment details">
+            <div class="form-section-title">
+                <div>
+                    <h2>Liability repayment</h2>
+                    <p>Record principal repayment. This is not an Expense.</p>
+                </div>
+            </div>
+            <div class="form-grid">
+                <label class="field span-4">Source asset
+                    <select name="liability_repayment_asset_id" required>
+                        <option value="">Choose asset account</option>
+                        {% for account in accounts if account.kind == 'ASSET' %}
+                        <option value="{{ account.id }}">{{ account.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="field span-4">Liability
+                    <select name="liability_repayment_liability_id" required>
+                        <option value="">Choose liability</option>
+                        {% for account in accounts if account.kind == 'LIABILITY' %}
+                        <option value="{{ account.id }}">{{ account.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="field span-4">Principal amount
+                    <input name="liability_repayment_amount" type="number" min="1" step="1" required
+                        inputmode="numeric" placeholder="0">
+                </label>
+                <label class="field span-12">Description
+                    <input name="liability_repayment_description" maxlength="500" placeholder="Optional detail">
+                </label>
+            </div>
+        </section>
+
+        <section data-mode-panel="LIABILITY_DISBURSEMENT" class="form-section hidden" aria-label="Loan proceeds details">
+            <div class="form-section-title">
+                <div>
+                    <h2>Loan proceeds</h2>
+                    <p>Record a liability disbursement. This is not Income.</p>
+                </div>
+            </div>
+            <div class="form-grid">
+                <label class="field span-4">Liability
+                    <select name="liability_disbursement_liability_id" required>
+                        <option value="">Choose liability</option>
+                        {% for account in accounts if account.kind == 'LIABILITY' %}
+                        <option value="{{ account.id }}">{{ account.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="field span-4">Destination asset
+                    <select name="liability_disbursement_asset_id" required>
+                        <option value="">Choose asset account</option>
+                        {% for account in accounts if account.kind == 'ASSET' %}
+                        <option value="{{ account.id }}">{{ account.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="field span-4">Principal amount
+                    <input name="liability_disbursement_amount" type="number" min="1" step="1" required
+                        inputmode="numeric" placeholder="0">
+                </label>
+                <label class="field span-12">Description
+                    <input name="liability_disbursement_description" maxlength="500" placeholder="Optional detail">
+                </label>
+            </div>
+        </section>
+
+        <div class="form-section">
+            <div class="form-section-title">
+                <div>
+                    <h2>Impact preview</h2>
+                    <p>Calculated by the transaction service using the current account balances.</p>
+                </div><button class="button button-secondary" type="button" hx-post="/transactions/preview"
+                    hx-include="#transaction-form" hx-target="#impact-preview" hx-swap="innerHTML">Preview
+                    impact</button>
+            </div>
+            <div id="impact-preview" class="preview-box" aria-live="polite">Choose the transaction details, then request
+                a preview.</div>
+            <div id="form-status" class="status-message" role="status" aria-live="polite"></div>
+            <div class="toolbar" style="margin-top: 15px"><button class="button" type="submit" data-save-transaction
+                    disabled>Save transaction</button><a class="button button-secondary" href="/">Cancel</a></div>
+        </div>
+    </form>
+</section>
+
+<template id="expense-item-row-template">
+    {% include "partials/expense_entry_row.html" %}
+</template>
+<template id="income-entry-row-template">
+    <div class="repeating-row" data-entry-row>
+        <div class="field"><label>Received to</label><select name="batch_income_destination_account_id" required>
+                <option value="">Choose asset account</option>{% for account in accounts if account.kind == 'ASSET' %}
+                <option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+            </select></div>
+        <div class="field"><label>Source</label><input name="batch_income_source" maxlength="150"
+                placeholder="Employer or source"></div>
+        <div class="field"><label>Category</label><select name="batch_income_category_id" required>
+                <option value="">Choose category</option>{% for category in income_categories %}
+                <option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+            </select></div>
+        <div class="field"><label>Amount</label><input name="batch_income_amount" type="number" min="1" step="1"
+                required data-batch-amount inputmode="numeric" placeholder="0"></div>
+        <button class="icon-button" type="button" data-remove-row aria-label="Remove Income row">×</button>
+    </div>
+</template>
+<template id="transfer-entry-row-template">
+    <div class="repeating-row transfer-entry-row" data-entry-row data-transfer-row>
+        <div class="field"><label>From account</label><select name="batch_transfer_source_account_id" required>
+                <option value="">Choose source</option>{% for account in accounts %}<option value="{{ account.id }}">{{
+                    account.name }}</option>{% endfor %}
+            </select></div>
+        <div class="field"><label>To account</label><select name="batch_transfer_destination_account_id" required
+                data-transfer-destination>
+                <option value="">Choose destination</option>{% for account in accounts %}<option
+                    value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+            </select></div>
+        <div class="field"><label>Amount</label><input name="batch_transfer_amount" type="number" min="1" step="1"
+                required data-batch-amount inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label>Description</label><input name="batch_transfer_description" maxlength="500"
+                placeholder="Optional detail"></div>
+        <button class="icon-button" type="button" data-remove-row aria-label="Remove Transfer row">×</button>
+        <section class="savings-transfer-context hidden" data-savings-transfer-context>
+            <strong>Savings Plan Context</strong>
+            <span>Goal: <b data-savings-goal-name></b></span>
+            <span>Transfer Date: <b data-transfer-date>{{ today.strftime('%d %b %Y') }}</b></span>
+            <span>Matched Cycle: <b data-row-cycle-label></b></span>
+            <p class="cycle-context-warning hidden" data-cycle-warning></p>
+        </section>
+    </div>
+</template>
+<template id="payment-row-template">
+    {% include "partials/_payment_row.html" %}
+</template>
+{% endblock %}

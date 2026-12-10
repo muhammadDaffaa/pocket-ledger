@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Transaction history · Pocket Ledger{% endblock %}
+{% block breadcrumb %}HISTORY{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='/history.css') }}?v=20261205.txdel-centered">{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Actual-date ledger</p>
+        <h1>Transaction history</h1>
+        <p class="page-subtitle">Search, review and reconcile recorded activity.</p>
+    </div>
+    <a class="button" href="/transactions/new"><span aria-hidden="true">＋</span> Add transaction</a>
+</div>
+<section class="surface">
+    <form class="filter-bar" method="get" action="/transactions" role="search">
+        <div class="field"><label for="filter-start">From</label><input id="filter-start" type="date" name="start_date"
+                value="{{ start_date.isoformat() if start_date else '' }}"></div>
+        <div class="field"><label for="filter-end">To</label><input id="filter-end" type="date" name="end_date"
+                value="{{ end_date.isoformat() if end_date else '' }}"></div>
+        <div class="field"><label for="filter-type">Type</label><select id="filter-type" name="tx_type">
+                <option value="">All types</option>
+                <option value="EXPENSE" {% if selected_type=='EXPENSE' %}selected{% endif %}>Expense</option>
+                <option value="INCOME" {% if selected_type=='INCOME' %}selected{% endif %}>Income</option>
+                <option value="TRANSFER" {% if selected_type=='TRANSFER' %}selected{% endif %}>Transfer</option>
+            </select></div>
+        <div class="field"><label for="filter-sort">Actual date</label><select id="filter-sort" name="date_sort">
+                <option value="desc" {% if date_sort=='desc' %}selected{% endif %}>Newest first</option>
+                <option value="asc" {% if date_sort=='asc' %}selected{% endif %}>Oldest first</option>
+            </select></div>
+        <input type="hidden" name="page" value="1">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+        <button class="button" type="submit">Apply filters</button>
+        <a class="button button-secondary" href="/transactions">Clear</a>
+    </form>
+    {% if transactions %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>
+                        <a class="history-sort-link"
+                            href="/transactions?start_date={{ start_date.isoformat() if start_date else '' }}&end_date={{ end_date.isoformat() if end_date else '' }}&tx_type={{ selected_type }}&date_sort={{ 'asc' if date_sort=='desc' else 'desc' }}&page=1&page_size={{ page_size }}"
+                            aria-label="Sort actual date {{ 'oldest first' if date_sort=='desc' else 'newest first' }}">
+                            Actual date
+                            <span aria-hidden="true">{% if date_sort=='asc' %}↑{% else %}↓{% endif %}</span>
+                        </a>
+                    </th>
+                    <th>Type / counterparty</th>
+                    <th>Budget cycle</th>
+                    <th>Category details</th>
+                    <th>Account movement</th>
+                    <th>Amount</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for transaction in transactions %}
+                {% set amount = namespace(value=0) %}
+                {% if transaction["items"] %}{% for item in transaction["items"] %}{% set amount.value = amount.value +
+                item.amount %}{% endfor %}{% elif transaction["movements"] %}{% set amount.value =
+                transaction["movements"][0].balance_delta|abs %}{% endif %}
+                <tr>
+                    <td class="amount" data-label="Actual date">{{ transaction.tx_date.strftime('%d %b %Y') }}</td>
+                    <td data-label="Type / counterparty"><span class="badge {% if transaction.tx_type == 'TRANSFER' %}badge-muted{% endif %}">{{
+                            transaction.tx_type|title }}</span><span class="table-secondary">{{ transaction.counterparty
+                            or (transaction.description if transaction.tx_type != 'EXPENSE' else '—') }}</span></td>
+                    <td data-label="Budget cycle">{% if transaction.budget_period %}{{ transaction.budget_period.start_date.strftime('%d %b') }} –
+                        {{ transaction.budget_period.end_date.strftime('%d %b %Y') }}{% elif transaction.cycle_context
+                        %}
+                        {{ transaction.cycle_context.label }}<span class="table-secondary">Context only</span>{% else
+                        %}—{% endif %}</td>
+                    <td data-label="Category details">
+                        {% for item in transaction["items"] %}
+                        <div class="transaction-classification" data-transaction-classification>
+                            <strong>{{ item.parent_category }}</strong>
+                            {% if item.subcategory %}
+                            <span class="table-secondary"><span class="classification-label">Subcategory:</span> {{
+                                item.subcategory }}</span>
+                            {% endif %}
+                            {% if item.description %}
+                            <span class="table-secondary"><span class="classification-label">Notes:</span> {{
+                                item.description }}</span>
+                            {% endif %}
+                        </div>
+                        {% else %}<span class="table-secondary">—</span>{% endfor %}
+                    </td>
+                    <td data-label="Account movement">{% for movement in transaction["movements"] %}<span class="table-secondary">{{ movement.account
+                            }}
+                            · {{ movement.balance_delta|idr }}</span>{% endfor %}</td>
+                    <td class="amount table-primary" data-label="Amount">{{ amount.value|idr }}</td>
+                    <td class="history-action" data-label="Action">
+                        <button class="row-action row-action-delete transaction-delete-trigger" type="button"
+                            data-delete-transaction data-delete-url="/transactions/{{ transaction.id }}/delete"
+                            data-delete-type="{{ transaction.tx_type|title }}"
+                            data-delete-description="{{ transaction.counterparty or transaction.description or '—' }}"
+                            data-delete-date="{{ transaction.tx_date.strftime('%d %b %Y') }}"
+                            data-delete-amount="{{ amount.value|idr }}" aria-label="Delete transaction"
+                            title="Delete transaction">
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                            </svg>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="history-table-footer">
+        <form class="history-page-size" method="get" action="/transactions">
+            <input type="hidden" name="start_date" value="{{ start_date.isoformat() if start_date else '' }}">
+            <input type="hidden" name="end_date" value="{{ end_date.isoformat() if end_date else '' }}">
+            <input type="hidden" name="tx_type" value="{{ selected_type }}">
+            <input type="hidden" name="date_sort" value="{{ date_sort }}">
+            <input type="hidden" name="page" value="1">
+            <label for="page-size">Rows per page</label>
+            <select id="page-size" name="page_size" data-auto-submit>
+                <option value="5" {% if page_size==5 %}selected{% endif %}>5</option>
+                <option value="10" {% if page_size==10 %}selected{% endif %}>10</option>
+                <option value="25" {% if page_size==25 %}selected{% endif %}>25</option>
+                <option value="50" {% if page_size==50 %}selected{% endif %}>50</option>
+            </select>
+        </form>
+        <span class="history-range">Showing {{ page_start }}–{{ page_end }} of {{ transaction_total }}</span>
+        <nav class="history-pagination" aria-label="Transaction history pages">
+            {% if page > 1 %}
+            <a class="button button-secondary"
+                href="/transactions?start_date={{ start_date.isoformat() if start_date else '' }}&end_date={{ end_date.isoformat() if end_date else '' }}&tx_type={{ selected_type }}&date_sort={{ date_sort }}&page={{ page - 1 }}&page_size={{ page_size }}">Previous</a>
+            {% endif %}
+            <span>{{ page }} / {{ transaction_pages }}</span>
+            {% if page < transaction_pages %}
+            <a class="button button-secondary"
+                href="/transactions?start_date={{ start_date.isoformat() if start_date else '' }}&end_date={{ end_date.isoformat() if end_date else '' }}&tx_type={{ selected_type }}&date_sort={{ date_sort }}&page={{ page + 1 }}&page_size={{ page_size }}">Next</a>
+            {% endif %}
+        </nav>
+    </div>
+    {% else %}
+    <div class="empty-state"><strong>No matching transactions</strong>Adjust the filters or record a new transaction.
+    </div>
+    {% endif %}
+</section>
+<dialog id="transaction-delete-dialog" class="transaction-delete-dialog" aria-labelledby="transaction-delete-title"
+    aria-describedby="transaction-delete-warning">
+    <div class="transaction-delete-dialog-content">
+        <h2 id="transaction-delete-title">Delete this transaction?</h2>
+        <dl class="transaction-delete-details">
+            <div>
+                <dt>Type / description</dt>
+                <dd data-delete-dialog-type></dd>
+            </div>
+            <div>
+                <dt>Actual Date</dt>
+                <dd data-delete-dialog-date></dd>
+            </div>
+            <div>
+                <dt>Amount</dt>
+                <dd data-delete-dialog-amount></dd>
+            </div>
+        </dl>
+        <p id="transaction-delete-warning">Account balances and reports will be recalculated. This action cannot be
+            undone.</p>
+        <form method="post" class="transaction-delete-form">
+            <input type="hidden" name="mode" value="NORMAL">
+            <button class="button button-secondary" type="button" data-delete-cancel autofocus>Cancel</button>
+            <button class="button button-danger" type="submit">Delete</button>
+        </form>
+    </div>
+</dialog>
+<dialog id="linked-delete-dialog" class="transaction-delete-dialog linked-delete-dialog"
+    aria-labelledby="linked-delete-title" aria-describedby="linked-delete-description">
+    <div class="transaction-delete-dialog-content">
+        <h2 id="linked-delete-title">Linked balance correction</h2>
+        <p id="linked-delete-description">This transaction is linked to a balance correction. Choose what should be removed.</p>
+        <dl class="transaction-delete-details">
+            <div>
+                <dt>Transaction</dt>
+                <dd data-linked-delete-transaction></dd>
+            </div>
+            <div>
+                <dt>Related correction</dt>
+                <dd data-linked-delete-correction></dd>
+            </div>
+            <div>
+                <dt>Affected account</dt>
+                <dd data-linked-delete-account></dd>
+            </div>
+            <div>
+                <dt>Correction amount</dt>
+                <dd data-linked-delete-correction-amount></dd>
+            </div>
+        </dl>
+        <p class="status-message status-error" data-linked-delete-error role="alert" hidden></p>
+        <form method="post" class="transaction-delete-form linked-delete-form">
+            <input type="hidden" name="mode" data-linked-delete-mode>
+            <input type="hidden" name="correction_id" data-linked-delete-correction-id>
+            <input type="hidden" name="referenced_transaction_id" data-linked-delete-referenced-id>
+            <input type="hidden" name="related_movement_id" data-linked-delete-movement-id>
+            <button class="button button-secondary" type="button" data-linked-delete-cancel autofocus>Cancel</button>
+            <button class="button button-secondary" type="button" data-linked-correction-only>Delete correction only</button>
+            <button class="button button-danger" type="button" data-linked-delete-both>Delete both</button>
+        </form>
+    </div>
+</dialog>
+{% endblock %}

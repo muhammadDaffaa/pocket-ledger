@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block title %}Settings · Pocket Ledger{% endblock %}
+{% block breadcrumb %}SETTINGS{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Accounts and reference data</p>
+        <h1>Settings</h1>
+        <p class="page-subtitle">Control which accounts and categories are available for new entries.</p>
+    </div>
+</div>
+{% if error_message %}<div class="notice status-error" role="alert">{{ error_message }}</div>{% endif %}
+
+<div class="section-head">
+    <div>
+        <h2>Accounts</h2>
+        <p>Savings Account balances remain in Net Worth and are excluded from Available Money.</p>
+    </div>
+</div>
+<section class="surface account-create-surface" aria-label="Add account">
+    <h3>Add Accounts</h3>
+    <form class="account-batch-form" method="post" action="/settings/accounts/batch" data-batch-form="accounts">
+        <div class="batch-account-rows" data-batch-rows>
+            <div class="batch-account-row" data-batch-row>
+                <div class="field"><label data-batch-label="name">Name</label><input data-batch-field="name" name="name"
+                        type="text" maxlength="100" required></div>
+                <div class="field"><label data-batch-label="kind">Kind</label><select data-batch-field="kind"
+                        name="kind" required>
+                        <option value="ASSET">Asset</option>
+                        <option value="LIABILITY">Liability</option>
+                    </select></div>
+                <div class="field"><label data-batch-label="subtype">Subtype</label><select data-batch-field="subtype"
+                        name="subtype" required>
+                        <option value="BANK">Bank</option>
+                        <option value="CASH">Cash</option>
+                        <option value="EWALLET">E-Wallet</option>
+                        <option value="SAVINGS_FUND">Savings Fund</option>
+                        <option value="CREDIT_CARD">Credit Card</option>
+                        <option value="PERSONAL_DEBT">Personal Debt</option>
+                    </select></div>
+                <div class="field"><label data-batch-label="opening_balance">Opening / Outstanding Balance</label>
+                    <div class="money-input"><span aria-hidden="true">Rp</span><input data-batch-field="opening_balance"
+                            name="opening_balance" type="number" min="0" step="1" required></div>
+                </div>
+                <div class="field"><label data-batch-label="opening_date">Opening Date</label><input
+                        data-batch-field="opening_date" name="opening_date" type="date" value="{{ today.isoformat() }}"
+                        required></div>
+                <button class="row-action row-action-delete" type="button" data-batch-remove
+                    aria-label="Remove unsaved account row" title="Remove row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <template data-batch-template>
+            <div class="batch-account-row" data-batch-row>
+                <div class="field"><label data-batch-label="name">Name</label><input data-batch-field="name" name="name"
+                        type="text" maxlength="100" required></div>
+                <div class="field"><label data-batch-label="kind">Kind</label><select data-batch-field="kind"
+                        name="kind" required>
+                        <option value="ASSET">Asset</option>
+                        <option value="LIABILITY">Liability</option>
+                    </select></div>
+                <div class="field"><label data-batch-label="subtype">Subtype</label><select data-batch-field="subtype"
+                        name="subtype" required>
+                        <option value="BANK">Bank</option>
+                        <option value="CASH">Cash</option>
+                        <option value="EWALLET">E-Wallet</option>
+                        <option value="SAVINGS_FUND">Savings Fund</option>
+                        <option value="CREDIT_CARD">Credit Card</option>
+                        <option value="PERSONAL_DEBT">Personal Debt</option>
+                    </select></div>
+                <div class="field"><label data-batch-label="opening_balance">Opening / Outstanding Balance</label>
+                    <div class="money-input"><span aria-hidden="true">Rp</span><input data-batch-field="opening_balance"
+                            name="opening_balance" type="number" min="0" step="1" required></div>
+                </div>
+                <div class="field"><label data-batch-label="opening_date">Opening Date</label><input
+                        data-batch-field="opening_date" name="opening_date" type="date" value="{{ today.isoformat() }}"
+                        required></div>
+                <button class="row-action row-action-delete" type="button" data-batch-remove
+                    aria-label="Remove unsaved account row" title="Remove row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                    </svg>
+                </button>
+            </div>
+        </template>
+        <div class="batch-form-actions">
+            <button class="button button-secondary" type="button" data-batch-add>Add Row</button>
+            <button class="button" type="submit">Save Accounts</button>
+        </div>
+    </form>
+</section>
+<section class="surface settings-list" aria-label="Account settings">
+    {% for account in accounts %}
+    <article class="settings-row account-settings-row">
+        <div class="account-row-main">
+            <div class="account-identity"><strong>{{ account.name }}</strong><span class="table-secondary">{{
+                    account.kind|title }} · {{ account.subtype|replace('_', ' ')|title }}</span>{% if
+                account.kind == 'ASSET' and account.is_reserved %}<span class="table-secondary">Savings Account</span>{%
+                endif %}</div>
+            <dl class="account-balance-facts">
+                <div>
+                    <dt>Current Balance</dt>
+                    <dd>{{ account.current_balance|idr }}</dd>
+                </div>
+                <div>
+                    <dt>Opening Balance</dt>
+                    <dd>{{ account.opening_balance|idr }}</dd>
+                </div>
+                <div>
+                    <dt>Opening Date</dt>
+                    <dd>{{ account.opening_date.strftime('%d %b %Y') }}</dd>
+                </div>
+            </dl>
+        </div>
+        <div class="account-row-controls">
+            <form class="inline-form account-active-form" method="post" action="/settings/accounts/{{ account.id }}">
+                <label class="field-label"><input type="hidden" name="active" value="false"><input type="checkbox"
+                        name="active" value="true" data-auto-submit {% if account.active %}checked{% endif %}>
+                    Active</label>
+            </form>
+            <form class="account-row-actions">
+                <button class="row-action row-action-delete" type="button"
+                    data-settings-delete data-settings-delete-url="/settings/accounts/{{ account.id }}/delete"
+                    data-settings-delete-name="{{ account.name }}" aria-label="Delete {{ account.name }}"
+                    title="Delete account">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                    </svg>
+                </button>
+            </form>
+        </div>
+        {% if account.has_movements %}
+        <p class="account-opening-lock table-secondary">Opening Balance and Date are locked because this account has
+            ledger movements.</p>
+        {% else %}
+        <details class="account-opening-editor">
+            <summary>Edit Opening Balance / Date</summary>
+            <form method="post" action="/settings/accounts/{{ account.id }}/opening">
+                <div class="field"><label for="opening-balance-{{ account.id }}">Opening Balance</label>
+                    <div class="money-input"><span aria-hidden="true">Rp</span><input
+                            id="opening-balance-{{ account.id }}" name="opening_balance" type="number" min="0" step="1"
+                            value="{{ account.opening_balance }}" required></div>
+                </div>
+                <div class="field"><label for="opening-date-{{ account.id }}">Opening Date</label><input
+                        id="opening-date-{{ account.id }}" name="opening_date" type="date"
+                        value="{{ account.opening_date.isoformat() }}" required></div>
+                <button class="button button-secondary" type="submit">Save Opening Values</button>
+            </form>
+        </details>
+        {% endif %}
+    </article>
+    {% else %}
+    <div class="empty-state">No accounts</div>
+    {% endfor %}
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Categories</h2>
+        <p>Inactive categories stay attached to existing history.</p>
+    </div>
+</div>
+<section class="surface" aria-label="Category hierarchy">
+    <div class="form-section-title">
+        <div>
+            <h3>Category hierarchy</h3>
+            <p>Subcategories remain grouped under their Parent Category.</p>
+        </div>
+    </div>
+    {% set ns = namespace(rendered=false) %}
+    {% for parent in category_parents %}
+    {% set children = categories|selectattr('parent_category_id', 'equalto', parent.id)|list %}
+    {% if children %}
+    {% set ns.rendered = true %}
+    <details class="category-hierarchy-editor" open>
+        <summary>{{ parent.name }}</summary>
+        <ul>
+            {% for child in children %}
+            <li>{{ child.name }}{% if not child.active %} · <span class="badge badge-muted">Inactive</span>{% endif %}</li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+    {% endfor %}
+    {% if not ns.rendered %}<div class="empty-state">No Subcategories. Add a category with a Parent Category.</div>{% endif %}
+</section>
+<section class="surface category-create-surface" aria-label="Add category">
+    <h3>Add Categories</h3>
+    <form class="category-batch-form" method="post" action="/settings/categories/batch" data-batch-form="categories">
+        <div class="batch-category-rows" data-batch-rows>
+            <div class="batch-category-row" data-batch-row>
+                <div class="field"><label data-batch-label="name">Name</label><input data-batch-field="name" name="name"
+                        type="text" maxlength="100" required autocomplete="off"></div>
+                <div class="field"><label data-batch-label="tx_type">Type</label><select data-batch-field="tx_type"
+                        name="tx_type" required>
+                        <option value="EXPENSE">Expense</option>
+                        <option value="INCOME">Income</option>
+                    </select></div>
+                <div class="field"><label data-batch-label="parent_category_id">Parent Category <span
+                            class="table-secondary">optional</span></label><select
+                        data-batch-field="parent_category_id" name="parent_category_id"
+                        data-category-parent-select>
+                        <option value="">None · Root Category</option>
+                        {% for parent in category_parents %}<option value="{{ parent.id }}"
+                            data-parent-tx-type="{{ parent.tx_type }}">{{ parent.name }}</option>{% endfor %}
+                    </select></div>
+                <button class="row-action row-action-delete" type="button" data-batch-remove
+                    aria-label="Remove unsaved category row" title="Remove row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <template data-batch-template>
+            <div class="batch-category-row" data-batch-row>
+                <div class="field"><label data-batch-label="name">Name</label><input data-batch-field="name" name="name"
+                        type="text" maxlength="100" required autocomplete="off"></div>
+                <div class="field"><label data-batch-label="tx_type">Type</label><select data-batch-field="tx_type"
+                        name="tx_type" required>
+                        <option value="EXPENSE">Expense</option>
+                        <option value="INCOME">Income</option>
+                    </select></div>
+                <div class="field"><label data-batch-label="parent_category_id">Parent Category <span
+                            class="table-secondary">optional</span></label><select
+                        data-batch-field="parent_category_id" name="parent_category_id"
+                        data-category-parent-select>
+                        <option value="">None · Root Category</option>
+                        {% for parent in category_parents %}<option value="{{ parent.id }}"
+                            data-parent-tx-type="{{ parent.tx_type }}">{{ parent.name }}</option>{% endfor %}
+                    </select></div>
+                <button class="row-action row-action-delete" type="button" data-batch-remove
+                    aria-label="Remove unsaved category row" title="Remove row">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                    </svg>
+                </button>
+            </div>
+        </template>
+        <div class="batch-form-actions">
+            <button class="button button-secondary" type="button" data-batch-add>Add Row</button>
+            <button class="button" type="submit">Save Categories</button>
+        </div>
+    </form>
+</section>
+<section class="surface settings-list" aria-label="Category settings">
+    {% for category in categories %}
+    <div class="settings-row category-settings-row">
+        <div>
+            <strong>{{ category.name }}</strong>
+            <span class="table-secondary">{{ category.tx_type|title }}{% if category.parent_category_id %} · Subcategory of
+                {% for parent in categories %}{% if parent.id == category.parent_category_id %}{{ parent.name }}{% endif %}{% endfor %}
+                {% endif %}</span>
+            <details class="category-hierarchy-editor">
+                <summary>Edit Category</summary>
+                <form method="post" action="/settings/categories/{{ category.id }}" data-category-editor>
+                    <div class="field">
+                        <label>Name</label>
+                        <input name="name" value="{{ category.name }}" maxlength="100" required>
+                    </div>
+                    <div class="field">
+                        <label>Type</label>
+                        <select name="tx_type" data-category-tx-type required>
+                            <option value="EXPENSE" {% if category.tx_type == 'EXPENSE' %}selected{% endif %}>Expense</option>
+                            <option value="INCOME" {% if category.tx_type == 'INCOME' %}selected{% endif %}>Income</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Parent Category <span class="table-secondary">optional</span></label>
+                        <select name="parent_category_id" data-category-parent-select>
+                            <option value="">None · Root Category</option>
+                            {% for parent in category_parents %}{% if parent.id != category.id %}<option
+                                value="{{ parent.id }}" data-parent-tx-type="{{ parent.tx_type }}"
+                                {% if parent.id == category.parent_category_id %}selected{% endif %}>{{ parent.name }}</option>{% endif %}{% endfor %}
+                        </select>
+                    </div>
+                    <button class="button button-secondary" type="submit">Save Category</button>
+                </form>
+            </details>
+        </div>
+        <form class="inline-form category-active-form" method="post" action="/settings/categories/{{ category.id }}">
+            <label class="field-label"><input type="hidden" name="active" value="false"><input type="checkbox"
+                    name="active" value="true" data-auto-submit {% if category.active %}checked{% endif %}>
+                Visible</label>
+        </form>
+        <form class="category-row-actions">
+            <button class="row-action row-action-delete" type="button"
+                data-settings-delete data-settings-delete-url="/settings/categories/{{ category.id }}/delete"
+                data-settings-delete-name="{{ category.name }}" aria-label="Delete {{ category.name }}"
+                title="Delete category">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5" />
+                </svg>
+            </button>
+        </form>
+    </div>
+    {% else %}
+    <div class="empty-state">No categories</div>
+    {% endfor %}
+</section>
+<dialog id="settings-delete-dialog" class="settings-delete-dialog" aria-labelledby="settings-delete-title">
+    <div class="form-section">
+        <h2 id="settings-delete-title">Delete settings item?</h2>
+        <p>Delete <strong data-settings-delete-name></strong>?</p>
+        <p class="table-secondary">Referenced financial records remain protected. This action must be confirmed by the server.</p>
+        <form method="post" data-settings-delete-form>
+            <div class="toolbar">
+                <button class="button button-secondary" type="button" data-settings-delete-cancel>Cancel</button>
+                <button class="button button-danger" type="submit">Delete</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+{% endblock %}

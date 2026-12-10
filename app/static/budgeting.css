@@ -1,0 +1,690 @@
+.content-budgeting {
+    overflow-x: clip;
+}
+
+.budgeting-page-heading {
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 16px;
+}
+
+.budgeting-page-heading .page-subtitle {
+    max-width: 680px;
+}
+
+.selected-cycle-summary {
+    display: grid;
+    min-width: 280px;
+    max-width: 390px;
+    gap: 3px;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--forest);
+    background: var(--surface);
+}
+
+.selected-cycle-summary strong {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.selected-cycle-summary > span:last-child {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.selected-cycle-label {
+    color: var(--forest);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.cycle-control-strip {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.cycle-control-strip .cycle-config-disclosure {
+    flex: 1 1 560px;
+    min-width: 0;
+    margin: 0;
+}
+
+.cycle-control-strip .next-cycle-create {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.cycle-control-strip .next-cycle-create[open] {
+    flex-basis: 100%;
+}
+
+.cycle-control-strip .next-cycle-create > summary {
+    min-height: 36px;
+}
+
+.cycle-control-strip .cycle-settings-surface {
+    padding: 12px 14px;
+}
+
+.cycle-control-strip .next-cycle-form {
+    grid-template-columns: minmax(220px, 1fr) minmax(250px, 1fr) max-content;
+    margin-top: 8px;
+}
+
+.cycle-planning-experience {
+    display: grid;
+    gap: 12px;
+    margin: 0 0 22px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.budgeting-summary,
+.budgeting-plan-section {
+    min-width: 0;
+    padding: 14px 16px 16px;
+}
+
+.budgeting-summary {
+    border-top: 3px solid var(--forest);
+}
+
+.budgeting-summary .cycle-summary-heading {
+    align-items: center;
+    margin: 0 0 10px;
+}
+
+.budgeting-summary .cycle-summary-heading h2 {
+    margin: 0 0 2px;
+}
+
+.plan-kpi-grid {
+    margin: 0;
+    box-shadow: none;
+}
+
+.plan-kpi-grid .kpi {
+    padding: 12px 14px;
+}
+
+.plan-kpi-grid .kpi-value {
+    margin-top: 6px;
+    font-size: clamp(16px, 1.5vw, 21px);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.budgeting-plan-section > .cycle-section-heading {
+    align-items: center;
+    margin: 0 0 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.budgeting-plan-section > .cycle-section-heading h2 {
+    margin: 0 0 3px;
+}
+
+.plan-edit-action,
+.savings-plan-edit-action {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+}
+
+.plan-edit-action svg,
+.savings-plan-edit-action svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+}
+
+.plan-category-header,
+.plan-category-card {
+    grid-template-columns: minmax(220px, 1fr) minmax(170px, 220px) 140px 140px;
+}
+
+.plan-category-header {
+    padding: 7px 8px;
+    background: #f8faf7;
+}
+
+.plan-category-card {
+    padding: 8px;
+}
+
+.plan-category-planned .money-input {
+    min-height: 36px;
+}
+
+.plan-category-planned input {
+    min-height: 34px;
+    padding-right: 8px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.plan-category-planned .money-input > span,
+.goal-metric-grid .money-input > span {
+    color: #52615b;
+}
+
+.money-input:hover {
+    border-color: #9fb3a8;
+}
+
+.money-input:focus-within {
+    border-color: var(--forest);
+    outline: 2px solid rgb(23 78 67 / 18%);
+}
+
+.cycle-plan-save-row {
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+}
+
+.cycle-plan-save-row .button {
+    min-width: 132px;
+}
+
+.goal-create-disclosure {
+    margin: 0 0 12px;
+}
+
+.goal-create-disclosure .goal-create-surface {
+    box-shadow: none;
+}
+
+.savings-goal-card {
+    margin: 0 0 10px;
+    padding: 13px 14px;
+    border: 1px solid #dce4df;
+    border-left: 3px solid #85a83c;
+    box-shadow: none;
+}
+
+.savings-goal-card:last-child {
+    margin-bottom: 0;
+}
+
+.savings-goal-heading {
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.savings-goal-heading h3 {
+    margin: 0 0 2px;
+    font-size: 13px;
+}
+
+.goal-metric-groups {
+    gap: 16px;
+}
+
+.goal-metric-group {
+    min-width: 0;
+    padding: 10px 12px;
+    background: #f8faf7;
+}
+
+.goal-metric-grid {
+    align-items: start;
+}
+
+.goal-metric-grid strong {
+    font-size: 13px;
+}
+
+.goal-metric-grid .money-input {
+    min-height: 38px;
+}
+
+.goal-metric-grid .money-input input {
+    min-height: 36px;
+    padding-right: 8px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.budgeting-plan-section .empty-state {
+    padding: 22px 14px;
+    border: 1px dashed #cbd6d0;
+    background: #f8faf7;
+}
+
+.budgeting-plan-section .empty-state p {
+    margin: 5px auto;
+    max-width: 560px;
+}
+
+.budgeting-plan-section .empty-state form,
+.budgeting-plan-section .empty-state .button {
+    margin-top: 10px;
+}
+
+.budget-period-delete-reason {
+    display: block;
+    max-width: 94px;
+    line-height: 1.2;
+    white-space: normal;
+}
+
+.budget-period-card dd {
+    text-align: right;
+}
+
+.spending-overview-header,
+[data-spending-overview-row] {
+    grid-template-columns: minmax(180px, 1.35fr) minmax(130px, 1fr) minmax(105px, .8fr) minmax(105px, .8fr) minmax(125px, 1fr) max-content;
+}
+
+[data-spending-overview-row][data-selected] {
+    background: #f3f8f1;
+}
+
+.button-compact {
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 10px;
+}
+
+.category-allocation-form {
+    display: grid;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--forest);
+    background: #f8faf7;
+}
+
+.category-selector-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 360px) minmax(0, 1fr);
+    align-items: end;
+    gap: 12px;
+}
+
+.category-selector-row .table-secondary {
+    margin-bottom: 8px;
+}
+
+.parent-plan-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.25fr) minmax(130px, .75fr) minmax(130px, .75fr);
+    gap: 10px;
+}
+
+.parent-plan-total {
+    display: grid;
+    align-content: center;
+    gap: 4px;
+    min-height: 62px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.parent-plan-total span {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.parent-plan-total strong {
+    text-align: right;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+}
+
+.child-allocation-editor {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+.child-allocation-heading h3,
+.child-allocation-heading p {
+    margin: 0;
+}
+
+.child-allocation-heading p {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.child-allocation-list {
+    display: grid;
+    gap: 0;
+    margin-top: 9px;
+}
+
+.child-allocation-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) minmax(170px, 220px) minmax(190px, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid #e7ede8;
+}
+
+.child-allocation-row label {
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.child-allocation-row .table-secondary {
+    margin: 0;
+}
+
+.compact-empty-state {
+    margin-top: 8px;
+    padding: 16px;
+}
+
+.goal-submit-row,
+.goal-edit-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.goal-edit-actions {
+    grid-column: 1 / -1;
+}
+
+.goal-no-cycle {
+    display: grid;
+    gap: 4px;
+    padding: 10px 0;
+}
+
+.goal-no-cycle strong {
+    color: var(--ink);
+    font-size: 12px;
+}
+
+.goal-no-cycle span {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+@media (max-width: 980px) {
+    .spending-overview-header {
+        display: none;
+    }
+
+    [data-spending-overview-row] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 11px 4px;
+    }
+
+    [data-spending-overview-row] .plan-category-name,
+    [data-spending-overview-row] .plan-category-remaining,
+    [data-spending-overview-row] > div:last-child {
+        grid-column: 1 / -1;
+    }
+
+    [data-spending-overview-row] > div:last-child .button {
+        width: 100%;
+    }
+
+    .child-allocation-row {
+        grid-template-columns: minmax(140px, 1fr) minmax(160px, 220px);
+    }
+
+    .child-allocation-row .table-secondary {
+        grid-column: 1 / -1;
+    }
+
+    .cycle-control-strip .next-cycle-form {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .cycle-control-strip .next-cycle-actions {
+        grid-column: 1 / -1;
+    }
+
+    .plan-category-header {
+        display: none;
+    }
+
+    .plan-category-card {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px 14px;
+        padding: 11px 4px;
+    }
+
+    .plan-category-name {
+        grid-column: 1 / -1;
+    }
+
+    .plan-mobile-label {
+        display: block;
+    }
+
+    .plan-category-planned,
+    .plan-category-actual,
+    .plan-category-remaining {
+        text-align: left;
+    }
+
+    .plan-category-remaining {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 700px) {
+    .category-selector-row,
+    .parent-plan-grid,
+    .child-allocation-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .category-selector-row .table-secondary,
+    .child-allocation-row .table-secondary {
+        grid-column: auto;
+    }
+
+    .parent-plan-total strong {
+        text-align: left;
+    }
+
+    .budgeting-page-heading {
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .selected-cycle-summary {
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+    }
+
+    .cycle-control-strip {
+        gap: 10px;
+    }
+
+    .cycle-control-strip .cycle-config-disclosure,
+    .cycle-control-strip .next-cycle-create,
+    .cycle-control-strip .next-cycle-create > summary {
+        width: 100%;
+        flex-basis: 100%;
+    }
+
+    .cycle-control-strip .cycle-settings-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cycle-control-strip .cycle-settings-form > button,
+    .cycle-control-strip .next-cycle-form {
+        grid-column: auto;
+    }
+
+    .cycle-control-strip .next-cycle-form {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 12px;
+    }
+
+    .cycle-control-strip .next-cycle-actions {
+        grid-column: auto;
+        width: 100%;
+    }
+
+    .cycle-control-strip .next-cycle-actions .button {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .cycle-planning-experience {
+        gap: 10px;
+    }
+
+    .budgeting-summary,
+    .budgeting-plan-section {
+        padding: 12px;
+    }
+
+    .budgeting-summary .cycle-summary-heading,
+    .budgeting-plan-section > .cycle-section-heading {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 9px;
+    }
+
+    .plan-edit-action,
+    .savings-plan-edit-action {
+        width: 100%;
+    }
+
+    .plan-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .plan-kpi-grid .kpi {
+        padding: 11px 10px;
+    }
+
+    .plan-kpi-grid .kpi:last-child {
+        grid-column: 1 / -1;
+        border-top: 1px solid var(--line);
+    }
+
+    .plan-kpi-grid .kpi:nth-child(2) {
+        border-right: 0;
+    }
+
+    .plan-kpi-grid .kpi-value {
+        font-size: 15px;
+        text-align: left;
+    }
+
+    .plan-category-card {
+        gap: 10px;
+        padding: 12px 0;
+    }
+
+    .plan-category-planned,
+    .plan-category-actual {
+        min-width: 0;
+    }
+
+    .plan-category-actual strong,
+    .plan-category-remaining strong {
+        overflow-wrap: anywhere;
+    }
+
+    .cycle-plan-save-row {
+        align-items: stretch;
+        flex-direction: column-reverse;
+    }
+
+    .cycle-plan-save-row .button {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .goal-metric-groups {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .goal-cycle-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .goal-cycle-metrics > div:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .savings-goal-card {
+        padding: 12px;
+    }
+
+    .savings-goal-heading {
+        align-items: stretch;
+    }
+
+    .savings-goal-actions {
+        justify-content: space-between;
+    }
+
+    .goal-submit-row,
+    .goal-edit-actions {
+        align-items: stretch;
+        flex-direction: column-reverse;
+    }
+
+    .goal-submit-row .button,
+    .goal-edit-actions .button {
+        width: 100%;
+    }
+}
+
+@media (max-width: 420px) {
+    .plan-kpi-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .plan-kpi-grid .kpi,
+    .plan-kpi-grid .kpi:last-child {
+        grid-column: auto;
+        border-top: 0;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .plan-kpi-grid .kpi:last-child {
+        border-bottom: 0;
+    }
+
+    .plan-category-card,
+    .goal-long-term-metrics,
+    .goal-cycle-metrics {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .plan-category-remaining,
+    .goal-cycle-metrics > div:last-child {
+        grid-column: auto;
+    }
+}

@@ -1,0 +1,853 @@
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload, sessionmaker
+
+from app.db import SessionLocal
+from app.models.domain import (
+    Account,
+    AccountKind,
+    AccountMovement,
+    AssetValuation,
+    BudgetConfig,
+    BudgetCycleType,
+    BudgetPeriod,
+    Category,
+    SavingsGoal,
+    Transaction,
+    TransactionItem,
+)
+
+
+class KPIQueryError(ValueError):
+    pass
+
+
+CASH_FLOW_MONTH_NAMES = (
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+)
+
+
+def _shift_month(value: date, offset: int) -> date:
+    month_index = value.year * 12 + value.month - 1 + offset
+    year, month_zero = divmod(month_index, 12)
+    return date(year, month_zero + 1, 1)
+
+
+def get_cash_flow_months(
+    *,
+    as_of: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+
+    buckets = []
+    for offset in range(-5, 1):
+        month_start = _shift_month(as_of, offset)
+        next_month = _shift_month(month_start, 1)
+        month_end = next_month
+        buckets.append(
+            {
+                "month_key": month_start.strftime("%Y-%m"),
+                "month_label": f"{CASH_FLOW_MONTH_NAMES[month_start.month - 1]} {month_start.year}",
+                "start_date": month_start,
+                "end_date": next_month,
+            }
+        )
+
+    with session_factory() as db:
+        for bucket in buckets:
+            income = db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(
+                    Transaction.tx_type == "INCOME",
+                    Transaction.tx_date >= bucket["start_date"],
+                    Transaction.tx_date < bucket["end_date"],
+                )
+            )
+            expense = db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(
+                    Transaction.tx_type == "EXPENSE",
+                    Transaction.tx_date >= bucket["start_date"],
+                    Transaction.tx_date < bucket["end_date"],
+                )
+            )
+            net_cash_flow = db.scalar(
+                select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+                .join(Transaction, Transaction.id == AccountMovement.transaction_id)
+                .join(Account, Account.id == AccountMovement.account_id)
+                .where(
+                    Account.kind == AccountKind.ASSET,
+                    Transaction.tx_date >= bucket["start_date"],
+                    Transaction.tx_date < bucket["end_date"],
+                )
+            )
+            bucket["income"] = income
+            bucket["expense"] = expense
+            bucket["net"] = net_cash_flow
+            bucket.pop("start_date")
+            bucket.pop("end_date")
+
+    relevant_values = [
+        abs(value)
+        for bucket in buckets
+        for value in (bucket["income"], bucket["expense"], bucket["net"])
+    ]
+    common_scale = max(relevant_values, default=0)
+
+    for bucket in buckets:
+        def visual_percent(value: int) -> float:
+            if common_scale <= 0 or not isinstance(value, (int, float)):
+                return 0.0
+            if value <= 0:
+                return 0.0
+            percent = round(abs(value) * 100 / common_scale, 2)
+            return max(0.0, min(100.0, percent))
+
+        bucket["income_percent"] = visual_percent(bucket["income"])
+        bucket["expense_percent"] = visual_percent(bucket["expense"])
+        bucket["net_percent"] = visual_percent(abs(bucket["net"]))
+        bucket["net_state"] = (
+            "positive" if bucket["net"] > 0
+            else "negative" if bucket["net"] < 0
+            else "zero"
+        )
+
+    return {
+        "months": buckets,
+        "common_scale": common_scale,
+    }
+
+
+def get_spending_insights(
+    *,
+    as_of: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+
+    start_date = date(as_of.year, as_of.month, 1)
+    end_date = as_of + timedelta(days=1)
+
+    with session_factory() as db:
+        items = db.scalars(
+            select(TransactionItem)
+            .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+            .join(Category, Category.id == TransactionItem.category_id)
+            .options(
+                selectinload(TransactionItem.category).selectinload(Category.parent)
+            )
+            .where(
+                Transaction.tx_type == "EXPENSE",
+                Transaction.tx_date >= start_date,
+                Transaction.tx_date < end_date,
+            )
+        ).all()
+
+    parent_totals: dict[int, dict] = {}
+    for item in items:
+        category = item.category
+        parent = category.parent if category.parent_category_id is not None else category
+        parent_id = parent.id
+        if parent_id not in parent_totals:
+            parent_totals[parent_id] = {
+                "id": parent_id,
+                "name": parent.name,
+                "amount": 0,
+                "children": {},
+            }
+        parent_totals[parent_id]["amount"] += item.amount
+
+        if category.parent_category_id is not None:
+            children = parent_totals[parent_id]["children"]
+            if category.id not in children:
+                children[category.id] = {
+                    "id": category.id,
+                    "name": category.name,
+                    "amount": 0,
+                }
+            children[category.id]["amount"] += item.amount
+
+    total_expense = sum(parent["amount"] for parent in parent_totals.values())
+    categories = []
+    for parent in parent_totals.values():
+        children = list(parent["children"].values())
+        children.sort(key=lambda item: (-item["amount"], item["name"].casefold(), item["id"]))
+        percentage = (
+            round(parent["amount"] * 100 / total_expense, 2)
+            if total_expense > 0
+            else 0.0
+        )
+        categories.append(
+            {
+                "id": parent["id"],
+                "name": parent["name"],
+                "amount": parent["amount"],
+                "percentage": percentage,
+                "width_percent": (
+                    round(parent["amount"] * 100 / max(
+                        (row["amount"] for row in parent_totals.values()),
+                        default=0,
+                    ), 2)
+                    if parent["amount"] > 0
+                    else 0.0
+                ),
+                "children": children,
+            }
+        )
+
+    categories.sort(
+        key=lambda item: (-item["amount"], item["name"].casefold(), item["id"])
+    )
+    top_category = categories[0] if categories else None
+
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "total_expense": total_expense,
+        "top_category": top_category,
+        "categories": categories,
+        "is_empty": total_expense == 0,
+    }
+
+
+def get_financial_health(
+    *,
+    as_of: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+
+    kpis = get_kpis(as_of=as_of, session_factory=session_factory)
+    surplus = kpis.income - kpis.expense
+    if kpis.income > 0:
+        surplus_rate = round(surplus * 100 / kpis.income, 2)
+        surplus_status = "POSITIVE" if surplus > 0 else "NEGATIVE" if surplus < 0 else "NEUTRAL"
+    else:
+        surplus_rate = None
+        surplus_status = "NEUTRAL"
+
+    if kpis.net_cash_flow > 0:
+        cash_flow_status = "POSITIVE"
+    elif kpis.net_cash_flow < 0:
+        cash_flow_status = "NEGATIVE"
+    else:
+        cash_flow_status = "NEUTRAL"
+
+    goals = []
+    with session_factory() as db:
+        goal_rows = db.scalars(
+            select(SavingsGoal)
+            .where(SavingsGoal.active.is_(True))
+            .order_by(func.lower(SavingsGoal.name), SavingsGoal.id)
+        ).all()
+        for goal in goal_rows:
+            account = db.get(Account, goal.account_id)
+            movement_total = db.scalar(
+                select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+                .where(AccountMovement.account_id == goal.account_id)
+            ) or 0
+            current = (account.opening_balance + movement_total) if account is not None else 0
+            target = goal.target_amount
+            if target > 0:
+                progress = round(current * 100 / target, 2)
+                progress_status = "COMPLETED" if current >= target else "IN_PROGRESS"
+                width_percent = max(0.0, min(100.0, progress))
+            else:
+                progress = None
+                progress_status = "NEUTRAL"
+                width_percent = 0.0
+            remaining = max(target - current, 0) if target > 0 else 0
+            goals.append({
+                "id": goal.id,
+                "name": goal.name,
+                "current": current,
+                "target": target,
+                "remaining": remaining,
+                "progress": progress,
+                "width_percent": width_percent,
+                "status": progress_status,
+            })
+
+    budget_summary = {
+        "healthy": 0,
+        "approaching_limit": 0,
+        "over_budget": 0,
+        "neutral": 0,
+    }
+    from app.services.planning import get_budget_health
+
+    with session_factory() as db:
+        period = db.scalar(
+            select(BudgetPeriod)
+            .where(
+                BudgetPeriod.start_date <= as_of,
+                BudgetPeriod.end_date >= as_of,
+            )
+            .order_by(BudgetPeriod.start_date.desc(), BudgetPeriod.id.desc())
+            .limit(1)
+        )
+    if period is not None:
+        health = get_budget_health(period.id, session_factory=session_factory)
+        for parent in health["parents"]:
+            status = parent["health_status"].lower()
+            if status in budget_summary:
+                budget_summary[status] += 1
+
+    goal_summary = {
+        "count": len(goals),
+        "completed": sum(goal["status"] == "COMPLETED" for goal in goals),
+        "in_progress": sum(goal["status"] == "IN_PROGRESS" for goal in goals),
+    }
+
+    return {
+        "income": kpis.income,
+        "expense": kpis.expense,
+        "surplus": surplus,
+        "surplus_rate": surplus_rate,
+        "surplus_status": surplus_status,
+        "cash_flow_status": cash_flow_status,
+        "budget_summary": budget_summary,
+        "goals": goals,
+        "goal_summary": goal_summary,
+    }
+
+
+def _payday_start(year: int, month: int, anchor: int) -> date:
+    import calendar
+    return date(year, month, min(anchor, calendar.monthrange(year, month)[1]))
+
+
+def get_expense_funding_analytics(
+    *,
+    start_date: date,
+    end_date: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    if start_date > end_date:
+        raise KPIQueryError("Reporting start date must not be after end date")
+
+    aggregate = {
+        "cash_debit_amount": 0,
+        "credit_card_amount": 0,
+        "paylater_amount": 0,
+        "other_debt_amount": 0,
+        "unknown_amount": 0,
+        "total_expense": 0,
+    }
+    transactions = []
+
+    with session_factory() as db:
+        expense_transactions = db.scalars(
+            select(Transaction)
+            .where(
+                Transaction.tx_type == "EXPENSE",
+                Transaction.tx_date >= start_date,
+                Transaction.tx_date < end_date,
+            )
+            .order_by(Transaction.tx_date, Transaction.id)
+        ).all()
+
+        for transaction in expense_transactions:
+            expense_total = db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .where(TransactionItem.transaction_id == transaction.id)
+            ) or 0
+
+            movements = db.execute(
+                select(Account.subtype, Account.kind, AccountMovement.balance_delta)
+                .join(AccountMovement, AccountMovement.account_id == Account.id)
+                .where(AccountMovement.transaction_id == transaction.id)
+            ).all()
+
+            cash = 0
+            credit = 0
+            paylater = 0
+            other_debt = 0
+            unknown = 0
+
+            classified = 0
+            for subtype, kind, balance_delta in movements:
+                if kind is AccountKind.ASSET and balance_delta < 0:
+                    amount = abs(balance_delta)
+                    cash += amount
+                    classified += amount
+                elif kind is AccountKind.LIABILITY and balance_delta > 0:
+                    if subtype.upper() == "CREDIT_CARD":
+                        amount = balance_delta
+                        credit += amount
+                        classified += amount
+                    elif subtype.upper() == "PAYLATER":
+                        amount = balance_delta
+                        paylater += amount
+                        classified += amount
+                    else:
+                        amount = balance_delta
+                        other_debt += amount
+                        classified += amount
+
+            if classified < expense_total:
+                unknown += expense_total - classified
+            elif classified > expense_total:
+                unknown += 0
+
+            if credit > 0 and cash > 0:
+                funding_class = "MIXED_FUNDING"
+            elif paylater > 0 and cash > 0:
+                funding_class = "MIXED_FUNDING"
+            elif other_debt > 0 and cash > 0:
+                funding_class = "MIXED_FUNDING"
+            elif credit > 0:
+                funding_class = "CREDIT_CARD_FUNDED"
+            elif paylater > 0:
+                funding_class = "PAYLATER_FUNDED"
+            elif other_debt > 0:
+                funding_class = "OTHER_DEBT_FUNDED"
+            elif cash > 0 and classified == expense_total:
+                funding_class = "CASH_DEBIT_FUNDED"
+            elif unknown > 0:
+                funding_class = "UNKNOWN"
+            else:
+                funding_class = "UNKNOWN"
+
+            transactions.append({
+                "transaction_id": transaction.id,
+                "tx_date": transaction.tx_date,
+                "expense_total": expense_total,
+                "funding_class": funding_class,
+                "cash_debit_amount": cash,
+                "credit_card_amount": credit,
+                "paylater_amount": paylater,
+                "other_debt_amount": other_debt,
+                "unknown_amount": unknown,
+            })
+
+            aggregate["cash_debit_amount"] += cash
+            aggregate["credit_card_amount"] += credit
+            aggregate["paylater_amount"] += paylater
+            aggregate["other_debt_amount"] += other_debt
+            aggregate["unknown_amount"] += unknown
+            aggregate["total_expense"] += expense_total
+
+    component_total = (
+        aggregate["cash_debit_amount"]
+        + aggregate["credit_card_amount"]
+        + aggregate["paylater_amount"]
+        + aggregate["other_debt_amount"]
+        + aggregate["unknown_amount"]
+    )
+    if component_total != aggregate["total_expense"]:
+        raise KPIQueryError(
+            "Funding components do not reconcile to tracked Expense"
+        )
+
+    credit_funded_amount = (
+        aggregate["credit_card_amount"]
+        + aggregate["paylater_amount"]
+        + aggregate["other_debt_amount"]
+    )
+    aggregate["credit_funded_amount"] = credit_funded_amount
+    aggregate["credit_funded_percent"] = (
+        round(credit_funded_amount * 100 / aggregate["total_expense"], 2)
+        if aggregate["total_expense"] > 0
+        else None
+    )
+
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "transactions": transactions,
+        **aggregate,
+    }
+
+
+def get_financial_position(
+    *,
+    as_of: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+
+    asset_accounts = []
+    liability_accounts = []
+    tracked_assets = 0
+    tracked_liabilities = 0
+    available_balance = 0
+
+    with session_factory() as db:
+        accounts = db.scalars(
+            select(Account)
+            .where(Account.opening_date <= as_of)
+            .order_by(Account.name, Account.id)
+        ).all()
+
+        for account in accounts:
+            movements = db.scalar(
+                select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+                .join(Transaction, Transaction.id == AccountMovement.transaction_id)
+                .where(
+                    AccountMovement.account_id == account.id,
+                    Transaction.tx_date <= as_of,
+                )
+            ) or 0
+            balance = account.opening_balance + movements
+
+            if account.kind is AccountKind.ASSET:
+                valuation = db.scalar(
+                    select(AssetValuation)
+                    .where(
+                        AssetValuation.account_id == account.id,
+                        AssetValuation.valuation_date <= as_of,
+                    )
+                    .order_by(
+                        AssetValuation.valuation_date.desc(),
+                        AssetValuation.id.desc(),
+                    )
+                    .limit(1)
+                )
+                if valuation is not None:
+                    balance = valuation.value
+                if account.active:
+                    tracked_assets += balance
+                    liquid = account.subtype.upper() in {
+                        "CASH",
+                        "CHECKING",
+                        "E_WALLET",
+                        "BANK",
+                    }
+                    if not account.is_reserved and liquid:
+                        available_balance += balance
+                asset_accounts.append({
+                    "account_id": account.id,
+                    "name": account.name,
+                    "kind": account.kind.value,
+                    "subtype": account.subtype,
+                    "balance_as_of": balance,
+                    "active": account.active,
+                    "reserved": account.is_reserved,
+                })
+            else:
+                if balance < 0:
+                    raise KPIQueryError(
+                        f"Invalid negative liability balance for {account.name}"
+                    )
+                if account.active:
+                    tracked_liabilities += balance
+                liability_accounts.append({
+                    "account_id": account.id,
+                    "name": account.name,
+                    "kind": account.kind.value,
+                    "subtype": account.subtype,
+                    "balance_as_of": balance,
+                    "active": account.active,
+                    "reserved": account.is_reserved,
+                })
+
+    tracked_net_worth = tracked_assets - tracked_liabilities
+    return {
+        "as_of": as_of,
+        "available_balance": available_balance,
+        "tracked_assets": tracked_assets,
+        "tracked_liabilities": tracked_liabilities,
+        "tracked_net_worth": tracked_net_worth,
+        "asset_accounts": asset_accounts,
+        "liability_accounts": liability_accounts,
+    }
+
+
+def get_pay_cycle_trend(
+    *,
+    as_of: date,
+    mode: str = "CALENDAR_MONTH",
+    cycle_count: int = 6,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+    if cycle_count not in (3, 6, 12):
+        raise KPIQueryError("Cycle count must be 3, 6, or 12")
+
+    if mode not in ("PAY_CYCLE", "CALENDAR_MONTH"):
+        raise KPIQueryError("Unsupported cash-flow mode")
+
+    with session_factory() as db:
+        config = db.get(BudgetConfig, 1)
+
+    if mode == "PAY_CYCLE":
+        anchor = config.payday_anchor if config is not None else None
+        if config is None or config.cycle_type is not BudgetCycleType.PAYDAY or anchor is None:
+            mode = "CALENDAR_MONTH"
+            anchor = None
+
+    buckets = []
+    for offset in range(-(cycle_count - 1), 1):
+        if mode == "CALENDAR_MONTH":
+            month_start = _shift_month(as_of, offset)
+            period_start = month_start
+            period_end = _shift_month(month_start, 1)
+            label = period_start.strftime("%b %Y")
+            month_key = period_start.strftime("%Y-%m")
+        else:
+            current_start = _payday_start(as_of.year, as_of.month, anchor)
+            if as_of < current_start:
+                previous = _shift_month(as_of, -1)
+                current_start = _payday_start(previous.year, previous.month, anchor)
+            absolute_end = current_start.year * 12 + current_start.month - 1
+            absolute_end += -(offset)
+            end_year, end_month_zero = divmod(absolute_end, 12)
+            period_end = _payday_start(end_year, end_month_zero + 1, anchor)
+            previous_absolute = absolute_end - 1
+            start_year, start_month_zero = divmod(previous_absolute, 12)
+            period_start = _payday_start(start_year, start_month_zero + 1, anchor)
+            month_key = period_start.strftime("%Y-%m")
+            label = f"{period_start.strftime('%d %b')} - {period_end.strftime('%d %b %Y')}"
+
+        with session_factory() as db:
+            income = db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(
+                    Transaction.tx_type == "INCOME",
+                    Transaction.tx_date >= period_start,
+                    Transaction.tx_date < period_end,
+                )
+            )
+            expense = db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(
+                    Transaction.tx_type == "EXPENSE",
+                    Transaction.tx_date >= period_start,
+                    Transaction.tx_date < period_end,
+                )
+            )
+            net_asset_cash_flow = db.scalar(
+                select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+                .join(Transaction, Transaction.id == AccountMovement.transaction_id)
+                .join(Account, Account.id == AccountMovement.account_id)
+                .where(
+                    Account.kind == AccountKind.ASSET,
+                    Transaction.tx_date >= period_start,
+                    Transaction.tx_date < period_end,
+                )
+            )
+            liability_change = db.scalar(
+                select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+                .join(Transaction, Transaction.id == AccountMovement.transaction_id)
+                .join(Account, Account.id == AccountMovement.account_id)
+                .where(
+                    Account.kind == AccountKind.LIABILITY,
+                    Transaction.tx_date >= period_start,
+                    Transaction.tx_date < period_end,
+                    Transaction.tx_type != "BALANCE_CORRECTION",
+                )
+            )
+
+        surplus = income - expense
+        surplus_rate = round(surplus * 100 / income, 2) if income > 0 else None
+        buckets.append({
+            "mode": mode,
+            "period_start": period_start,
+            "period_end_exclusive": period_end,
+            "month_key": month_key,
+            "label": label,
+            "income": income,
+            "expense": expense,
+            "surplus": surplus,
+            "surplus_rate": surplus_rate,
+            "net_asset_cash_flow": net_asset_cash_flow,
+            "liability_change": liability_change,
+            "debt_repayment_cash_outflow": 0,
+        })
+
+    return {
+        "mode": mode,
+        "cycle_count": cycle_count,
+        "as_of": as_of,
+        "buckets": buckets,
+    }
+
+
+@dataclass(frozen=True)
+class KPIResult:
+    net_worth: int
+    cashflow: int
+    spending: int
+    available_money: int
+    available_balance: int = 0
+    income: int = 0
+    expense: int = 0
+    net_cash_flow: int = 0
+
+
+def get_account_balance(
+    account_id: int,
+    *,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> int:
+    with session_factory() as db:
+        account = db.get(Account, account_id)
+        if account is None:
+            raise KPIQueryError("Account does not exist")
+        movement_total = db.scalar(
+            select(func.coalesce(func.sum(AccountMovement.balance_delta), 0)).where(
+                AccountMovement.account_id == account_id
+            )
+        )
+        return account.opening_balance + movement_total
+
+
+def get_account_balances(
+    *,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> list[dict]:
+    with session_factory() as db:
+        accounts = db.scalars(
+            select(Account).where(
+                Account.active.is_(True),
+                Account.kind == AccountKind.ASSET,
+                Account.is_reserved.is_(False),
+            )
+        ).all()
+        if accounts:
+            movement_totals = dict(
+                db.execute(
+                    select(
+                        AccountMovement.account_id,
+                        func.coalesce(func.sum(AccountMovement.balance_delta), 0),
+                    ).where(
+                        AccountMovement.account_id.in_([account.id for account in accounts])
+                    ).group_by(AccountMovement.account_id)
+                ).all()
+            )
+        else:
+            movement_totals = {}
+
+    balances = [
+        {
+            "id": account.id,
+            "name": account.name,
+            "kind": account.kind.value,
+            "is_reserved": account.is_reserved,
+            "active": account.active,
+            "current_balance": account.opening_balance
+            + movement_totals.get(account.id, 0),
+        }
+        for account in accounts
+    ]
+    balances.sort(key=lambda item: (-item["current_balance"], item["name"].casefold(), item["id"]))
+
+    max_absolute_balance = max(
+        (abs(item["current_balance"]) for item in balances),
+        default=0,
+    )
+    for item in balances:
+        balance = item["current_balance"]
+        item["width_percent"] = (
+            round(abs(balance) * 100 / max_absolute_balance, 2)
+            if balance != 0 and max_absolute_balance > 0
+            else 0
+        )
+        item["balance_state"] = (
+            "positive" if balance > 0
+            else "negative" if balance < 0
+            else "zero"
+        )
+    return balances
+
+
+def get_kpis(
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    as_of: date | None = None,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> KPIResult:
+    if as_of is not None:
+        start_date = date(as_of.year, as_of.month, 1)
+        end_date = as_of
+    if start_date is None or end_date is None:
+        raise KPIQueryError("Reporting start and end dates are required")
+    if start_date > end_date:
+        raise KPIQueryError("Reporting start date must not be after end date")
+
+    with session_factory() as db:
+        accounts = db.scalars(select(Account)).all()
+        movement_totals = dict(
+            db.execute(
+                select(
+                    AccountMovement.account_id,
+                    func.coalesce(func.sum(AccountMovement.balance_delta), 0),
+                ).group_by(AccountMovement.account_id)
+            ).all()
+        )
+
+        net_worth = 0
+        available_money = 0
+        for account in accounts:
+            balance = account.opening_balance + movement_totals.get(account.id, 0)
+            if account.kind is AccountKind.ASSET:
+                net_worth += balance
+                if account.active and not account.is_reserved:
+                    available_money += balance
+            else:
+                net_worth -= balance
+
+        spending = db.scalar(
+            select(func.coalesce(func.sum(TransactionItem.amount), 0))
+            .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+            .where(
+                Transaction.tx_type == "EXPENSE",
+                Transaction.tx_date >= start_date,
+                Transaction.tx_date <= end_date,
+            )
+        )
+        income = db.scalar(
+            select(func.coalesce(func.sum(TransactionItem.amount), 0))
+            .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+            .where(
+                Transaction.tx_type == "INCOME",
+                Transaction.tx_date >= start_date,
+                Transaction.tx_date <= end_date,
+            )
+        )
+        cashflow = db.scalar(
+            select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+            .join(Transaction, Transaction.id == AccountMovement.transaction_id)
+            .join(Account, Account.id == AccountMovement.account_id)
+            .where(
+                Account.kind == AccountKind.ASSET,
+                Transaction.tx_date >= start_date,
+                Transaction.tx_date <= end_date,
+            )
+        )
+
+    return KPIResult(
+        net_worth=net_worth,
+        cashflow=cashflow,
+        spending=spending,
+        available_money=available_money,
+        available_balance=available_money,
+        income=income,
+        expense=spending,
+        net_cash_flow=cashflow,
+    )
