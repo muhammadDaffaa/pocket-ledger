@@ -226,6 +226,38 @@ Until configured, the bot denies all updates.
 - DEV SHA unchanged
 - Production SHA unchanged
 - TEST SHA unchanged
+
+## TGB-04 - Read-Only Financial Features
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** FastAPI TEST read-only account, balance, history, detail, and monthly summary
+
+### Changed files
+
+- `features/telegram/read_api.py`
+- `features/telegram/menu.py`
+- `features/telegram/test_read_api.py`
+- Telegram development activity documentation
+
+### Validation
+
+- TEST `/api/v1/accounts`: empty collection, safe rendering
+- TEST `/api/v1/transactions/history`: empty paginated result
+- TEST financial position: actual API contract supported
+- TEST monthly summary: actual analytics contracts supported
+- Transaction detail: existing `/api/v1/transactions/{id}` contract
+- Telegram-side balance calculation: NONE
+- Financial mutation: NONE
+- Focused Telegram tests: `14 passed`
+- Backend full pytest: `271 passed`
+- Telegram Mini App typecheck/tests/build: PASS
+
+### Isolation
+
+- DEV SHA unchanged
+- Production SHA unchanged
+- TEST SHA unchanged
 - No financial operations were enabled
 
 ## TGB-03 - Interactive Menu

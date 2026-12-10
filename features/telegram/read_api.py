@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import os
+from datetime import date
+from typing import Any
+
+import httpx
+
+
+TEST_API_BASE_URL = os.getenv(
+    "POCKET_LEDGER_TEST_API_URL",
+    "http://127.0.0.1:8013",
+)
+
+
+async def _get(path: str) -> Any:
+    async with httpx.AsyncClient(
+        base_url=TEST_API_BASE_URL,
+        timeout=5.0,
+    ) as client:
+        response = await client.get(path)
+        response.raise_for_status()
+        return response.json()
+
+
+async def get_accounts() -> list[dict]:
+    payload = await _get("/api/v1/accounts")
+    return payload if isinstance(payload, list) else []
+
+
+async def get_financial_position(as_of: date | None = None) -> dict:
+    value = as_of or date.today()
+    payload = await _get(
+        f"/api/v1/analytics/financial-position?as_of={value.isoformat()}"
+    )
+    return payload if isinstance(payload, dict) else {}
+
+
+async def get_history(page_size: int = 10) -> dict:
+    payload = await _get(
+        f"/api/v1/transactions/history?page=1&page_size={page_size}"
+    )
+    return payload if isinstance(payload, dict) else {"items": [], "total": 0}
+
+
+async def get_transaction(transaction_id: int) -> dict:
+    payload = await _get(f"/api/v1/transactions/{transaction_id}")
+    return payload if isinstance(payload, dict) else {}
+
+
+async def get_monthly_summary(as_of: date | None = None) -> dict:
+    value = as_of or date.today()
+    start = value.replace(day=1)
+    cash_flow = await _get(
+        "/api/v1/analytics/cash-flow"
+        f"?as_of={value.isoformat()}&mode=CALENDAR_MONTH&cycles=3"
+    )
+    funding = await _get(
+        "/api/v1/analytics/funding"
+        f"?start_date={start.isoformat()}&end_date={value.isoformat()}"
+    )
+    classification = await _get(
+        "/api/v1/analytics/expense-classification"
+        f"?start_date={start.isoformat()}&end_date={value.isoformat()}"
+    )
+    return {
+        "cash_flow": cash_flow if isinstance(cash_flow, dict) else {},
+        "funding": funding if isinstance(funding, dict) else {},
+        "classification": classification if isinstance(classification, dict) else {},
+    }
