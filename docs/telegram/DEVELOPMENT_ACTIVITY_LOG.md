@@ -227,6 +227,115 @@ Until configured, the bot denies all updates.
 - Production SHA unchanged
 - TEST SHA unchanged
 
+## LIVE-01A - Runtime Inspection
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Scope:** Read-only runtime ownership and listener inspection
+
+- DEV FastAPI: `127.0.0.1:8012`, PID `869103`
+- TEST FastAPI: `127.0.0.1:8013`, PID `3322401`
+- Production: Docker container, loopback `127.0.0.1:8002`
+- No duplicate Telegram bot process found
+- DEV/TEST/Production health: `200`
+- TEST API terminal shell remained the existing known shell `846`
+
+## LIVE-01B - Telegram User Enrollment
+
+**Date:** 11 Dec 2026
+**Verdict:** HOLD
+**Scope:** Numeric-ID discovery and server-side allowlist readiness
+
+### Changes
+
+- Added private-chat `/whoami` identity-discovery command.
+- Added authorization tests for private/group/authorized/unauthorized behavior.
+- No Telegram bot process was started.
+- No credential or user ID was printed or logged.
+- No unknown user was auto-authorized.
+
+### Evidence
+
+- Authorization and Telegram suite: `27 passed`
+- Allowlist configuration: missing
+- Numeric allowlist ID count: `0`
+- DEV SHA unchanged
+- Production SHA unchanged
+
+### Hold reason
+
+A real numeric Telegram user ID was not supplied or discovered. The server
+allowlist remains deny-all. LIVE-02 is not authorized until the numeric ID
+is approved and configured.
+
+## LIVE-01B - Allowlist Resolution
+
+**Date:** 11 Dec 2026
+**Verdict:** HOLD
+**Scope:** Server-side Telegram numeric-ID allowlist
+
+### Exact configuration mechanism
+
+- Implementation: `features/telegram/authorization.py`
+- Loader: `load_allowed_user_ids()`
+- Environment variable: `TELEGRAM_ALLOWED_USER_IDS`
+- Private environment file: `.env.telegram.local`
+- Format: comma-separated digits, for example `123456,789012`
+- Authorization rule: private chat plus numeric ID membership
+- Missing or invalid values: deny-all
+
+### Resolution state
+
+No numeric Telegram user ID was supplied during this checkpoint.
+The environment file remains mode `600`, the allowlist remains unconfigured,
+and no user was auto-authorized.
+
+LIVE-02 remains blocked.
+
+## LIVE-01B Resume
+
+**Date:** 11 Dec 2026
+**Verdict:** HOLD
+**Scope:** Resume allowlist validation
+
+### Blocker
+
+The implementation expects `TELEGRAM_ALLOWED_USER_IDS` in
+`.env.telegram.local` or process environment.
+
+Observed:
+
+- `.env.telegram.local` exists and mode is `600`.
+- Private env keys do not contain `TELEGRAM_ALLOWED_USER_IDS`.
+- Process environment value is missing.
+- Numeric allowlist ID count: `0`.
+- Authorization tests: `27 passed`.
+- DEV/TEST/Production health: `200`.
+- No LIVE-02 bot process was started.
+
+No numeric ID was exposed or printed. The allowlist remains deny-all.
+
+## LIVE-01B Final Resolution
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Scope:** Private Telegram numeric-ID allowlist validation
+
+### Evidence
+
+- Environment file exists and mode is `600`.
+- `TELEGRAM_ALLOWED_USER_IDS` loads through `load_allowed_user_ids()`.
+- Numeric allowlist entries: loaded and numeric.
+- Authorized private user behavior: PASS
+- Unauthorized private numeric user behavior: PASS
+- Group access behavior: PASS
+- Telegram authorization suite: `27 passed`
+- Telegram bot process: not started
+- DEV/TEST/Production health: `200`
+- DEV/Production DB hashes unchanged
+- No numeric IDs or credentials are recorded in this log
+- No LIVE-02 startup performed
+
 ## TGB-08 - Final Regression
 
 **Date:** 10 Dec 2026  
