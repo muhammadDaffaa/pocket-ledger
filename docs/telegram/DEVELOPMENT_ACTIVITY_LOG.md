@@ -92,3 +92,37 @@ For B02-B, the proposed TEST runtime is:
 
 No DEV or Production configuration or database was changed during B02-A.
 
+## B02-B - Test Environment
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Implementation status:** NOT STARTED
+
+### Evidence
+
+- TEST database:
+  `/home/raspi/pocket-ledger/data/pocket-ledger-telegram-test.db`
+- TEST SHA:
+  `dc7ee586b20c9256c55caf0f338dbf739a30efda4e3bf1bd3f98892c9812cb79`
+- TEST revision: `c84a1f2d3b4e`
+- TEST integrity: `ok`
+- TEST foreign-key check: empty
+- TEST accounts/categories/transactions: `0`
+- TEST listener: `127.0.0.1:8013`
+- TEST process PID: `3288048`
+- TEST `/health`: `200`
+- TEST `/api/v1/health`: `200`
+- TEST `/openapi.json`: `200`
+- TEST accounts/categories/history: empty collection/paginated empty result
+- DEV SHA unchanged:
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`
+- Production SHA unchanged:
+  `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
+- No real data was copied.
+- No direct database access is performed by Telegram UI code.
+
+### TEST runtime configuration
+
+Approved secret-free configuration:
+`features/telegram/telegram-test.env`
+
