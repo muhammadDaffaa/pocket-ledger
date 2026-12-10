@@ -8,7 +8,7 @@ from features.telegram.read_api import (
 )
 
 
-def test_test_api_read_contracts_are_empty_and_typed() -> None:
+def test_test_api_read_contracts_are_typed_after_synthetic_write() -> None:
     async def exercise() -> None:
         accounts = await get_accounts()
         history = await get_history()
@@ -16,7 +16,9 @@ def test_test_api_read_contracts_are_empty_and_typed() -> None:
         monthly = await get_monthly_summary()
         assert isinstance(accounts, list)
         assert isinstance(history, dict)
-        assert history["items"] == []
+        assert history["total"] >= 1
+        assert isinstance(history["items"], list)
+        assert history["items"][0]["tx_type"] in {"EXPENSE", "TRANSFER"}
         assert isinstance(position, dict)
         assert isinstance(monthly, dict)
         assert set(monthly) == {"cash_flow", "funding", "classification"}
