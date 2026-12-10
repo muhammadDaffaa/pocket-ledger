@@ -1,0 +1,44 @@
+import asyncio
+from unittest.mock import AsyncMock
+
+import pytest
+
+import features.telegram.write_api as write_api
+from features.telegram.write_api import TestWriteIdempotency as WriteIdempotency
+
+
+def test_writes_are_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POCKET_LEDGER_TEST_WRITES_ENABLED", raising=False)
+    with pytest.raises(write_api.TestWriteDisabledError):
+        write_api.assert_test_write_allowed()
+
+
+def test_writes_reject_non_test_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
+    monkeypatch.setenv("POCKET_LEDGER_TEST_API_URL", "http://127.0.0.1:8012")
+    with pytest.raises(write_api.TestWriteBaseUrlError):
+        write_api.assert_test_write_allowed()
+
+
+def test_double_confirmation_posts_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exercise() -> None:
+        monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
+        monkeypatch.delenv("POCKET_LEDGER_TEST_API_URL", raising=False)
+        poster = AsyncMock(return_value={"id": 42})
+        monkeypatch.setattr(write_api, "create_test_expense", poster)
+        gate = WriteIdempotency()
+        expense = {
+            "tx_date": "2026-12-10",
+            "budget_period_id": 1,
+            "item_category_id": 1,
+            "item_amount": 12500,
+            "payment_account_id": 1,
+            "description": "TGB-06 synthetic",
+        }
+        first = await gate.submit_expense("chat:123:message:1", **expense)
+        second = await gate.submit_expense("chat:123:message:1", **expense)
+        assert first == {"id": 42}
+        assert second == {"id": 42}
+        assert poster.await_count == 1
+
+    asyncio.run(exercise())

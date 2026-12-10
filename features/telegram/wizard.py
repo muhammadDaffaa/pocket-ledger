@@ -35,6 +35,7 @@ class TransactionWizard:
     items: list[WizardItem] = field(default_factory=list)
     payments: list[WizardPayment] = field(default_factory=list)
     confirmed: bool = False
+    budget_period_id: int | None = None
 
     def expired(self) -> bool:
         return time.monotonic() - self.created_at > SESSION_TTL_SECONDS

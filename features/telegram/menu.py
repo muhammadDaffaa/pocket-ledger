@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import time
+from datetime import date
 from typing import Iterable
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
@@ -17,13 +19,17 @@ from features.telegram.read_api import (
 )
 from features.telegram.wizard import (
     TransactionWizard,
+    WizardItem,
+    WizardPayment,
     parse_positive_amount,
+    validate_split,
     wizard_account_keyboard,
     wizard_category_keyboard,
     wizard_review_keyboard,
     wizard_review_keyboard,
     wizard_type_keyboard,
 )
+from features.telegram.write_api import TestWriteIdempotency
 
 
 CALLBACK_TTL_SECONDS = 10 * 60
@@ -158,7 +164,9 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             await update.message.reply_text(
                 review,
-                reply_markup=wizard_review_keyboard(confirm_enabled=False),
+                reply_markup=wizard_review_keyboard(
+                    confirm_enabled=os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") == "1"
+                ),
             )
             return
 
@@ -279,11 +287,71 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         if action[0] == "confirm":
-            await query.answer("Writes are disabled.")
-            await query.edit_message_text(
-                "Confirmation is preview-only. No transaction was submitted.",
-                reply_markup=context_inline_keyboard(),
-            )
+            if os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") != "1":
+                await query.answer("Writes are disabled.")
+                await query.edit_message_text(
+                    "Confirmation is preview-only. No transaction was submitted.",
+                    reply_markup=context_inline_keyboard(),
+                )
+                return
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            wizard = sessions.get(user_id)
+            if wizard is None or wizard.expired():
+                await query.answer("Wizard expired.")
+                await query.edit_message_text("Wizard session expired. No transaction was submitted.")
+                return
+            if wizard.confirmed:
+                await query.answer("Already confirmed.")
+                await query.edit_message_text("This confirmation was already processed.")
+                return
+            if (
+                wizard.amount is None
+                or wizard.account_id is None
+                or wizard.category_id is None
+            ):
+                await query.answer("Wizard incomplete.")
+                await query.edit_message_text("Wizard review is incomplete.")
+                return
+            gate = context.bot_data.setdefault("write_idempotency", TestWriteIdempotency())
+            confirmation_key = f"{user_id}:{query.id}"
+            try:
+                if wizard.type == "expense":
+                    validate_split(
+                        [WizardItem(category_id=wizard.category_id, amount=wizard.amount)],
+                        [WizardPayment(account_id=wizard.account_id, amount=wizard.amount)],
+                    )
+                    result = await gate.submit_expense(
+                        confirmation_key,
+                        tx_date=date.today().isoformat(),
+                        budget_period_id=wizard.budget_period_id or 1,
+                        item_category_id=wizard.category_id,
+                        item_amount=wizard.amount,
+                        payment_account_id=wizard.account_id,
+                        description=wizard.description or "TGB-06 synthetic expense",
+                    )
+                else:
+                    result = await gate.submit_income(
+                        confirmation_key,
+                        tx_date=date.today().isoformat(),
+                        destination_account_id=wizard.account_id,
+                        received_amount=wizard.amount,
+                        item_category_id=wizard.category_id,
+                        description=wizard.description or "TGB-06 synthetic income",
+                    )
+                wizard.confirmed = True
+                await query.answer("Transaction submitted.")
+                await query.edit_message_text(
+                    f"TEST transaction submitted. "
+                    f"{'ID' if 'id' in result else 'IDs'}: "
+                    f"{result.get('id') or result.get('transaction_ids')}",
+                )
+            except Exception:
+                await query.answer("Submission failed.")
+                await query.edit_message_text(
+                    "TEST transaction failed safely. No success was assumed.",
+                    reply_markup=context_inline_keyboard(),
+                )
             return
         if action[0] == "edit":
             await query.answer("Edit mode.")
