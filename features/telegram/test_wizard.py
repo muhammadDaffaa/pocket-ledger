@@ -10,6 +10,7 @@ from features.telegram.wizard import (
     parse_positive_amount,
     validate_split,
     wizard_account_keyboard,
+    wizard_destination_account_keyboard,
     wizard_category_keyboard,
     wizard_review_keyboard,
 )
@@ -86,3 +87,13 @@ def test_account_and_category_keyboards_are_preview_only() -> None:
     ])
     assert account_keyboard.inline_keyboard[0][0].text == "TEST Cash"
     assert category_keyboard.inline_keyboard[0][0].text == "TEST Food"
+
+
+def test_transfer_destination_keyboard_excludes_source() -> None:
+    keyboard = wizard_destination_account_keyboard([
+        {"id": 1, "name": "TEST Cash"},
+        {"id": 2, "name": "TEST Bank"},
+    ], source_account_id=1)
+    labels = [button.text for row in keyboard.inline_keyboard for button in row]
+    assert "TEST Bank" in labels
+    assert "TEST Cash" not in labels

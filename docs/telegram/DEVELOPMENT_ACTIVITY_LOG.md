@@ -227,6 +227,39 @@ Until configured, the bot denies all updates.
 - Production SHA unchanged
 - TEST SHA unchanged
 
+## TGB-07 - Transfer
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** TEST-only transfer source/destination wizard and idempotency
+
+### Changed files
+
+- `features/telegram/write_api.py`
+- `features/telegram/wizard.py`
+- `features/telegram/menu.py`
+- `features/telegram/test_write_api.py`
+- `features/telegram/test_wizard.py`
+- Telegram development activity documentation
+
+### Validation
+
+- Valid synthetic transfer: Transaction ID `2`
+- Double-confirmation replay: one transfer POST/result
+- Invalid same-account transfer: `422`
+- History total: `2`
+- AuditEvent count: `2`
+- Cash opening: `1000000`
+- Cash movement sum: `-22500`
+- Cash actual: `977500`
+- Bank opening: `500000`
+- Bank movement sum: `10000`
+- Bank actual: `510000`
+- TEST integrity: `ok`
+- TEST foreign-key check: empty
+- DEV/Production database hashes unchanged
+- No transfer code accesses SQLite directly
+
 ## TGB-06 - Controlled TEST Expense Writes
 
 **Date:** 10 Dec 2026  
