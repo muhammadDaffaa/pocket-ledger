@@ -15,6 +15,7 @@
 6. Revalidate existing G07 gates 03–11 if required.
 7. Add automated Telegram frontend and API tests.
 8. Establish authentication and authorization contracts before mutations.
+9. Implement and validate the B02-B dedicated Telegram TEST runtime.
 
 ## Known dependencies
 
