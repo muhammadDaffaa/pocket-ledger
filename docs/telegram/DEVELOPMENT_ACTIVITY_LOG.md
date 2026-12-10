@@ -227,6 +227,43 @@ Until configured, the bot denies all updates.
 - Production SHA unchanged
 - TEST SHA unchanged
 
+## TGB-08 - Final Regression
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** Backend, React, Telegram, API, authorization, callback, isolation, and rollback
+
+### Validation
+
+- Backend full pytest: `283 passed`
+- Focused Telegram bot suite: `26 passed`
+- Existing React typecheck: PASS
+- Existing React tests: `28 passed`
+- Existing React build: PASS
+- Existing React lint: warnings only, no new material error
+- Telegram Mini App typecheck: PASS
+- Telegram Mini App tests: `3 passed`
+- Telegram Mini App build: PASS
+- TEST stop/restart: PASS
+- DEV health: `200`
+- TEST health: `200`
+- Production health: `200`
+- DEV integrity: `ok`
+- TEST integrity: `ok`
+- DEV/TEST foreign-key checks: empty
+- Callback replay protection: PASS
+- Invalid/same-account rollback: PASS
+- Expense and transfer balance movements: VERIFIED
+- DEV/Production database hashes unchanged
+- No public HTTPS/tunnel was created
+- No Production change or deployment
+
+### Remaining open items
+
+- Configure approved real Telegram numeric allowlist when explicitly supplied.
+- Continue to TGB09 or later work only through a separate authorization.
+- TGB-08 stops the batch; no additional checkpoints were authorized beyond TGB-08.
+
 ## TGB-07 - Transfer
 
 **Date:** 10 Dec 2026  
