@@ -1,0 +1,71 @@
+:root {
+  --tma-bg: #f4f7f3;
+  --tma-text: #1d2927;
+  --tma-muted: #6b7975;
+  --tma-accent: #174e43;
+  --tma-accent-text: #ffffff;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--tma-text);
+  background: var(--tma-bg);
+}
+
+* { box-sizing: border-box; }
+html, body, #root { min-height: 100%; margin: 0; }
+body { min-height: 100dvh; background: var(--tma-bg); }
+button { font: inherit; }
+
+.tma-shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
+.tma-header {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tma-header p { margin: 0; font-weight: 800; }
+.tma-environment { color: var(--tma-muted); font-size: 12px; }
+.tma-content { padding: 24px 0; }
+.tma-content h1 { margin: 0 0 8px; text-transform: capitalize; }
+.tma-content p { color: var(--tma-muted); }
+.tma-state { border: 1px solid var(--tma-muted); border-radius: 12px; padding: 20px; }
+.tma-error { border-color: #b04e3e; color: #8e392c; }
+
+.tma-navigation {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  border-top: 1px solid var(--tma-muted);
+  background: var(--tma-bg);
+  padding-top: 8px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tma-navigation button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tma-text);
+}
+
+.tma-navigation button[aria-current="page"] {
+  background: var(--tma-accent);
+  color: var(--tma-accent-text);
+  font-weight: 800;
+}
+
+.tma-navigation button:disabled { opacity: .45; cursor: not-allowed; }
+.tma-navigation button:focus-visible { outline: 3px solid var(--tma-accent); outline-offset: 2px; }

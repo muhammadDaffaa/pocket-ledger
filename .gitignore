@@ -33,3 +33,4 @@ htmlcov/
 .coverage*
 frontend/dist/
 frontend/node_modules/
+features/telegram/dist/
