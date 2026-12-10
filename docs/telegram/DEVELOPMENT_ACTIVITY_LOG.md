@@ -48,3 +48,47 @@ No database or application rollback is required. If documentation changes
 are not wanted, remove or revert only files under `docs/telegram/` after
 an authorized Git operation.
 
+## B02-A - Isolation Assessment
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Implementation status:** NOT STARTED
+
+### Evidence
+
+- Branch: `feature/telegram-miniapp`
+- Baseline/HEAD at start: `3bf649ca1184804e562ed8cc0b49cf09f24e9b82`
+- DEV database: `data/pocket_ledger.db`
+- DEV SHA:
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`
+- DEV Alembic head: `c84a1f2d3b4e`
+- DEV integrity: `ok`
+- DEV foreign-key check: empty
+- Production database SHA:
+  `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
+- Production integrity: `ok`
+- Production foreign-key check: empty
+- Production Alembic head: `c84a1f2d3b4e`
+- DEV health: `200`
+- Production health: `200`
+- Dedicated TEST port candidate: `8013` available
+- DEV listener: `127.0.0.1:8012`
+- Production listener: `127.0.0.1:8002`
+
+### Isolation design
+
+The existing application already supports environment-specific SQLite selection
+through `DATABASE_URL`. Alembic also honors `DATABASE_URL` in `migrations/env.py`.
+
+For B02-B, the proposed TEST runtime is:
+
+- Separate database:
+  `data/pocket-ledger-telegram-test.db`
+- Separate local port: `8013`
+- Environment:
+  `DATABASE_URL=sqlite:////home/raspi/pocket-ledger/data/pocket-ledger-telegram-test.db`
+- Existing migration mechanism:
+  `DATABASE_URL=<TEST URL> .venv/bin/alembic -c alembic.ini upgrade head`
+
+No DEV or Production configuration or database was changed during B02-A.
+
