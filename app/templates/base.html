@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>{% block title %}Pocket Ledger{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', path='/favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ url_for('static', path='/app.css') }}?v=20261203.uix03b">
+    {% block extra_head %}{% endblock %}
+</head>
+
+<body>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="brand" href="/" aria-label="Pocket Ledger dashboard">
+                <span class="brand-mark" aria-hidden="true">PL</span>
+                <span><span class="brand-name">Pocket Ledger</span><span class="brand-caption">PERSONAL
+                        FINANCE</span></span>
+            </a>
+            <a class="mobile-brand" href="/" aria-label="Pocket Ledger dashboard">
+                <span class="brand-mark" aria-hidden="true">PL</span>
+                <span class="brand-name">Pocket Ledger</span>
+            </a>
+            <p class="nav-label">Workspace</p>
+            <nav class="nav-list" aria-label="Main navigation">
+                <a class="nav-link" href="/" {% if active_page=='dashboard' %}aria-current="page" {% endif %}><span
+                        class="nav-glyph" aria-hidden="true">◫</span>Dashboard</a>
+                <a class="nav-link" href="/transactions/new" {% if active_page=='new-transaction' %}aria-current="page"
+                    {% endif %}><span class="nav-glyph" aria-hidden="true">＋</span>Add transaction</a>
+                <a class="nav-link" href="/transactions" {% if active_page=='history' %}aria-current="page" {% endif
+                    %}><span class="nav-glyph" aria-hidden="true">≡</span>History</a>
+                <a class="nav-link" href="/budgeting" {% if active_page=='budgeting' %}aria-current="page" {% endif
+                    %}><span class="nav-glyph" aria-hidden="true">▤</span>Budgeting</a>
+                <a class="nav-link" href="/settings" {% if active_page=='settings' %}aria-current="page" {% endif
+                    %}><span class="nav-glyph" aria-hidden="true">⚙</span>Settings</a>
+            </nav>
+            <div class="sidebar-footer">Single household ledger<br>Local database</div>
+        </aside>
+        <div class="workspace">
+            <header class="topbar">
+                <span class="topbar-kicker">POCKET LEDGER <span aria-hidden="true">/</span> {% block breadcrumb
+                    %}OVERVIEW{% endblock %}</span>
+                <time class="topbar-date" datetime="{{ today|default('') }}">{% if today is defined %}{{
+                    today.strftime('%d %b %Y') }}{% else %}{{ now_date.strftime('%d %b %Y') if now_date is defined else
+                    '' }}{% endif %}</time>
+            </header>
+            <main class="content{% if active_page == 'budgeting' %} content-budgeting{% endif %}">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    <script src="{{ url_for('static', path='/vendor/htmx.min.js') }}" defer></script>
+    <script src="{{ url_for('static', path='/vendor/alpine.min.js') }}" defer></script>
+    <script src="{{ url_for('static', path='/app.js') }}?v=20261205.txdel" defer></script>
+</body>
+
+</html>

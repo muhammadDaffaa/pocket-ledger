@@ -1,0 +1,30 @@
+<div class="repeating-row" data-entry-row data-expense-item>
+    <label class="field"><span class="expense-row-label">Category</span>
+        <select name="item_category_id" required data-item-category aria-label="Expense Category">
+            <option value="">Choose category</option>
+            {% for category in expense_categories %}
+            <option value="{{ category.id }}">{{ category.name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="field expense-subcategory-field" data-subcategory-field><span class="expense-row-label">Subcategory <span class="table-secondary">optional</span></span>
+        <input type="hidden" name="item_child_category_id" value="" data-child-value>
+        <select data-item-subcategory aria-label="Expense Subcategory optional">
+            <option value="">Parent-only / Unclassified</option>
+            {% for category in expense_subcategories %}
+            <option value="{{ category.id }}" data-parent-category="{{ category.parent_category_id }}" hidden>
+                {{ category.name }}
+            </option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="field" data-description-field><span class="expense-row-label">Notes</span>
+        <input name="item_description" maxlength="500" placeholder="Optional context" aria-label="Expense Notes">
+    </label>
+    <label class="field"><span class="expense-row-label">Amount</span>
+        <input name="item_amount" type="number" min="1" step="1" required data-item-amount
+            aria-label="Expense Amount"
+            inputmode="numeric" placeholder="Rp 0">
+    </label>
+    <button class="icon-button" type="button" data-remove-row aria-label="Remove expense entry">×</button>
+</div>

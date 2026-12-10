@@ -1,0 +1,15 @@
+<div class="repeating-row payment-row" data-entry-row>
+    <label class="field">Account
+        <select name="payment_account_id" required>
+            <option value="">Choose account</option>
+            {% for account in accounts %}
+            <option value="{{ account.id }}">{{ account.name }}{% if account.kind == 'LIABILITY' %} · Liability{% endif %}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="field">Allocated amount
+        <input name="payment_amount" type="number" min="1" step="1" required data-payment-amount
+            inputmode="numeric" placeholder="0">
+    </label>
+    <button class="icon-button" type="button" data-remove-row aria-label="Remove payment">×</button>
+</div>

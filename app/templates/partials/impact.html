@@ -1,0 +1,10 @@
+<h3>{{ impact.tx_type|title }} · {{ impact.amount|idr }}</h3>
+<ul class="preview-list">
+    {% for account in impact.accounts %}
+    <li><span>{{ account.account }}</span><span>{{ account.before|idr }} → {{ account.after|idr }} <span
+                class="table-secondary">({{ account.delta|idr }})</span></span></li>
+    {% endfor %}
+    <li><span>Net worth change</span><strong>{{ impact.net_worth_delta|idr }}</strong></li>
+    <li><span>Cashflow change</span><strong>{{ impact.cashflow_delta|idr }}</strong></li>
+    <li><span>Spending change</span><strong>{{ impact.spending_delta|idr }}</strong></li>
+</ul>

@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Pocket Ledger{% endblock %}
+{% block breadcrumb %}DASHBOARD{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">{{ period_start.strftime('%B %Y') }} · through {{ today.strftime('%d %b') }}</p>
+        <h1>Dashboard</h1>
+        <p class="page-subtitle">A clear view of what is yours, what moved, and what remains available.</p>
+    </div>
+    <a class="button" href="/transactions/new"><span aria-hidden="true">＋</span> Add transaction</a>
+</div>
+
+<section class="kpi-grid" aria-label="Key financial indicators">
+    <article class="kpi kpi-available">
+        <div class="kpi-label"><span class="kpi-dot"></span>Available Balance</div>
+        <p class="kpi-value">{{ kpis.available_balance|idr }}</p>
+        <p class="kpi-foot">Active, non-reserved assets</p>
+    </article>
+    <article class="kpi kpi-income">
+        <div class="kpi-label"><span class="kpi-dot"></span>Current-month Income</div>
+        <p class="kpi-value">{{ kpis.income|idr }}</p>
+        <p class="kpi-foot">{{ period_start.strftime('%B %Y') }} through {{ today.strftime('%d %b') }}</p>
+    </article>
+    <article class="kpi kpi-expense">
+        <div class="kpi-label"><span class="kpi-dot"></span>Current-month Expense</div>
+        <p class="kpi-value">{{ kpis.expense|idr }}</p>
+        <p class="kpi-foot">Expense items by actual date</p>
+    </article>
+    <article class="kpi kpi-net kpi-net-{% if kpis.net_cash_flow > 0 %}positive{% elif kpis.net_cash_flow < 0 %}negative{% else %}zero{% endif %}">
+        <div class="kpi-label"><span class="kpi-dot"></span>Net Cash Flow</div>
+        <p class="kpi-value">{{ kpis.net_cash_flow|idr }}</p>
+        <p class="kpi-foot">Asset movements this month</p>
+    </article>
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Financial health</h2>
+        <p>Verified current-month cash flow, budget, and Savings Goal indicators</p>
+    </div>
+</div>
+<section class="surface financial-health-section" aria-label="Financial health">
+    <div class="financial-health-grid">
+        <article class="financial-health-kpi financial-health-{{ financial_health.surplus_status|lower }}">
+            <span>Surplus</span>
+            <strong>{{ financial_health.surplus|idr }}</strong>
+            <small>Surplus Rate:
+                {% if financial_health.surplus_rate is none %}N/A{% else %}{{ financial_health.surplus_rate }}%{% endif %}
+            </small>
+        </article>
+        <article class="financial-health-kpi financial-health-cash-{{ financial_health.cash_flow_status|lower }}">
+            <span>Cash Flow</span>
+            <strong>{{ financial_health.cash_flow_status|title }}</strong>
+            <small>Net Cash Flow {{ kpis.net_cash_flow|idr }}</small>
+        </article>
+        <article class="financial-health-kpi">
+            <span>Budget Summary</span>
+            <strong>{{ financial_health.budget_summary.healthy }} Healthy</strong>
+            <small>{{ financial_health.budget_summary.approaching_limit }} Approaching · {{ financial_health.budget_summary.over_budget }} Over Budget · {{ financial_health.budget_summary.neutral }} Neutral</small>
+        </article>
+        <article class="financial-health-kpi">
+            <span>Savings Goals</span>
+            <strong>{{ financial_health.goal_summary.count }} Total</strong>
+            <small>{{ financial_health.goal_summary.completed }} Completed · {{ financial_health.goal_summary.in_progress }} In Progress</small>
+        </article>
+    </div>
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Financial goals</h2>
+        <p>Existing Savings Goals, independent of Budget Cycles</p>
+    </div>
+</div>
+<section class="surface financial-goals-section" aria-label="Financial goals">
+    {% if financial_health.goals %}
+    <div class="financial-goals-list">
+        {% for goal in financial_health.goals %}
+        <article class="financial-goal-row financial-goal-{{ goal.status|lower }}">
+            <div class="financial-goal-heading">
+                <strong>{{ goal.name }}</strong>
+                <span>{{ goal.status|replace('_', ' ')|title }}</span>
+            </div>
+            <dl class="financial-goal-facts">
+                <div><dt>Current</dt><dd>{{ goal.current|idr }}</dd></div>
+                <div><dt>Target</dt><dd>{% if goal.target > 0 %}{{ goal.target|idr }}{% else %}N/A{% endif %}</dd></div>
+                <div><dt>Remaining</dt><dd>{% if goal.target > 0 %}{{ goal.remaining|idr }}{% else %}N/A{% endif %}</dd></div>
+                <div><dt>Progress</dt><dd>{% if goal.progress is none %}N/A{% else %}{{ goal.progress }}%{% endif %}</dd></div>
+            </dl>
+            <div class="financial-goal-track" aria-label="{{ goal.name }} progress {{ goal.progress if goal.progress is not none else 'N/A' }}">
+                <span style="width: {{ goal.width_percent }}%;"></span>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state"><strong>No Savings Goals yet</strong>Add a Goal in Budgeting to see financial goal progress.</div>
+    {% endif %}
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Budget health</h2>
+        <p>Selected Budget Period · Spend utilization versus plan allocation</p>
+    </div>
+</div>
+<section class="surface budget-health-section" aria-label="Budget health">
+    {% if not budget_health.has_period %}
+    <div class="empty-state"><strong>No Budget Cycle yet</strong>Budget health appears after a Budget Period is created.</div>
+    {% elif not budget_health.parents %}
+    <div class="empty-state"><strong>No Parent Budget Categories</strong>Add active Parent Expense Categories to see Budget Health.</div>
+    {% else %}
+    <div class="budget-health-list">
+        {% for parent in budget_health.parents %}
+        <article class="budget-health-row budget-health-{{ parent.health_status|lower }} budget-allocation-{{ parent.allocation_status|lower }}">
+            <div class="budget-health-heading">
+                <strong>{{ parent.name }}</strong>
+                <div>
+                    <span class="budget-health-status">{{ parent.health_status|replace('_', ' ')|title }}</span>
+                    <span class="budget-allocation-status">{{ parent.allocation_status|replace('_', ' ')|title }}</span>
+                </div>
+            </div>
+            <div class="budget-health-facts">
+                <span><small>Ceiling</small><strong>{{ parent.ceiling|idr }}</strong></span>
+                <span><small>Allocated</small><strong>{{ parent.allocated|idr }}</strong></span>
+                <span><small>Actual</small><strong>{{ parent.actual|idr }}</strong></span>
+                <span><small>Unallocated</small><strong>{{ parent.unallocated|idr }}</strong></span>
+                <span><small>Remaining</small><strong>{{ parent.remaining|idr }}</strong></span>
+                <span><small>Utilization</small><strong>{% if parent.utilization is none %}N/A{% else %}{{ parent.utilization }}%{% endif %}</strong></span>
+            </div>
+            <div class="budget-health-track" aria-label="{{ parent.name }} utilization {{ parent.utilization if parent.utilization is not none else 'N/A' }}">
+                <span style="width: {{ parent.width_percent }}%;"></span>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Spending insights</h2>
+        <p>{{ spending_insights.start_date.strftime('%B %Y') }} · Effective Parent Categories</p>
+    </div>
+</div>
+<section class="surface spending-insights-section" aria-label="Spending insights">
+    {% if spending_insights.is_empty %}
+    <div class="empty-state"><strong>No tracked Expense this month</strong>Parent and Subcategory totals will appear after Expense items are recorded.</div>
+    {% else %}
+    <div class="spending-insights-summary">
+        <div>
+            <span>Tracked Expense</span>
+            <strong>{{ spending_insights.total_expense|idr }}</strong>
+        </div>
+        {% if spending_insights.top_category %}
+        <div>
+            <span>Top Spending Category</span>
+            <strong>{{ spending_insights.top_category.name }}</strong>
+            <small>{{ spending_insights.top_category.percentage }}% · {{ spending_insights.top_category.amount|idr }}</small>
+        </div>
+        {% endif %}
+    </div>
+    <div class="spending-insights-list">
+        {% for parent in spending_insights.categories %}
+        <article class="spending-parent-row">
+            <div class="spending-parent-heading">
+                <strong>{{ parent.name }}</strong>
+                <span>{{ parent.percentage }}% · {{ parent.amount|idr }}</span>
+            </div>
+            <div class="spending-bar-track" aria-label="{{ parent.name }} Expense {{ parent.amount|idr }}, {{ parent.percentage }} percent">
+                <span style="width: {{ parent.width_percent }}%;"></span>
+            </div>
+            {% if parent.children %}
+            <div class="spending-child-list">
+                {% for child in parent.children %}
+                <div class="spending-child-row">
+                    <span>{{ child.name }}</span>
+                    <strong>{{ child.amount|idr }}</strong>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Six-month cash flow</h2>
+        <p>Rolling calendar view ending {{ today.strftime('%B %Y') }}</p>
+    </div>
+</div>
+<section class="surface cash-flow-section" aria-label="Six-month cash flow">
+    <div class="cash-flow-legend" aria-label="Chart legend">
+        <span><i class="cash-flow-key income"></i>Income</span>
+        <span><i class="cash-flow-key expense"></i>Expense</span>
+        <span><i class="cash-flow-key net"></i>Net</span>
+    </div>
+    <div class="cash-flow-chart">
+        {% for month in cash_flow.months %}
+        <article class="cash-flow-month" aria-label="{{ month.month_label }} income {{ month.income|idr }}, expense {{ month.expense|idr }}, net {{ month.net|idr }}">
+            <div class="cash-flow-values">
+                <strong>{{ month.month_label }}</strong>
+                <span>In {{ month.income|idr }}</span>
+                <span>Out {{ month.expense|idr }}</span>
+            </div>
+            <div class="cash-flow-bars" aria-hidden="true">
+                <span class="cash-flow-bar income" style="height: {{ month.income_percent }}%;"></span>
+                <span class="cash-flow-bar expense" style="height: {{ month.expense_percent }}%;"></span>
+            </div>
+            <div class="cash-flow-net cash-flow-net-{{ month.net_state }}">
+                <span>Net</span>
+                <strong>{{ month.net|idr }}</strong>
+                <span class="cash-flow-net-track" aria-hidden="true"><i style="width: {{ month.net_percent }}%;"></i></span>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    <p class="cash-flow-scale">Common scale: {{ cash_flow.common_scale|idr }}</p>
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Account balances</h2>
+        <p>Available Balance {{ kpis.available_balance|idr }} · Active, non-reserved asset accounts</p>
+    </div>
+    <a class="button button-secondary" href="/settings">Manage accounts</a>
+</div>
+<section class="surface account-balance-section" aria-label="Account balances">
+    {% if account_balances %}
+    <div class="account-balance-list">
+        {% for account in account_balances %}
+        <article class="account-balance-row account-balance-{{ account.balance_state }}">
+            <div class="account-balance-name">
+                <strong>{{ account.name }}</strong>
+                <span class="table-secondary">Active asset{% if account.is_reserved %} · Reserved{% endif %}</span>
+            </div>
+            <div class="account-balance-track" aria-label="{{ account.name }} balance {{ account.current_balance|idr }}">
+                <span class="account-balance-fill" style="width: {{ account.width_percent }}%;"></span>
+            </div>
+            <strong class="account-balance-value {% if account.current_balance < 0 %}amount-negative{% endif %}">
+                {{ account.current_balance|idr }}
+            </strong>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state"><strong>No available accounts</strong>Add an active, non-reserved asset account in Settings.</div>
+    {% endif %}
+</section>
+
+<div class="section-head">
+    <div>
+        <h2>Recent activity</h2>
+        <p>Latest recorded transactions</p>
+    </div>
+    <a class="button button-secondary" href="/transactions">View history</a>
+</div>
+<section class="surface table-wrap" aria-label="Recent transactions">
+    {% if recent %}
+    <table>
+        <thead>
+            <tr>
+                <th>Transaction</th>
+                <th>Actual date</th>
+                <th>Budget cycle</th>
+                <th>Accounts</th>
+                <th>Items</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for transaction in recent %}
+            <tr>
+                <td><span class="table-primary">{{ transaction.counterparty or transaction.tx_type|title }}</span><span
+                        class="table-secondary">{{ transaction.tx_type|title }}{% if transaction.description %} · {{
+                        transaction.description }}{% endif %}</span></td>
+                <td>{{ transaction.tx_date.strftime('%d %b %Y') }}</td>
+                <td>{% if transaction.budget_period %}{{ transaction.budget_period.start_date.strftime('%d %b') }} – {{
+                    transaction.budget_period.end_date.strftime('%d %b %Y') }}{% elif transaction.cycle_context %}{{
+                    transaction.cycle_context.label }}<span class="table-secondary">Context only</span>{% else %}<span
+                        class="table-secondary">—</span>{% endif %}</td>
+                <td>{% for movement in transaction["movements"] %}<span class="table-secondary">{{ movement.account }} ·
+                        {{
+                        movement.balance_delta|idr }}</span>{% endfor %}</td>
+                <td>{% for item in transaction["items"] %}<span class="table-secondary">{{ item.category }} · {{
+                        item.amount|idr }}</span>{% endfor %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><strong>No transactions yet</strong>Record an income, expense, or transfer to begin your
+        ledger.</div>
+    {% endif %}
+</section>
+<div class="section-head">
+    <div>
+        <h2>Budget cycle</h2>
+        <p>Configured cycle boundaries</p>
+    </div>
+    <a class="button button-quiet" href="/budgeting">Manage budget <span aria-hidden="true">→</span></a>
+</div>
+<section class="surface" style="padding: 17px 19px">
+    {% if budget %}
+    <span class="badge">{{ budget.cycle_type|replace('_', ' ')|title }}{% if budget.payday_anchor %} · day {{
+        budget.payday_anchor }}{% endif %}</span>
+    {% else %}
+    <p class="page-subtitle">Budget cycle is not configured.</p>
+    {% endif %}
+</section>
+{% endblock %}
