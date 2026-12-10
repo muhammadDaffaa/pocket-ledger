@@ -190,6 +190,44 @@ Approved secret-free configuration:
   `dc7ee586b20c9256c55caf0f338dbf739a30efda4e3bf1bd3f98892c9812cb79`
 - No financial operations are enabled.
 
+## TGB-02 - Authorization
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** Telegram numeric-ID allowlist and private-chat restriction
+
+### Changed files
+
+- `features/telegram/authorization.py`
+- `features/telegram/bot.py`
+- `features/telegram/test_bot.py`
+- Telegram development activity documentation
+
+### Validation
+
+- Authorized numeric user synthetic test: PASS
+- Unauthorized numeric user synthetic test: PASS
+- Supergroup/group synthetic test: PASS
+- Missing allowlist behavior: deny-all
+- Username identity: not trusted
+- Public group access: restricted
+- Authorization tests: `8 passed` within Telegram bot suite
+- Backend full pytest: `265 passed`
+- Telegram Mini App typecheck/tests/build: PASS
+
+### Server configuration
+
+No real numeric allowlist was added because no approved user ID was provided.
+The server reads `TELEGRAM_ALLOWED_USER_IDS` from `.env.telegram.local`.
+Until configured, the bot denies all updates.
+
+### Isolation
+
+- DEV SHA unchanged
+- Production SHA unchanged
+- TEST SHA unchanged
+- No financial operations were enabled
+
 ## B03-B - Telegram Bot Launcher
 
 **Date:** 10 Dec 2026  

@@ -14,6 +14,10 @@ from features.telegram.bot import (
     configure_logging,
     start,
 )
+from features.telegram.authorization import (
+    ACCESS_DENIED_TEXT,
+    load_allowed_user_ids,
+)
 
 
 def test_load_bot_token_missing_file(tmp_path: Path) -> None:
@@ -31,9 +35,14 @@ def test_load_bot_token_reads_without_exposing(tmp_path: Path) -> None:
 def test_start_and_help_commands_reply() -> None:
     async def exercise() -> None:
         message = SimpleNamespace(reply_text=AsyncMock())
-        update = SimpleNamespace(message=message)
-        await start(update, SimpleNamespace())
-        await help_command(update, SimpleNamespace())
+        update = SimpleNamespace(
+            message=message,
+            effective_user=SimpleNamespace(id=123456),
+            effective_chat=SimpleNamespace(type="private"),
+        )
+        context = SimpleNamespace(bot_data={"allowed_user_ids": {123456}})
+        await start(update, context)
+        await help_command(update, context)
         message.reply_text.assert_any_await(START_TEXT)
         message.reply_text.assert_any_await(HELP_TEXT)
 
@@ -55,3 +64,39 @@ def test_network_loggers_do_not_emit_request_urls() -> None:
     configure_logging()
     assert logging.getLogger("httpx").level >= logging.WARNING
     assert logging.getLogger("httpcore").level >= logging.WARNING
+
+
+def test_allowlist_loader_accepts_only_numeric_ids(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env.telegram.local"
+    env_file.write_text('TELEGRAM_ALLOWED_USER_IDS="123,456,invalid,789"\n')
+    assert load_allowed_user_ids(env_file) == {123, 456, 789}
+
+
+def test_allowlist_missing_denies_all(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env.telegram.local"
+    env_file.write_text('TELEGRAM_BOT_TOKEN="123456:TEST"\n')
+    assert load_allowed_user_ids(env_file) == set()
+
+
+def test_unauthorized_and_group_updates_are_rejected() -> None:
+    async def exercise() -> None:
+        message = SimpleNamespace(reply_text=AsyncMock())
+        unauthorized = SimpleNamespace(
+            message=message,
+            effective_user=SimpleNamespace(id=999),
+            effective_chat=SimpleNamespace(type="private"),
+        )
+        context = SimpleNamespace(bot_data={"allowed_user_ids": {123}})
+        await start(unauthorized, context)
+        message.reply_text.assert_awaited_with(ACCESS_DENIED_TEXT)
+
+        group_message = SimpleNamespace(reply_text=AsyncMock())
+        group = SimpleNamespace(
+            message=group_message,
+            effective_user=SimpleNamespace(id=123),
+            effective_chat=SimpleNamespace(type="supergroup"),
+        )
+        await start(group, context)
+        group_message.reply_text.assert_awaited_with(ACCESS_DENIED_TEXT)
+
+    asyncio.run(exercise())

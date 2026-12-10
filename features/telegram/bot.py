@@ -7,6 +7,10 @@ from pathlib import Path
 from dotenv import dotenv_values
 from telegram import Update
 from telegram.ext import Application, ApplicationBuilder, CommandHandler, ContextTypes
+from features.telegram.authorization import (
+    load_allowed_user_ids,
+    reject_if_unauthorized,
+)
 
 
 LOG = logging.getLogger("pocket-ledger.telegram")
@@ -42,14 +46,18 @@ HELP_TEXT = (
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    del context
+    allowed = context.bot_data.get("allowed_user_ids", set())
+    if await reject_if_unauthorized(update, allowed):
+        return
     if update.message is None:
         return
     await update.message.reply_text(START_TEXT)
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    del context
+    allowed = context.bot_data.get("allowed_user_ids", set())
+    if await reject_if_unauthorized(update, allowed):
+        return
     if update.message is None:
         return
     await update.message.reply_text(HELP_TEXT)
@@ -62,6 +70,7 @@ async def telegram_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> 
 
 def build_application(token: str) -> Application:
     application = ApplicationBuilder().token(token).build()
+    application.bot_data["allowed_user_ids"] = set()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
     return application
@@ -80,6 +89,7 @@ def run() -> None:
     configure_logging()
     token = load_bot_token()
     application = build_application(token)
+    application.bot_data["allowed_user_ids"] = load_allowed_user_ids()
     application.add_error_handler(telegram_error)
     LOG.info("Starting Pocket Ledger Telegram bot")
     try:
