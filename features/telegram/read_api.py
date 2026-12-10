@@ -28,6 +28,14 @@ async def get_accounts() -> list[dict]:
     return payload if isinstance(payload, list) else []
 
 
+async def get_categories(tx_type: str | None = None) -> list[dict]:
+    payload = await _get("/api/v1/categories")
+    rows = payload if isinstance(payload, list) else []
+    if tx_type is None:
+        return rows
+    return [row for row in rows if row.get("tx_type") == tx_type]
+
+
 async def get_financial_position(as_of: date | None = None) -> dict:
     value = as_of or date.today()
     payload = await _get(
