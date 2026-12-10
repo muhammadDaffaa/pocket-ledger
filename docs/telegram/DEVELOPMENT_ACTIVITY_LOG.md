@@ -227,6 +227,45 @@ Until configured, the bot denies all updates.
 - Production SHA unchanged
 - TEST SHA unchanged
 
+## TGB-06 - Controlled TEST Expense Writes
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** Controlled TEST-only expense confirmation and idempotency
+
+### Changed files
+
+- `features/telegram/write_api.py`
+- `features/telegram/test_write_api.py`
+- `features/telegram/wizard.py`
+- `features/telegram/menu.py`
+- Telegram development activity documentation
+
+### Validation
+
+- TEST-only base URL guard: PASS
+- TEST writes disabled by default: PASS
+- Explicit confirmation: implemented
+- Double confirmation key replay: exactly one POST
+- Live synthetic expense ID: `1`
+- Opening balance: `1000000`
+- Movement delta: `-12500`
+- Actual balance: `987500`
+- History total: `1`
+- AuditEvent count: `1`
+- Invalid underfunded expense: `422`
+- Invalid expense mutation delta: `0`
+- TEST integrity: `ok`
+- TEST foreign-key check: empty
+- Full pytest: `281 passed`
+- Telegram Mini App typecheck/tests/build: PASS
+
+### Isolation
+
+- DEV SHA unchanged
+- Production SHA unchanged
+- TEST SHA is synthetic and separate
+
 ## TGB-05 - Transaction Wizard Preview
 
 **Date:** 10 Dec 2026  
