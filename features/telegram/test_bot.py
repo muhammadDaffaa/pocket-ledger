@@ -13,6 +13,7 @@ from features.telegram.bot import (
     load_bot_token,
     configure_logging,
     start,
+    whoami,
 )
 from features.telegram.authorization import (
     ACCESS_DENIED_TEXT,
@@ -64,6 +65,34 @@ def test_network_loggers_do_not_emit_request_urls() -> None:
     configure_logging()
     assert logging.getLogger("httpx").level >= logging.WARNING
     assert logging.getLogger("httpcore").level >= logging.WARNING
+
+
+def test_whoami_reveals_only_private_numeric_id() -> None:
+    async def exercise() -> None:
+        message = SimpleNamespace(reply_text=AsyncMock())
+        update = SimpleNamespace(
+            message=message,
+            effective_user=SimpleNamespace(id=987654321),
+            effective_chat=SimpleNamespace(type="private"),
+        )
+        await whoami(update, SimpleNamespace())
+        message.reply_text.assert_awaited_once()
+        text = message.reply_text.await_args.args[0]
+        assert "987654321" in text
+        assert "not added" in text
+
+        group_message = SimpleNamespace(reply_text=AsyncMock())
+        group = SimpleNamespace(
+            message=group_message,
+            effective_user=SimpleNamespace(id=987654321),
+            effective_chat=SimpleNamespace(type="group"),
+        )
+        await whoami(group, SimpleNamespace())
+        group_message.reply_text.assert_awaited_once_with(
+            "Use this command in a private chat."
+        )
+
+    asyncio.run(exercise())
 
 
 def test_allowlist_loader_accepts_only_numeric_ids(tmp_path: Path) -> None:

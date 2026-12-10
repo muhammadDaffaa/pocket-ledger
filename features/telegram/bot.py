@@ -85,6 +85,26 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(HELP_TEXT)
 
 
+async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    del context
+    chat = getattr(update, "effective_chat", None)
+    user = getattr(update, "effective_user", None)
+    if getattr(chat, "type", None) != "private":
+        if update.message is not None:
+            await update.message.reply_text("Use this command in a private chat.")
+        return
+    user_id = getattr(user, "id", None)
+    if not isinstance(user_id, int):
+        if update.message is not None:
+            await update.message.reply_text("Unable to determine Telegram user ID.")
+        return
+    if update.message is not None:
+        await update.message.reply_text(
+            f"Telegram numeric user ID: {user_id}\n"
+            "This ID was not added to the allowlist automatically."
+        )
+
+
 async def telegram_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     del update
     LOG.error("Telegram handler error", exc_info=context.error)
@@ -95,6 +115,7 @@ def build_application(token: str) -> Application:
     application.bot_data["allowed_user_ids"] = set()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
+    application.add_handler(CommandHandler("whoami", whoami))
     application.add_handler(CallbackQueryHandler(callback))
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_text)
