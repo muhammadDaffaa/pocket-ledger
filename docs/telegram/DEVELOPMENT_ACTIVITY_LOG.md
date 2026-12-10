@@ -227,6 +227,44 @@ Until configured, the bot denies all updates.
 - Production SHA unchanged
 - TEST SHA unchanged
 
+## TGB-05 - Transaction Wizard Preview
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** Expense/Income preview wizard only
+
+### Changed files
+
+- `features/telegram/wizard.py`
+- `features/telegram/menu.py`
+- `features/telegram/read_api.py`
+- `features/telegram/test_wizard.py`
+- Telegram development activity documentation
+
+### Validation
+
+- Expense/Income type selection: PASS
+- Positive whole-Rupiah amount validation: PASS
+- TEST account/category selection contracts: PASS
+- Description/back/cancel navigation: PASS
+- Review screen: PASS
+- Confirm button: disabled in preview
+- Multiple expense items: state/model supported
+- Split funding: item/payment balance validation
+- Underfunded/overfunded rejection: PASS
+- Duplicate confirm prevention: PASS
+- Session expiration: PASS
+- No database write API call exists
+- Focused Telegram tests: `21 passed`
+- Backend full pytest: `278 passed`
+- Telegram Mini App typecheck/tests/build: PASS
+
+### Isolation
+
+- DEV SHA unchanged
+- Production SHA unchanged
+- TEST SHA unchanged
+
 ## TGB-04 - Read-Only Financial Features
 
 **Date:** 10 Dec 2026  

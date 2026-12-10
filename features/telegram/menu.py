@@ -9,10 +9,20 @@ from telegram.ext import ContextTypes
 from features.telegram.authorization import reject_if_unauthorized
 from features.telegram.read_api import (
     get_accounts,
+    get_categories,
     get_financial_position,
     get_history,
     get_monthly_summary,
     get_transaction,
+)
+from features.telegram.wizard import (
+    TransactionWizard,
+    parse_positive_amount,
+    wizard_account_keyboard,
+    wizard_category_keyboard,
+    wizard_review_keyboard,
+    wizard_review_keyboard,
+    wizard_type_keyboard,
 )
 
 
@@ -101,6 +111,57 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if update.message is None:
         return
+
+    user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+    sessions = context.bot_data.setdefault("wizard_sessions", {})
+    wizard = sessions.get(user_id)
+    if wizard is not None:
+        if wizard.expired():
+            sessions.pop(user_id, None)
+            await update.message.reply_text(
+                "Wizard session expired. No transaction was changed.",
+                reply_markup=main_reply_keyboard(),
+            )
+            return
+        text = (update.message.text or "").strip()
+        if wizard.state == "amount":
+            try:
+                wizard.amount = parse_positive_amount(text)
+                wizard.state = "account"
+                accounts = await get_accounts()
+                if not accounts:
+                    await update.message.reply_text(
+                        "No TEST accounts are available.",
+                        reply_markup=context_inline_keyboard(),
+                    )
+                    return
+                await update.message.reply_text(
+                    "Choose an account.",
+                    reply_markup=wizard_account_keyboard(accounts),
+                )
+            except Exception as cause:
+                await update.message.reply_text(
+                    str(cause),
+                    reply_markup=context_inline_keyboard(),
+                )
+            return
+        if wizard.state == "description":
+            wizard.description = None if text.lower() in ("-", "none") else text
+            wizard.state = "review"
+            review = (
+                f"Review preview\n"
+                f"Type: {wizard.type.title()}\n"
+                f"Amount: {wizard.amount}\n"
+                f"Account ID: {wizard.account_id}\n"
+                f"Category ID: {wizard.category_id}\n"
+                f"Description: {wizard.description or '-'}"
+            )
+            await update.message.reply_text(
+                review,
+                reply_markup=wizard_review_keyboard(confirm_enabled=False),
+            )
+            return
+
     text = (update.message.text or "").strip()
     if text not in MAIN_LABELS:
         await update.message.reply_text(
@@ -137,6 +198,12 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"Expense: {summary['cash_flow'].get('buckets', [{}])[-1].get('expense', 0)}\n"
                 f"Surplus: {summary['cash_flow'].get('buckets', [{}])[-1].get('surplus', 0)}"
             )
+        elif text == "Add Transaction":
+            await update.message.reply_text(
+                "Choose transaction type.",
+                reply_markup=wizard_type_keyboard(),
+            )
+            return
         else:
             body = f"{text}: preview mode. Financial writes are disabled."
     except Exception:
@@ -157,7 +224,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     data = query.data or ""
-    if not data.startswith(("menu:", "action:", "tx:")):
+    if not data.startswith(("menu:", "action:", "tx:", "wizard:")):
         await query.answer("Invalid action.")
         await query.edit_message_text("Invalid callback. Return to the main menu.")
         return
@@ -200,10 +267,109 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.edit_message_text(body, reply_markup=context_inline_keyboard())
         return
 
+    if data.startswith("wizard:"):
+        action = data.split(":", 2)[1:]
+        if action[0] == "cancel":
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            context.bot_data.setdefault("wizard_sessions", {}).pop(user_id, None)
+            await query.answer("Cancelled.")
+            await query.edit_message_text(
+                "Wizard cancelled. No transaction was changed.",
+                reply_markup=main_inline_keyboard(),
+            )
+            return
+        if action[0] == "confirm":
+            await query.answer("Writes are disabled.")
+            await query.edit_message_text(
+                "Confirmation is preview-only. No transaction was submitted.",
+                reply_markup=context_inline_keyboard(),
+            )
+            return
+        if action[0] == "edit":
+            await query.answer("Edit mode.")
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            wizard = sessions.get(user_id)
+            if wizard is not None:
+                wizard.state = "amount"
+            await query.edit_message_text(
+                "Enter the amount again.",
+                reply_markup=wizard_type_keyboard(),
+            )
+            return
+        if action[0] == "type" and len(action) > 1:
+            transaction_type = action[1]
+            if transaction_type not in ("expense", "income"):
+                await query.answer("Invalid transaction type.")
+                await query.edit_message_text("Invalid transaction type.")
+                return
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            sessions[user_id] = TransactionWizard(type=transaction_type)
+            await query.answer("Type selected.")
+            await query.edit_message_text(
+                f"{transaction_type.title()} selected. Enter a positive whole-Rupiah amount.",
+                reply_markup=context_inline_keyboard(),
+            )
+            return
+        if action[0] == "account" and len(action) > 1:
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            wizard = sessions.get(user_id)
+            if wizard is None or wizard.expired():
+                await query.answer("Wizard expired.")
+                await query.edit_message_text("Wizard session expired.")
+                return
+            try:
+                wizard.account_id = int(action[1])
+                wizard.state = "category"
+                categories = await get_categories(
+                    "EXPENSE" if wizard.type == "expense" else "INCOME"
+                )
+                if not categories:
+                    await query.answer("No categories.")
+                    await query.edit_message_text("No TEST categories are available.")
+                    return
+                await query.answer("Account selected.")
+                await query.edit_message_text(
+                    "Choose a category.",
+                    reply_markup=wizard_category_keyboard(categories),
+                )
+            except Exception:
+                await query.answer("Invalid account.")
+            return
+        if action[0] == "category" and len(action) > 1:
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            wizard = sessions.get(user_id)
+            if wizard is None or wizard.expired():
+                await query.answer("Wizard expired.")
+                await query.edit_message_text("Wizard session expired.")
+                return
+            try:
+                wizard.category_id = int(action[1])
+                wizard.state = "description"
+                await query.answer("Category selected.")
+                await query.edit_message_text(
+                    "Enter a description, or send '-' for none.",
+                    reply_markup=context_inline_keyboard(),
+                )
+            except Exception:
+                await query.answer("Invalid category.")
+            return
+
     label = data.split(":", 1)[1].replace("-", " ").title()
     if data == "menu:add":
         label = "Add Transaction"
     keyboard = context_inline_keyboard()
+    if data == "menu:add":
+        await query.answer("Transaction wizard preview.")
+        await query.edit_message_text(
+            "Choose transaction type.",
+            reply_markup=wizard_type_keyboard(),
+        )
+        return
+
     try:
         if data == "menu:accounts":
             accounts = await get_accounts()
