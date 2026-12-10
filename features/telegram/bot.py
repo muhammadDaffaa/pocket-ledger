@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from dotenv import dotenv_values
+from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -102,6 +103,7 @@ def build_application(token: str) -> Application:
 
 
 def configure_logging() -> None:
+    load_dotenv(".env.telegram.local", override=False)
     logging.basicConfig(
         level=os.getenv("POCKET_LEDGER_BOT_LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",

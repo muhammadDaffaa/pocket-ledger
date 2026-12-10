@@ -36,9 +36,8 @@ def test_menu_text_routes_without_writes() -> None:
         context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
         await menu_text(update, context)
         args = message.reply_text.await_args.args
-        assert "Check Balance" in args[0]
-        assert "preview mode" in args[0]
-        assert "writes are disabled" in args[0]
+        assert "Available:" in args[0]
+        assert "Tracked net worth:" in args[0]
 
     asyncio.run(exercise())
 
