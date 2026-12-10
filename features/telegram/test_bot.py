@@ -1,7 +1,7 @@
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 
@@ -43,7 +43,7 @@ def test_start_and_help_commands_reply() -> None:
         context = SimpleNamespace(bot_data={"allowed_user_ids": {123456}})
         await start(update, context)
         await help_command(update, context)
-        message.reply_text.assert_any_await(START_TEXT)
+        message.reply_text.assert_any_await(START_TEXT, reply_markup=ANY)
         message.reply_text.assert_any_await(HELP_TEXT)
 
     asyncio.run(exercise())

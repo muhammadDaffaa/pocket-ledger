@@ -228,6 +228,39 @@ Until configured, the bot denies all updates.
 - TEST SHA unchanged
 - No financial operations were enabled
 
+## TGB-03 - Interactive Menu
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** Reply/Inline keyboards and callback navigation without writes
+
+### Changed files
+
+- `features/telegram/menu.py`
+- `features/telegram/bot.py`
+- `features/telegram/test_menu.py`
+- `features/telegram/test_bot.py`
+- Telegram development activity documentation
+
+### Validation
+
+- Persistent reply keyboard: PASS
+- Inline main/context keyboards: PASS
+- Back/Cancel/Main Menu routes: PASS
+- Invalid callback handling: PASS
+- Callback TTL expiration handling: PASS
+- Unauthorized callback rejection: PASS
+- Financial writes: disabled
+- Focused bot/menu tests: `13 passed`
+- Backend full pytest: `270 passed`
+- Telegram Mini App typecheck/tests/build: PASS
+
+### Isolation
+
+- DEV SHA unchanged
+- Production SHA unchanged
+- TEST SHA unchanged
+
 ## B03-B - Telegram Bot Launcher
 
 **Date:** 10 Dec 2026  
