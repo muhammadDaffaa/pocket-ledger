@@ -7,6 +7,13 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMa
 from telegram.ext import ContextTypes
 
 from features.telegram.authorization import reject_if_unauthorized
+from features.telegram.read_api import (
+    get_accounts,
+    get_financial_position,
+    get_history,
+    get_monthly_summary,
+    get_transaction,
+)
 
 
 CALLBACK_TTL_SECONDS = 10 * 60
@@ -63,6 +70,18 @@ def context_inline_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
+def recent_inline_keyboard(items: Iterable[dict]) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(
+            f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}",
+            callback_data=f"tx:{row['id']}",
+        )]
+        for row in items[:8]
+    ]
+    rows.append([InlineKeyboardButton("Main Menu", callback_data="action:main")])
+    return InlineKeyboardMarkup(rows)
+
+
 def register_callback(context: ContextTypes.DEFAULT_TYPE, callback_id: str) -> None:
     callbacks = context.bot_data.setdefault("callbacks", {})
     callbacks[callback_id] = time.monotonic()
@@ -89,10 +108,41 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=main_reply_keyboard(),
         )
         return
-    await update.message.reply_text(
-        f"{text}: preview mode. Financial writes are disabled.",
-        reply_markup=context_inline_keyboard(),
-    )
+    try:
+        if text == "Accounts":
+            accounts = await get_accounts()
+            body = "No accounts found." if not accounts else "\n".join(
+                f"{row['name']}: {row.get('current_balance', row.get('opening_balance', 0))}"
+                for row in accounts
+            )
+        elif text == "Check Balance":
+            position = await get_financial_position()
+            body = (
+                "No financial position returned."
+                if not position
+                else f"Available: {position.get('available_balance', 0)}\n"
+                f"Tracked net worth: {position.get('tracked_net_worth', 0)}"
+            )
+        elif text == "Recent Activity":
+            history = await get_history()
+            items = history.get("items", [])
+            body = "No recent transactions." if not items else "\n".join(
+                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}"
+                for row in items[:10]
+            )
+        elif text == "Monthly Summary":
+            summary = await get_monthly_summary()
+            body = (
+                f"Income: {summary['cash_flow'].get('buckets', [{}])[-1].get('income', 0)}\n"
+                f"Expense: {summary['cash_flow'].get('buckets', [{}])[-1].get('expense', 0)}\n"
+                f"Surplus: {summary['cash_flow'].get('buckets', [{}])[-1].get('surplus', 0)}"
+            )
+        else:
+            body = f"{text}: preview mode. Financial writes are disabled."
+    except Exception:
+        body = "Pocket Ledger API is unavailable. Please try again."
+
+    await update.message.reply_text(body, reply_markup=context_inline_keyboard())
 
 
 async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -107,7 +157,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     data = query.data or ""
-    if not data.startswith(("menu:", "action:")):
+    if not data.startswith(("menu:", "action:", "tx:")):
         await query.answer("Invalid action.")
         await query.edit_message_text("Invalid callback. Return to the main menu.")
         return
@@ -132,11 +182,65 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.edit_message_text("Main Menu", reply_markup=main_inline_keyboard())
         return
 
+    if data.startswith("tx:"):
+        try:
+            transaction_id = int(data.split(":", 1)[1])
+            transaction = await get_transaction(transaction_id)
+            if not transaction:
+                body = "Transaction not found."
+            else:
+                body = (
+                    f"#{transaction['id']} {transaction['tx_type']}\n"
+                    f"Date: {transaction['tx_date']}\n"
+                    f"Description: {transaction.get('description') or '-'}"
+                )
+        except Exception:
+            body = "Transaction could not be loaded."
+        await query.answer()
+        await query.edit_message_text(body, reply_markup=context_inline_keyboard())
+        return
+
     label = data.split(":", 1)[1].replace("-", " ").title()
     if data == "menu:add":
         label = "Add Transaction"
+    keyboard = context_inline_keyboard()
+    try:
+        if data == "menu:accounts":
+            accounts = await get_accounts()
+            body = "No accounts found." if not accounts else "\n".join(
+                f"{row['name']}: {row.get('current_balance', row.get('opening_balance', 0))}"
+                for row in accounts
+            )
+        elif data == "menu:balance":
+            position = await get_financial_position()
+            body = (
+                "No financial position returned."
+                if not position
+                else f"Available: {position.get('available_balance', 0)}\n"
+                f"Tracked net worth: {position.get('tracked_net_worth', 0)}"
+            )
+        elif data == "menu:recent":
+            history = await get_history()
+            items = history.get("items", [])
+            body = "No recent transactions." if not items else "\n".join(
+                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}"
+                for row in items[:10]
+            )
+            keyboard = recent_inline_keyboard(items) if items else context_inline_keyboard()
+        elif data == "menu:monthly":
+            summary = await get_monthly_summary()
+            bucket = summary["cash_flow"].get("buckets", [{}])[-1]
+            body = (
+                f"Income: {bucket.get('income', 0)}\n"
+                f"Expense: {bucket.get('expense', 0)}\n"
+                f"Surplus: {bucket.get('surplus', 0)}"
+            )
+        else:
+            body = f"{label}: preview mode. Financial writes are disabled."
+    except Exception:
+        body = "Pocket Ledger API is unavailable. Please try again."
     await query.answer()
     await query.edit_message_text(
-        f"{label}: preview mode. Financial writes are disabled.",
-        reply_markup=context_inline_keyboard(),
+        body,
+        reply_markup=keyboard,
     )
