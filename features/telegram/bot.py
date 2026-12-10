@@ -6,10 +6,24 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from telegram import Update
-from telegram.ext import Application, ApplicationBuilder, CommandHandler, ContextTypes
+from telegram.ext import (
+    Application,
+    ApplicationBuilder,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
 from features.telegram.authorization import (
     load_allowed_user_ids,
     reject_if_unauthorized,
+)
+from features.telegram.menu import (
+    callback,
+    main_reply_keyboard,
+    main_inline_keyboard,
+    menu_text,
 )
 
 
@@ -51,7 +65,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if update.message is None:
         return
-    await update.message.reply_text(START_TEXT)
+    await update.message.reply_text(
+        START_TEXT,
+        reply_markup=main_reply_keyboard(),
+    )
+    await update.message.reply_text(
+        "Main Menu",
+        reply_markup=main_inline_keyboard(),
+    )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -73,6 +94,10 @@ def build_application(token: str) -> Application:
     application.bot_data["allowed_user_ids"] = set()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
+    application.add_handler(CallbackQueryHandler(callback))
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, menu_text)
+    )
     return application
 
 
