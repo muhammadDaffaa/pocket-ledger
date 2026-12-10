@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+from dotenv import dotenv_values
+from telegram import Update
+from telegram.ext import Application, ApplicationBuilder, CommandHandler, ContextTypes
+
+
+LOG = logging.getLogger("pocket-ledger.telegram")
+
+
+def load_bot_token(env_file: str | Path = ".env.telegram.local") -> str:
+    path = Path(env_file)
+    if not path.is_file():
+        raise RuntimeError("Telegram bot environment file is missing")
+
+    values = dotenv_values(path)
+    token = values.get("TELEGRAM_BOT_TOKEN")
+    if not isinstance(token, str) or not token.strip():
+        raise RuntimeError("Telegram bot token is not configured")
+
+    token = token.strip()
+    if ":" not in token:
+        raise RuntimeError("Telegram bot token format is invalid")
+    return token
+
+
+START_TEXT = (
+    "Pocket Ledger Telegram bot is running.\n\n"
+    "Use /help for available commands."
+)
+
+HELP_TEXT = (
+    "Available commands:\n"
+    "/start - Start the bot\n"
+    "/help - Show this help\n\n"
+    "Financial operations are not enabled in this foundation."
+)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    del context
+    if update.message is None:
+        return
+    await update.message.reply_text(START_TEXT)
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    del context
+    if update.message is None:
+        return
+    await update.message.reply_text(HELP_TEXT)
+
+
+async def telegram_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    del update
+    LOG.error("Telegram handler error", exc_info=context.error)
+
+
+def build_application(token: str) -> Application:
+    application = ApplicationBuilder().token(token).build()
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("help", help_command))
+    return application
+
+
+def configure_logging() -> None:
+    logging.basicConfig(
+        level=os.getenv("POCKET_LEDGER_BOT_LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    for logger_name in ("httpx", "httpcore", "telegram", "telegram.ext"):
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
+
+
+def run() -> None:
+    configure_logging()
+    token = load_bot_token()
+    application = build_application(token)
+    application.add_error_handler(telegram_error)
+    LOG.info("Starting Pocket Ledger Telegram bot")
+    try:
+        application.run_polling(
+            allowed_updates=Update.ALL_TYPES,
+            drop_pending_updates=True,
+        )
+    except KeyboardInterrupt:
+        LOG.info("Telegram bot shutdown requested")
+    finally:
+        LOG.info("Telegram bot stopped")
+
+
+if __name__ == "__main__":
+    run()

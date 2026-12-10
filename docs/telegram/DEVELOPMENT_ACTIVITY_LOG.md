@@ -148,6 +148,70 @@ Approved secret-free configuration:
   `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`
 - Production database SHA unchanged:
   `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
+
+## TGB-01 - Bot Foundation
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Scope:** Pure Telegram bot long-polling foundation only
+
+### Changed files
+
+- `features/telegram/bot.py`
+- `features/telegram/test_bot.py`
+- `requirements.lock.txt`
+- Telegram development activity documentation
+
+### Validation
+
+- Python: `3.13.5`
+- Library: `python-telegram-bot==22.8`
+- Credential file: `.env.telegram.local`, mode `600`
+- Credential value: present and never printed
+- Long-polling startup: PASS
+- Telegram `getMe`: PASS
+- HTTPX/Telegram network logs: masked against URL/token leakage
+- `/start` handler test: PASS
+- `/help` handler test: PASS
+- Graceful shutdown: implemented
+- Bot tests: `5 passed`
+- Backend full pytest: `262 passed`
+- Telegram Mini App typecheck: PASS
+- Telegram Mini App tests: `3 passed`
+- Telegram Mini App build: PASS
+
+### Isolation
+
+- DEV SHA unchanged:
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`
+- Production SHA unchanged:
+  `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
+- TEST SHA unchanged:
+  `dc7ee586b20c9256c55caf0f338dbf739a30efda4e3bf1bd3f98892c9812cb79`
+- No financial operations are enabled.
+
+## B03-B - Telegram Bot Launcher
+
+**Date:** 10 Dec 2026  
+**Verdict:** HOLD  
+**Implementation status:** External bot integration NOT STARTED
+
+### Evidence
+
+- `TELEGRAM_BOT_TOKEN`: missing
+- `TELEGRAM_MINIAPP_URL`: missing
+- Telegram bot process: not started
+- Telegram HTTPS endpoint: not configured
+- No credential or URL value was fabricated
+- No bot dependency was installed
+- No Telegram API request was sent
+- No financial mutation was implemented
+
+### Required before continuation
+
+Provide an approved bot token and HTTPS Mini App URL through a secret-safe
+runtime configuration mechanism, or explicitly authorize an alternative
+launcher integration. Continuation requires B03-B revalidation.
 - TEST listener stopped and restarted independently on `127.0.0.1:8013`
 - TEST restart PID: `3289053`
 - DEV listener remained `127.0.0.1:8012`

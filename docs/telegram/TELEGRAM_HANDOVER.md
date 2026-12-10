@@ -16,6 +16,8 @@
 7. Add automated Telegram frontend and API tests.
 8. Establish authentication and authorization contracts before mutations.
 9. Implement and validate the B02-B dedicated Telegram TEST runtime.
+10. Provide approved Telegram bot token and HTTPS Mini App URL for B03-B continuation.
+11. Implement TGB-02 Telegram numeric-ID authorization allowlist.
 
 ## Known dependencies
 
