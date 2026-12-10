@@ -25,10 +25,11 @@ class WizardPayment:
 
 @dataclass
 class TransactionWizard:
-    type: Literal["expense", "income"]
+    type: Literal["expense", "income", "transfer"]
     state: str = "amount"
     amount: int | None = None
     account_id: int | None = None
+    destination_account_id: int | None = None
     category_id: int | None = None
     description: str | None = None
     created_at: float = field(default_factory=time.monotonic)
@@ -70,6 +71,7 @@ def wizard_type_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton("Expense", callback_data="wizard:type:expense"),
             InlineKeyboardButton("Income", callback_data="wizard:type:income"),
         ],
+        [InlineKeyboardButton("Transfer", callback_data="wizard:type:transfer")],
         [InlineKeyboardButton("Cancel", callback_data="wizard:cancel")],
     ])
 
@@ -94,6 +96,19 @@ def wizard_account_keyboard(accounts: list[dict]) -> InlineKeyboardMarkup:
             callback_data=f"wizard:account:{row['id']}",
         )]
         for row in accounts
+    ]
+    rows.append([InlineKeyboardButton("Cancel", callback_data="wizard:cancel")])
+    return InlineKeyboardMarkup(rows)
+
+
+def wizard_destination_account_keyboard(accounts: list[dict], source_account_id: int) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(
+            str(row["name"]),
+            callback_data=f"wizard:destination:{row['id']}",
+        )]
+        for row in accounts
+        if row["id"] != source_account_id
     ]
     rows.append([InlineKeyboardButton("Cancel", callback_data="wizard:cancel")])
     return InlineKeyboardMarkup(rows)

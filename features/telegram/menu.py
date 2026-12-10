@@ -24,6 +24,7 @@ from features.telegram.wizard import (
     parse_positive_amount,
     validate_split,
     wizard_account_keyboard,
+    wizard_destination_account_keyboard,
     wizard_category_keyboard,
     wizard_review_keyboard,
     wizard_review_keyboard,
@@ -159,6 +160,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"Type: {wizard.type.title()}\n"
                 f"Amount: {wizard.amount}\n"
                 f"Account ID: {wizard.account_id}\n"
+                f"Destination ID: {wizard.destination_account_id or '-'}\n"
                 f"Category ID: {wizard.category_id}\n"
                 f"Description: {wizard.description or '-'}"
             )
@@ -305,11 +307,15 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await query.answer("Already confirmed.")
                 await query.edit_message_text("This confirmation was already processed.")
                 return
-            if (
-                wizard.amount is None
-                or wizard.account_id is None
-                or wizard.category_id is None
-            ):
+            if wizard.amount is None or wizard.account_id is None:
+                await query.answer("Wizard incomplete.")
+                await query.edit_message_text("Wizard review is incomplete.")
+                return
+            if wizard.type != "transfer" and wizard.category_id is None:
+                await query.answer("Wizard incomplete.")
+                await query.edit_message_text("Wizard review is incomplete.")
+                return
+            if wizard.type == "transfer" and wizard.destination_account_id is None:
                 await query.answer("Wizard incomplete.")
                 await query.edit_message_text("Wizard review is incomplete.")
                 return
@@ -330,7 +336,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         payment_account_id=wizard.account_id,
                         description=wizard.description or "TGB-06 synthetic expense",
                     )
-                else:
+                elif wizard.type == "income":
                     result = await gate.submit_income(
                         confirmation_key,
                         tx_date=date.today().isoformat(),
@@ -338,6 +344,15 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         received_amount=wizard.amount,
                         item_category_id=wizard.category_id,
                         description=wizard.description or "TGB-06 synthetic income",
+                    )
+                else:
+                    result = await gate.submit_transfer(
+                        confirmation_key,
+                        tx_date=date.today().isoformat(),
+                        source_account_id=wizard.account_id,
+                        destination_account_id=wizard.destination_account_id,
+                        amount=wizard.amount,
+                        description=wizard.description or "TGB-07 synthetic transfer",
                     )
                 wizard.confirmed = True
                 await query.answer("Transaction submitted.")
@@ -367,7 +382,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         if action[0] == "type" and len(action) > 1:
             transaction_type = action[1]
-            if transaction_type not in ("expense", "income"):
+            if transaction_type not in ("expense", "income", "transfer"):
                 await query.answer("Invalid transaction type.")
                 await query.edit_message_text("Invalid transaction type.")
                 return
@@ -390,6 +405,15 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 return
             try:
                 wizard.account_id = int(action[1])
+                if wizard.type == "transfer":
+                    wizard.state = "destination"
+                    accounts = await get_accounts()
+                    await query.answer("Source selected.")
+                    await query.edit_message_text(
+                        "Choose a destination account.",
+                        reply_markup=wizard_destination_account_keyboard(accounts, wizard.account_id),
+                    )
+                    return
                 wizard.state = "category"
                 categories = await get_categories(
                     "EXPENSE" if wizard.type == "expense" else "INCOME"
@@ -405,6 +429,30 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 )
             except Exception:
                 await query.answer("Invalid account.")
+            return
+        if action[0] == "destination" and len(action) > 1:
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            wizard = sessions.get(user_id)
+            if wizard is None or wizard.expired():
+                await query.answer("Wizard expired.")
+                await query.edit_message_text("Wizard session expired.")
+                return
+            try:
+                destination_id = int(action[1])
+                if wizard.account_id == destination_id:
+                    await query.answer("Same account is invalid.")
+                    await query.edit_message_text("Source and destination must be different.")
+                    return
+                wizard.destination_account_id = destination_id
+                wizard.state = "description"
+                await query.answer("Destination selected.")
+                await query.edit_message_text(
+                    "Enter a description, or send '-' for none.",
+                    reply_markup=context_inline_keyboard(),
+                )
+            except Exception:
+                await query.answer("Invalid destination.")
             return
         if action[0] == "category" and len(action) > 1:
             user_id = getattr(getattr(update, "effective_user", None), "id", 0)

@@ -42,3 +42,26 @@ def test_double_confirmation_posts_once(monkeypatch: pytest.MonkeyPatch) -> None
         assert poster.await_count == 1
 
     asyncio.run(exercise())
+
+
+def test_double_transfer_confirmation_posts_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exercise() -> None:
+        monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
+        monkeypatch.delenv("POCKET_LEDGER_TEST_API_URL", raising=False)
+        poster = AsyncMock(return_value={"id": 43})
+        monkeypatch.setattr(write_api, "create_test_transfer", poster)
+        gate = WriteIdempotency()
+        transfer = {
+            "tx_date": "2026-12-10",
+            "source_account_id": 1,
+            "destination_account_id": 2,
+            "amount": 10000,
+            "description": "TGB-07 synthetic",
+        }
+        first = await gate.submit_transfer("chat:123:confirm:2", **transfer)
+        second = await gate.submit_transfer("chat:123:confirm:2", **transfer)
+        assert first == {"id": 43}
+        assert second == {"id": 43}
+        assert poster.await_count == 1
+
+    asyncio.run(exercise())
