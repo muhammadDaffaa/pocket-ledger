@@ -153,3 +153,36 @@ Approved secret-free configuration:
 - DEV listener remained `127.0.0.1:8012`
 - Production container image/restart/health unchanged
 
+## B03-A - Mini App Foundation
+
+**Date:** 10 Dec 2026  
+**Verdict:** PASS  
+**Implementation status:** Telegram React/Vite foundation created; bot and authentication NOT STARTED
+
+### Changed files
+
+- `features/telegram/package.json`
+- `features/telegram/package-lock.json`
+- `features/telegram/index.html`
+- `features/telegram/vite.config.ts`
+- `features/telegram/vitest.config.ts`
+- `features/telegram/tsconfig*.json`
+- `features/telegram/src/`
+- `.gitignore`
+- This activity log
+
+### Validation
+
+- Telegram package typecheck: PASS
+- Telegram component tests: `3 passed`
+- Telegram Vite build: PASS
+- Add action: disabled
+- No financial mutation API call exists in foundation
+- Existing React application under `frontend/src/` unchanged
+- TEST database SHA unchanged:
+  `dc7ee586b20c9256c55caf0f338dbf739a30efda4e3bf1bd3f98892c9812cb79`
+- DEV database SHA unchanged:
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`
+- Production database SHA unchanged:
+  `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
+
