@@ -22,7 +22,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.dependencies import get_session_factory
 from app.services.catalog import list_transactions
-from app.services.kpis import get_financial_position
+from app.services.catalog import list_budget_periods
+from app.services.kpis import get_financial_position, get_pay_cycle_trend
+from app.services.planning import get_budget_health, list_savings_goals
 
 router = APIRouter(prefix="/api/miniapp", tags=["MiniApp"])
 MAX_AUTH_AGE_SECONDS = 3600
@@ -74,8 +76,24 @@ def miniapp_summary(
                                       session_factory=session_factory)
     history = list_transactions(limit=10, offset=0,
                                 session_factory=session_factory)
+    today = date.today()
+    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
+                                  session_factory=session_factory)
+    budget = None
+    goals: list = []
+    if periods:
+        budget = {"period": periods[0],
+                  **get_budget_health(periods[0]["id"],
+                                      session_factory=session_factory)}
+        goals = list_savings_goals(periods[0]["id"],
+                                   session_factory=session_factory)
+    monthly = get_pay_cycle_trend(as_of=today, mode="CALENDAR_MONTH",
+                                  cycles=3, session_factory=session_factory)
     return {
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
+        "budget": budget,
+        "goals": goals,
+        "monthly": monthly.get("buckets", []),
         "recent": [{k: v for k, v in tx.items() if k != "edit_token"} for tx in history],
     }

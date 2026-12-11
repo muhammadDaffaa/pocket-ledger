@@ -51,6 +51,40 @@ export default function App() {
                 <span>{a.name}</span><strong>{idr(a.balance_as_of)}</strong>
               </div>
             ))}
+            {data.budget && (
+              <>
+                <h2>📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
+                {data.budget.parents.map((b) => (
+                  <div key={b.id}>
+                    <div className="tma-row">
+                      <span>{b.name}</span>
+                      <strong>{idr(b.actual)}{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ''}</strong>
+                    </div>
+                    {b.ceiling > 0 && (
+                      <div className="tma-bar"><div style={{ width: `${Math.min(100, (b.actual / b.ceiling) * 100)}%` }} /></div>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+            <h2>📅 Monthly</h2>
+            {data.monthly.map((m) => (
+              <div className="tma-row" key={m.label}>
+                <span>{m.label}<br /><small className="tma-muted">🟢 {idr(m.income)} · 🔴 {idr(m.expense)}</small></span>
+                <strong>{idr(m.surplus)}</strong>
+              </div>
+            ))}
+            {data.goals.length > 0 && (
+              <>
+                <h2>🎯 Savings Goals</h2>
+                {data.goals.map((g) => (
+                  <div className="tma-row" key={g.id}>
+                    <span>{g.name}</span>
+                    <strong>{idr(g.current_amount ?? 0)}{g.target_amount ? ` / ${idr(g.target_amount)}` : ''}</strong>
+                  </div>
+                ))}
+              </>
+            )}
             <h2>🧾 Recent Activity</h2>
             {data.recent.map((tx) => {
               const delta = tx.tx_type === 'TRANSFER'
