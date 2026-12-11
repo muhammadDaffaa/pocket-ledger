@@ -252,13 +252,6 @@ export default function App() {
                     <label>Tanggal gajian (1-28)
                       <input inputMode="numeric" value={anchor}
                         onChange={(e) => setAnchor(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>)}
-                  <button className="tma-submit" onClick={async () => {
-                    try { await setBudgetConfig(initData, cycleType,
-                        cycleType === 'PAYDAY' ? Number(anchor) : null)
-                      setCycleMsg('✅ Cycle config tersimpan — berlaku buat period berikutnya')
-                      load(initData)
-                    } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
-                  }}>💾 Save Cycle Config</button>
                   {data.budget && (() => {
                     const allocated = data.budget.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
                     const limit = data.budget.period.overall_limit || 0
@@ -277,10 +270,12 @@ export default function App() {
                       onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
                       placeholder="5000000" /></label>
                   <button className="tma-submit" onClick={async () => {
-                    try { await setOverallLimit(initData, Number(overall) || 0)
-                      setCycleMsg('✅ Overall limit tersimpan'); load(initData)
+                    try { await setBudgetConfig(initData, cycleType,
+                        cycleType === 'PAYDAY' ? Number(anchor) : null)
+                      await setOverallLimit(initData, Number(overall) || 0)
+                      setCycleMsg('✅ Budget config tersimpan — cycle berlaku buat period berikutnya'); load(initData)
                     } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
-                  }}>💾 Save Overall Limit</button>
+                  }}>💾 Save Budget Config</button>
                   {data.budget && (
                     <button className="tma-secondary" onClick={() => setOverall(String(
                       data.budget!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
