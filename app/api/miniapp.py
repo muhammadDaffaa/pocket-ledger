@@ -94,12 +94,18 @@ def miniapp_summary(
                                       session_factory=session_factory)}
         goals = list_savings_goals(periods[0]["id"],
                                    session_factory=session_factory)
+    from app.models.domain import BudgetConfig as _BC
+    with session_factory() as _db:
+        _cfg = _db.get(_BC, 1)
+    budget_config = ({"cycle_type": _cfg.cycle_type.value,
+                      "payday_anchor": _cfg.payday_anchor} if _cfg else None)
     monthly = get_pay_cycle_trend(as_of=today, mode="CALENDAR_MONTH",
                                   cycle_count=3, session_factory=session_factory)
     return {
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
         "budget": budget,
+        "budget_config": budget_config,
         "goals": goals,
         "monthly": monthly.get("buckets", []),
         "recent": [
@@ -425,3 +431,93 @@ def miniapp_create_savings_goal(
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": goal_id}
+
+
+from app.models.domain import BudgetCycleType, BudgetPeriod
+from app.services.budgets import ensure_initial_budget_period
+from app.services.planning import create_next_budget_period
+from app.services.settings import update_budget_config
+
+
+class MiniAppBudgetConfig(BaseModel):
+    cycle_type: str
+    payday_anchor: int | None = Field(default=None, ge=1, le=28)
+
+
+class MiniAppOverallLimit(BaseModel):
+    overall_limit: int = Field(ge=0)
+
+
+class MiniAppBudgetPeriod(BaseModel):
+    action: str
+
+
+@router.post("/budget-config")
+def miniapp_set_budget_config(
+    payload: MiniAppBudgetConfig,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        cycle = BudgetCycleType(payload.cycle_type)
+    except ValueError:
+        raise HTTPException(422, "Cycle type harus CALENDAR_MONTH atau PAYDAY bro.")
+    anchor = payload.payday_anchor if cycle is BudgetCycleType.PAYDAY else None
+    if cycle is BudgetCycleType.PAYDAY and anchor is None:
+        raise HTTPException(422, "Payday cycle butuh anchor tanggal 1-28 bro.")
+    try:
+        update_budget_config(cycle_type=cycle, payday_anchor=anchor,
+                             session_factory=session_factory)
+    except BudgetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"cycle_type": cycle.value, "payday_anchor": anchor}
+
+
+@router.post("/budget-overall-limit")
+def miniapp_set_overall_limit(
+    payload: MiniAppOverallLimit,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    today = date.today()
+    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
+                                  session_factory=session_factory)
+    if not periods:
+        raise HTTPException(422, "Belum ada budget period aktif bro — buat dulu cycle-nya.")
+    with session_factory.begin() as db:
+        period = db.get(BudgetPeriod, periods[0]["id"])
+        period.overall_limit = payload.overall_limit
+    return {"budget_period_id": periods[0]["id"],
+            "overall_limit": payload.overall_limit}
+
+
+@router.post("/budget-period", status_code=201)
+def miniapp_create_budget_period(
+    payload: MiniAppBudgetPeriod,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        if payload.action == "current":
+            period_id = ensure_initial_budget_period(
+                reference_date=date.today(), session_factory=session_factory)
+        elif payload.action == "next":
+            today = date.today()
+            periods = list_budget_periods(start_date=today, end_date=today,
+                                          limit=1, session_factory=session_factory)
+            if not periods:
+                raise HTTPException(422, "Belum ada period aktif buat dijadiin dasar next cycle bro.")
+            period_id = create_next_budget_period(
+                periods[0]["id"], copy_previous_plan=True,
+                session_factory=session_factory)
+        else:
+            raise HTTPException(422, "Action harus current atau next bro.")
+    except BudgetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": period_id, "action": payload.action}

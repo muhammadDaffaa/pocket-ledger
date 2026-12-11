@@ -31,6 +31,7 @@ export type MiniAppSummary = {
     parents: { id: number; name: string; ceiling: number; actual: number;
                remaining: number; utilization: number | null }[]
   } | null
+  budget_config: { cycle_type: string; payday_anchor: number | null } | null
   goals: { id: number; name: string; target_amount?: number;
            current_amount?: number; progress_percent?: number }[]
   monthly: { label: string; income: number; expense: number; surplus: number }[]
@@ -103,4 +104,16 @@ export function createSavingsGoal(initData: string, body: {
   name: string; account_id: number; target_amount: number; target_date: string | null
 }) {
   return postMiniApp(initData, '/api/miniapp/savings-goals', body)
+}
+
+export function setBudgetConfig(initData: string, cycleType: string, anchor: number | null) {
+  return postMiniApp(initData, '/api/miniapp/budget-config',
+    { cycle_type: cycleType, payday_anchor: anchor })
+}
+export function setOverallLimit(initData: string, overallLimit: number) {
+  return postMiniApp(initData, '/api/miniapp/budget-overall-limit',
+    { overall_limit: overallLimit })
+}
+export function createBudgetPeriod(initData: string, action: 'current' | 'next') {
+  return postMiniApp(initData, '/api/miniapp/budget-period', { action })
 }
