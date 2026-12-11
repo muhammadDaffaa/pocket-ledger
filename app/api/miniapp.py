@@ -103,7 +103,7 @@ def miniapp_summary(
     budget_config = ({"cycle_type": _cfg.cycle_type.value,
                       "payday_anchor": _cfg.payday_anchor} if _cfg else None)
     monthly = get_pay_cycle_trend(as_of=today, mode="CALENDAR_MONTH",
-                                  cycle_count=3, session_factory=session_factory)
+                                  cycle_count=6, session_factory=session_factory)
     _m = today.year * 12 + today.month - 1 - 2
     _y, _mo = _m // 12, _m % 12 + 1
     _min = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
@@ -273,13 +273,13 @@ def miniapp_create_transaction(
     tx_date = payload.tx_date or date.today()
     today = date.today()
     if tx_date > today:
-        raise HTTPException(422, "Tanggal transaksi nggak boleh di masa depan bro")
+        raise HTTPException(422, "Transaction date cannot be in the future")
     _m = today.year * 12 + today.month - 1 - 2
     _y, _mo = _m // 12, _m % 12 + 1
     min_date = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
     if tx_date < min_date:
         raise HTTPException(
-            422, f"Backdate maksimal 2 bulan bro — paling lama {min_date.isoformat()}")
+            422, f"Backdating is limited to 2 months — earliest {min_date.isoformat()}")
     desc = (payload.description or "").strip() or None
     try:
         if payload.tx_type == "LIABILITY_REPAYMENT":
@@ -320,13 +320,13 @@ def miniapp_create_transaction(
                     if w["id"] == payload.budget_period_id]
                 if not chosen:
                     raise HTTPException(
-                        422, "Budget period itu nggak ketemu / di luar jendela 2 bulan bro")
+                        422, "That budget period was not found / is outside the 2-month window")
                 period = chosen[0]
                 if not (period["start_date"] <= tx_date <= period["end_date"]):
                     raise HTTPException(
-                        422, f"Tanggal {tx_date.isoformat()} nggak masuk budget period "
-                             f"{period['start_date'].isoformat()} → {period['end_date'].isoformat()} bro — "
-                             "samakan tanggal atau period-nya")
+                        422, f"Date {tx_date.isoformat()} does not fall in budget period "
+                             f"{period['start_date'].isoformat()} → {period['end_date'].isoformat()} — "
+                             "align the date or the period")
                 periods = [period]
             else:
                 periods = list_budget_periods(
@@ -340,15 +340,15 @@ def miniapp_create_transaction(
                                          session_factory=session_factory)
                 except _BVE as exc:
                     raise HTTPException(
-                        422, "Belum ada budget period buat tanggal itu bro — "
-                             "buat dulu period-nya di tab Budget") from exc
+                        422, "No budget period for that date yet — "
+                             "create the period first in the Budget tab") from exc
                 periods = list_budget_periods(
                     start_date=tx_date, end_date=tx_date, limit=1,
                     session_factory=session_factory)
             if not periods:
                 raise HTTPException(
-                    422, "Belum ada budget period buat tanggal itu bro — "
-                         "buat dulu period-nya di tab Budget")
+                    422, "No budget period for that date yet — "
+                         "create the period first in the Budget tab")
             with session_factory() as db:
                 category = db.get(Category, payload.category_id)
                 parent_id = category.parent_category_id if category else None
@@ -459,11 +459,11 @@ def miniapp_delete_category(
         return {"deleted": True, "deactivated": False}
     except SettingsValidationError as exc:
         if "does not exist" in str(exc):
-            raise HTTPException(404, "Kategori nggak ketemu bro") from exc
+            raise HTTPException(404, "Category not found") from exc
     with session_factory.begin() as db:
         category = db.get(Category, category_id)
         if category is None:
-            raise HTTPException(404, "Kategori nggak ketemu bro")
+            raise HTTPException(404, "Category not found")
         category.active = False
         for child in db.scalars(select(Category).where(
                 Category.parent_category_id == category_id)).all():
@@ -483,7 +483,7 @@ def miniapp_create_account(
                else LIABILITY_SUBTYPES)
     if payload.subtype not in allowed:
         raise HTTPException(
-            422, f"Subtype {payload.subtype} nggak cocok buat {payload.kind} bro")
+            422, f"Subtype {payload.subtype} does not fit {payload.kind}")
     try:
         aid = create_account(name=payload.name.strip(),
                              kind=AccountKind(payload.kind),
@@ -527,7 +527,7 @@ def miniapp_set_budget_ceiling(
     periods = list_budget_periods(start_date=today, end_date=today, limit=1,
                                   session_factory=session_factory)
     if not periods:
-        raise HTTPException(422, "Belum ada budget period aktif bro — buat dulu di web.")
+        raise HTTPException(422, "No active budget period yet — create one first.")
     period_id = periods[0]["id"]
     # Preserve existing subcategory allocations: the service requires an
     # amount for every active child, so pass current values through.
@@ -549,8 +549,8 @@ def miniapp_set_budget_ceiling(
     if allocated > payload.ceiling:
         raise HTTPException(
             422,
-            f"Ceiling lebih kecil dari alokasi subcategory yang sudah ada "
-            f"(Rp{allocated:,}). Naikkan ceiling-nya atau atur ulang di web bro."
+            f"Ceiling is smaller than existing subcategory allocations "
+            f"(Rp{allocated:,}). Raise the ceiling or adjust the allocations first."
             .replace(",", "."))
     try:
         update_parent_spending_plan(
@@ -580,7 +580,7 @@ def miniapp_set_budget_allocations(
     periods = list_budget_periods(start_date=today, end_date=today, limit=1,
                                   session_factory=session_factory)
     if not periods:
-        raise HTTPException(422, "Belum ada budget period aktif bro — buat dulu cycle-nya.")
+        raise HTTPException(422, "No active budget period yet — create the cycle first.")
     period_id = periods[0]["id"]
     from app.models.domain import BudgetCategoryLimit
     with session_factory() as db:
@@ -588,7 +588,7 @@ def miniapp_set_budget_allocations(
         if (parent is None or not parent.active
                 or parent.parent_category_id is not None
                 or parent.tx_type != CategoryType.EXPENSE):
-            raise HTTPException(422, "Kategori parent expense-nya nggak valid bro.")
+            raise HTTPException(422, "That expense parent category is not valid.")
         child_ids = db.scalars(
             select(Category.id).where(
                 Category.parent_category_id == payload.category_id,
@@ -611,12 +611,12 @@ def miniapp_set_budget_allocations(
     try:
         requested = {int(k): int(v) for k, v in payload.allocations.items()}
     except (TypeError, ValueError):
-        raise HTTPException(422, "Alokasi harus angka bro.")
+        raise HTTPException(422, "Allocations must be numbers.")
     unknown = set(requested) - set(child_ids)
     if unknown:
-        raise HTTPException(422, "Ada subcategory yang bukan anak kategori ini bro.")
+        raise HTTPException(422, "A subcategory does not belong to this category.")
     if any(v < 0 for v in requested.values()):
-        raise HTTPException(422, "Alokasi nggak boleh negatif bro.")
+        raise HTTPException(422, "Allocations cannot be negative.")
     # Service requires every active child; fill gaps with current values.
     child_amounts = {cid: requested.get(cid, existing.get(cid, 0))
                      for cid in child_ids}
@@ -624,8 +624,8 @@ def miniapp_set_budget_allocations(
     if total > ceiling:
         raise HTTPException(
             422,
-            f"Total alokasi subcategory Rp{total:,} lewat ceiling "
-            f"{parent.name} Rp{ceiling:,} bro — naikkan ceiling atau "
+            f"Total subcategory allocations Rp{total:,} exceed the ceiling of "
+            f"{parent.name} Rp{ceiling:,} — raise the ceiling or "
             f"kurangi alokasinya.".replace(",", "."))
     try:
         update_parent_spending_plan(
@@ -648,7 +648,7 @@ def miniapp_create_savings_goal(
     _authorize(x_telegram_init_data)
     _require_writes()
     if payload.target_date is not None and payload.target_date < date.today():
-        raise HTTPException(422, "Target date sudah lewat bro — pilih tanggal ke depan.")
+        raise HTTPException(422, "Target date is in the past — pick a future date.")
     try:
         goal_id = create_savings_goal(
             name=payload.name.strip(), account_id=payload.account_id,
@@ -690,10 +690,10 @@ def miniapp_set_budget_config(
     try:
         cycle = BudgetCycleType(payload.cycle_type)
     except ValueError:
-        raise HTTPException(422, "Cycle type harus CALENDAR_MONTH atau PAYDAY bro.")
+        raise HTTPException(422, "Cycle type must be CALENDAR_MONTH or PAYDAY.")
     anchor = payload.payday_anchor if cycle is BudgetCycleType.PAYDAY else None
     if cycle is BudgetCycleType.PAYDAY and anchor is None:
-        raise HTTPException(422, "Payday cycle butuh anchor tanggal 1-28 bro.")
+        raise HTTPException(422, "Payday cycle needs an anchor date of 1-28.")
     try:
         update_budget_config(cycle_type=cycle, payday_anchor=anchor,
                              session_factory=session_factory)
@@ -714,7 +714,7 @@ def miniapp_set_overall_limit(
     periods = list_budget_periods(start_date=today, end_date=today, limit=1,
                                   session_factory=session_factory)
     if not periods:
-        raise HTTPException(422, "Belum ada budget period aktif bro — buat dulu cycle-nya.")
+        raise HTTPException(422, "No active budget period yet — create the cycle first.")
     with session_factory.begin() as db:
         period = db.get(BudgetPeriod, periods[0]["id"])
         period.overall_limit = payload.overall_limit
@@ -739,12 +739,12 @@ def miniapp_create_budget_period(
             periods = list_budget_periods(start_date=today, end_date=today,
                                           limit=1, session_factory=session_factory)
             if not periods:
-                raise HTTPException(422, "Belum ada period aktif buat dijadiin dasar next cycle bro.")
+                raise HTTPException(422, "No active period to base the next cycle on yet.")
             period_id = create_next_budget_period(
                 periods[0]["id"], copy_previous_plan=True,
                 session_factory=session_factory)
         else:
-            raise HTTPException(422, "Action harus current atau next bro.")
+            raise HTTPException(422, "Action must be current or next.")
     except BudgetValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": period_id, "action": payload.action}
@@ -764,12 +764,12 @@ def miniapp_delete_account(
         return {"deleted": True, "deactivated": False}
     except SettingsValidationError as exc:
         if "does not exist" in str(exc):
-            raise HTTPException(404, "Akun nggak ketemu bro") from exc
+            raise HTTPException(404, "Account not found") from exc
     from app.models.domain import Account
     with session_factory.begin() as db:
         account = db.get(Account, account_id)
         if account is None:
-            raise HTTPException(404, "Akun nggak ketemu bro")
+            raise HTTPException(404, "Account not found")
         account.active = False
         account.is_reserved = False
     return {"deleted": False, "deactivated": True}
@@ -796,19 +796,19 @@ def miniapp_delete_budget_period(
     with session_factory.begin() as db:
         period = db.get(BudgetPeriod, period_id)
         if period is None:
-            raise HTTPException(404, "Budget period nggak ketemu bro")
+            raise HTTPException(404, "Budget period not found")
         if period.start_date <= today <= period.end_date:
             raise HTTPException(
-                422, "Period aktif nggak bisa dihapus bro — "
-                     "itu budget yang lagi jalan.")
+                422, "The active period cannot be deleted — "
+                     "it is the budget currently running.")
         tx_count = db.scalar(
             select(func.count(Transaction.id)).where(
                 Transaction.budget_period_id == period_id)) or 0
         if tx_count:
             raise HTTPException(
-                422, f"Period ini masih punya {tx_count} transaksi bro — "
-                     "pindahkan/hapus transaksinya dulu, histori nggak "
-                     "boleh hilang.")
+                422, f"This period still has {tx_count} transactions — "
+                     "move/delete its transactions first; history must not "
+                     "be lost.")
         for model in (BudgetCategoryLimit, BudgetChildAllocation,
                       SavingsGoalAllocation):
             for row in db.scalars(select(model).where(

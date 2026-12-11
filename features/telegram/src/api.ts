@@ -74,7 +74,7 @@ export async function createTransaction(initData: string, body: unknown): Promis
   })
   if (!r.ok) {
     const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error((d.detail === 'Request validation failed' ? 'Cek lagi isian lu bro — nominal harus angka di atas 0.' : d.detail) ?? `Create failed: ${r.status}`)
+    throw new Error((d.detail === 'Request validation failed' ? 'Check your entries — amounts must be numbers above 0.' : d.detail) ?? `Create failed: ${r.status}`)
   }
   return r.json() as Promise<{ id: number }>
 }
@@ -95,7 +95,7 @@ async function postMiniApp(initData: string, path: string, body: unknown) {
   if (!r.ok) {
     const d = await r.json().catch(() => ({})) as { detail?: string }
     throw new Error((d.detail === 'Request validation failed'
-      ? 'Cek lagi isian lu bro — nama wajib diisi, nominal harus angka di atas 0.'
+      ? 'Check your entries — name is required, amounts must be numbers above 0.'
       : d.detail) ?? `Failed: ${r.status}`)
   }
   return r.json()

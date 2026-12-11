@@ -237,7 +237,7 @@ button { font: inherit; }
 .tma-hero-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tma-sticky { bottom: calc(76px + env(safe-area-inset-bottom)); }
 
-/* Hero moral signal: green bebas utang, amber ada utang, red net worth negatif */
+/* Hero moral signal: green debt-free, amber has debt, red negative net worth */
 .tma-hero { transition: background .6s ease, box-shadow .6s ease; }
 .tma-hero-debt-text { color: #f5c542; font-weight: 800; }
 .tma-hero-danger {
@@ -258,3 +258,8 @@ button { font: inherit; }
 .tma-hero-sub { font-size: .75rem; opacity: .8; margin: .25rem 0 0; color: var(--lime); }
 .tma-settings { display: flex; flex-direction: column; gap: 10px; }
 .tma-sub-row { padding-left: 18px; font-size: .88rem; }
+
+.tma-chart { width: 100%; height: auto; display: block; }
+.tma-stack { height: 10px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--tma-muted) 25%, transparent); margin: .35rem 0 .25rem; }
+.tma-stack > div { height: 100%; background: linear-gradient(90deg, #2e9e6b, var(--lime)); transition: width .4s ease; }
+.tma-stack > div.over { background: #d9534f; }

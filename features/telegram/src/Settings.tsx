@@ -9,7 +9,7 @@ async function post(initData: string, path: string, body: unknown) {
   })
   if (!r.ok) {
     const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error((d.detail === 'Request validation failed' ? 'Cek lagi isian lu bro — nama wajib diisi, nominal harus angka.' : d.detail) ?? `Failed: ${r.status}`)
+    throw new Error((d.detail === 'Request validation failed' ? 'Check your entries — name is required, amounts must be numbers.' : d.detail) ?? `Failed: ${r.status}`)
   }
   return r.json()
 }
@@ -24,7 +24,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   onDone: () => void
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({
-    akun: true, kategori: true, addCat: false, addAcc: false, addGoal: false,
+    accounts: true, categories: true, addCat: false, addAcc: false, addGoal: false,
   })
   const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
   const [catName, setCatName] = useState('')
@@ -53,8 +53,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         name: catName, tx_type: catType,
         parent_category_id: catType === 'EXPENSE' && catParent ? catParent : null,
       })
-      setMsg(`✅ Category ${catName} ditambah`); setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Gagal') }
+      setMsg(`✅ Category ${catName} added`); setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed') }
   }
   async function addAccount() {
     try {
@@ -62,21 +62,21 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         name: accName, kind: accKind, subtype: accSubtype,
         opening_balance: Number(accBalance.replace(/\D/g, '')) || 0,
       })
-      setMsg(`✅ Account ${accName} ditambah`); setAccName(''); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Gagal') }
+      setMsg(`✅ Account ${accName} added`); setAccName(''); onDone()
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed') }
   }
   async function addGoal() {
     const target = Number(goalTarget.replace(/\D/g, '')) || 0
-    if (!goalName.trim()) { setMsg('Isi nama goal dulu bro'); return }
-    if (!goalAccount) { setMsg('Pilih account buat goal-nya bro'); return }
-    if (!target) { setMsg('Isi target amount dulu bro'); return }
+    if (!goalName.trim()) { setMsg('Enter a goal name first'); return }
+    if (!goalAccount) { setMsg('Pick an account for the goal'); return }
+    if (!target) { setMsg('Enter a target amount first'); return }
     try {
       await createSavingsGoal(initData, {
         name: goalName.trim(), account_id: goalAccount,
         target_amount: target, target_date: goalDate || null,
       })
-      setMsg(`🎯 Goal ${goalName.trim()} ditambah`); setGoalName(''); setGoalTarget(''); setGoalDate(''); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Gagal') }
+      setMsg(`🎯 Goal ${goalName.trim()} added`); setGoalName(''); setGoalTarget(''); setGoalDate(''); onDone()
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed') }
   }
 
   const visibleCats = allCats.filter((c) => c.active !== false)
@@ -85,20 +85,20 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   const activeAccounts = accounts.filter((a) => a.active !== false)
 
   async function removeAccount(id: number, name: string) {
-    if (!confirm(`Hapus akun "${name}" bro?\n\nKalau belum ada histori: terhapus permanen. Kalau sudah ada transaksi/goal: dinonaktifkan (disembunyikan), histori tetap aman.`)) return
+    if (!confirm(`Delete account "${name}"?\n\nIf it has no history: permanently deleted. If it has transactions/goals: deactivated (hidden), history stays safe.`)) return
     try {
       const r = await deleteAccount(initData, id)
-      setMsg(r.deleted ? `🗑️ Akun ${name} terhapus` : `🙈 Akun ${name} dinonaktifkan (sudah ada histori)`)
+      setMsg(r.deleted ? `🗑️ Account ${name} deleted` : `🙈 Account ${name} deactivated (has history)`)
       onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Gagal hapus akun') }
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed to delete account') }
   }
   async function removeCat(id: number, name: string) {
-    if (!confirm(`Hapus kategori "${name}" bro?\n\nKalau belum pernah dipakai: terhapus permanen. Kalau sudah ada histori: dinonaktifkan, histori tetap aman.`)) return
+    if (!confirm(`Delete category "${name}"?\n\nIf never used: permanently deleted. If it has history: deactivated, history stays safe.`)) return
     try {
       const r = await deleteCategory(initData, id)
-      setMsg(r.deleted ? `🗑️ Kategori ${name} terhapus` : `🙈 Kategori ${name} dinonaktifkan (sudah ada histori)`)
+      setMsg(r.deleted ? `🗑️ Category ${name} deleted` : `🙈 Category ${name} deactivated (has history)`)
       setCatRefresh((n) => n + 1); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Gagal hapus kategori') }
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed to delete category') }
   }
   const head = (k: string, title: string, badge?: string) => (
     <button type="button" className="tma-collapse-head" onClick={() => toggle(k)} aria-expanded={open[k]}>
@@ -111,14 +111,14 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   return (
     <div className="tma-settings">
       <div className="tma-card">
-        {head('akun', '🏦 Akun Saya', `${activeAccounts.length + liabilities.length}`)}
-        {open.akun && (<div className="tma-collapse-body">
+        {head('accounts', '🏦 My Accounts', `${activeAccounts.length + liabilities.length}`)}
+        {open.accounts && (<div className="tma-collapse-body">
           {activeAccounts.map((a) => (
             <div className="tma-recent-row" key={a.account_id}>
               <span className="tma-name">🏦 {a.name}
                 <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}</small></span>
               <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{idr(a.balance_as_of)}</strong>
-              <button type="button" className="tma-del" aria-label={`Hapus akun ${a.name}`}
+              <button type="button" className="tma-del" aria-label={`Delete account ${a.name}`}
                 onClick={() => removeAccount(a.account_id, a.name)}>🗑️</button>
             </div>
           ))}
@@ -127,41 +127,41 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
               <span className="tma-name">💳 {l.name}
                 <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small></span>
               <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
-              <button type="button" className="tma-del" aria-label={`Hapus akun ${l.name}`}
+                {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
+              <button type="button" className="tma-del" aria-label={`Delete account ${l.name}`}
                 onClick={() => removeAccount(l.account_id, l.name)}>🗑️</button>
             </div>
           ))}
           {activeAccounts.length + liabilities.length === 0 &&
-            <p className="tma-muted tma-hint">Belum ada akun bro.</p>}
+            <p className="tma-muted tma-hint">No accounts yet.</p>}
         </div>)}
       </div>
 
       <div className="tma-card">
-        {head('kategori', '🏷️ Kategori Saya', `${visibleCats.length}`)}
-        {open.kategori && (<div className="tma-collapse-body">
+        {head('categories', '🏷️ My Categories', `${visibleCats.length}`)}
+        {open.categories && (<div className="tma-collapse-body">
           {roots.map((c) => (<div key={c.id}>
             <div className="tma-recent-row">
               <span className="tma-name">{c.tx_type === 'INCOME' ? '🟢' : '🔴'} {c.name}</span>
               <span className="tma-muted">{c.tx_type === 'INCOME' ? 'Income' : 'Expense'}</span>
-              <button type="button" className="tma-del" aria-label={`Hapus kategori ${c.name}`}
+              <button type="button" className="tma-del" aria-label={`Delete category ${c.name}`}
                 onClick={() => removeCat(c.id, c.name)}>🗑️</button>
             </div>
             {childrenOf(c.id).map((ch) => (
               <div className="tma-recent-row tma-sub-row" key={ch.id}>
                 <span className="tma-name">↳ {ch.name}</span>
                 <span className="tma-muted">Sub</span>
-                <button type="button" className="tma-del" aria-label={`Hapus subcategory ${ch.name}`}
+                <button type="button" className="tma-del" aria-label={`Delete subcategory ${ch.name}`}
                   onClick={() => removeCat(ch.id, ch.name)}>🗑️</button>
               </div>
             ))}
           </div>))}
-          {visibleCats.length === 0 && <p className="tma-muted tma-hint">Belum ada kategori bro.</p>}
+          {visibleCats.length === 0 && <p className="tma-muted tma-hint">No categories yet.</p>}
         </div>)}
       </div>
 
       <div className="tma-form tma-card">
-      {head('addCat', '➕ Kategori Baru')}
+      {head('addCat', '➕ New Category')}
       {open.addCat && (<>
       <label>New category
         <input value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="Transport" /></label>
@@ -170,24 +170,24 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
           <option value="EXPENSE">🔴 Expense</option><option value="INCOME">🟢 Income</option>
         </select></label>
       {catType === 'EXPENSE' && (
-        <label>Parent category (optional, buat subcategory)
+        <label>Parent category (optional, for a subcategory)
           <select value={catParent} onChange={(e) => setCatParent(Number(e.target.value))}>
-            <option value={0}>— kategori utama —</option>
+            <option value={0}>— main category —</option>
             {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></label>)}
       <button className="tma-submit" onClick={addCategory}>➕ Add Category</button>
       </>)}
-      {head('addAcc', '➕ Akun Baru')}
+      {head('addAcc', '➕ New Account')}
       {open.addAcc && (<>
       <label>New account
-        <input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder={accKind === 'LIABILITY' ? 'Kartu kredit BCA' : 'BCA'} /></label>
+        <input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder={accKind === 'LIABILITY' ? 'BCA credit card' : 'BCA'} /></label>
       <label>Kind
         <select value={accKind} onChange={(e) => {
           setAccKind(e.target.value)
           setAccSubtype(e.target.value === 'LIABILITY' ? 'CREDIT_CARD' : 'CASH')
         }}>
-          <option value="ASSET">🏦 Asset (uang lu)</option>
-          <option value="LIABILITY">💳 Liability (utang lu)</option>
+          <option value="ASSET">🏦 Asset (your money)</option>
+          <option value="LIABILITY">💳 Liability (your debt)</option>
         </select></label>
       <label>Subtype
         <select value={accSubtype} onChange={(e) => setAccSubtype(e.target.value)}>
@@ -204,11 +204,11 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
       <button className="tma-submit" onClick={addAccount}>➕ Add Account</button>
       </>)}
-      {head('addGoal', '🎯 Savings Goal Baru')}
+      {head('addGoal', '🎯 New Savings Goal')}
       {open.addGoal && (<>
-      <p className="tma-muted tma-hint">Account yang dipilih jadi reserved buat goal ini, jadi saldo available berkurang sebesar saldo account itu bro.</p>
+      <p className="tma-muted tma-hint">The linked account becomes reserved for this goal, so your available balance drops by that account's balance.</p>
       <label>Goal name
-        <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Dana darurat" /></label>
+        <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Emergency fund" /></label>
       <label>Linked account
         <select value={goalAccount} onChange={(e) => setGoalAccount(Number(e.target.value))}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
