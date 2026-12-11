@@ -1140,3 +1140,59 @@ Telegram client usage covered: read `GET /api/v1/accounts`,
   in the TEST runtime env and restart TEST only (probe also turns
   off). Verify health 200 and database hashes; DEV/Production
   untouched either way.
+
+## TG-UX-01 - Telegram IDR Currency Formatting
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Baseline:** `feature/telegram-miniapp` at
+`d7f8775ae2a642365a5c1dbd8cb801256d22358c`, clean working tree.
+One Telegram bot process was running for the S3-A read-only UAT with
+process-level `POCKET_LEDGER_TEST_WRITES_ENABLED=0`; writes remained
+disabled and DEV/Production were not restarted or modified.
+
+### Formatting standard
+
+- Shared presentation-only formatter
+  `features/telegram/formatting.py::format_idr`:
+  `1487500 -> Rp1.487.500`, `510000 -> Rp510.000`,
+  `977500 -> Rp977.500`, `12500 -> Rp12.500`,
+  `-12500 -> -Rp12.500`, `0 -> Rp0`.
+- Decimal-safe (int/Decimal/str; float via `str()`), fractional
+  values keep sen precision (`Rp12.500,50`), missing/invalid amounts
+  render `Rp-` instead of raising. Numeric API payloads and financial
+  calculations are unchanged; the existing web `format_idr` in
+  `app/web.py` was deliberately not touched.
+- Applied in `features/telegram/menu.py` to Check Balance, Accounts,
+  Monthly Summary (income/expense/surplus), Recent Activity lines and
+  buttons, Transaction Details amount, wizard review preview
+  (expense/income/transfer), and the confirmation message. Both
+  reply-keyboard text paths and inline-callback paths are covered.
+
+### Evidence
+
+- EV-TGUX-01 `pytest features/telegram/test_formatting.py
+  test_bot.py test_menu.py test_read_api.py test_wizard.py
+  test_write_api.py test_service_auth.py -q` -> 56 passed, including
+  positive/negative/zero/large/Decimal/invalid cases and mocked
+  Check Balance + Accounts rendering (`Rp1.487.500`, `-Rp12.500`,
+  `Rp510.000`). Existing navigation and read-only API integration
+  tests remained green.
+- EV-TGUX-02 Health 200 on 8002/8012/8013; database hashes
+  unchanged: DEV
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`,
+  TEST `04c4ecd46e023f90e2c55bb048a8df0c82da510fd13af69029b3d2e493c8191b`,
+  Production `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`.
+  No financial write, schema, React, API-contract, or DEV/Production
+  change.
+
+### Changed files
+
+- `features/telegram/formatting.py` (new),
+  `features/telegram/test_formatting.py` (new),
+  `features/telegram/menu.py`, this log.
+
+### Rollback
+
+- Revert the TG-UX-01 local commit and restart only the Telegram bot
+  process (writes override `=0`) if it is running.

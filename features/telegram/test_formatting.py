@@ -1,0 +1,75 @@
+"""TG-UX-01 IDR formatting tests (presentation only)."""
+
+import asyncio
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from features.telegram import menu
+from features.telegram.formatting import format_idr
+
+
+@pytest.mark.parametrize(
+    "amount,expected",
+    [
+        (1487500, "Rp1.487.500"),
+        (510000, "Rp510.000"),
+        (977500, "Rp977.500"),
+        (12500, "Rp12.500"),
+        (-12500, "-Rp12.500"),
+        (0, "Rp0"),
+        (999, "Rp999"),
+        (1234567890123, "Rp1.234.567.890.123"),
+        (-1234567890123, "-Rp1.234.567.890.123"),
+        (Decimal("12500"), "Rp12.500"),
+        (Decimal("12500.50"), "Rp12.500,50"),
+        (Decimal("-0.50"), "-Rp0,50"),
+        ("1487500", "Rp1.487.500"),
+    ],
+)
+def test_format_idr_examples(amount, expected) -> None:
+    assert format_idr(amount) == expected
+
+
+@pytest.mark.parametrize(
+    "amount",
+    [None, "", "abc", "12.500.000", True, float("nan"), float("inf"), [], {}],
+)
+def test_format_idr_invalid_or_missing_is_safe(amount) -> None:
+    assert format_idr(amount) == "Rp-"
+
+
+def test_check_balance_menu_renders_formatted_amounts(monkeypatch) -> None:
+    async def fake_position():
+        return {"available_balance": 1487500, "tracked_net_worth": -12500}
+
+    monkeypatch.setattr(menu, "get_financial_position", fake_position)
+    message = SimpleNamespace(text="Check Balance", reply_text=AsyncMock())
+    update = SimpleNamespace(
+        message=message,
+        effective_user=SimpleNamespace(id=123),
+        effective_chat=SimpleNamespace(type="private"),
+    )
+    context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
+    asyncio.run(menu.menu_text(update, context))
+    body = message.reply_text.await_args.args[0]
+    assert "Available: Rp1.487.500" in body
+    assert "Tracked net worth: -Rp12.500" in body
+
+
+def test_accounts_menu_renders_formatted_amounts(monkeypatch) -> None:
+    async def fake_accounts():
+        return [{"name": "Cash", "current_balance": 510000}]
+
+    monkeypatch.setattr(menu, "get_accounts", fake_accounts)
+    message = SimpleNamespace(text="Accounts", reply_text=AsyncMock())
+    update = SimpleNamespace(
+        message=message,
+        effective_user=SimpleNamespace(id=123),
+        effective_chat=SimpleNamespace(type="private"),
+    )
+    context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
+    asyncio.run(menu.menu_text(update, context))
+    assert "Cash: Rp510.000" in message.reply_text.await_args.args[0]
