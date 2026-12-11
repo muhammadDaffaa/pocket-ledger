@@ -402,7 +402,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     data = query.data or ""
-    if not data.startswith(("menu:", "action:", "tx:", "wizard:")):
+    if not data.startswith(("menu:", "action:", "tx:", "wizard:", "settings:")):
         LOG.info("callback outcome=invalid")
         await query.answer("⚠️ Invalid action.", show_alert=True)
         await query.edit_message_text("Invalid callback. Return to the main menu.")
@@ -423,6 +423,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
         return
     register_callback(context, f"{query.id}:{data}")
+    LOG.info("callback outcome=ok action=%s",
+             ":".join(data.split(":")[:2]))
 
     if data == "action:cancel":
         # Legacy read-only Cancel buttons on old messages still work.
