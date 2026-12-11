@@ -1760,6 +1760,7 @@ def delete_transaction(
                     )
                 )
             }
+            db.execute(delete(IdempotencyRecord).where(IdempotencyRecord.transaction_id == transaction_id))
             db.execute(delete(TransactionItem).where(TransactionItem.transaction_id == transaction_id))
             db.execute(delete(AccountMovement).where(AccountMovement.transaction_id == transaction_id))
             db.execute(
