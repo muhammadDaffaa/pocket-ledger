@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { deleteTransaction, getMiniAppSummary, setBudgetCeiling, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteTransaction, getMiniAppSummary, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -38,6 +38,10 @@ export default function App() {
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [ceilingMsg, setCeilingMsg] = useState('')
+  const [cycleType, setCycleType] = useState('CALENDAR_MONTH')
+  const [anchor, setAnchor] = useState('25')
+  const [overall, setOverall] = useState('')
+  const [cycleMsg, setCycleMsg] = useState('')
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({
     liabilities: true, monthly: false, goals: true, recent: true,
   })
@@ -66,7 +70,11 @@ export default function App() {
   }, [])
 
   function load(id: string) {
-    getMiniAppSummary(id).then(setData)
+    getMiniAppSummary(id).then((d) => { setData(d)
+      if (d.budget_config) { setCycleType(d.budget_config.cycle_type)
+        if (d.budget_config.payday_anchor) setAnchor(String(d.budget_config.payday_anchor)) }
+      if (d.budget) setOverall(String(d.budget.period.overall_limit || ''))
+    })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
   }
 
@@ -225,6 +233,57 @@ export default function App() {
             )}
 
             {tab === 'budget' && (<>
+              <div className="tma-card">
+                <h2 className="tma-card-title">🔁 Budget Cycle</h2>
+                <div className="tma-row"><span>Period aktif</span>
+                  <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'belum ada'}</strong></div>
+                <div className="tma-row"><span>Cycle type</span>
+                  <strong className="tma-amt">{data.budget_config
+                    ? (data.budget_config.cycle_type === 'PAYDAY'
+                      ? `Payday tgl ${data.budget_config.payday_anchor}` : 'Calendar month')
+                    : 'belum diset'}</strong></div>
+                <div className="tma-form">
+                  <label>Cycle type
+                    <select value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
+                      <option value="CALENDAR_MONTH">📅 Calendar month</option>
+                      <option value="PAYDAY">💸 Payday</option>
+                    </select></label>
+                  {cycleType === 'PAYDAY' && (
+                    <label>Tanggal gajian (1-28)
+                      <input inputMode="numeric" value={anchor}
+                        onChange={(e) => setAnchor(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>)}
+                  <button className="tma-submit" onClick={async () => {
+                    try { await setBudgetConfig(initData, cycleType,
+                        cycleType === 'PAYDAY' ? Number(anchor) : null)
+                      setCycleMsg('✅ Cycle config tersimpan — berlaku buat period berikutnya')
+                      load(initData)
+                    } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
+                  }}>💾 Save Cycle Config</button>
+                  <label>Overall limit period ini (Rp, 0 = tanpa limit)
+                    <input inputMode="numeric" value={overall}
+                      onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                      placeholder="5000000" /></label>
+                  <button className="tma-submit" onClick={async () => {
+                    try { await setOverallLimit(initData, Number(overall) || 0)
+                      setCycleMsg('✅ Overall limit tersimpan'); load(initData)
+                    } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
+                  }}>💾 Save Overall Limit</button>
+                  {!data.budget && (
+                    <button className="tma-submit" onClick={async () => {
+                      try { await createBudgetPeriod(initData, 'current')
+                        setCycleMsg('✅ Period aktif dibuat'); load(initData)
+                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
+                    }}>➕ Buat Period Aktif</button>)}
+                  {data.budget && (
+                    <button className="tma-secondary" onClick={async () => {
+                      if (!confirm('Buat next cycle bro? Ceiling kategori dicopy dari period ini.')) return
+                      try { await createBudgetPeriod(initData, 'next')
+                        setCycleMsg('✅ Next cycle dibuat'); load(initData)
+                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
+                    }}>⏭️ Buat Next Cycle (copy ceiling)</button>)}
+                  {cycleMsg && <p className="tma-muted">{cycleMsg}</p>}
+                </div>
+              </div>
               {data.budget ? (
                 <div className="tma-card">
                   <h2 className="tma-card-title">📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
