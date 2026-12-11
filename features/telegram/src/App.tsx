@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { deleteTransaction, getMiniAppSummary, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm from './AddForm'
+import Settings from './Settings'
 
 const idr = (n: number) =>
   (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
@@ -114,6 +115,7 @@ export default function App() {
             <button className="tma-submit" onClick={() => setShowAdd(!showAdd)}>
               {showAdd ? '✖️ Tutup Form' : '➕ Add Transaction'}
             </button>
+            <Settings initData={initData} onDone={() => load(initData)} />
             {showAdd && (
               <AddForm initData={initData} accounts={data.position.asset_accounts}
                 onDone={() => load(initData)} />
