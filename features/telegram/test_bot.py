@@ -44,7 +44,7 @@ def test_start_and_help_commands_reply() -> None:
         context = SimpleNamespace(bot_data={"allowed_user_ids": {123456}})
         await start(update, context)
         await help_command(update, context)
-        message.reply_text.assert_any_await(_start_text, reply_markup=ANY)
+        message.reply_text.assert_any_await(_start_text(), reply_markup=ANY)
         message.reply_text.assert_any_await(_help_text())
 
     asyncio.run(exercise())
