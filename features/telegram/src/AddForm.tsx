@@ -105,15 +105,15 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   }
 
   function validate(item: QueueItem | null): string {
-    if (!item) return 'Isi amount dulu bro'
-    if (item.amount > 999_999_999_999) return 'Nominal kegedean bro — maks Rp999.999.999.999'
-    if (!item.accountId) return 'Pilih account dulu bro'
+    if (!item) return 'Enter an amount first'
+    if (item.amount > 999_999_999_999) return 'Amount too large — max Rp999,999,999,999'
+    if (!item.accountId) return 'Pick an account first'
     if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
-      return 'Transfer harus ke account yang beda bro'
+      return 'Transfer must go to a different account'
     if (item.type === 'LIABILITY_REPAYMENT' && !item.toAccountId)
-      return 'Pilih liabilitas yang mau dibayar bro'
+      return 'Pick the liability to repay'
     if (item.type !== 'TRANSFER' && item.type !== 'LIABILITY_REPAYMENT' && !item.categoryId)
-      return 'Pilih category dulu bro'
+      return 'Pick a category first'
     return ''
   }
 
@@ -133,7 +133,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     else if (it.toAccountId) setToAccount(it.toAccountId)
     if (it.categoryId) setCategory(it.categoryId)
     setDesc(it.description); setDate(it.date)
-    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } setMsg('✏️ Item ditarik balik ke form — edit lalu Add to queue lagi bro')
+    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } setMsg('✏️ Item pulled back to the form — edit it, then Add to queue again')
   }
 
   const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
@@ -184,12 +184,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     try {
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
-      setMsg(`✅ Tersimpan #${r.id}`)
+      setMsg(`✅ Saved #${r.id}`)
       keyRef.current = newKey()
       setAmount(''); setDesc('')
       onDone()
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Gagal menyimpan')
+      setMsg(e instanceof Error ? e.message : 'Failed to save')
     } finally { setBusy(false) }
   }
 
@@ -204,7 +204,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         done.push(`✅ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} → #${r.id}`)
       } catch (e) {
         failed.push(it)
-        done.push(`❌ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message : 'gagal'}`)
+        done.push(`❌ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message  : 'failed'}`)
       }
     }
     setQueue(failed)
@@ -242,7 +242,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       ) : type === 'LIABILITY_REPAYMENT' ? (
         <label>Liability to repay
           <select value={liability} onChange={(e) => setLiability(Number(e.target.value))}>
-            {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · utang {idr(a.balance_as_of)}</option>)}
+            {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
         <label>Category
@@ -253,7 +253,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => setDate(e.target.value)} />
-        <small className="tma-muted">Maksimal 2 bulan ke belakang, masuk budget period sesuai tanggal.</small></label>
+        <small className="tma-muted">Up to 2 months back; lands in the budget period matching the date.</small></label>
       {type === 'EXPENSE' && periods.length > 0 && (
         <label>Budget Period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
@@ -262,15 +262,15 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             ))}
           </select>
           <small className="tma-muted">{periodManual
-            ? 'Dipilih manual bro — tanggal harus masuk period ini.'
-            : 'Otomatis ngikutin tanggal, bisa diganti manual.'}</small>
+            ? 'Picked manually — the date must fall inside this period.'
+            : 'Auto-follows the date; you can override it manually.'}</small>
         </label>
       )}
       <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="beli kopi" /></label>
 
       {!editing && (
         <button className="tma-secondary" disabled={busy} onClick={addToQueue}>
-          ➕ Add to queue{queue.length > 0 ? ` (${queue.length} antri)` : ''}
+          ➕ Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
         </button>
       )}
 
@@ -278,7 +278,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         <div className="tma-queue">
           <h3>🧺 Queue ({queue.length})</h3>
           <button className="tma-secondary" disabled={busy}
-            onClick={() => { if (confirm(`Cancel semua ${queue.length} item di queue bro?`)) { setQueue([]); setResults([]); setMsg('Queue dibatalkan, nggak ada yang tersimpan.') } }}>
+            onClick={() => { if (confirm(`Cancel all ${queue.length} queued items?`)) { setQueue([]); setResults([]); setMsg('Queue cancelled — nothing was saved.') } }}>
             🗑️ Cancel queue
           </button>
           {queue.map((it) => (
@@ -301,7 +301,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
 
       {impactItems.length > 0 && (
         <div className="tma-impact">
-          <h3>👀 Impact preview{queue.length > 0 ? ` — ${queue.length} transaksi` : ''}</h3>
+          <h3>👀 Impact preview{queue.length > 0 ? ` — ${queue.length} transactions` : ''}</h3>
           <div className="tma-row">
             <span>Total balance</span>
             <strong>{idr(balance)} → <span className={balanceAfter < 0 ? 'tma-neg' : 'tma-pos'}>{idr(balanceAfter)}</span>
@@ -325,14 +325,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             return (
               <div className="tma-row" key={liabId}>
                 <span>💳 {liab.name}</span>
-                <span>utang {idr(liab.balance_as_of)} → <strong className={after <= 0 ? 'tma-pos' : ''}>{after <= 0 ? 'lunas ✅' : idr(after)}</strong> ({signed(delta)})</span>
+                <span>debt {idr(liab.balance_as_of)} → <strong className={after <= 0 ? 'tma-pos' : ''}>{after <= 0 ? 'paid off ✅' : idr(after)}</strong> ({signed(delta)})</span>
               </div>
             )
           })}
           {impact.perLiability.size > 0 && netWorth !== undefined && (
             <div className="tma-row">
               <span>🧭 Net worth</span>
-              <span>{idr(netWorth)} → <strong>{idr(netWorth)}</strong> (tetap — aset & utang turun bareng)</span>
+              <span>{idr(netWorth)} → <strong>{idr(netWorth)}</strong> (unchanged — assets & debt drop together)</span>
             </div>
           )}
           {[...impact.perBudget.entries()].map(([parentId, add]) => {
@@ -351,14 +351,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 {b.ceiling > 0 && (
                   <div className="tma-bar"><div className={over ? 'over' : ''} style={{ width: `${pct}%` }} /></div>
                 )}
-                {over && <p className="tma-warn">⚠️ Budget {b.name} bakal lewat ceiling {idr(after - b.ceiling)} bro.</p>}
+                {over && <p className="tma-warn">⚠️ Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
               </div>
             )
           })}
           {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
-            <p className="tma-muted">📊 Expense di period lain nggak ngitung ke budget aktif di preview ini bro.</p>
+            <p className="tma-muted">📊 Expenses in other periods don't count toward the active budget in this preview.</p>
           )}
-          {balanceAfter < 0 && <p className="tma-warn">⚠️ Total balance jadi negatif bro — yakin?</p>}
+          {balanceAfter < 0 && <p className="tma-warn">⚠️ Total balance goes negative — sure?</p>}
         </div>
       )}
 

@@ -7,10 +7,10 @@ import Settings from './Settings'
 const idr = (n: number) =>
   (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
 
-type Tab = 'home' | 'transaksi' | 'budget' | 'settings'
+type Tab = 'home' | 'transactions' | 'budget' | 'settings'
 const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: 'home', icon: '🏠', label: 'Home' },
-  { id: 'transaksi', icon: '➕', label: 'Transaksi' },
+  { id: 'transactions', icon: '➕', label: 'Transactions' },
   { id: 'budget', icon: '📊', label: 'Budget' },
   { id: 'settings', icon: '⚙️', label: 'Settings' },
 ]
@@ -26,6 +26,45 @@ function Collapsible({ title, open, onToggle, badge, children }: {
         <span className={`tma-chevron${open ? ' open' : ''}`}>▾</span>
       </button>
       {open && <div className="tma-collapse-body">{children}</div>}
+    </div>
+  )
+}
+
+
+function mom(cur: number, prev: number | undefined): string {
+  if (prev === undefined) return ''
+  if (prev === 0) return cur === 0 ? ' · MoM 0%' : ' · MoM new'
+  const pct = ((cur - prev) / Math.abs(prev)) * 100
+  return ` · MoM ${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%`
+}
+
+function MonthlyChart({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
+  const max = Math.max(1, ...monthly.flatMap((m) => [m.income, m.expense]))
+  const W = 320, H = 120, base = 96, group = W / Math.max(1, monthly.length)
+  const bw = Math.min(16, group / 3)
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="tma-chart" role="img"
+        aria-label="Income versus expense, last 6 months">
+        <line x1="0" y1={base} x2={W} y2={base} stroke="currentColor" opacity=".25" />
+        {monthly.map((m, i) => {
+          const x = i * group + group / 2
+          const ih = (m.income / max) * 78, eh = (m.expense / max) * 78
+          return (
+            <g key={m.label}>
+              <rect x={x - bw - 1} y={base - ih} width={bw} height={ih} rx="2" fill="#2e9e6b">
+                <title>{m.label} income {idr(m.income)}</title></rect>
+              <rect x={x + 1} y={base - eh} width={bw} height={eh} rx="2" fill="#d9534f">
+                <title>{m.label} expense {idr(m.expense)}</title></rect>
+              <circle cx={x} cy={base - Math.max(-14, Math.min(84, (m.surplus / max) * 78))}
+                r="2.5" fill="#f5c542"><title>{m.label} surplus {idr(m.surplus)}</title></circle>
+              <text x={x} y={H - 4} textAnchor="middle" fontSize="9" fill="currentColor" opacity=".65">
+                {m.label.slice(0, 3)}</text>
+            </g>
+          )
+        })}
+      </svg>
+      <p className="tma-muted tma-hint">🟢 Income · 🔴 Expense · 🟡 Surplus dot — tap/hold a bar for exact values.</p>
     </div>
   )
 }
@@ -65,7 +104,7 @@ export default function App() {
     const initData = webApp?.initData ?? ''
     setInitData(initData)
     if (!initData) {
-      setError('Buka Mini App ini dari dalam Telegram ya bro.')
+      setError('Open this Mini App from inside Telegram.')
       return
     }
     load(initData)
@@ -85,11 +124,11 @@ export default function App() {
     const ceiling = Number(ceilingEdit.value.replace(/\D/g, '')) || 0
     try {
       await setBudgetCeiling(initData, ceilingEdit.id, ceiling)
-      setCeilingMsg(ceiling > 0 ? `✅ Ceiling ${idr(ceiling)} tersimpan` : '✅ Ceiling dihapus')
+      setCeilingMsg(ceiling > 0 ? `✅ Ceiling ${idr(ceiling)} saved` : '✅ Ceiling removed')
       setCeilingEdit(null)
       load(initData)
     } catch (e) {
-      setCeilingMsg(e instanceof Error ? e.message : 'Gagal simpan ceiling')
+      setCeilingMsg(e instanceof Error ? e.message : 'Failed to save ceiling')
     }
   }
 
@@ -102,14 +141,14 @@ export default function App() {
   }
 
   async function removeCategory(id: number, name: string) {
-    if (!confirm(`Hapus kategori "${name}" bro?\n\nKalau belum pernah dipakai: terhapus permanen. Kalau sudah ada transaksi/budget/subcategory: dinonaktifkan (disembunyikan), histori tetap aman.`)) return
+    if (!confirm(`Delete category "${name}"?\n\nIf never used: permanently deleted. If it has transactions/budget/subcategories: deactivated (hidden), history stays safe.`)) return
     try {
       const r = await deleteCategory(initData, id)
-      setCeilingMsg(r.deleted ? `🗑️ Kategori ${name} terhapus` : `🙈 Kategori ${name} dinonaktifkan (sudah ada histori)`)
+      setCeilingMsg(r.deleted ? `🗑️ Category ${name} deleted` : `🙈 Category ${name} deactivated (has history)`)
       setExpandedParent(null); setCeilingEdit(null)
       load(initData)
     } catch (e) {
-      setCeilingMsg(e instanceof Error ? e.message : 'Gagal hapus kategori')
+      setCeilingMsg(e instanceof Error ? e.message : 'Failed to delete category')
     }
   }
 
@@ -119,10 +158,10 @@ export default function App() {
         [Number(k), Number(String(v).replace(/\D/g, '')) || 0]))
     try {
       await setBudgetAllocations(initData, parentId, allocations)
-      setCeilingMsg('✅ Alokasi subcategory tersimpan')
+      setCeilingMsg('✅ Subcategory allocations saved')
       load(initData)
     } catch (e) {
-      setCeilingMsg(e instanceof Error ? e.message : 'Gagal simpan alokasi')
+      setCeilingMsg(e instanceof Error ? e.message : 'Failed to save allocations')
     }
   }
 
@@ -162,27 +201,27 @@ export default function App() {
           <div className="tma-tabpane" key={tab}>
             {tab === 'home' && (<>
               <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
-                <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Available Balance</p>
+                <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available Balance</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
                 <p className="tma-hero-line">
                   🧭 Net worth <strong>{idr(data.position.tracked_net_worth)}</strong>
                   {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
-                    ? <span className="tma-hero-warn"> · ⚠️ utang &gt; aset — fokus lunasi!</span>
+                    ? <span className="tma-hero-warn"> · ⚠️ debt &gt; assets — focus on paying it off!</span>
                     : data.position.tracked_net_worth < 0
-                      ? <span className="tma-hero-warn"> · ⚠️ ada akun aset minus</span>
+                      ? <span className="tma-hero-warn"> · ⚠️ an asset account is negative</span>
                     : data.position.tracked_liabilities > 0
-                      ? <span className="tma-hero-debt-text"> · utang {idr(data.position.tracked_liabilities)}</span>
-                      : ' · bebas utang 🎉'}
+                      ? <span className="tma-hero-debt-text"> · debt {idr(data.position.tracked_liabilities)}</span>
+                      : ' · debt-free 🎉'}
                 </p>
                 {data.position.asset_accounts.some((a) => a.reserved) && (
                   <p className="tma-hero-sub">🔒 reserved {idr(data.position.asset_accounts
                     .filter((a) => a.reserved)
-                    .reduce((sum, a) => sum + a.balance_as_of, 0))} nggak termasuk available</p>)}
+                    .reduce((sum, a) => sum + a.balance_as_of, 0))} not counted in available</p>)}
               </div>
 
-              <Collapsible title="🏦 Akun Saya" open={openCards.accounts}
+              <Collapsible title="🏦 My Accounts" open={openCards.accounts}
                 onToggle={() => toggleCard('accounts')}
-                badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length + liabilities.length} akun`}>
+                badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length + liabilities.length} accounts`}>
                 {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
                   <div className="tma-grid-row" key={a.account_id}>
                     <span className="tma-name">🏦 {a.name}
@@ -195,42 +234,48 @@ export default function App() {
                     <span className="tma-name">💳 {l.name}
                       <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small></span>
                     <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                      {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
+                      {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
                   </div>
                 ))}
               </Collapsible>
 
               <Collapsible title="💳 Liabilities" open={openCards.liabilities}
                 onToggle={() => toggleCard('liabilities')}
-                badge={data.position.tracked_liabilities > 0 ? idr(data.position.tracked_liabilities) : 'bersih 🎉'}>
+                badge={data.position.tracked_liabilities > 0 ? idr(data.position.tracked_liabilities) : 'clear 🎉'}>
                 {liabilities.length === 0
-                  ? <p className="tma-muted tma-hint">Belum ada liabilitas bro — bersih. Tambah di Settings kalau punya kartu kredit / utang.</p>
+                  ? <p className="tma-muted tma-hint">No liabilities — all clear. Add one in Settings if you have a credit card or loan.</p>
                   : liabilities.map((l) => (
                     <div className="tma-grid-row" key={l.account_id}>
                       <span className="tma-name">💳 {l.name}
                         {l.subtype ? <small className="tma-muted"> · {l.subtype.replaceAll('_', ' ')}</small> : null}</span>
                       <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                        {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
+                        {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
                     </div>
                   ))}
               </Collapsible>
 
-              <Collapsible title="📅 Monthly" open={openCards.monthly}
+              <Collapsible title="📅 Monthly (6 months)" open={openCards.monthly}
                 onToggle={() => toggleCard('monthly')}>
-                {data.monthly.map((m) => (
+                <MonthlyChart monthly={data.monthly} />
+                {data.monthly.map((m, i) => {
+                  const prev = data.monthly[i - 1]
+                  return (
                   <div className="tma-grid-row" key={m.label}>
                     <span className="tma-name">{m.label}
-                      <small className="tma-muted"> · 🟢 {idr(m.income)} · 🔴 {idr(m.expense)}</small></span>
-                    <strong className={`tma-amt ${m.surplus < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(m.surplus)}</strong>
+                      <small className="tma-muted"> · 🟢 {idr(m.income)}{mom(m.income, prev?.income)}
+                        {' '}· 🔴 {idr(m.expense)}{mom(m.expense, prev?.expense)}</small></span>
+                    <strong className={`tma-amt ${m.surplus < 0 ? 'tma-neg' : 'tma-pos'}`}>
+                      {idr(m.surplus)}<small className="tma-muted">{mom(m.surplus, prev?.surplus)}</small></strong>
                   </div>
-                ))}
+                  )
+                })}
               </Collapsible>
 
               {goalsCard}
 
               <Collapsible title="🧾 Recent Activity" open={openCards.recent}
                 onToggle={() => toggleCard('recent')} badge={`${data.recent.length}`}>
-                {data.recent.length === 0 && <p className="tma-muted tma-hint">Belum ada transaksi bro.</p>}
+                {data.recent.length === 0 && <p className="tma-muted tma-hint">No transactions yet.</p>}
                 {data.recent.map((tx) => {
                   const delta = tx.tx_type === 'TRANSFER'
                     ? Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
@@ -252,11 +297,11 @@ export default function App() {
                               categoryId: tx.category_id ?? undefined,
                               description: tx.description ?? '', date: tx.tx_date,
                             } })
-                            setTab('transaksi')
+                            setTab('transactions')
                           }}>✏️</button>
                         <button className="tma-del" aria-label={`Delete ${tx.id}`}
                           onClick={() => {
-                            if (confirm(`Hapus transaksi #${tx.id}?`))
+                            if (confirm(`Delete transaction #${tx.id}?`))
                               deleteTransaction(initData, tx.id).then(() => load(initData))
                                 .catch((e) => setError(String(e)))
                           }}>🗑️</button>
@@ -267,9 +312,9 @@ export default function App() {
               </Collapsible>
             </>)}
 
-            {tab === 'transaksi' && (
+            {tab === 'transactions' && (
               <div className="tma-card">
-                <h2 className="tma-card-title">{edit ? `✏️ Edit Transaksi #${edit.id}` : '➕ Add Transaction'}</h2>
+                <h2 className="tma-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
                 <AddForm key={edit ? `edit-${edit.id}` : 'add'} initData={initData}
                   accounts={data.position.asset_accounts}
                   liabilities={liabilities}
@@ -281,7 +326,7 @@ export default function App() {
                   onDone={() => load(initData)} />
                 {edit && (
                   <button className="tma-secondary" onClick={() => { setEdit(null); setTab('home') }}>
-                    ✖️ Batal edit
+                    ✖️ Cancel edit
                   </button>
                 )}
               </div>
@@ -290,13 +335,13 @@ export default function App() {
             {tab === 'budget' && (<>
               <div className="tma-card">
                 <h2 className="tma-card-title">🔁 Budget Cycle</h2>
-                <div className="tma-row"><span>Period aktif</span>
-                  <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'belum ada'}</strong></div>
+                <div className="tma-row"><span>Active period</span>
+                  <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'}</strong></div>
                 <div className="tma-row"><span>Cycle type</span>
                   <strong className="tma-amt">{data.budget_config
                     ? (data.budget_config.cycle_type === 'PAYDAY'
                       ? `Payday tgl ${data.budget_config.payday_anchor}` : 'Calendar month')
-                    : 'belum diset'}</strong></div>
+                    : 'not set'}</strong></div>
                 <div className="tma-form">
                   <label>Cycle type
                     <select value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
@@ -304,7 +349,7 @@ export default function App() {
                       <option value="PAYDAY">💸 Payday</option>
                     </select></label>
                   {cycleType === 'PAYDAY' && (
-                    <label>Tanggal gajian (1-28)
+                    <label>Payday date (1-28)
                       <input inputMode="numeric" value={anchor}
                         onChange={(e) => setAnchor(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>)}
                   {data.budget && (() => {
@@ -312,15 +357,28 @@ export default function App() {
                     const limit = data.budget.period.overall_limit || 0
                     const unalloc = limit - allocated
                     return <p className="tma-muted tma-hint">
-                      🧮 Total ceiling kategori: <strong>{idr(allocated)}</strong>
+                      🧮 Total category ceilings: <strong>{idr(allocated)}</strong>
                       {limit > 0
                         ? unalloc >= 0
-                          ? <> · belum teralokasi <strong className="tma-pos">{idr(unalloc)}</strong></>
-                          : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong> dari overall limit</>
-                        : ' · overall limit belum diset'}
+                          ? <> · unallocated <strong className="tma-pos">{idr(unalloc)}</strong></>
+                          : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong> over the overall limit</>
+                        : ' · overall limit not set'}
                     </p>
                   })()}
-                  <label>Overall limit period ini (Rp, 0 = tanpa limit)
+                  {data.budget && data.budget.period.overall_limit > 0 && (() => {
+                    const allocated = data.budget.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
+                    const limit = data.budget.period.overall_limit
+                    const pct = Math.min(100, (allocated / limit) * 100)
+                    return (
+                      <div>
+                        <div className="tma-stack" title={`Allocated ${idr(allocated)} of ${idr(limit)}`}>
+                          <div className={allocated > limit ? 'over' : ''} style={{ width: `${pct}%` }} />
+                        </div>
+                        <p className="tma-muted tma-hint">Allocated {pct.toFixed(0)}% of overall limit · unallocated {idr(Math.max(0, limit - allocated))}</p>
+                      </div>
+                    )
+                  })()}
+                  <label>Overall limit this period (Rp, 0 = no limit)
                     <input inputMode="numeric" value={overall}
                       onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
                       placeholder="5000000" /></label>
@@ -328,45 +386,45 @@ export default function App() {
                     try { await setBudgetConfig(initData, cycleType,
                         cycleType === 'PAYDAY' ? Number(anchor) : null)
                       await setOverallLimit(initData, Number(overall) || 0)
-                      setCycleMsg('✅ Budget config tersimpan — cycle berlaku buat period berikutnya'); load(initData)
-                    } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
+                      setCycleMsg('✅ Budget config saved — cycle applies from the next period'); load(initData)
+                    } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
                   }}>💾 Save Budget Config</button>
                   {data.budget && (
                     <button className="tma-secondary" onClick={() => setOverall(String(
                       data.budget!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
-                      🧮 Isi otomatis = total ceiling kategori
+                      🧮 Auto-fill = total category ceilings
                     </button>)}
                   {!data.budget && (
                     <button className="tma-submit" onClick={async () => {
                       try { await createBudgetPeriod(initData, 'current')
-                        setCycleMsg('✅ Period aktif dibuat'); load(initData)
-                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
-                    }}>➕ Buat Period Aktif</button>)}
+                        setCycleMsg('✅ Active period created'); load(initData)
+                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
+                    }}>➕ Create Active Period</button>)}
                   {data.budget && (
                     <button className="tma-secondary" onClick={async () => {
-                      if (!confirm('Buat next cycle bro? Ceiling kategori dicopy dari period ini.')) return
+                      if (!confirm('Create the next cycle? Category ceilings will be copied from this period.')) return
                       try { await createBudgetPeriod(initData, 'next')
-                        setCycleMsg('✅ Next cycle dibuat'); load(initData)
-                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
-                    }}>⏭️ Buat Next Cycle (copy ceiling)</button>)}
+                        setCycleMsg('✅ Next cycle created'); load(initData)
+                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
+                    }}>⏭️ Create Next Cycle (copy ceilings)</button>)}
                   {(data.budget_periods?.length ?? 0) > 0 && (<>
-                    <p className="tma-muted tma-hint">📅 Budget period yang ada:</p>
+                    <p className="tma-muted tma-hint">📅 Budget periods:</p>
                     {data.budget_periods!.map((bp) => (
                       <div className="tma-grid-row" key={bp.id}>
                         <span className="tma-name">{bp.start_date} → {bp.end_date}
                           {bp.is_current
-                            ? <small className="tma-pos"> · aktif</small>
-                            : <small className="tma-muted"> · {bp.tx_count} transaksi</small>}
+                            ? <small className="tma-pos"> · active</small>
+                            : <small className="tma-muted"> · {bp.tx_count} transactions</small>}
                         </span>
                         {bp.is_current
                           ? <span className="tma-muted">🔒</span>
                           : <button type="button" className="tma-del"
-                              aria-label={`Hapus budget period ${bp.start_date}`}
+                              aria-label={`Delete budget period ${bp.start_date}`}
                               onClick={async () => {
-                                if (!confirm(`Hapus budget period ${bp.start_date} → ${bp.end_date} bro?\n\nCeiling/alokasi period itu ikut terhapus. Period dengan transaksi akan ditolak.`)) return
+                                if (!confirm(`Delete budget period ${bp.start_date} → ${bp.end_date}?\n\nIts ceilings/allocations go too. Periods with transactions are rejected.`)) return
                                 try { await deleteBudgetPeriod(initData, bp.id)
-                                  setCycleMsg('🗑️ Budget period terhapus'); load(initData)
-                                } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal hapus period') }
+                                  setCycleMsg('🗑️ Budget period deleted'); load(initData)
+                                } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed to delete period') }
                               }}>🗑️</button>}
                       </div>
                     ))}
@@ -377,7 +435,7 @@ export default function App() {
               {data.budget ? (
                 <div className="tma-card">
                   <h2 className="tma-card-title">📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
-                  <p className="tma-muted tma-hint">Tap kategori buat edit ceiling + alokasi subcategory bro.</p>
+                  <p className="tma-muted tma-hint">Tap a category to edit its ceiling + subcategory allocations.</p>
                   {data.budget.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
                     const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
@@ -404,35 +462,35 @@ export default function App() {
                         )}
                         {(b.children?.length ?? 0) > 0 && (
                           <p className="tma-muted tma-hint">
-                            🧮 Teralokasi ke subcategory {idr(b.allocated ?? 0)}
-                            {b.ceiling > 0 && <> · belum teralokasi{' '}
+                            🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
+                            {b.ceiling > 0 && <> · unallocated{' '}
                               <strong className={(b.unallocated ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
                                 {idr(b.unallocated ?? 0)}</strong></>}
                           </p>)}
                         {expandedParent === b.id && ceilingEdit?.id === b.id && (
                           <div className="tma-ceiling-edit">
-                            <label>Ceiling {b.name} (Rp, 0 = hapus)
+                            <label>Ceiling {b.name} (Rp, 0 = remove)
                               <input inputMode="numeric" value={ceilingEdit.value}
                                 onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
                                 placeholder="500000" /></label>
                             <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
-                            <button className="tma-secondary" onClick={() => removeCategory(b.id, b.name)}>🗑️ Hapus Kategori {b.name}</button>
+                            <button className="tma-secondary" onClick={() => removeCategory(b.id, b.name)}>🗑️ Delete Category {b.name}</button>
                             {(b.children?.length ?? 0) === 0 ? (
-                              <p className="tma-muted tma-hint">Belum ada subcategory bro — tambah di ⚙️ Settings, pilih parent {b.name}.</p>
+                              <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
                             ) : (<>
-                              <p className="tma-muted tma-hint">Alokasi per subcategory (total nggak boleh lewat ceiling):</p>
+                              <p className="tma-muted tma-hint">Allocation per subcategory (total must not exceed the ceiling):</p>
                               {b.children!.map((c) => (
                                 <label key={c.id}>↳ {c.name}{' '}
-                                  <button type="button" className="tma-del" aria-label={`Hapus subcategory ${c.name}`}
+                                  <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
                                     onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
-                                  {c.actual > 0 && <small className="tma-muted"> · terpakai {idr(c.actual)}</small>}
+                                  {c.actual > 0 && <small className="tma-muted"> · used {idr(c.actual)}</small>}
                                   <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
                                     onChange={(e) => setAllocEdit((a) => ({
                                       ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
                                     placeholder="0" /></label>
                               ))}
                               <button className="tma-submit" onClick={() => saveAllocations(b.id)}>
-                                💾 Save Alokasi Subcategory</button>
+                                💾 Save Subcategory Allocations</button>
                             </>)}
                           </div>
                         )}
@@ -442,7 +500,7 @@ export default function App() {
                   {ceilingMsg && <p className="tma-muted">{ceilingMsg}</p>}
                 </div>
               ) : (
-                <div className="tma-card"><p className="tma-muted tma-hint">Belum ada budget period aktif bro.</p></div>
+                <div className="tma-card"><p className="tma-muted tma-hint">No active budget period yet.</p></div>
               )}
               {goalsCard}
             </>)}
