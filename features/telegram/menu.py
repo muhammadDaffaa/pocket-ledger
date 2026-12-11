@@ -49,46 +49,66 @@ def _transaction_amount_suffix(row: dict) -> str:
         return ""
     return f" - {format_idr(sum(amounts))}"
 
-MAIN_LABELS = (
-    "Add Transaction",
-    "Check Balance",
-    "Monthly Summary",
-    "Recent Activity",
-    "Accounts",
-    "Settings",
+# Centralized menu labels: (plain label, icon, inline callback_data).
+# Reply and inline keyboards render the same icon label; text routing
+# accepts both the icon label and the legacy plain label.
+MENU_ITEMS = (
+    ("Add Transaction", "➕", "menu:add"),
+    ("Check Balance", "💰", "menu:balance"),
+    ("Monthly Summary", "📊", "menu:monthly"),
+    ("Recent Activity", "🧾", "menu:recent"),
+    ("Accounts", "🏦", "menu:accounts"),
+    ("Settings", "⚙️", "menu:settings"),
 )
+MAIN_LABELS = tuple(label for label, _icon, _cb in MENU_ITEMS)
+
+
+def menu_label(plain_label: str) -> str:
+    for label, icon, _cb in MENU_ITEMS:
+        if label == plain_label:
+            return f"{icon} {label}"
+    return plain_label
+
+
+def normalize_menu_text(text: str) -> str | None:
+    """Map icon or legacy plain menu text to the plain label, else None."""
+    cleaned = (text or "").strip()
+    if cleaned in MAIN_LABELS:
+        return cleaned
+    for label, icon, _cb in MENU_ITEMS:
+        if cleaned == f"{icon} {label}":
+            return label
+    # Tolerate icon variants: strip leading non-alphanumeric symbols.
+    stripped = cleaned.lstrip()
+    while stripped and not stripped[0].isalnum():
+        stripped = stripped[1:].lstrip()
+    return stripped if stripped in MAIN_LABELS else None
+
+
+def _menu_rows(items):
+    return [items[i:i + 2] for i in range(0, len(items), 2)]
 
 
 def main_reply_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
-        [
-            ["Add Transaction", "Check Balance"],
-            ["Monthly Summary", "Recent Activity"],
-            ["Accounts", "Settings"],
-        ],
+        _menu_rows([menu_label(label) for label in MAIN_LABELS]),
         resize_keyboard=True,
         one_time_keyboard=False,
     )
 
 
 def main_inline_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
+    rows = [
         [
-            InlineKeyboardButton("➕ Add Transaction", callback_data="menu:add"),
-            InlineKeyboardButton("💰 Check Balance", callback_data="menu:balance"),
-        ],
-        [
-            InlineKeyboardButton("📊 Monthly Summary", callback_data="menu:monthly"),
-            InlineKeyboardButton("🧾 Recent Activity", callback_data="menu:recent"),
-        ],
-        [
-            InlineKeyboardButton("🏦 Accounts", callback_data="menu:accounts"),
-            InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings"),
-        ],
-        [
-            InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
-        ],
+            InlineKeyboardButton(menu_label(label), callback_data=cb)
+            for label, _icon, cb in row
+        ]
+        for row in _menu_rows(list(MENU_ITEMS))
+    ]
+    rows.append([
+        InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
     ])
+    return InlineKeyboardMarkup(rows)
 
 
 def context_inline_keyboard() -> InlineKeyboardMarkup:
@@ -230,8 +250,9 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
 
-    text = (update.message.text or "").strip()
-    if text not in MAIN_LABELS:
+    # Authorization already checked above; normalize icon/legacy text.
+    text = normalize_menu_text(update.message.text or "")
+    if text is None:
         await update.message.reply_text(
             "Unknown menu action. Use the main menu.",
             reply_markup=main_reply_keyboard(),
