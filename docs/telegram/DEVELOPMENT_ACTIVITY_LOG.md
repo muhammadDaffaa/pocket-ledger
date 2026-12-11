@@ -1459,3 +1459,18 @@ the stale branch demonstrably runs in fixtures.
 - `systemctl --user disable --now
   pocket-ledger-telegram-test.service`, remove the installed unit,
   `daemon-reload`; manual start only with writes override `=0`.
+
+## TG-SPRINT-01 Batch 1 - TG-UX-05 Welcome/Help/Balance
+
+**Date:** 11 Dec 2026. Baseline `a8d5475…`, clean.
+
+- Option B welcome message implemented verbatim as `START_TEXT`
+  (💰 Welcome, ✨ actions, 🧪 TEST MODE, 👇 tap a button).
+- `/help` improved: commands, button guide with icons, explicit
+  TEST-mode read-only status.
+- Balance hierarchy (text + callback paths): 💰 Your Balance,
+  Available amount, Tracked net worth, 🧪 TEST MODE - read only.
+  Settings/preview bodies carry the same TEST-mode clarity.
+- Keyboard labels, routing, authorization, IDR formatting
+  preserved. EV-TGUX05-01: Telegram suite 70 passed.
+- Rollback: revert this commit, restart bot via helper script.

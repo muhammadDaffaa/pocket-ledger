@@ -270,8 +270,12 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             body = (
                 "No financial position returned."
                 if not position
-                else f"Available: {format_idr(position.get('available_balance'))}\n"
-                f"Tracked net worth: {format_idr(position.get('tracked_net_worth'))}"
+                else (
+                    "💰 Your Balance\n\n"
+                    f"Available\n{format_idr(position.get('available_balance'))}\n\n"
+                    f"Tracked net worth\n{format_idr(position.get('tracked_net_worth'))}\n\n"
+                    "🧪 TEST MODE - read only"
+                )
             )
         elif text == "Recent Activity":
             history = await get_history()
@@ -294,7 +298,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         else:
-            body = f"{text}: preview mode. Financial writes are disabled."
+            body = f"⚙️ {text}\n\n🧪 TEST MODE\nFinancial changes are temporarily disabled."
     except Exception:
         body = "Pocket Ledger API is unavailable. Please try again."
 
@@ -590,8 +594,12 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             body = (
                 "No financial position returned."
                 if not position
-                else f"Available: {format_idr(position.get('available_balance'))}\n"
-                f"Tracked net worth: {format_idr(position.get('tracked_net_worth'))}"
+                else (
+                    "💰 Your Balance\n\n"
+                    f"Available\n{format_idr(position.get('available_balance'))}\n\n"
+                    f"Tracked net worth\n{format_idr(position.get('tracked_net_worth'))}\n\n"
+                    "🧪 TEST MODE - read only"
+                )
             )
         elif data == "menu:recent":
             history = await get_history()
@@ -610,7 +618,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"Surplus: {format_idr(bucket.get('surplus'))}"
             )
         else:
-            body = f"{label}: preview mode. Financial writes are disabled."
+            body = f"⚙️ {label}\n\n🧪 TEST MODE\nFinancial changes are temporarily disabled."
     except Exception:
         body = "Pocket Ledger API is unavailable. Please try again."
     await query.answer()

@@ -36,8 +36,8 @@ def test_menu_text_routes_without_writes() -> None:
         context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
         await menu_text(update, context)
         args = message.reply_text.await_args.args
-        assert "Available:" in args[0]
-        assert "Tracked net worth:" in args[0]
+        assert "💰 Your Balance" in args[0]
+        assert "Tracked net worth" in args[0]
 
     asyncio.run(exercise())
 

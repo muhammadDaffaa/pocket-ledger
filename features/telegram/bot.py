@@ -47,15 +47,33 @@ def load_bot_token(env_file: str | Path = ".env.telegram.local") -> str:
 
 
 START_TEXT = (
-    "Pocket Ledger Telegram bot is running.\n\n"
-    "Use /help for available commands."
+    "💰 Welcome to Pocket Ledger!\n\n"
+    "Your personal finance companion,\n"
+    "right inside Telegram.\n\n"
+    "✨ What would you like to do?\n\n"
+    "💰 Check your balance\n"
+    "📊 View monthly summary\n"
+    "🧾 Explore recent activity\n"
+    "🏦 Browse your accounts\n\n"
+    "🧪 TEST MODE\n"
+    "Financial changes are temporarily disabled.\n\n"
+    "👇 Tap a button below to begin!"
 )
 
 HELP_TEXT = (
-    "Available commands:\n"
-    "/start - Start the bot\n"
-    "/help - Show this help\n\n"
-    "Financial operations are not enabled in this foundation."
+    "💰 Pocket Ledger Help\n\n"
+    "Commands:\n"
+    "/start - 🏠 Main menu\n"
+    "/help - ❓ Show this help\n\n"
+    "Buttons:\n"
+    "💰 Check Balance - available balance & net worth\n"
+    "📊 Monthly Summary - income, expense, surplus\n"
+    "🧾 Recent Activity - latest transactions\n"
+    "🏦 Accounts - balances per account\n"
+    "➕ Add Transaction - preview only for now\n\n"
+    "🧪 TEST MODE\n"
+    "Financial changes are temporarily disabled.\n"
+    "You can safely explore; nothing will be changed."
 )
 
 
