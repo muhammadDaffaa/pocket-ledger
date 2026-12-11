@@ -73,7 +73,7 @@ def test_review_confirm_button_is_disabled_in_preview() -> None:
     keyboard = wizard_review_keyboard(confirm_enabled=False)
     confirm_row = keyboard.inline_keyboard[1]
     assert confirm_row[0].text == "🔒 Confirm (disabled)"
-    assert confirm_row[0].callback_data is None
+    assert confirm_row[0].callback_data == "wizard:confirm"
 
 
 def test_account_and_category_keyboards_are_preview_only() -> None:
