@@ -233,3 +233,63 @@ def miniapp_delete_transaction(
     if not deleted:
         raise HTTPException(404, "Transaction does not exist")
     return {"deleted": transaction_id}
+
+
+from app.models.domain import AccountKind, CategoryType
+from app.services.settings import (
+    SettingsValidationError,
+    create_account,
+    create_category,
+)
+
+
+class MiniAppCategory(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    tx_type: Literal["EXPENSE", "INCOME"]
+
+
+class MiniAppAccount(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    subtype: Literal["CASH", "CHECKING", "SAVINGS", "EWALLET"] = "CASH"
+    opening_balance: int = 0
+
+
+def _require_writes() -> None:
+    if os.getenv("POCKET_LEDGER_MINIAPP_WRITES_ENABLED", "0") != "1":
+        raise HTTPException(403, "Mini App writes are disabled")
+
+
+@router.post("/categories", status_code=201)
+def miniapp_create_category(
+    payload: MiniAppCategory,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        cid = create_category(name=payload.name.strip(),
+                              tx_type=CategoryType(payload.tx_type),
+                              session_factory=session_factory)
+    except SettingsValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": cid}
+
+
+@router.post("/accounts", status_code=201)
+def miniapp_create_account(
+    payload: MiniAppAccount,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        aid = create_account(name=payload.name.strip(),
+                             kind=AccountKind.ASSET, subtype=payload.subtype,
+                             opening_balance=payload.opening_balance,
+                             opening_date=date.today(),
+                             session_factory=session_factory)
+    except SettingsValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": aid}
