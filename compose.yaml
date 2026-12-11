@@ -6,6 +6,7 @@ services:
     init: true
     environment:
       POCKET_LEDGER_MINIAPP_WRITES_ENABLED: "1"
+      POCKET_LEDGER_ENV: "production"
       DATABASE_URL: sqlite:////data/pocket_ledger.db
     volumes:
       - ./production-data:/data

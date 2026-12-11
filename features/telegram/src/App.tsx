@@ -215,7 +215,9 @@ export default function App() {
     <main className="tma-shell">
       <header className="tma-header">
         <p>💰 Pocket Ledger</p>
-        <span className="tma-environment">🧪 TEST</span>
+        {data?.environment === 'production'
+          ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
+          : <span className="tma-environment">🧪 TEST</span>}
       </header>
       <section className="tma-content" aria-live="polite">
         {error && <div className="tma-state tma-error" role="alert">{error}</div>}
