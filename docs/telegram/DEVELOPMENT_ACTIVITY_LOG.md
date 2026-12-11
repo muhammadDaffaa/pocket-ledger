@@ -1580,3 +1580,40 @@ the stale branch demonstrably runs in fixtures.
   health 200, viewer read 200, no financial write performed.
 - Rollback: revert commit; TEST DB `alembic downgrade c84a1f2d3b4e`
   or restore pre-migration backup.
+
+## TG-FIN-C01 Reconciliation + TG-FIN-C02 Corrective Fix
+
+**Date:** 11 Dec 2026.
+
+### Reconciliation (read-only)
+
+- Tx 3 EXPENSE Rp1.000 from TGB-TEST Bank; Tx 4 TRANSFER Rp1.000
+  Bank -> Cash; each exactly once. Balances Cash Rp978.500, Bank
+  Rp508.000, total Rp1.486.500, 4 transactions.
+- Audit actor `svc:telegram-test-operator` with correlation ID;
+  exactly one idempotency record per transaction. DEV/Production
+  hashes unchanged.
+- Income failed with "No TEST categories are available" because the
+  TEST seed contained only one EXPENSE category and zero INCOME
+  categories; wizard filtering and income business rules are
+  correct. Seed gap, not a code bug.
+- Confirmation finding: the confirmation key embedded the numeric
+  user ID and per-tap callback query ID, so a double-tap could use
+  different durable keys and duplicate.
+
+### Corrective fix
+
+- UAT write window closed first: manual writes=1 bot stopped,
+  systemd bot restored with writes `=0`, exactly one PID.
+- Wizard confirmation key is now a session-scoped UUID (stable
+  across double-taps, no user/callback identifiers); confirmation
+  is claimed before submit and released on failure so retry reuses
+  the same durable key.
+- Admin credential `svc:telegram-test-admin` provisioned
+  (hash server-side, token mode-600 ignored file); INCOME category
+  `TGB-TEST Income` (id 2) seeded in TEST via authenticated API.
+- EV-TGFINC02-01: Telegram suite 72 passed including session-key
+  uniqueness/format test; income category list verified via API;
+  DEV/Production hashes unchanged.
+- Rollback: revert commit; category seed can be deactivated via
+  admin API if required.

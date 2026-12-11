@@ -97,3 +97,14 @@ def test_transfer_destination_keyboard_excludes_source() -> None:
     labels = [button.text for row in keyboard.inline_keyboard for button in row]
     assert "TEST Bank" in labels
     assert "TEST Cash" not in labels
+
+
+def test_confirmation_key_is_session_scoped_uuid() -> None:
+    from features.telegram.wizard import TransactionWizard
+
+    first = TransactionWizard(type="income")
+    second = TransactionWizard(type="income")
+    assert first.confirmation_key != second.confirmation_key
+    assert len(first.confirmation_key) == 32
+    int(first.confirmation_key, 16)  # hex UUID, no user/query identifiers
+    assert ":" not in first.confirmation_key

@@ -416,7 +416,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await query.edit_message_text("Wizard review is incomplete.")
                 return
             gate = context.bot_data.setdefault("write_idempotency", TestWriteIdempotency())
-            confirmation_key = f"{user_id}:{query.id}"
+            wizard.confirmed = True
+            confirmation_key = wizard.confirmation_key
             try:
                 if wizard.type == "expense":
                     validate_split(
@@ -450,7 +451,6 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         amount=wizard.amount,
                         description=wizard.description or "TGB-07 synthetic transfer",
                     )
-                wizard.confirmed = True
                 await query.answer("Transaction submitted.")
                 await query.edit_message_text(
                     f"TEST transaction submitted. Amount: {format_idr(wizard.amount)}. "
@@ -458,6 +458,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     f"{result.get('id') or result.get('transaction_ids')}",
                 )
             except Exception:
+                wizard.confirmed = False
                 await query.answer("⚠️ Submission failed.", show_alert=True)
                 await query.edit_message_text(
                     "TEST transaction failed safely. No success was assumed.",
