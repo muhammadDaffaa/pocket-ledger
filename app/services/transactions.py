@@ -7,6 +7,7 @@ import hashlib
 import json
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import SessionLocal
@@ -19,6 +20,7 @@ from app.models.domain import (
     BudgetPeriod,
     Category,
     CategoryType,
+    IdempotencyRecord,
     MovementRole,
     Transaction,
     TransactionItem,
@@ -36,6 +38,66 @@ class TransactionEditConflictError(TransactionValidationError):
 
 class TransactionDeleteConflictError(TransactionValidationError):
     pass
+
+
+class IdempotencyConflictError(TransactionValidationError):
+    """Same idempotency key reused with a different payload."""
+
+
+def _payload_fingerprint(operation: str, payload: dict) -> str:
+    canonical = json.dumps(
+        {"operation": operation, "payload": payload},
+        sort_keys=True, separators=(",", ":"), default=str,
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _idem_begin(db: Session, key: str | None, operation: str, payload_hash: str | None):
+    """Insert the idempotency record first, inside the financial
+    transaction, so record + transaction commit or roll back together."""
+    if not key:
+        return None
+    record = IdempotencyRecord(
+        key=key, operation=operation,
+        payload_hash=payload_hash or "", actor=audit_actor(),
+    )
+    db.add(record)
+    db.flush()
+    return record
+
+
+def _idem_replay(session_factory, key: str, payload_hash: str) -> int | None:
+    with session_factory() as db:
+        record = db.scalars(
+            select(IdempotencyRecord).where(IdempotencyRecord.key == key)
+        ).first()
+        if record is None:
+            return None
+        if record.payload_hash != payload_hash:
+            raise IdempotencyConflictError(
+                "Idempotency key already used with a different payload"
+            )
+        return record.transaction_id
+
+
+def _with_idempotency(session_factory, key, payload_hash, impl, **kwargs) -> int:
+    if not key:
+        return impl(session_factory=session_factory, **kwargs)
+    existing = _idem_replay(session_factory, key, payload_hash)
+    if existing is not None:
+        return existing
+    try:
+        return impl(
+            session_factory=session_factory,
+            idempotency_key=key, payload_hash=payload_hash, **kwargs,
+        )
+    except (IntegrityError, OperationalError):
+        # Concurrent duplicate won the unique-key race; replay its result.
+        for _ in range(5):
+            existing = _idem_replay(session_factory, key, payload_hash)
+            if existing is not None:
+                return existing
+        raise
 
 
 class TransactionDeleteMode(str, Enum):
@@ -404,7 +466,7 @@ def preview_transfer_batch(
         return result
 
 
-def create_expense(
+def _create_expense_impl(
     *,
     tx_date: date,
     budget_period_id: int,
@@ -412,9 +474,12 @@ def create_expense(
     payments: Sequence[PaymentInput],
     counterparty: str | None = None,
     description: str | None = None,
+    idempotency_key: str | None = None,
+    payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     with session_factory.begin() as db:
+        _idem_record = _idem_begin(db, idempotency_key, "EXPENSE", payload_hash)
         _validate_items(db, items, CategoryType.EXPENSE)
         if db.get(BudgetPeriod, budget_period_id) is None:
             raise TransactionValidationError("Budget period does not exist")
@@ -462,10 +527,12 @@ def create_expense(
             transaction_id=transaction_id,
             payload={"transaction": _transaction_edit_state(transaction)},
         )
+        if _idem_record is not None:
+            _idem_record.transaction_id = transaction_id
     return transaction_id
 
 
-def create_income(
+def _create_income_impl(
     *,
     tx_date: date,
     destination_account_id: int,
@@ -473,9 +540,12 @@ def create_income(
     items: Sequence[ItemInput],
     counterparty: str | None = None,
     description: str | None = None,
+    idempotency_key: str | None = None,
+    payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     with session_factory.begin() as db:
+        _idem_record = _idem_begin(db, idempotency_key, "INCOME", payload_hash)
         _validate_items(db, items, CategoryType.INCOME)
         if received_amount <= 0:
             raise TransactionValidationError("Received amount must be positive")
@@ -512,19 +582,24 @@ def create_income(
             transaction_id=transaction_id,
             payload={"transaction": _transaction_edit_state(transaction)},
         )
+        if _idem_record is not None:
+            _idem_record.transaction_id = transaction_id
     return transaction_id
 
 
-def create_transfer(
+def _create_transfer_impl(
     *,
     tx_date: date,
     source_account_id: int,
     destination_account_id: int,
     amount: int,
     description: str | None = None,
+    idempotency_key: str | None = None,
+    payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     with session_factory.begin() as db:
+        _idem_record = _idem_begin(db, idempotency_key, "TRANSFER", payload_hash)
         if amount <= 0:
             raise TransactionValidationError("Transfer amount must be positive")
         if source_account_id == destination_account_id:
@@ -570,7 +645,40 @@ def create_transfer(
             transaction_id=transaction_id,
             payload={"transaction": _transaction_edit_state(transaction)},
         )
+        if _idem_record is not None:
+            _idem_record.transaction_id = transaction_id
     return transaction_id
+
+
+
+def create_expense(*, idempotency_key: str | None = None,
+                   session_factory: sessionmaker[Session] = SessionLocal,
+                   **kwargs) -> int:
+    payload_hash = _payload_fingerprint("EXPENSE", {
+        k: ([vars(i) for i in v] if k in ("items", "payments") else v)
+        for k, v in kwargs.items()
+    }) if idempotency_key else None
+    return _with_idempotency(session_factory, idempotency_key, payload_hash,
+                             _create_expense_impl, **kwargs)
+
+
+def create_income(*, idempotency_key: str | None = None,
+                  session_factory: sessionmaker[Session] = SessionLocal,
+                  **kwargs) -> int:
+    payload_hash = _payload_fingerprint("INCOME", {
+        k: ([vars(i) for i in v] if k == "items" else v)
+        for k, v in kwargs.items()
+    }) if idempotency_key else None
+    return _with_idempotency(session_factory, idempotency_key, payload_hash,
+                             _create_income_impl, **kwargs)
+
+
+def create_transfer(*, idempotency_key: str | None = None,
+                    session_factory: sessionmaker[Session] = SessionLocal,
+                    **kwargs) -> int:
+    payload_hash = _payload_fingerprint("TRANSFER", kwargs) if idempotency_key else None
+    return _with_idempotency(session_factory, idempotency_key, payload_hash,
+                             _create_transfer_impl, **kwargs)
 
 
 def create_liability_disbursement(

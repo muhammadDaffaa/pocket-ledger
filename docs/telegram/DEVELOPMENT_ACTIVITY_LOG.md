@@ -1550,3 +1550,33 @@ the stale branch demonstrably runs in fixtures.
 - Consequences: Batch 5 (TG-FIN-01) and Batch 6 (TG-FIN-02)
   preconditions are not met and remain HOLD; Batch 7 financial UAT
   cannot run. Financial writes remain disabled everywhere.
+
+## TG-SPRINT-01 Batch 4 - S2-D Durable Idempotency: PASS
+
+**Date:** 11 Dec 2026. Migration approved by Alex.
+
+- Additive Alembic revision `d5e6f7a8b9c0` creates
+  `idempotency_records` (unique key, operation, payload SHA-256,
+  actor, transaction FK, created_at). Applied **TEST-only**
+  (`data/pocket-ledger-telegram-test.db`, pre-migration backup
+  taken, 2 existing transactions intact); DEV/Production database
+  hashes unchanged and migration not applied there.
+- Backend owns enforcement: expense/income/transfer services accept
+  an idempotency key, insert the record first inside the same DB
+  transaction as the financial record + audit event (atomic commit
+  or rollback together). Same key + same payload replays the
+  original transaction ID; same key + different payload raises
+  conflict (API 409); concurrent duplicates resolve to the winner
+  via the unique constraint.
+- API: optional `Idempotency-Key` header on POST
+  expenses/income/transfers. Bot sends its confirmation key as the
+  durable key (in-memory cache remains only as a fast path).
+- EV-S2D-01: isolated tests - replay no duplicate, conflict
+  rejected, validation rollback leaves no record and key reusable,
+  4-thread concurrent transfer creates exactly one transaction,
+  file-DB restart replay returns original ID: 5 passed.
+- EV-S2D-02: regression idempotency + transactions + actor +
+  TEST auth + Telegram suites: 170 passed. TEST API restarted,
+  health 200, viewer read 200, no financial write performed.
+- Rollback: revert commit; TEST DB `alembic downgrade c84a1f2d3b4e`
+  or restore pre-migration backup.

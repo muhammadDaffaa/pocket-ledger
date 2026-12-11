@@ -373,6 +373,29 @@ class AssetValuation(Base):
     )
 
 
+class IdempotencyRecord(Base):
+    """Durable backend idempotency (S2-D). Written atomically with the
+    financial transaction it protects."""
+
+    __tablename__ = "idempotency_records"
+    __table_args__ = (
+        UniqueConstraint("key", name="uq_idempotency_key"),
+        Index("ix_idempotency_transaction", "transaction_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), nullable=False)
+    operation: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor: Mapped[str] = mapped_column(String(100), default="UNKNOWN", nullable=False)
+    transaction_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("transactions.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=False
+    )
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     __table_args__ = (
