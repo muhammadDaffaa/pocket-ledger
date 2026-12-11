@@ -1,11 +1,12 @@
 """Additive FastAPI authentication foundation (S2-A).
 
 Scope and safety boundaries:
-- This module is NOT enforced globally. Existing legacy, v1, web/HTMX,
-  and React routes keep their current behavior until a later, explicitly
-  approved enforcement checkpoint.
-- Only routes that explicitly depend on ``require_permission`` (today:
-  the TEST-only principal probe in ``app.api.security``) are protected.
+- This module is NOT enforced globally. Outside TEST enforce mode,
+  existing legacy, v1, web/HTMX, and React routes keep their current
+  behavior; DEV/Production enforcement needs a later checkpoint.
+- Protected today: the TEST-only principal probe plus, in TEST
+  enforce mode only, financial routes classified in
+  ``app.security.middleware`` (S2-B).
 - No credential value is hardcoded, logged, or returned. Server-side
   configuration stores only SHA-256 hashes of service tokens.
 - Client-supplied actor identity is never trusted; an ``X-Actor`` header

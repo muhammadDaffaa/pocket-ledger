@@ -28,6 +28,10 @@ app = FastAPI(
         {"name": "Audit", "description": "Read-only append-only audit events"},
     ],
 )
+# S2-B: inert outside TEST enforce mode; protects financial routes in TEST only.
+from app.security.middleware import TestFinancialAuthMiddleware
+
+app.add_middleware(TestFinancialAuthMiddleware)
 app.mount(
     "/static",
     StaticFiles(directory=Path(__file__).parent / "static"),

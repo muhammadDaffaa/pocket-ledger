@@ -1026,3 +1026,117 @@ launcher integration. Continuation requires B03-B revalidation.
   `features/telegram/telegram-test.env` and restart only the TEST
   API process on `127.0.0.1:8013` with the remaining TEST config;
   verify health 200 and database hashes. DEV/Production untouched.
+
+## S2-B - Telegram TEST Financial API Protection
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Baseline:** `feature/telegram-miniapp` at
+`e9878f30c8a99d17479c75147a0420882ed4c7de`, clean working tree, no remotes
+**Executor:** Muse sole executor; GitHub Copilot on HOLD
+
+### Design / isolation
+
+- `app/security/middleware.py` (`TestFinancialAuthMiddleware`, pure
+  ASGI) enforces the S2-A principal/permission model on financial
+  routes only when the server process is `POCKET_LEDGER_ENV=test` +
+  `POCKET_LEDGER_AUTH_MODE=enforce` and the server-side database
+  identity is `data/pocket-ledger-telegram-test.db` (otherwise
+  protected routes fail closed with 503). Outside that configuration
+  the middleware is inert, so DEV/Production behavior is unchanged;
+  this is not global enforcement. DEV/Production were not restarted.
+- Rejected requests never reach a handler, so no financial write can
+  occur. Financial writes were not enabled
+  (`POCKET_LEDGER_TEST_WRITES_ENABLED` remains unset; the only live
+  credential is the S2-A viewer `svc:telegram-test`, which receives
+  403 on mutations). Bot was not started; no schema/React/financial
+  business-logic change; Telegram still never touches SQLite directly.
+- Telegram client credential resolution: environment variable first,
+  then the ignored mode-`600` `telegram-test.env` beside
+  `features/telegram/service_auth.py`. No credential in logs, no
+  client-supplied actor (`X-Actor` rejected with 400).
+
+### Route protection matrix (TEST enforce mode)
+
+| Routes | Permission | Viewer | Operator | Admin |
+|---|---|---:|---:|---:|
+| `GET /health`, `GET /api/v1/health`, `/static/*`, `/ui-shell/*` | public | Yes | Yes | Yes |
+| `GET /api/v1/auth/principal`, `/admin-check` | S2-A dependency boundary | per S2-A | per S2-A | per S2-A |
+| v1 financial GET (accounts/categories/transactions/analytics/budgets/goals/valuations) | `financial:read` | Yes | Yes | Yes |
+| Legacy GET `/api/accounts|categories|transactions|budgets|dashboard|settings` | `financial:read` | Yes | Yes | Yes |
+| Web GET `/`, `/transactions*`, `/budgeting`, `/settings`, delete-preview; `POST /transactions/preview` | `financial:read` | Yes | Yes | Yes |
+| `GET /api/v1/audit-events`, `GET /api/v1/transactions/{id}/activity`, `/docs`, `/redoc`, `/openapi.json` | `audit:read` | No | No | Yes |
+| v1 `POST transactions/expenses|income|transfers|batch`, `liabilities/*`, `valuations`; legacy `POST /api/transactions/*`; web `POST /transactions` | `financial:write` | No | Yes | Yes |
+| v1 `PUT/PATCH/DELETE /api/v1/transactions/{id}`; web `POST /transactions/{id}/delete` | `financial:edit_delete` | No | No | Yes |
+| v1 account/category create/update/delete; web `POST /settings/*` | `master_data:manage` | No | No | Yes |
+| Legacy `POST /api/budgets/periods`; web `POST /budgeting/*` | `budgets:manage` | No | No | Yes |
+| Unclassified API GET / unclassified mutation | `financial:read` / `credentials:manage` (default deny) | read only | read only | Yes |
+
+Telegram client usage covered: read `GET /api/v1/accounts`,
+`categories`, `analytics/*`, `transactions/history`,
+`transactions/{id}` (viewer); write endpoints
+`POST /api/v1/transactions/expenses|income|transfers` require
+`financial:write` and remain disabled by the write guard.
+
+### Evidence
+
+- EV-S2B-01 Baseline matched S2-A HEAD; health 200 on
+  8002/8012/8013; full route inventory classified (v1 40, legacy 13,
+  web 31, security probe 2, docs/health/static).
+- EV-S2B-02 Security tests
+  `pytest tests/test_test_financial_auth.py tests/test_auth_foundation.py -q`
+  -> 76 passed: matrix, unauthorized read/mutation 401 (v1, legacy,
+  web), invalid 401, expired 401, wrong-environment 403, viewer
+  mutation/audit/docs 403, operator write-route authorized (422 on
+  invalid payload, no write), DEV/Production-config inertness,
+  DB-identity mismatch 503, error-code consistency. Isolated
+  in-memory fixtures only.
+- EV-S2B-03 Live TEST after TEST-only restart (`127.0.0.1:8013`):
+  unauthenticated v1/legacy/web reads and v1/web mutations 401,
+  invalid credential 401, viewer v1+legacy reads 200, viewer mutation
+  403, viewer audit/OpenAPI 403, health 200. DEV unauthenticated
+  `GET /api/v1/accounts` still 200 (unchanged), DEV/Production
+  health 200.
+- EV-S2B-04 Authenticated Telegram client reads against live TEST
+  succeeded (accounts/categories/history/financial-position;
+  counts only recorded, no financial values in evidence).
+- EV-S2B-05 Regression: backend `pytest tests/ -q` -> 333 passed;
+  Telegram suite -> 32 passed (one initial menu live-read failure
+  fixed by credential-file resolution in `service_auth.py`, then
+  re-run green). No financial write executed.
+- EV-S2B-06 Database hashes unchanged: DEV
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`,
+  TEST `04c4ecd46e023f90e2c55bb048a8df0c82da510fd13af69029b3d2e493c8191b`,
+  Production `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`.
+  No credential values in code/diff.
+
+### Changed files
+
+- `app/security/middleware.py` (new), `app/main.py` (middleware
+  registration), `app/security/__init__.py`, `app/security/auth.py`
+  (scope docstring)
+- `features/telegram/service_auth.py` (credential-file fallback),
+  `features/telegram/test_service_auth.py`,
+  `features/telegram/test_read_api.py` (live test supplies credential)
+- `tests/test_test_financial_auth.py` (new), this log
+
+### Remaining security gaps
+
+- DEV/Production financial routes remain unauthenticated by design;
+  global enforcement, browser session + CSRF, and React alignment
+  are later checkpoints. DEV LAN exception (S1.1-B) unchanged.
+- No operator/admin credential is provisioned live; enabling TEST
+  writes later requires a scoped operator credential plus explicit
+  write-guard approval. Signed actor assertion, Mini App `initData`
+  validation, audit actor propagation (still `UNKNOWN`), and
+  credential rotation/revocation remain open.
+- TEST API process is manually launched (no systemd unit).
+
+### Rollback
+
+- Revert the S2-B local commit and restart only the TEST API process
+  on `127.0.0.1:8013` with the existing TEST env file; S2-A probe
+  protection remains. Or set `POCKET_LEDGER_AUTH_MODE=disabled_local`
+  in the TEST runtime env and restart TEST only (probe also turns
+  off). Verify health 200 and database hashes; DEV/Production
+  untouched either way.
