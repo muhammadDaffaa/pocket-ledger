@@ -14,6 +14,7 @@ from features.telegram.formatting import format_idr
 from features.telegram.read_api import (
     get_accounts,
     get_categories,
+    get_current_budget_period_id,
     get_financial_position,
     get_history,
     get_monthly_summary,
@@ -456,7 +457,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     result = await gate.submit_expense(
                         confirmation_key,
                         tx_date=date.today().isoformat(),
-                        budget_period_id=wizard.budget_period_id or 1,
+                        budget_period_id=wizard.budget_period_id
+                        or await get_current_budget_period_id(),
                         item_category_id=wizard.category_id,
                         item_amount=wizard.amount,
                         payment_account_id=wizard.account_id,

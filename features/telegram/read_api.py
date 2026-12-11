@@ -63,7 +63,8 @@ async def get_categories(tx_type: str | None = None) -> list[dict]:
     rows = payload if isinstance(payload, list) else []
     if tx_type is None:
         return rows
-    return [row for row in rows if row.get("tx_type") == tx_type]
+    return [row for row in rows
+            if row.get("tx_type") == tx_type and row.get("active", True)]
 
 
 async def get_financial_position(as_of: date | None = None) -> dict:
@@ -106,3 +107,13 @@ async def get_monthly_summary(as_of: date | None = None) -> dict:
         "funding": funding if isinstance(funding, dict) else {},
         "classification": classification if isinstance(classification, dict) else {},
     }
+
+
+async def get_current_budget_period_id() -> int | None:
+    """Resolve the budget period covering today; None when unset."""
+    try:
+        payload = await _get("/api/v1/budgets/current")
+    except Exception:
+        return None
+    period = payload.get("period") if isinstance(payload, dict) else None
+    return period.get("id") if isinstance(period, dict) else None
