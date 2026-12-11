@@ -5,9 +5,11 @@ services:
     restart: unless-stopped
     init: true
     environment:
+      POCKET_LEDGER_MINIAPP_WRITES_ENABLED: "1"
       DATABASE_URL: sqlite:////data/pocket_ledger.db
     volumes:
       - ./production-data:/data
       - ./.env.telegram.local:/app/.env.telegram.local:ro
+      - ./.env.telegram.prod.local:/app/.env.telegram.prod.local:ro
     ports:
       - "127.0.0.1:8002:8000"
