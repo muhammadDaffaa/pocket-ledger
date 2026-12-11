@@ -118,12 +118,15 @@ export default function App() {
         {data && (
           <div className="tma-tabpane" key={tab}>
             {tab === 'home' && (<>
-              <div className="tma-hero">
+              <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
                 <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Available Balance</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
                 <p className="tma-hero-hi">🧭 Net worth (aset − liabilitas): <strong>{idr(data.position.tracked_net_worth)}</strong>
-                  {data.position.tracked_liabilities > 0
-                    ? ` · utang ${idr(data.position.tracked_liabilities)}` : ' · bebas utang 🎉'}</p>
+                  {data.position.tracked_net_worth < 0
+                    ? <span className="tma-hero-warn"> · ⚠️ utang lebih besar dari aset bro — fokus lunasi!</span>
+                    : data.position.tracked_liabilities > 0
+                      ? <span className="tma-hero-debt-text"> · utang {idr(data.position.tracked_liabilities)}</span>
+                      : ' · bebas utang 🎉'}</p>
                 <div className="tma-hero-accounts">
                   {data.position.asset_accounts.map((a) => (
                     <span className="tma-hero-chip" key={a.account_id}>
