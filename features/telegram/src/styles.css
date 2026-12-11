@@ -158,3 +158,16 @@ button { font: inherit; }
 .tma-navigation button[aria-current="page"] { background: var(--forest); color: var(--lime); font-weight: 800; }
 .tma-navigation button:disabled { opacity: .45; cursor: not-allowed; }
 .tma-navigation button:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+
+/* Compact density: tighter spacing, same context */
+.tma-content { gap: 10px; padding: 8px 0 16px; }
+.tma-hero { padding: 14px 16px; }
+.tma-balance { font-size: 1.7rem; margin: .15rem 0 .55rem; }
+.tma-card { padding: 12px 14px; }
+.tma-card h2 { font-size: .95rem; margin-bottom: .35rem; }
+.tma-row { padding: .42rem 0; font-size: .92rem; }
+.tma-bar { height: 6px; margin: .2rem 0 .45rem; }
+.tma-form { gap: .5rem; }
+.tma-form input, .tma-form select { padding: .55rem .7rem; font-size: .95rem; border-radius: 10px; }
+.tma-seg button { padding: .5rem .3rem; font-size: .9rem; }
+.tma-primary { padding: .7rem; border-radius: 12px; }

@@ -74,6 +74,7 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
 
   function validate(item: QueueItem | null): string {
     if (!item) return 'Isi amount dulu bro'
+    if (item.amount > 999_999_999_999) return 'Nominal kegedean bro — maks Rp999.999.999.999'
     if (!item.accountId) return 'Pilih account dulu bro'
     if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
       return 'Transfer harus ke account yang beda bro'
@@ -87,6 +88,15 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
     if (err || !item) { setMsg(err); return }
     setQueue((q) => [...q, item])
     setAmount(''); setDesc(''); setMsg(''); setResults([])
+  }
+
+  function editQueueItem(it: QueueItem) {
+    // Rollback: pull item out of queue back into the form for editing.
+    setQueue((q) => q.filter((x) => x.localId !== it.localId))
+    setType(it.type); setAmount(String(it.amount)); setAccount(it.accountId)
+    if (it.toAccountId) setToAccount(it.toAccountId)
+    if (it.categoryId) setCategory(it.categoryId)
+    setDesc(it.description); setDate(it.date); setMsg('✏️ Item ditarik balik ke form — edit lalu Add to queue lagi bro')
   }
 
   const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
@@ -174,7 +184,7 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
       </div>
       <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idr(amt)}</span>}
         <input inputMode="numeric" value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="50000" /></label>
+          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       <label>{type === 'TRANSFER' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
@@ -202,6 +212,10 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
       {queue.length > 0 && (
         <div className="tma-queue">
           <h3>🧺 Queue ({queue.length})</h3>
+          <button className="tma-secondary" disabled={busy}
+            onClick={() => { if (confirm(`Cancel semua ${queue.length} item di queue bro?`)) { setQueue([]); setResults([]); setMsg('Queue dibatalkan, nggak ada yang tersimpan.') } }}>
+            🗑️ Cancel queue
+          </button>
           {queue.map((it) => (
             <div className="tma-row" key={it.localId}>
               <span><span className={`tma-chip chip-${it.type.toLowerCase()}`}>{chip(it.type)}</span>{' '}
@@ -210,6 +224,8 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''} · {it.date}</small></span>
               <span><strong>{idr(it.amount)}</strong>{' '}
+                <button className="tma-del" aria-label="Edit queue item" title="Edit"
+                  onClick={() => editQueueItem(it)}>✏️</button>{' '}
                 <button className="tma-del" aria-label="Remove from queue"
                   onClick={() => setQueue((q) => q.filter((x) => x.localId !== it.localId))}>✖️</button></span>
             </div>
