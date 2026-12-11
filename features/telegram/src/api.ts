@@ -22,7 +22,7 @@ export type MiniAppSummary = {
     tracked_assets: number
     tracked_liabilities: number
     tracked_net_worth: number
-    asset_accounts: { account_id: number; name: string; balance_as_of: number; reserved?: boolean }[]
+    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; reserved?: boolean; active?: boolean }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
                           balance_as_of: number; active?: boolean }[]
   }
@@ -34,6 +34,8 @@ export type MiniAppSummary = {
                children?: { id: number; name: string; allocated: number;
                             actual: number }[] }[]
   } | null
+  budget_periods?: { id: number; start_date: string; end_date: string;
+                     overall_limit: number; is_current: boolean; tx_count: number }[]
   budget_config: { cycle_type: string; payday_anchor: number | null } | null
   goals: { id: number; name: string; target_amount?: number;
            current_amount?: number; progress_percent?: number }[]
@@ -138,4 +140,28 @@ export async function deleteCategory(initData: string, id: number):
     throw new Error(d.detail ?? `Delete category failed: ${r.status}`)
   }
   return r.json() as Promise<{ deleted: boolean; deactivated: boolean }>
+}
+
+export async function deleteAccount(initData: string, id: number):
+    Promise<{ deleted: boolean; deactivated: boolean }> {
+  const r = await fetch(`/api/miniapp/accounts/${id}`, {
+    method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({})) as { detail?: string }
+    throw new Error(d.detail ?? `Delete account failed: ${r.status}`)
+  }
+  return r.json() as Promise<{ deleted: boolean; deactivated: boolean }>
+}
+
+export async function deleteBudgetPeriod(initData: string, id: number):
+    Promise<{ deleted: boolean }> {
+  const r = await fetch(`/api/miniapp/budget-period/${id}`, {
+    method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({})) as { detail?: string }
+    throw new Error(d.detail ?? `Delete budget period failed: ${r.status}`)
+  }
+  return r.json() as Promise<{ deleted: boolean }>
 }

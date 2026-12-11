@@ -252,3 +252,9 @@ button { font: inherit; }
 .tma-ceiling-edit label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; }
 
 .tma-hero-sub { font-size: .78rem; opacity: .85; margin-top: -.35rem; }
+
+/* Hero simplified + settings lists */
+.tma-hero-line { margin: .1rem 0 0; font-size: .92rem; color: var(--lime); }
+.tma-hero-sub { font-size: .75rem; opacity: .8; margin: .25rem 0 0; color: var(--lime); }
+.tma-settings { display: flex; flex-direction: column; gap: 10px; }
+.tma-sub-row { padding-left: 18px; font-size: .88rem; }
