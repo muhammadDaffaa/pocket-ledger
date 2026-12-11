@@ -19,6 +19,7 @@ from urllib.parse import parse_qsl
 
 from dotenv import dotenv_values
 from fastapi import APIRouter, Depends, Header, HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.dependencies import get_session_factory
@@ -103,10 +104,31 @@ def miniapp_summary(
                       "payday_anchor": _cfg.payday_anchor} if _cfg else None)
     monthly = get_pay_cycle_trend(as_of=today, mode="CALENDAR_MONTH",
                                   cycle_count=3, session_factory=session_factory)
+    _m = today.year * 12 + today.month - 1 - 2
+    _y, _mo = _m // 12, _m % 12 + 1
+    _min = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
+    _window = list_budget_periods(
+        start_date=_min, end_date=today + timedelta(days=62), limit=12,
+        session_factory=session_factory)
+    with session_factory() as _db:
+        from app.models.domain import Transaction as _Tx
+        _tx_counts = dict(_db.execute(
+            select(_Tx.budget_period_id, func.count(_Tx.id))
+            .where(_Tx.budget_period_id.is_not(None))
+            .group_by(_Tx.budget_period_id)).all()) if _window else {}
+    budget_periods = [{
+        "id": w["id"],
+        "start_date": w["start_date"].isoformat(),
+        "end_date": w["end_date"].isoformat(),
+        "overall_limit": w["overall_limit"],
+        "is_current": w["start_date"] <= today <= w["end_date"],
+        "tx_count": int(_tx_counts.get(w["id"], 0) or 0),
+    } for w in sorted(_window, key=lambda w: w["start_date"])]
     return {
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
         "budget": budget,
+        "budget_periods": budget_periods,
         "budget_config": budget_config,
         "goals": goals,
         "monthly": monthly.get("buckets", []),
@@ -373,6 +395,7 @@ from app.services.settings import (
     SettingsValidationError,
     create_account,
     create_category,
+    delete_account,
     delete_category,
 )
 
@@ -725,3 +748,71 @@ def miniapp_create_budget_period(
     except BudgetValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": period_id, "action": payload.action}
+
+
+@router.delete("/accounts/{account_id}")
+def miniapp_delete_account(
+    account_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Hard-delete when unreferenced; otherwise deactivate (hide) it."""
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        delete_account(account_id, session_factory=session_factory)
+        return {"deleted": True, "deactivated": False}
+    except SettingsValidationError as exc:
+        if "does not exist" in str(exc):
+            raise HTTPException(404, "Akun nggak ketemu bro") from exc
+    from app.models.domain import Account
+    with session_factory.begin() as db:
+        account = db.get(Account, account_id)
+        if account is None:
+            raise HTTPException(404, "Akun nggak ketemu bro")
+        account.active = False
+        account.is_reserved = False
+    return {"deleted": False, "deactivated": True}
+
+
+@router.delete("/budget-period/{period_id}")
+def miniapp_delete_budget_period(
+    period_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Delete a non-current budget period with no transactions on it.
+
+    Category limits / child allocations / goal allocations for the
+    period are removed with it; transaction history is never touched.
+    """
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.models.domain import (
+        BudgetCategoryLimit, BudgetChildAllocation, SavingsGoalAllocation,
+        Transaction,
+    )
+    today = date.today()
+    with session_factory.begin() as db:
+        period = db.get(BudgetPeriod, period_id)
+        if period is None:
+            raise HTTPException(404, "Budget period nggak ketemu bro")
+        if period.start_date <= today <= period.end_date:
+            raise HTTPException(
+                422, "Period aktif nggak bisa dihapus bro — "
+                     "itu budget yang lagi jalan.")
+        tx_count = db.scalar(
+            select(func.count(Transaction.id)).where(
+                Transaction.budget_period_id == period_id)) or 0
+        if tx_count:
+            raise HTTPException(
+                422, f"Period ini masih punya {tx_count} transaksi bro — "
+                     "pindahkan/hapus transaksinya dulu, histori nggak "
+                     "boleh hilang.")
+        for model in (BudgetCategoryLimit, BudgetChildAllocation,
+                      SavingsGoalAllocation):
+            for row in db.scalars(select(model).where(
+                    model.budget_period_id == period_id)).all():
+                db.delete(row)
+        db.delete(period)
+    return {"deleted": True, "budget_period_id": period_id}

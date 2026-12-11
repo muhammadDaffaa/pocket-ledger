@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -45,7 +45,7 @@ export default function App() {
   const [overall, setOverall] = useState('')
   const [cycleMsg, setCycleMsg] = useState('')
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({
-    liabilities: true, monthly: false, goals: true, recent: true,
+    accounts: true, liabilities: true, monthly: false, goals: true, recent: true,
   })
   const toggleCard = (k: string) =>
     setOpenCards((s) => ({ ...s, [k]: !s[k] }))
@@ -164,27 +164,41 @@ export default function App() {
               <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
                 <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Available Balance</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
-                {data.position.asset_accounts.some((a) => a.reserved) && (
-                  <p className="tma-hero-hi tma-hero-sub">tidak termasuk tabungan reserved{' '}
-                    {idr(data.position.asset_accounts.filter((a) => a.reserved)
-                      .reduce((sum, a) => sum + a.balance_as_of, 0))} 🔒</p>)}
-                <p className="tma-hero-hi">🧭 Net worth (aset − liabilitas): <strong>{idr(data.position.tracked_net_worth)}</strong>
+                <p className="tma-hero-line">
+                  🧭 Net worth <strong>{idr(data.position.tracked_net_worth)}</strong>
                   {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
-                    ? <span className="tma-hero-warn"> · ⚠️ utang lebih besar dari aset bro — fokus lunasi!</span>
+                    ? <span className="tma-hero-warn"> · ⚠️ utang &gt; aset — fokus lunasi!</span>
                     : data.position.tracked_net_worth < 0
-                      ? <span className="tma-hero-warn"> · ⚠️ ada akun aset minus bro — cek transaksinya</span>
+                      ? <span className="tma-hero-warn"> · ⚠️ ada akun aset minus</span>
                     : data.position.tracked_liabilities > 0
                       ? <span className="tma-hero-debt-text"> · utang {idr(data.position.tracked_liabilities)}</span>
-                      : ' · bebas utang 🎉'}</p>
-                <div className="tma-hero-accounts">
-                  {data.position.asset_accounts.map((a) => (
-                    <span className="tma-hero-chip" key={a.account_id}>
-                      <span className="tma-hero-chip-name">🏦 {a.name}</span>
-                      <strong className="tma-amt">{idr(a.balance_as_of)}</strong>
-                    </span>
-                  ))}
-                </div>
+                      : ' · bebas utang 🎉'}
+                </p>
+                {data.position.asset_accounts.some((a) => a.reserved) && (
+                  <p className="tma-hero-sub">🔒 reserved {idr(data.position.asset_accounts
+                    .filter((a) => a.reserved)
+                    .reduce((sum, a) => sum + a.balance_as_of, 0))} nggak termasuk available</p>)}
               </div>
+
+              <Collapsible title="🏦 Akun Saya" open={openCards.accounts}
+                onToggle={() => toggleCard('accounts')}
+                badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length + liabilities.length} akun`}>
+                {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
+                  <div className="tma-grid-row" key={a.account_id}>
+                    <span className="tma-name">🏦 {a.name}
+                      <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒 reserved' : ''}</small></span>
+                    <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{idr(a.balance_as_of)}</strong>
+                  </div>
+                ))}
+                {liabilities.map((l) => (
+                  <div className="tma-grid-row" key={l.account_id}>
+                    <span className="tma-name">💳 {l.name}
+                      <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small></span>
+                    <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
+                      {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
+                  </div>
+                ))}
+              </Collapsible>
 
               <Collapsible title="💳 Liabilities" open={openCards.liabilities}
                 onToggle={() => toggleCard('liabilities')}
@@ -335,6 +349,28 @@ export default function App() {
                         setCycleMsg('✅ Next cycle dibuat'); load(initData)
                       } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
                     }}>⏭️ Buat Next Cycle (copy ceiling)</button>)}
+                  {(data.budget_periods?.length ?? 0) > 0 && (<>
+                    <p className="tma-muted tma-hint">📅 Budget period yang ada:</p>
+                    {data.budget_periods!.map((bp) => (
+                      <div className="tma-grid-row" key={bp.id}>
+                        <span className="tma-name">{bp.start_date} → {bp.end_date}
+                          {bp.is_current
+                            ? <small className="tma-pos"> · aktif</small>
+                            : <small className="tma-muted"> · {bp.tx_count} transaksi</small>}
+                        </span>
+                        {bp.is_current
+                          ? <span className="tma-muted">🔒</span>
+                          : <button type="button" className="tma-del"
+                              aria-label={`Hapus budget period ${bp.start_date}`}
+                              onClick={async () => {
+                                if (!confirm(`Hapus budget period ${bp.start_date} → ${bp.end_date} bro?\n\nCeiling/alokasi period itu ikut terhapus. Period dengan transaksi akan ditolak.`)) return
+                                try { await deleteBudgetPeriod(initData, bp.id)
+                                  setCycleMsg('🗑️ Budget period terhapus'); load(initData)
+                                } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal hapus period') }
+                              }}>🗑️</button>}
+                      </div>
+                    ))}
+                  </>)}
                   {cycleMsg && <p className="tma-muted">{cycleMsg}</p>}
                 </div>
               </div>
@@ -413,6 +449,7 @@ export default function App() {
 
             {tab === 'settings' && (
               <Settings initData={initData} accounts={data.position.asset_accounts}
+                liabilities={liabilities}
                 onDone={() => load(initData)} />
             )}
           </div>
