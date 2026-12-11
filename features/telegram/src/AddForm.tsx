@@ -231,7 +231,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             {cats.map((c) => <option key={c.id} value={c.id}>{catLabel(c)}</option>)}
           </select></label>
       )}
-      <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
+        min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
+        onChange={(e) => setDate(e.target.value)} />
+        <small className="tma-muted">Maksimal 2 bulan ke belakang, masuk budget period sesuai tanggal.</small></label>
       <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="beli kopi" /></label>
 
       {!editing && (

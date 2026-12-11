@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import time
+from calendar import monthrange
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qsl
@@ -233,6 +234,15 @@ def miniapp_create_transaction(
     if os.getenv("POCKET_LEDGER_MINIAPP_WRITES_ENABLED", "0") != "1":
         raise HTTPException(403, "Mini App writes are disabled")
     tx_date = payload.tx_date or date.today()
+    today = date.today()
+    if tx_date > today:
+        raise HTTPException(422, "Tanggal transaksi nggak boleh di masa depan bro")
+    _m = today.year * 12 + today.month - 1 - 2
+    _y, _mo = _m // 12, _m % 12 + 1
+    min_date = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
+    if tx_date < min_date:
+        raise HTTPException(
+            422, f"Backdate maksimal 2 bulan bro — paling lama {min_date.isoformat()}")
     desc = (payload.description or "").strip() or None
     try:
         if payload.tx_type == "LIABILITY_REPAYMENT":
@@ -270,7 +280,22 @@ def miniapp_create_transaction(
                 start_date=tx_date, end_date=tx_date, limit=1,
                 session_factory=session_factory)
             if not periods:
-                raise HTTPException(422, "No budget period for this date")
+                from app.services.budgets import (BudgetValidationError as _BVE,
+                                                  ensure_budget_period)
+                try:
+                    ensure_budget_period(reference_date=tx_date,
+                                         session_factory=session_factory)
+                except _BVE as exc:
+                    raise HTTPException(
+                        422, "Belum ada budget period buat tanggal itu bro — "
+                             "buat dulu period-nya di tab Budget") from exc
+                periods = list_budget_periods(
+                    start_date=tx_date, end_date=tx_date, limit=1,
+                    session_factory=session_factory)
+            if not periods:
+                raise HTTPException(
+                    422, "Belum ada budget period buat tanggal itu bro — "
+                         "buat dulu period-nya di tab Budget")
             with session_factory() as db:
                 category = db.get(Category, payload.category_id)
                 parent_id = category.parent_category_id if category else None
@@ -317,6 +342,7 @@ from app.services.settings import (
     SettingsValidationError,
     create_account,
     create_category,
+    delete_category,
 )
 
 
@@ -359,6 +385,36 @@ def miniapp_create_category(
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": cid}
+
+
+@router.delete("/categories/{category_id}")
+def miniapp_delete_category(
+    category_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Hard-delete when unreferenced; otherwise deactivate (hide) it.
+
+    Deactivating a parent also deactivates its subcategories so they
+    do not linger as orphans in form-data.
+    """
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        delete_category(category_id, session_factory=session_factory)
+        return {"deleted": True, "deactivated": False}
+    except SettingsValidationError as exc:
+        if "does not exist" in str(exc):
+            raise HTTPException(404, "Kategori nggak ketemu bro") from exc
+    with session_factory.begin() as db:
+        category = db.get(Category, category_id)
+        if category is None:
+            raise HTTPException(404, "Kategori nggak ketemu bro")
+        category.active = False
+        for child in db.scalars(select(Category).where(
+                Category.parent_category_id == category_id)).all():
+            child.active = False
+    return {"deleted": False, "deactivated": True}
 
 
 @router.post("/accounts", status_code=201)

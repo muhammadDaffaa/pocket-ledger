@@ -126,3 +126,15 @@ export function setBudgetAllocations(initData: string, categoryId: number,
   return postMiniApp(initData, '/api/miniapp/budget-allocations',
     { category_id: categoryId, allocations })
 }
+
+export async function deleteCategory(initData: string, id: number):
+    Promise<{ deleted: boolean; deactivated: boolean }> {
+  const r = await fetch(`/api/miniapp/categories/${id}`, {
+    method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({})) as { detail?: string }
+    throw new Error(d.detail ?? `Delete category failed: ${r.status}`)
+  }
+  return r.json() as Promise<{ deleted: boolean; deactivated: boolean }>
+}
