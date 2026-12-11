@@ -7,7 +7,7 @@ export type EditInitial = {
   description?: string; date?: string
 }
 
-type TxType = 'EXPENSE' | 'INCOME' | 'TRANSFER'
+type TxType = 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
 type QueueItem = {
   localId: string; type: TxType; amount: number
   accountId: number; accountName: string
@@ -22,12 +22,15 @@ const idr = (n: number) =>
 const signed = (n: number) => (n > 0 ? '+' : '') + idr(n)
 const newKey = () => crypto.randomUUID().replaceAll('-', '')
 const chip = (t: TxType) =>
-  t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income' : '🔁 Transfer'
+  t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income'
+  : t === 'TRANSFER' ? '🔁 Transfer' : '💳 Repay'
 
-export default function AddForm({ initData, accounts, balance, budgetParents, onDone, initial, onSaved }: {
+export default function AddForm({ initData, accounts, liabilities = [], balance, netWorth, budgetParents, onDone, initial, onSaved }: {
   initData: string
   accounts: MiniAppSummary['position']['asset_accounts']
+  liabilities?: MiniAppSummary['position']['liability_accounts']
   balance: number
+  netWorth?: number
   budgetParents: NonNullable<MiniAppSummary['budget']>['parents']
   onDone: () => void
   initial?: EditInitial
@@ -38,6 +41,7 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [account, setAccount] = useState(initial?.accountId ?? accounts[0]?.account_id ?? 0)
   const [toAccount, setToAccount] = useState(initial?.toAccountId ?? accounts[1]?.account_id ?? 0)
+  const [liability, setLiability] = useState(liabilities[0]?.account_id ?? 0)
   const [category, setCategory] = useState(initial?.categoryId ?? 0)
   const [desc, setDesc] = useState(initial?.description ?? '')
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
@@ -57,15 +61,19 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
   function draftItem(): QueueItem | null {
     if (!amt) return null
     const acc = accounts.find((a) => a.account_id === account)
-    const to = accounts.find((a) => a.account_id === toAccount)
+    const to = type === 'LIABILITY_REPAYMENT'
+      ? liabilities.find((a) => a.account_id === liability)
+      : accounts.find((a) => a.account_id === toAccount)
     const cat = cats.find((c) => c.id === category)
     return {
       localId: newKey(), type, amount: amt,
       accountId: account, accountName: acc?.name ?? `#${account}`,
-      toAccountId: type === 'TRANSFER' ? toAccount : null,
-      toAccountName: type === 'TRANSFER' ? (to?.name ?? `#${toAccount}`) : null,
-      categoryId: type === 'TRANSFER' ? null : category,
-      categoryName: type === 'TRANSFER' ? null : (cat?.name ?? null),
+      toAccountId: type === 'TRANSFER' ? toAccount
+        : type === 'LIABILITY_REPAYMENT' ? liability : null,
+      toAccountName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
+        ? (to?.name ?? null) : null,
+      categoryId: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : category,
+      categoryName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : (cat?.name ?? null),
       parentCategoryId: type === 'EXPENSE'
         ? (cat?.parent_category_id ?? cat?.id ?? null) : null,
       description: desc.trim(), date, key: newKey(),
@@ -78,7 +86,10 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
     if (!item.accountId) return 'Pilih account dulu bro'
     if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
       return 'Transfer harus ke account yang beda bro'
-    if (item.type !== 'TRANSFER' && !item.categoryId) return 'Pilih category dulu bro'
+    if (item.type === 'LIABILITY_REPAYMENT' && !item.toAccountId)
+      return 'Pilih liabilitas yang mau dibayar bro'
+    if (item.type !== 'TRANSFER' && item.type !== 'LIABILITY_REPAYMENT' && !item.categoryId)
+      return 'Pilih category dulu bro'
     return ''
   }
 
@@ -94,7 +105,8 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
     // Rollback: pull item out of queue back into the form for editing.
     setQueue((q) => q.filter((x) => x.localId !== it.localId))
     setType(it.type); setAmount(String(it.amount)); setAccount(it.accountId)
-    if (it.toAccountId) setToAccount(it.toAccountId)
+    if (it.toAccountId && it.type === 'LIABILITY_REPAYMENT') setLiability(it.toAccountId)
+    else if (it.toAccountId) setToAccount(it.toAccountId)
     if (it.categoryId) setCategory(it.categoryId)
     setDesc(it.description); setDate(it.date); setMsg('✏️ Item ditarik balik ke form — edit lalu Add to queue lagi bro')
   }
@@ -102,6 +114,7 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
   const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
   const impact = useMemo(() => {
     const perAccount = new Map<number, number>()
+    const perLiability = new Map<number, number>()
     const perBudget = new Map<number, number>()
     let total = 0
     for (const it of impactItems) {
@@ -113,13 +126,18 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
       } else if (it.type === 'INCOME') {
         perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) + it.amount)
         total += it.amount
+      } else if (it.type === 'LIABILITY_REPAYMENT') {
+        perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
+        total -= it.amount
+        if (it.toAccountId)
+          perLiability.set(it.toAccountId, (perLiability.get(it.toAccountId) ?? 0) - it.amount)
       } else {
         perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
         if (it.toAccountId)
           perAccount.set(it.toAccountId, (perAccount.get(it.toAccountId) ?? 0) + it.amount)
       }
     }
-    return { perAccount, perBudget, total }
+    return { perAccount, perLiability, perBudget, total }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, amount, type, account, toAccount, category, desc, date, form])
 
@@ -177,7 +195,8 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
     <div className="tma-form tma-card">
       <h2>{editing ? '✏️ Edit Transaction' : '➕ Add Transaction'}</h2>
       <div className="tma-seg">
-        {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((t) => (
+        {(['EXPENSE', 'INCOME', 'TRANSFER',
+           ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
           <button key={t} className={`${type === t ? 'on' : ''} seg-${t.toLowerCase()}`}
             onClick={() => setType(t)}>{chip(t)}</button>
         ))}
@@ -185,7 +204,7 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
       <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idr(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
-      <label>{type === 'TRANSFER' ? 'From account' : 'Account'}
+      <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account (asset)' : 'Account'}
         <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
         </select></label>
@@ -193,6 +212,11 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
         <label>To account
           <select value={toAccount} onChange={(e) => setToAccount(Number(e.target.value))}>
             {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
+          </select></label>
+      ) : type === 'LIABILITY_REPAYMENT' ? (
+        <label>Liability to repay
+          <select value={liability} onChange={(e) => setLiability(Number(e.target.value))}>
+            {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · utang {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
         <label>Category
@@ -252,6 +276,23 @@ export default function AddForm({ initData, accounts, balance, budgetParents, on
               </div>
             )
           })}
+          {[...impact.perLiability.entries()].map(([liabId, delta]) => {
+            const liab = liabilities.find((a) => a.account_id === liabId)
+            if (!liab) return null
+            const after = liab.balance_as_of + delta
+            return (
+              <div className="tma-row" key={liabId}>
+                <span>💳 {liab.name}</span>
+                <span>utang {idr(liab.balance_as_of)} → <strong className={after <= 0 ? 'tma-pos' : ''}>{after <= 0 ? 'lunas ✅' : idr(after)}</strong> ({signed(delta)})</span>
+              </div>
+            )
+          })}
+          {impact.perLiability.size > 0 && netWorth !== undefined && (
+            <div className="tma-row">
+              <span>🧭 Net worth</span>
+              <span>{idr(netWorth)} → <strong>{idr(netWorth)}</strong> (tetap — aset & utang turun bareng)</span>
+            </div>
+          )}
           {[...impact.perBudget.entries()].map(([parentId, add]) => {
             const b = budgetParents.find((p) => p.id === parentId)
             if (!b) return null

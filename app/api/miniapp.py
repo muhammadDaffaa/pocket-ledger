@@ -102,7 +102,12 @@ def miniapp_summary(
         "budget": budget,
         "goals": goals,
         "monthly": monthly.get("buckets", []),
-        "recent": [{k: v for k, v in tx.items() if k != "edit_token"} for tx in history],
+        "recent": [
+            {**{k: v for k, v in tx.items() if k != "edit_token"},
+             "category_id": (tx["items"][0]["category_id"]
+                             if tx.get("items") else None)}
+            for tx in history
+        ],
     }
 
 
@@ -120,12 +125,13 @@ from app.services.transactions import (
     TransactionValidationError,
     create_expense,
     create_income,
+    create_liability_repayment,
     create_transfer,
 )
 
 
 class MiniAppTransaction(BaseModel):
-    tx_type: Literal["EXPENSE", "INCOME", "TRANSFER"]
+    tx_type: Literal["EXPENSE", "INCOME", "TRANSFER", "LIABILITY_REPAYMENT"]
     amount: int = Field(gt=0)
     account_id: int
     to_account_id: int | None = None
@@ -184,7 +190,16 @@ def miniapp_create_transaction(
     tx_date = payload.tx_date or date.today()
     desc = (payload.description or "").strip() or None
     try:
-        if payload.tx_type == "TRANSFER":
+        if payload.tx_type == "LIABILITY_REPAYMENT":
+            if not payload.to_account_id or payload.to_account_id == payload.account_id:
+                raise HTTPException(422, "Choose the liability account to repay")
+            tx_id = create_liability_repayment(
+                idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                asset_account_id=payload.account_id,
+                liability_account_id=payload.to_account_id,
+                amount=payload.amount, description=desc,
+                session_factory=session_factory)
+        elif payload.tx_type == "TRANSFER":
             if not payload.to_account_id or payload.to_account_id == payload.account_id:
                 raise HTTPException(422, "Choose a different destination account")
             tx_id = create_transfer(
@@ -265,10 +280,16 @@ class MiniAppCategory(BaseModel):
     tx_type: Literal["EXPENSE", "INCOME"]
 
 
+ASSET_SUBTYPES = {"CASH", "CHECKING", "SAVINGS", "EWALLET", "BANK",
+                  "SAVINGS_FUND"}
+LIABILITY_SUBTYPES = {"CREDIT_CARD", "PERSONAL_DEBT", "PAYLATER", "LOAN"}
+
+
 class MiniAppAccount(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    subtype: Literal["CASH", "CHECKING", "SAVINGS", "EWALLET"] = "CASH"
-    opening_balance: int = 0
+    kind: Literal["ASSET", "LIABILITY"] = "ASSET"
+    subtype: str = "CASH"
+    opening_balance: int = Field(default=0, ge=0)
 
 
 def _require_writes() -> None:
@@ -301,9 +322,15 @@ def miniapp_create_account(
 ) -> dict:
     _authorize(x_telegram_init_data)
     _require_writes()
+    allowed = (ASSET_SUBTYPES if payload.kind == "ASSET"
+               else LIABILITY_SUBTYPES)
+    if payload.subtype not in allowed:
+        raise HTTPException(
+            422, f"Subtype {payload.subtype} nggak cocok buat {payload.kind} bro")
     try:
         aid = create_account(name=payload.name.strip(),
-                             kind=AccountKind.ASSET, subtype=payload.subtype,
+                             kind=AccountKind(payload.kind),
+                             subtype=payload.subtype,
                              opening_balance=payload.opening_balance,
                              opening_date=date.today(),
                              session_factory=session_factory)

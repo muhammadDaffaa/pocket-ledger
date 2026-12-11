@@ -19,7 +19,12 @@ export type MiniAppSummary = {
   user: { first_name: string }
   position: {
     available_balance: number
+    tracked_assets: number
+    tracked_liabilities: number
+    tracked_net_worth: number
     asset_accounts: { account_id: number; name: string; balance_as_of: number }[]
+    liability_accounts: { account_id: number; name: string; subtype?: string;
+                          balance_as_of: number; active?: boolean }[]
   }
   budget: {
     period: { start_date: string; end_date: string; overall_limit: number }
@@ -31,6 +36,7 @@ export type MiniAppSummary = {
   monthly: { label: string; income: number; expense: number; surplus: number }[]
   recent: {
     id: number; tx_type: string; tx_date: string; description: string | null
+    category_id: number | null
     movements: { account_id: number; account: string; balance_delta: number }[]
   }[]
 }
