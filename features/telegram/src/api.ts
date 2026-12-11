@@ -15,6 +15,16 @@ export async function getApiHealth(): Promise<ApiHealth> {
   return response.json() as Promise<ApiHealth>
 }
 
+export type BudgetHealth = {
+  period: { id?: number; start_date: string; end_date: string;
+            overall_limit: number; is_current?: boolean }
+  parents: { id: number; name: string; ceiling: number; actual: number;
+             remaining: number; utilization: number | null
+             allocated?: number; unallocated?: number
+             children?: { id: number; name: string; allocated: number;
+                          actual: number }[] }[]
+}
+
 export type MiniAppSummary = {
   user: { first_name: string }
   position: {
@@ -26,14 +36,8 @@ export type MiniAppSummary = {
     liability_accounts: { account_id: number; name: string; subtype?: string;
                           balance_as_of: number; active?: boolean }[]
   }
-  budget: {
-    period: { start_date: string; end_date: string; overall_limit: number }
-    parents: { id: number; name: string; ceiling: number; actual: number;
-               remaining: number; utilization: number | null
-               allocated?: number; unallocated?: number
-               children?: { id: number; name: string; allocated: number;
-                            actual: number }[] }[]
-  } | null
+  budget: BudgetHealth | null
+  budgets?: BudgetHealth[]
   budget_periods?: { id: number; start_date: string; end_date: string;
                      overall_limit: number; is_current: boolean; tx_count: number }[]
   budget_config: { cycle_type: string; payday_anchor: number | null } | null
@@ -101,9 +105,10 @@ async function postMiniApp(initData: string, path: string, body: unknown) {
   return r.json()
 }
 
-export function setBudgetCeiling(initData: string, categoryId: number, ceiling: number) {
+export function setBudgetCeiling(initData: string, categoryId: number, ceiling: number,
+                                 budgetPeriodId?: number | null) {
   return postMiniApp(initData, '/api/miniapp/budget-ceiling',
-    { category_id: categoryId, ceiling })
+    { category_id: categoryId, ceiling, budget_period_id: budgetPeriodId ?? null })
 }
 
 export function createSavingsGoal(initData: string, body: {
@@ -116,18 +121,20 @@ export function setBudgetConfig(initData: string, cycleType: string, anchor: num
   return postMiniApp(initData, '/api/miniapp/budget-config',
     { cycle_type: cycleType, payday_anchor: anchor })
 }
-export function setOverallLimit(initData: string, overallLimit: number) {
+export function setOverallLimit(initData: string, overallLimit: number,
+                                budgetPeriodId?: number | null) {
   return postMiniApp(initData, '/api/miniapp/budget-overall-limit',
-    { overall_limit: overallLimit })
+    { overall_limit: overallLimit, budget_period_id: budgetPeriodId ?? null })
 }
 export function createBudgetPeriod(initData: string, action: 'current' | 'next') {
   return postMiniApp(initData, '/api/miniapp/budget-period', { action })
 }
 
 export function setBudgetAllocations(initData: string, categoryId: number,
-                                     allocations: Record<number, number>) {
+                                     allocations: Record<number, number>,
+                                     budgetPeriodId?: number | null) {
   return postMiniApp(initData, '/api/miniapp/budget-allocations',
-    { category_id: categoryId, allocations })
+    { category_id: categoryId, allocations, budget_period_id: budgetPeriodId ?? null })
 }
 
 export async function deleteCategory(initData: string, id: number):

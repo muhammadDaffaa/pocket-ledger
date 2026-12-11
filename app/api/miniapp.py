@@ -127,10 +127,21 @@ def miniapp_summary(
         "is_current": w["start_date"] <= today <= w["end_date"],
         "tx_count": int(_tx_counts.get(w["id"], 0) or 0),
     } for w in sorted(_window, key=lambda w: w["start_date"])]
+    _planning = [bp for bp in budget_periods
+                 if bp["is_current"] or bp["start_date"] > today.isoformat()]
+    _future = [bp for bp in _planning if not bp["is_current"]][:3]
+    _planning = [bp for bp in _planning if bp["is_current"]] + _future
+    budgets = []
+    for bp in _planning:
+        entry = {"period": bp,
+                 **get_budget_health(bp["id"], session_factory=session_factory)}
+        _enrich_budget_children(entry, bp["id"], session_factory)
+        budgets.append(entry)
     return {
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
         "budget": budget,
+        "budgets": budgets,
         "budget_periods": budget_periods,
         "budget_config": budget_config,
         "goals": goals,
@@ -506,9 +517,27 @@ from app.services.budgets import BudgetValidationError
 from app.services.planning import create_savings_goal, update_parent_spending_plan
 
 
+def _resolve_budget_period_id(requested: int | None, session_factory) -> int:
+    """Explicit period must exist; omitted = active period (legacy)."""
+    if requested is not None:
+        from app.models.domain import BudgetPeriod as _BP
+        with session_factory() as db:
+            if db.get(_BP, requested) is None:
+                raise HTTPException(422, "That budget period does not exist.")
+        return requested
+    today = date.today()
+    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
+                                  session_factory=session_factory)
+    if not periods:
+        raise HTTPException(
+            422, "No active budget period yet — create the cycle first.")
+    return periods[0]["id"]
+
+
 class MiniAppBudgetCeiling(BaseModel):
     category_id: int
     ceiling: int = Field(ge=0)
+    budget_period_id: int | None = None
 
 
 class MiniAppSavingsGoal(BaseModel):
@@ -526,12 +555,8 @@ def miniapp_set_budget_ceiling(
 ) -> dict:
     _authorize(x_telegram_init_data)
     _require_writes()
-    today = date.today()
-    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
-                                  session_factory=session_factory)
-    if not periods:
-        raise HTTPException(422, "No active budget period yet — create one first.")
-    period_id = periods[0]["id"]
+    period_id = _resolve_budget_period_id(payload.budget_period_id,
+                                          session_factory)
     # Preserve existing subcategory allocations: the service requires an
     # amount for every active child, so pass current values through.
     with session_factory() as db:
@@ -569,6 +594,7 @@ def miniapp_set_budget_ceiling(
 class MiniAppBudgetAllocations(BaseModel):
     category_id: int
     allocations: dict[str, int]
+    budget_period_id: int | None = None
 
 
 @router.post("/budget-allocations")
@@ -579,12 +605,8 @@ def miniapp_set_budget_allocations(
 ) -> dict:
     _authorize(x_telegram_init_data)
     _require_writes()
-    today = date.today()
-    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
-                                  session_factory=session_factory)
-    if not periods:
-        raise HTTPException(422, "No active budget period yet — create the cycle first.")
-    period_id = periods[0]["id"]
+    period_id = _resolve_budget_period_id(payload.budget_period_id,
+                                          session_factory)
     from app.models.domain import BudgetCategoryLimit
     with session_factory() as db:
         parent = db.get(Category, payload.category_id)
@@ -629,7 +651,7 @@ def miniapp_set_budget_allocations(
             422,
             f"Total subcategory allocations Rp{total:,} exceed the ceiling of "
             f"{parent.name} Rp{ceiling:,} — raise the ceiling or "
-            f"kurangi alokasinya.".replace(",", "."))
+            f"lower the allocations.".replace(",", "."))
     try:
         update_parent_spending_plan(
             period_id, payload.category_id,
@@ -676,6 +698,7 @@ class MiniAppBudgetConfig(BaseModel):
 
 class MiniAppOverallLimit(BaseModel):
     overall_limit: int = Field(ge=0)
+    budget_period_id: int | None = None
 
 
 class MiniAppBudgetPeriod(BaseModel):
@@ -713,15 +736,12 @@ def miniapp_set_overall_limit(
 ) -> dict:
     _authorize(x_telegram_init_data)
     _require_writes()
-    today = date.today()
-    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
-                                  session_factory=session_factory)
-    if not periods:
-        raise HTTPException(422, "No active budget period yet — create the cycle first.")
+    period_id = _resolve_budget_period_id(payload.budget_period_id,
+                                          session_factory)
     with session_factory.begin() as db:
-        period = db.get(BudgetPeriod, periods[0]["id"])
+        period = db.get(BudgetPeriod, period_id)
         period.overall_limit = payload.overall_limit
-    return {"budget_period_id": periods[0]["id"],
+    return {"budget_period_id": period_id,
             "overall_limit": payload.overall_limit}
 
 
