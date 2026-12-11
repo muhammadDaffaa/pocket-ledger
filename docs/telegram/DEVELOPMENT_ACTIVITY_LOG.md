@@ -866,3 +866,53 @@ launcher integration. Continuation requires B03-B revalidation.
 - Production database SHA unchanged:
   `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
 
+## S1.1-B - Dedicated SSH Forwarding Access Decision
+
+**Date:** 11 Dec 2026
+**Verdict:** HOLD - containment not implemented by user decision
+**Baseline:** `feature/telegram-miniapp` at `8850ce5d3a9b2356ae304c9bfacfcd627fa25985`
+
+### Decision
+
+- Alex explicitly chose to keep FastAPI DEV reachable on the LAN for now.
+- DEV remains bound to `0.0.0.0:8012`.
+- DEV loopback containment was not implemented.
+- The residual risk is accepted by the user: DEV has no FastAPI authentication,
+  so other LAN devices may be able to reach the DEV API/UI subject to network
+  and firewall controls. Firewall protection for TCP 8012 remains UNVERIFIED.
+
+### SSH key evidence
+
+- A dedicated workstation public key was temporarily added as a separate
+  authorized-key entry with
+  `restrict,port-forwarding,permitopen="127.0.0.1:8012"`.
+- Muse's existing restricted key was preserved unchanged.
+- Workstation forwarding/browser validation did not complete.
+- Alex approved removal of the unused workstation forwarding entry.
+- The entry was removed and the resulting `authorized_keys` content matched
+  the pre-S1.1-B backup exactly.
+- Final authorized-key count: 1, with `restrict` options.
+- `authorized_keys` mode: `600`.
+- Muse SSH command access remained working after removal.
+- No private key or credential was recorded.
+
+### Runtime evidence
+
+- DEV listener remained `0.0.0.0:8012`; health HTTP 200.
+- Production listener remained `127.0.0.1:8002`; health HTTP 200.
+- Telegram TEST listener remained `127.0.0.1:8013`; health HTTP 200.
+- DEV database SHA unchanged:
+  `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`
+- TEST database SHA unchanged:
+  `04c4ecd46e023f90e2c55bb048a8df0c82da510fd13af69029b3d2e493c8191b`
+- Production database SHA unchanged:
+  `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`
+- No systemd, Caddy, firewall, service, database, or Production change was made.
+
+### Rollback / future containment
+
+- To revisit containment, create or re-authorize a dedicated workstation key,
+  validate SSH forwarding and browser access, verify denial to Production and
+  TEST, then bind DEV to loopback in a separate authorized checkpoint.
+- To roll back a future loopback change, restore DEV host `0.0.0.0`, restart only
+  `pocket-ledger-dev.service`, and verify listener, health, and database hashes.
