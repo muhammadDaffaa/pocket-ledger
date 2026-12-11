@@ -400,13 +400,23 @@ export default function App() {
                         setCycleMsg('✅ Active period created'); load(initData)
                       } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
                     }}>➕ Create Active Period</button>)}
-                  {data.budget && (
-                    <button className="tma-secondary" onClick={async () => {
-                      if (!confirm('Create the next cycle? Category ceilings will be copied from this period.')) return
-                      try { await createBudgetPeriod(initData, 'next')
-                        setCycleMsg('✅ Next cycle created'); load(initData)
-                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
-                    }}>⏭️ Create Next Cycle (copy ceilings)</button>)}
+                  {data.budget && (() => {
+                    const periods = data.budget_periods ?? []
+                    const curIdx = periods.findIndex((bp) => bp.is_current)
+                    const aheadCount = curIdx >= 0 ? periods.length - curIdx - 1 : 0
+                    const atMax = aheadCount >= 3
+                    return (<>
+                      <button className="tma-secondary" disabled={atMax} onClick={async () => {
+                        if (!confirm('Create the next cycle? Category ceilings will be copied from the previous period.')) return
+                        try { await createBudgetPeriod(initData, 'next')
+                          setCycleMsg('✅ Next cycle created'); load(initData)
+                        } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
+                      }}>⏭️ Create Next Cycle (copy ceilings)</button>
+                      <p className="tma-muted tma-hint">{atMax
+                        ? 'You can plan at most 3 periods ahead.'
+                        : `Planning ahead: ${aheadCount} of 3 periods created.`}</p>
+                    </>)
+                  })()}
                   {(data.budget_periods?.length ?? 0) > 0 && (<>
                     <p className="tma-muted tma-hint">📅 Budget periods:</p>
                     {data.budget_periods!.map((bp) => (

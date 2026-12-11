@@ -108,8 +108,11 @@ def miniapp_summary(
     _y, _mo = _m // 12, _m % 12 + 1
     _min = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
     _window = list_budget_periods(
-        start_date=_min, end_date=today + timedelta(days=62), limit=12,
+        start_date=_min, end_date=today + timedelta(days=140), limit=12,
         session_factory=session_factory)
+    _sorted = sorted(_window, key=lambda w: w["start_date"])
+    _future = [w for w in _sorted if w["start_date"] > today]
+    _window = [w for w in _sorted if w["start_date"] <= today] + _future[:3]
     with session_factory() as _db:
         from app.models.domain import Transaction as _Tx
         _tx_counts = dict(_db.execute(
@@ -740,8 +743,18 @@ def miniapp_create_budget_period(
                                           limit=1, session_factory=session_factory)
             if not periods:
                 raise HTTPException(422, "No active period to base the next cycle on yet.")
+            active = periods[0]
+            ahead = [w for w in list_budget_periods(
+                start_date=active["end_date"] + timedelta(days=1),
+                end_date=today + timedelta(days=200), limit=12,
+                session_factory=session_factory)
+                if w["start_date"] > active["end_date"]]
+            if len(ahead) >= 3:
+                raise HTTPException(
+                    422, "You can plan at most 3 periods ahead.")
+            base = max(ahead, key=lambda w: w["start_date"]) if ahead else active
             period_id = create_next_budget_period(
-                periods[0]["id"], copy_previous_plan=True,
+                base["id"], copy_previous_plan=True,
                 session_factory=session_factory)
         else:
             raise HTTPException(422, "Action must be current or next.")
