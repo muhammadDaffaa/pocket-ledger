@@ -69,3 +69,8 @@ button { font: inherit; }
 
 .tma-navigation button:disabled { opacity: .45; cursor: not-allowed; }
 .tma-navigation button:focus-visible { outline: 3px solid var(--tma-accent); outline-offset: 2px; }
+
+.tma-balance{font-size:2rem;margin:.2rem 0 1rem}
+.tma-row{display:flex;justify-content:space-between;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--tma-muted,#8883)}
+.tma-muted{color:var(--tma-muted,#888)}
+h2{margin:1.2rem 0 .4rem;font-size:1rem}

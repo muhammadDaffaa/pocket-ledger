@@ -1673,3 +1673,10 @@ the stale branch demonstrably runs in fixtures.
   (15 tables); health 8002/8012/8013 = 200.
 - Next run shown by systemd timer list. Off-device copy remains
   an open improvement (backups currently on same Pi/SD card).
+
+## 2026-12-11 Mini App foundation (TEST)
+- Alex chose Tailscale Funnel (free) over Cloudflare Tunnel for Mini App HTTPS.
+- Backend `app/api/miniapp.py`: GET /api/miniapp/summary validates raw Telegram initData HMAC + auth_date freshness (1h) + numeric allowlist; read-only; edit_token stripped. Middleware public prefixes /miniapp/ + /api/miniapp/ (own auth boundary).
+- Frontend: balance/accounts/recent activity, telegram-web-app.js, vite base /miniapp/, dist served by TEST API 8013.
+- Verified: signed initData summary 200 (Rp1.487.500, 5 tx), no-auth 401, /miniapp/ 200, security+telegram tests 131 passed, DEV/Production DB hashes unchanged, health 8002/8012/8013 200. DEV process not restarted (still pre-MiniApp code).
+- BLOCKED: Funnel not enabled on tailnet; Alex must enable via Tailscale admin link, then `tailscale funnel --bg 8013` + BotFather menu button.

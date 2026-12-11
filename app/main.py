@@ -186,10 +186,15 @@ def health() -> dict[str, str]:
 
 from app.api.v1 import router as api_v1_router
 from app.api.security import router as security_router
+from app.api.miniapp import router as miniapp_router
 
 app.include_router(api_v1_router)
 # S2-A: additive TEST-only protected probe; no global enforcement.
 app.include_router(security_router)
+app.include_router(miniapp_router)
+miniapp_dist = Path(__file__).resolve().parent.parent / "features" / "telegram" / "dist"
+if miniapp_dist.exists():
+    app.mount("/miniapp", StaticFiles(directory=miniapp_dist, html=True), name="miniapp")
 
 
 app.include_router(accounts.router)
