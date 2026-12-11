@@ -117,3 +117,11 @@ async def get_current_budget_period_id() -> int | None:
         return None
     period = payload.get("period") if isinstance(payload, dict) else None
     return period.get("id") if isinstance(period, dict) else None
+
+
+async def get_current_budget() -> dict | None:
+    try:
+        payload = await _get("/api/v1/budgets/current")
+    except Exception:
+        return None
+    return payload if isinstance(payload, dict) else None

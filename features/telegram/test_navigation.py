@@ -205,7 +205,7 @@ def test_menu_text_emoji_and_legacy_route_same() -> None:
             update = _text_update(text)
             await menu_text(update, _context())
             body = update.message.reply_text.await_args.args[0]
-            assert "TEST MODE" in body and "temporarily disabled" in body
+            assert "⚙️ Settings" in body
 
     asyncio.run(exercise())
 

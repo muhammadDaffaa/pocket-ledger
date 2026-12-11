@@ -14,6 +14,7 @@ from features.telegram.formatting import format_idr
 from features.telegram.read_api import (
     get_accounts,
     get_categories,
+    get_current_budget,
     get_current_budget_period_id,
     get_financial_position,
     get_history,
@@ -97,6 +98,40 @@ def _accounts_body(accounts) -> str:
         for row in accounts
     ]
     return "🏦 Accounts\n" + DIVIDER + "\n" + "\n".join(lines)
+
+
+def settings_inline_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🏷️ Categories", callback_data="settings:categories"),
+         InlineKeyboardButton("📊 Budget", callback_data="settings:budget")],
+        [InlineKeyboardButton("➕ Expense Category", callback_data="settings:addcat:EXPENSE"),
+         InlineKeyboardButton("➕ Income Category", callback_data="settings:addcat:INCOME")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
+         InlineKeyboardButton("🏠 Main Menu", callback_data="action:main")],
+    ])
+
+
+def _categories_body(categories) -> str:
+    lines = ["⚙️ Categories", DIVIDER]
+    for tx_type, icon in (("EXPENSE", "🔴"), ("INCOME", "🟢")):
+        rows = [c for c in categories if c.get("tx_type") == tx_type]
+        lines.append(f"{icon} {tx_type.title()}")
+        lines += [f"   ▸ {c['name']}" for c in rows] or ["   (none)"]
+    return "\n".join(lines)
+
+
+def _budget_body(payload) -> str:
+    if not payload:
+        return "📊 Budget\n" + DIVIDER + "\nNo current budget period."
+    period = payload.get("period", {})
+    lines = ["📊 Budget", DIVIDER,
+             f"🗓️ {period.get('start_date')} → {period.get('end_date')}"]
+    for parent in payload.get("parents", []):
+        lines.append(
+            f"▸ {parent.get('name')}: {format_idr(parent.get('spent'))} / "
+            f"{format_idr(parent.get('limit'))}"
+        )
+    return "\n".join(lines)
 
 # Centralized menu labels: (plain label, icon, inline callback_data).
 # Reply and inline keyboards render the same icon label; text routing
@@ -248,6 +283,18 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     user_id = getattr(getattr(update, "effective_user", None), "id", 0)
     sessions = context.bot_data.setdefault("wizard_sessions", {})
+    pending = context.bot_data.setdefault("settings_pending", {})
+    if user_id in pending and writes_enabled():
+        tx_type = pending.pop(user_id)
+        name = (update.message.text or "").strip()
+        try:
+            from features.telegram.write_api import create_category
+            await create_category(name=name, tx_type=tx_type)
+            body = f"✅ {tx_type.title()} category added: {name}"
+        except Exception:
+            body = "⚠️ Could not add category. Please try again."
+        await update.message.reply_text(body, reply_markup=settings_inline_keyboard())
+        return
     wizard = sessions.get(user_id)
     if wizard is not None:
         if wizard.expired():
@@ -321,6 +368,13 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         elif text == "Monthly Summary":
             summary = await get_monthly_summary()
             body = _monthly_body(summary["cash_flow"].get("buckets", [{}])[-1])
+        elif text == "Settings":
+            await update.message.reply_text(
+                "⚙️ Settings\n" + DIVIDER
+                + "\nView categories & budget, or add a category.",
+                reply_markup=settings_inline_keyboard(),
+            )
+            return
         elif text == "Add Transaction":
             await update.message.reply_text(
                 "Choose transaction type.",
@@ -328,7 +382,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         else:
-            body = f"⚙️ {text}\n\n🧪 TEST MODE\nFinancial changes are temporarily disabled."
+            body = "⚙️ Settings\n" + DIVIDER + "\nTap ⚙️ Settings in the inline menu."
     except Exception:
         body = "Pocket Ledger API is unavailable. Please try again."
 
@@ -602,6 +656,32 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await query.answer("Invalid category.")
             return
 
+    if data.startswith("settings:"):
+        parts = data.split(":")
+        try:
+            if parts[1] == "categories":
+                cats = (await get_categories("EXPENSE")
+                        + await get_categories("INCOME"))
+                body = _categories_body(cats)
+            elif parts[1] == "budget":
+                body = _budget_body(await get_current_budget())
+            elif parts[1] == "addcat" and len(parts) > 2:
+                if not writes_enabled():
+                    body = ("⚙️ Settings\n" + DIVIDER + "\n"
+                            "🧪 TEST MODE · writes disabled.\n"
+                            "Category creation opens with Production writes.")
+                else:
+                    user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+                    context.bot_data.setdefault("settings_pending", {})[user_id] = parts[2]
+                    body = f"Send the new {parts[2].title()} category name."
+            else:
+                body = "⚙️ Settings"
+        except Exception:
+            body = "Pocket Ledger API is unavailable. Please try again."
+        await query.answer()
+        await query.edit_message_text(body, reply_markup=settings_inline_keyboard())
+        return
+
     label = data.split(":", 1)[1].replace("-", " ").title()
     if data == "menu:add":
         label = "Add Transaction"
@@ -631,7 +711,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             bucket = summary["cash_flow"].get("buckets", [{}])[-1]
             body = _monthly_body(bucket)
         else:
-            body = f"⚙️ {label}\n\n🧪 TEST MODE\nFinancial changes are temporarily disabled."
+            body = "⚙️ Settings\n" + DIVIDER + "\nView categories & budget, or add a category."
+            keyboard = settings_inline_keyboard()
     except Exception:
         body = "Pocket Ledger API is unavailable. Please try again."
     await query.answer()
