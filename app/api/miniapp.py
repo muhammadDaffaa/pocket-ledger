@@ -211,3 +211,25 @@ def miniapp_create_transaction(
     except TransactionValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": tx_id}
+
+
+from app.services.transactions import delete_transaction
+
+
+@router.delete("/transactions/{transaction_id}")
+def miniapp_delete_transaction(
+    transaction_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    if os.getenv("POCKET_LEDGER_MINIAPP_WRITES_ENABLED", "0") != "1":
+        raise HTTPException(403, "Mini App writes are disabled")
+    try:
+        deleted = delete_transaction(transaction_id,
+                                     session_factory=session_factory)
+    except TransactionValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not deleted:
+        raise HTTPException(404, "Transaction does not exist")
+    return {"deleted": transaction_id}

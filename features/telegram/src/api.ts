@@ -65,3 +65,10 @@ export async function createTransaction(initData: string, body: unknown): Promis
   }
   return r.json() as Promise<{ id: number }>
 }
+
+export async function deleteTransaction(initData: string, id: number): Promise<void> {
+  const r = await fetch(`/api/miniapp/transactions/${id}`, {
+    method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw new Error(`Delete failed: ${r.status}`)
+}

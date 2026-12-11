@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getMiniAppSummary, type MiniAppSummary } from './api'
+import { deleteTransaction, getMiniAppSummary, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm from './AddForm'
 
@@ -101,7 +101,13 @@ export default function App() {
                 <div className="tma-row" key={tx.id}>
                   <span>{icon} #{tx.id} {tx.description ?? tx.tx_type}<br />
                     <small className="tma-muted">{tx.tx_date}</small></span>
-                  <strong>{idr(delta)}</strong>
+                  <span><strong>{idr(delta)}</strong>{' '}
+                    <button className="tma-del" aria-label={`Delete ${tx.id}`}
+                      onClick={() => {
+                        if (confirm(`Hapus transaksi #${tx.id}?`))
+                          deleteTransaction(initData, tx.id).then(() => load(initData))
+                            .catch((e) => setError(String(e)))
+                      }}>🗑️</button></span>
                 </div>
               )
             })}
