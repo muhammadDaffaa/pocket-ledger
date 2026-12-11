@@ -154,3 +154,72 @@ def test_recently_edited_old_message_is_not_stale() -> None:
         query.answer.assert_awaited_with("Back.")
 
     asyncio.run(exercise())
+
+
+# --- TG-UX-04 unified labels ---
+from features.telegram.menu import (
+    MAIN_LABELS,
+    MENU_ITEMS,
+    main_inline_keyboard,
+    menu_label,
+    menu_text,
+    normalize_menu_text,
+)
+
+
+def test_reply_and_inline_labels_consistent() -> None:
+    reply_texts = [
+        button.text
+        for row in main_reply_keyboard().keyboard
+        for button in row
+    ]
+    inline_texts = _buttons(main_inline_keyboard())
+    expected = [menu_label(label) for label in MAIN_LABELS]
+    assert reply_texts == expected
+    assert inline_texts[: len(expected)] == expected
+    assert all(any(not ch.isalnum() for ch in text[:2]) for text in expected)
+
+
+def test_normalize_icon_and_legacy_text() -> None:
+    for label, icon, _cb in MENU_ITEMS:
+        assert normalize_menu_text(label) == label
+        assert normalize_menu_text(f"{icon} {label}") == label
+        assert normalize_menu_text(f"  {icon}  {label}  ") == label
+    assert normalize_menu_text("hello") is None
+    assert normalize_menu_text("") is None
+    assert normalize_menu_text("💰 Money") is None
+
+
+def _text_update(text, user_id=123, chat_type="private"):
+    message = SimpleNamespace(text=text, reply_text=AsyncMock())
+    return SimpleNamespace(
+        message=message,
+        effective_user=SimpleNamespace(id=user_id),
+        effective_chat=SimpleNamespace(type=chat_type),
+    )
+
+
+def test_menu_text_emoji_and_legacy_route_same() -> None:
+    async def exercise():
+        for text in ("⚙️ Settings", "Settings"):
+            update = _text_update(text)
+            await menu_text(update, _context())
+            body = update.message.reply_text.await_args.args[0]
+            assert body == "Settings: preview mode. Financial writes are disabled."
+
+    asyncio.run(exercise())
+
+
+def test_menu_text_unknown_and_unauthorized_safe() -> None:
+    async def exercise():
+        update = _text_update("random text")
+        await menu_text(update, _context())
+        assert "Unknown menu action" in update.message.reply_text.await_args.args[0]
+
+        for user_id, chat_type in [(999, "private"), (123, "group")]:
+            update = _text_update("💰 Check Balance", user_id, chat_type)
+            await menu_text(update, _context())
+            body = update.message.reply_text.await_args.args[0]
+            assert "Access denied" in body
+
+    asyncio.run(exercise())

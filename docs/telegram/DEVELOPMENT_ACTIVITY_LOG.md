@@ -1358,3 +1358,51 @@ the stale branch demonstrably runs in fixtures.
 
 - Revert the LIVE-03-C01 local commit and restart only the Telegram
   bot process with `POCKET_LEDGER_TEST_WRITES_ENABLED=0`.
+
+## TG-UX-04 - Unified Telegram Button Labels
+
+**Date:** 11 Dec 2026
+**Baseline:** `feature/telegram-miniapp` at
+`9edb037b2594f830e7e518b38a2453eaed035c80`, clean working tree.
+
+### Routing assessment
+
+- Only text route: `MessageHandler(TEXT & ~COMMAND, menu_text)`.
+- Exact-text dependencies were `MAIN_LABELS` membership plus label
+  comparisons inside `menu_text`; authorization is checked before
+  routing, group chats denied.
+- Wizard amount/description states consume free text before menu
+  routing and were left untouched.
+- Inline callbacks route by `callback_data`, unaffected by labels.
+
+### Implementation
+
+- Centralized `MENU_ITEMS` in `features/telegram/menu.py`:
+  (plain label, icon, callback_data). Reply and inline keyboards
+  render identical icon labels: ➕ Add Transaction,
+  💰 Check Balance, 📊 Monthly Summary, 🧾 Recent Activity,
+  🏦 Accounts, ⚙️ Settings.
+- `normalize_menu_text()` maps icon labels, legacy plain labels,
+  and icon-spacing variants to the plain label; unknown text keeps
+  the existing safe "Unknown menu action" response. No duplicate
+  routing logic; financial payloads/logic, IDR formatting, write
+  guard, and authorization unchanged.
+
+### Validation evidence
+
+- EV-TGUX04-01 Telegram suite + auth foundation + TEST financial
+  auth tests -> 146 passed, including new tests: reply/inline label
+  consistency, icon + legacy normalization for every menu item,
+  emoji and legacy text routing to the same handler, unknown text
+  safe, unauthorized/group emoji text denied; existing stale alert,
+  duplicate prevention, wizard Cancel, Back/Main Menu, IDR
+  formatting, and read-only integration tests remain green.
+- EV-TGUX04-02 No financial write executed; DEV/TEST/Production
+  database hashes and service health verified unchanged at
+  handover.
+
+### Verdict
+
+- TG-UX-04: **PASS**. Rollback: revert the TG-UX-04 local commit
+  and restart only the Telegram bot with
+  `POCKET_LEDGER_TEST_WRITES_ENABLED=0`.
