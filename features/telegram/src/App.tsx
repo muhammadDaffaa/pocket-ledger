@@ -259,6 +259,19 @@ export default function App() {
                       load(initData)
                     } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
                   }}>💾 Save Cycle Config</button>
+                  {data.budget && (() => {
+                    const allocated = data.budget.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
+                    const limit = data.budget.period.overall_limit || 0
+                    const unalloc = limit - allocated
+                    return <p className="tma-muted tma-hint">
+                      🧮 Total ceiling kategori: <strong>{idr(allocated)}</strong>
+                      {limit > 0
+                        ? unalloc >= 0
+                          ? <> · belum teralokasi <strong className="tma-pos">{idr(unalloc)}</strong></>
+                          : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong> dari overall limit</>
+                        : ' · overall limit belum diset'}
+                    </p>
+                  })()}
                   <label>Overall limit period ini (Rp, 0 = tanpa limit)
                     <input inputMode="numeric" value={overall}
                       onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
@@ -268,6 +281,11 @@ export default function App() {
                       setCycleMsg('✅ Overall limit tersimpan'); load(initData)
                     } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Gagal') }
                   }}>💾 Save Overall Limit</button>
+                  {data.budget && (
+                    <button className="tma-secondary" onClick={() => setOverall(String(
+                      data.budget!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
+                      🧮 Isi otomatis = total ceiling kategori
+                    </button>)}
                   {!data.budget && (
                     <button className="tma-submit" onClick={async () => {
                       try { await createBudgetPeriod(initData, 'current')
