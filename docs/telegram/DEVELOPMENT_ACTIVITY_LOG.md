@@ -1287,3 +1287,74 @@ Precondition met for the affected navigation functionality
 
 - Revert the TG-UX-03 local commit and restart only the Telegram bot
   process with `POCKET_LEDGER_TEST_WRITES_ENABLED=0`.
+
+## LIVE-03-C01 - Stale Callback Investigation
+
+**Date:** 11 Dec 2026
+**Baseline:** `feature/telegram-miniapp` at
+`b7c811defdf56053826fa3b8f1fabd26978dae6c`, clean. One bot process
+running since the TG-UX-03 restart; no bot restart during diagnosis.
+Runtime log contained no per-callback records, so callback receipt
+could not be proven or disproven from logs alone.
+
+### Reproduction (isolated fixtures)
+
+- Valid callback: answered + edited once.
+- Stale callback (>10 minutes) whose Main Menu edit fails with
+  Telegram "message is not modified": the only feedback was
+  `query.answer("This button has expired.")` with `show_alert`
+  unset, i.e. a transient toast; the edit failure was swallowed by
+  the safe-edit fallback. Net visible effect can be zero.
+- Duplicate callback: processed once, second answer was also a
+  plain toast.
+- Unauthorized callback: rejected, plain toast only.
+
+### Root cause
+
+Category D/E (feedback not visible), verified by fixture
+reproduction, not guessed: stale/duplicate/invalid/unauthorized
+feedback used non-alert callback toasts, and the stale Main Menu
+edit is a no-op when the message already shows Main Menu. There is
+no evidence the callback was unreceived or expiration was bypassed;
+the stale branch demonstrably runs in fixtures.
+
+### Correction (Telegram-only, smallest fix)
+
+- Stale, duplicate, invalid, and unauthorized callbacks now answer
+  with `show_alert=True` (visible popup) and an icon prefix
+  (⏰/ℹ️/⚠️/🚫). Wizard expired/incomplete/already-confirmed,
+  writes-disabled, and submission-failed answers also alert.
+- Stale validation uses the freshest of message `date`/`edit_date`,
+  so a recently edited message is not falsely stale.
+- Sanitized callback outcome logging added
+  (`callback outcome=stale|duplicate|invalid|unauthorized`,
+  data prefix only; no user IDs, no tokens).
+- Inline button icons added at user request: ➕ Add Transaction,
+  💰 Check Balance, 📊 Monthly Summary, 🧾 Recent Activity,
+  🏦 Accounts, ⚙️ Settings, 🏠 Main Menu, ⬅️ Back; wizard
+  💸 Expense, 💵 Income, 🔁 Transfer, ✅ Confirm,
+  🔒 Confirm (disabled), ✏️ Edit, ❌ Cancel. Reply-keyboard labels
+  intentionally unchanged so text routing stays exact.
+- Financial logic, payloads, DEV/Production, and schemas untouched.
+
+### Validation evidence
+
+- EV-LIVE03C01-01 Telegram suite + auth foundation + TEST financial
+  auth tests -> 142 passed, including new regressions: stale with
+  not-modified edit still alerts visibly; recently edited old
+  message is not stale; duplicate processed once; unauthorized and
+  group callbacks rejected with alert.
+- EV-LIVE03C01-02 No financial write executed; DEV/TEST/Production
+  unchanged (hashes verified at handover).
+
+### Open items
+
+- Real-client retest still required: tap a >10-minute-old inline
+  button and confirm the ⏰ alert popup; that evidence closes the
+  stale part of LIVE-03. Unauthorized-client and LIVE-02 `/help`,
+  LIVE-04 empty/error evidence remain open.
+
+### Rollback
+
+- Revert the LIVE-03-C01 local commit and restart only the Telegram
+  bot process with `POCKET_LEDGER_TEST_WRITES_ENABLED=0`.

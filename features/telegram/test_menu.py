@@ -18,8 +18,8 @@ def test_main_keyboards_are_button_first() -> None:
     reply = main_reply_keyboard()
     inline = main_inline_keyboard()
     assert len(reply.keyboard) == 3
-    assert any(button.text == "Add Transaction" for row in inline.inline_keyboard for button in row)
-    assert any(button.text == "Recent Activity" for row in inline.inline_keyboard for button in row)
+    assert any(button.text == "➕ Add Transaction" for row in inline.inline_keyboard for button in row)
+    assert any(button.text == "🧾 Recent Activity" for row in inline.inline_keyboard for button in row)
 
 
 def test_menu_text_routes_without_writes() -> None:
@@ -57,7 +57,7 @@ def test_invalid_callback_is_safe_and_context_actions_route() -> None:
         )
         context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
         await callback(update, context)
-        query.answer.assert_awaited_with("Invalid action.")
+        query.answer.assert_awaited_with("⚠️ Invalid action.", show_alert=True)
         assert "Invalid callback" in query.edit_message_text.await_args.args[0]
 
         query.id = "q1-cancel"  # each real tap has a unique query id
@@ -84,7 +84,7 @@ def test_unauthorized_callback_is_rejected() -> None:
         )
         context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
         await callback(update, context)
-        query.answer.assert_awaited_with("Access denied.")
+        query.answer.assert_awaited_with("🚫 Access denied.", show_alert=True)
         query.edit_message_text.assert_not_awaited()
 
     asyncio.run(exercise())
