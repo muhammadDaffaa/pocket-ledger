@@ -1,3 +1,4 @@
+from app.security.context import audit_actor, audit_correlation_id
 from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -168,7 +169,8 @@ def create_asset_valuation(
         db.add(AuditEvent(
             operation="ASSET_VALUATION_CREATED",
             source="API",
-            actor="UNKNOWN",
+            actor=audit_actor(),
+            correlation_id=audit_correlation_id(),
             entity_type="AssetValuation",
             entity_id=valuation.id,
             reason=None,
@@ -210,7 +212,7 @@ def record_audit_event(
     *,
     operation: str,
     source: str,
-    actor: str = "UNKNOWN",
+    actor: str | None = None,
     entity_type: str | None = None,
     entity_id: int | None = None,
     related_transaction_id: int | None = None,
@@ -223,11 +225,11 @@ def record_audit_event(
         event = AuditEvent(
             operation=operation,
             source=source,
-            actor=actor,
+            actor=actor if actor is not None else audit_actor(),
             entity_type=entity_type,
             entity_id=entity_id,
             related_transaction_id=related_transaction_id,
-            correlation_id=correlation_id,
+            correlation_id=correlation_id if correlation_id is not None else audit_correlation_id(),
             reason=reason,
             payload=payload,
         )

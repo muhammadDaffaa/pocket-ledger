@@ -32,6 +32,7 @@ from app.security.auth import (
     is_test_database_identity,
     new_correlation_id,
 )
+from app.security.context import reset_current_principal, set_current_principal
 
 _PUBLIC_PATHS = {"/health", "/api/v1/health", "/favicon.ico"}
 _PUBLIC_PREFIXES = ("/static/", "/ui-shell/")
@@ -172,7 +173,11 @@ class TestFinancialAuthMiddleware:
             await self._send_error(send, exc, correlation_id)
             return
         scope.setdefault("state", {})["principal"] = principal
-        await self.app(scope, receive, send)
+        token = set_current_principal(principal)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            reset_current_principal(token)
 
     @staticmethod
     async def _send_error(send, exc: AuthenticationError, correlation_id: str) -> None:
