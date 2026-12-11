@@ -21,6 +21,14 @@ export type MiniAppSummary = {
     available_balance: number
     asset_accounts: { account_id: number; name: string; balance_as_of: number }[]
   }
+  budget: {
+    period: { start_date: string; end_date: string; overall_limit: number }
+    parents: { id: number; name: string; ceiling: number; actual: number;
+               remaining: number; utilization: number | null }[]
+  } | null
+  goals: { id: number; name: string; target_amount?: number;
+           current_amount?: number; progress_percent?: number }[]
+  monthly: { label: string; income: number; expense: number; surplus: number }[]
   recent: {
     id: number; tx_type: string; tx_date: string; description: string | null
     movements: { account: string; balance_delta: number }[]
