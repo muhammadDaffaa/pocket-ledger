@@ -70,6 +70,10 @@ def validate_init_data(init_data: str, bot_token: str) -> dict:
     return user
 
 
+
+def _environment() -> str:
+    return "production" if os.getenv("POCKET_LEDGER_ENV", "").strip().lower() == "production" else "test"
+
 @router.get("/summary")
 def miniapp_summary(
     x_telegram_init_data: str = Header(default=""),
@@ -138,6 +142,7 @@ def miniapp_summary(
         _enrich_budget_children(entry, bp["id"], session_factory)
         budgets.append(entry)
     return {
+        "environment": _environment(),
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
         "budget": budget,
@@ -267,6 +272,7 @@ def miniapp_form_data(
         "is_current": w["start_date"] <= today <= w["end_date"],
     } for w in sorted(window, key=lambda w: w["start_date"])]
     return {
+        "environment": _environment(),
         "categories": list_categories(session_factory=session_factory),
         "budget_period_id": periods[0]["id"] if periods else None,
         "budget_periods": budget_periods,

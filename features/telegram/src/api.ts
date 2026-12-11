@@ -26,6 +26,7 @@ export type BudgetHealth = {
 }
 
 export type MiniAppSummary = {
+  environment?: 'production' | 'test'
   user: { first_name: string }
   position: {
     available_balance: number
@@ -60,6 +61,7 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
 }
 
 export type FormData = {
+  environment?: 'production' | 'test'
   categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean }[]
   budget_period_id: number | null
   budget_periods?: { id: number; start_date: string; end_date: string; overall_limit: number; is_current: boolean }[]
