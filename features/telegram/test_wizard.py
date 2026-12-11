@@ -72,7 +72,7 @@ def test_wizard_session_expires() -> None:
 def test_review_confirm_button_is_disabled_in_preview() -> None:
     keyboard = wizard_review_keyboard(confirm_enabled=False)
     confirm_row = keyboard.inline_keyboard[1]
-    assert confirm_row[0].text == "Confirm (disabled)"
+    assert confirm_row[0].text == "🔒 Confirm (disabled)"
     assert confirm_row[0].callback_data is None
 
 

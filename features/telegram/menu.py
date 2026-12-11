@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import time
 from datetime import date, datetime, timezone
@@ -36,6 +37,8 @@ from features.telegram.write_api import TestWriteIdempotency
 
 CALLBACK_TTL_SECONDS = 10 * 60
 
+LOG = logging.getLogger("pocket-ledger.telegram")
+
 
 def _transaction_amount_suffix(row: dict) -> str:
     items = row.get("items") if isinstance(row, dict) else None
@@ -71,19 +74,19 @@ def main_reply_keyboard() -> ReplyKeyboardMarkup:
 def main_inline_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("Add Transaction", callback_data="menu:add"),
-            InlineKeyboardButton("Check Balance", callback_data="menu:balance"),
+            InlineKeyboardButton("➕ Add Transaction", callback_data="menu:add"),
+            InlineKeyboardButton("💰 Check Balance", callback_data="menu:balance"),
         ],
         [
-            InlineKeyboardButton("Monthly Summary", callback_data="menu:monthly"),
-            InlineKeyboardButton("Recent Activity", callback_data="menu:recent"),
+            InlineKeyboardButton("📊 Monthly Summary", callback_data="menu:monthly"),
+            InlineKeyboardButton("🧾 Recent Activity", callback_data="menu:recent"),
         ],
         [
-            InlineKeyboardButton("Accounts", callback_data="menu:accounts"),
-            InlineKeyboardButton("Settings", callback_data="menu:settings"),
+            InlineKeyboardButton("🏦 Accounts", callback_data="menu:accounts"),
+            InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings"),
         ],
         [
-            InlineKeyboardButton("Main Menu", callback_data="action:main"),
+            InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
         ],
     ])
 
@@ -93,8 +96,8 @@ def context_inline_keyboard() -> InlineKeyboardMarkup:
     # active transaction wizards (wizard keyboards keep wizard:cancel).
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("Back", callback_data="action:back"),
-            InlineKeyboardButton("Main Menu", callback_data="action:main"),
+            InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
+            InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
         ],
     ])
 
@@ -108,8 +111,8 @@ def recent_inline_keyboard(items: Iterable[dict]) -> InlineKeyboardMarkup:
         for row in items[:8]
     ]
     rows.append([
-        InlineKeyboardButton("Back", callback_data="action:back"),
-        InlineKeyboardButton("Main Menu", callback_data="action:main"),
+        InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
+        InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
     ])
     return InlineKeyboardMarkup(rows)
 
@@ -142,9 +145,17 @@ def _is_duplicate_callback(context: ContextTypes.DEFAULT_TYPE, query_id: str) ->
 def _is_stale_callback(query) -> bool:
     """True if the button message is older than the callback TTL."""
     message = getattr(query, "message", None)
-    sent_at = getattr(message, "date", None)
-    if not isinstance(sent_at, datetime):
+    candidates = [
+        value
+        for value in (getattr(message, "date", None), getattr(message, "edit_date", None))
+        if isinstance(value, datetime)
+    ]
+    if not candidates:
         return False
+    sent_at = max(
+        value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        for value in candidates
+    )
     if sent_at.tzinfo is None:
         sent_at = sent_at.replace(tzinfo=timezone.utc)
     return (datetime.now(timezone.utc) - sent_at).total_seconds() > CALLBACK_TTL_SECONDS
@@ -273,7 +284,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     allowed = context.bot_data.get("allowed_user_ids", set())
     if await reject_if_unauthorized(update, allowed):
         if update.callback_query is not None:
-            await update.callback_query.answer("Access denied.")
+            LOG.info("callback outcome=unauthorized")
+            await update.callback_query.answer("🚫 Access denied.", show_alert=True)
         return
 
     query = update.callback_query
@@ -282,15 +294,23 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     data = query.data or ""
     if not data.startswith(("menu:", "action:", "tx:", "wizard:")):
-        await query.answer("Invalid action.")
+        LOG.info("callback outcome=invalid")
+        await query.answer("⚠️ Invalid action.", show_alert=True)
         await query.edit_message_text("Invalid callback. Return to the main menu.")
         return
 
     if _is_duplicate_callback(context, str(query.id)):
-        await query.answer("Already processed.")
+        LOG.info("callback outcome=duplicate data_prefix=%s", data.split(":", 1)[0])
+        await query.answer("ℹ️ Already processed.", show_alert=True)
         return
     if _is_stale_callback(query):
-        await query.answer("This button has expired.")
+        LOG.info("callback outcome=stale data_prefix=%s", data.split(":", 1)[0])
+        # show_alert: a plain toast is transient and easily missed, and
+        # the Main Menu edit below may be a no-op "not modified".
+        await query.answer(
+            "⏰ This button has expired. Please use the current menu.",
+            show_alert=True,
+        )
         await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
         return
     register_callback(context, f"{query.id}:{data}")
@@ -341,7 +361,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         if action[0] == "confirm":
             if os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") != "1":
-                await query.answer("Writes are disabled.")
+                await query.answer("⚠️ Writes are disabled.", show_alert=True)
                 await query.edit_message_text(
                     "Confirmation is preview-only. No transaction was submitted.",
                     reply_markup=context_inline_keyboard(),
@@ -351,23 +371,23 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             sessions = context.bot_data.setdefault("wizard_sessions", {})
             wizard = sessions.get(user_id)
             if wizard is None or wizard.expired():
-                await query.answer("Wizard expired.")
+                await query.answer("⚠️ Wizard expired.", show_alert=True)
                 await query.edit_message_text("Wizard session expired. No transaction was submitted.")
                 return
             if wizard.confirmed:
-                await query.answer("Already confirmed.")
+                await query.answer("⚠️ Already confirmed.", show_alert=True)
                 await query.edit_message_text("This confirmation was already processed.")
                 return
             if wizard.amount is None or wizard.account_id is None:
-                await query.answer("Wizard incomplete.")
+                await query.answer("⚠️ Wizard incomplete.", show_alert=True)
                 await query.edit_message_text("Wizard review is incomplete.")
                 return
             if wizard.type != "transfer" and wizard.category_id is None:
-                await query.answer("Wizard incomplete.")
+                await query.answer("⚠️ Wizard incomplete.", show_alert=True)
                 await query.edit_message_text("Wizard review is incomplete.")
                 return
             if wizard.type == "transfer" and wizard.destination_account_id is None:
-                await query.answer("Wizard incomplete.")
+                await query.answer("⚠️ Wizard incomplete.", show_alert=True)
                 await query.edit_message_text("Wizard review is incomplete.")
                 return
             gate = context.bot_data.setdefault("write_idempotency", TestWriteIdempotency())
@@ -413,7 +433,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     f"{result.get('id') or result.get('transaction_ids')}",
                 )
             except Exception:
-                await query.answer("Submission failed.")
+                await query.answer("⚠️ Submission failed.", show_alert=True)
                 await query.edit_message_text(
                     "TEST transaction failed safely. No success was assumed.",
                     reply_markup=context_inline_keyboard(),
@@ -451,7 +471,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             sessions = context.bot_data.setdefault("wizard_sessions", {})
             wizard = sessions.get(user_id)
             if wizard is None or wizard.expired():
-                await query.answer("Wizard expired.")
+                await query.answer("⚠️ Wizard expired.", show_alert=True)
                 await query.edit_message_text("Wizard session expired.")
                 return
             try:
@@ -486,7 +506,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             sessions = context.bot_data.setdefault("wizard_sessions", {})
             wizard = sessions.get(user_id)
             if wizard is None or wizard.expired():
-                await query.answer("Wizard expired.")
+                await query.answer("⚠️ Wizard expired.", show_alert=True)
                 await query.edit_message_text("Wizard session expired.")
                 return
             try:
@@ -510,7 +530,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             sessions = context.bot_data.setdefault("wizard_sessions", {})
             wizard = sessions.get(user_id)
             if wizard is None or wizard.expired():
-                await query.answer("Wizard expired.")
+                await query.answer("⚠️ Wizard expired.", show_alert=True)
                 await query.edit_message_text("Wizard session expired.")
                 return
             try:

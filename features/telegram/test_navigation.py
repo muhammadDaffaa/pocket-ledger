@@ -32,12 +32,12 @@ def _context():
 
 
 def test_readonly_context_keyboard_has_no_cancel() -> None:
-    assert _buttons(context_inline_keyboard()) == ["Back", "Main Menu"]
-    assert "Cancel" not in _buttons(recent_inline_keyboard([]))
+    assert _buttons(context_inline_keyboard()) == ["⬅️ Back", "🏠 Main Menu"]
+    assert not any("Cancel" in b for b in _buttons(recent_inline_keyboard([])))
 
 
 def test_wizard_keyboard_keeps_cancel() -> None:
-    assert "Cancel" in _buttons(wizard_type_keyboard())
+    assert "❌ Cancel" in _buttons(wizard_type_keyboard())
 
 
 def test_reply_keyboard_is_persistent() -> None:
@@ -70,7 +70,7 @@ def test_duplicate_callback_processed_once() -> None:
         await callback(_update(query), context)
         await callback(_update(query), context)
         assert query.edit_message_text.await_count == 1
-        query.answer.assert_awaited_with("Already processed.")
+        query.answer.assert_awaited_with("ℹ️ Already processed.", show_alert=True)
 
     asyncio.run(exercise())
 
@@ -84,7 +84,10 @@ def test_stale_callback_expires_safely() -> None:
             message=SimpleNamespace(date=old),
         )
         await callback(_update(query), _context())
-        query.answer.assert_awaited_with("This button has expired.")
+        query.answer.assert_awaited_with(
+            "⏰ This button has expired. Please use the current menu.",
+            show_alert=True,
+        )
         assert query.edit_message_text.await_args.args[0] == "Main Menu"
 
     asyncio.run(exercise())
@@ -111,7 +114,43 @@ def test_unauthorized_and_group_callbacks_rejected() -> None:
                 answer=AsyncMock(), edit_message_text=AsyncMock(),
             )
             await callback(_update(query, user_id, chat_type), _context())
-            query.answer.assert_awaited_with("Access denied.")
+            query.answer.assert_awaited_with("🚫 Access denied.", show_alert=True)
             query.edit_message_text.assert_not_awaited()
+
+    asyncio.run(exercise())
+
+
+def test_stale_with_not_modified_edit_still_alerts() -> None:
+    async def exercise():
+        old = datetime.now(timezone.utc) - timedelta(seconds=CALLBACK_TTL_SECONDS + 600)
+        query = SimpleNamespace(
+            id="q-stale-nomod", data="action:back",
+            answer=AsyncMock(),
+            edit_message_text=AsyncMock(
+                side_effect=RuntimeError("Message is not modified")
+            ),
+            message=SimpleNamespace(date=old, edit_date=None),
+        )
+        await callback(_update(query), _context())
+        query.answer.assert_awaited_with(
+            "⏰ This button has expired. Please use the current menu.",
+            show_alert=True,
+        )
+
+    asyncio.run(exercise())
+
+
+def test_recently_edited_old_message_is_not_stale() -> None:
+    async def exercise():
+        now = datetime.now(timezone.utc)
+        query = SimpleNamespace(
+            id="q-edited", data="action:back",
+            answer=AsyncMock(), edit_message_text=AsyncMock(),
+            message=SimpleNamespace(
+                date=now - timedelta(hours=2), edit_date=now
+            ),
+        )
+        await callback(_update(query), _context())
+        query.answer.assert_awaited_with("Back.")
 
     asyncio.run(exercise())

@@ -68,24 +68,24 @@ def validate_split(items: list[WizardItem], payments: list[WizardPayment]) -> No
 def wizard_type_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("Expense", callback_data="wizard:type:expense"),
-            InlineKeyboardButton("Income", callback_data="wizard:type:income"),
+            InlineKeyboardButton("💸 Expense", callback_data="wizard:type:expense"),
+            InlineKeyboardButton("💵 Income", callback_data="wizard:type:income"),
         ],
-        [InlineKeyboardButton("Transfer", callback_data="wizard:type:transfer")],
-        [InlineKeyboardButton("Cancel", callback_data="wizard:cancel")],
+        [InlineKeyboardButton("🔁 Transfer", callback_data="wizard:type:transfer")],
+        [InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")],
     ])
 
 
 def wizard_review_keyboard(confirm_enabled: bool = False) -> InlineKeyboardMarkup:
     confirm_button = (
-        InlineKeyboardButton("Confirm", callback_data="wizard:confirm")
+        InlineKeyboardButton("✅ Confirm", callback_data="wizard:confirm")
         if confirm_enabled
-        else InlineKeyboardButton("Confirm (disabled)", callback_data=None)
+        else InlineKeyboardButton("🔒 Confirm (disabled)", callback_data=None)
     )
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Edit", callback_data="wizard:edit")],
+        [InlineKeyboardButton("✏️ Edit", callback_data="wizard:edit")],
         [confirm_button],
-        [InlineKeyboardButton("Cancel", callback_data="wizard:cancel")],
+        [InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")],
     ])
 
 
@@ -97,7 +97,7 @@ def wizard_account_keyboard(accounts: list[dict]) -> InlineKeyboardMarkup:
         )]
         for row in accounts
     ]
-    rows.append([InlineKeyboardButton("Cancel", callback_data="wizard:cancel")])
+    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -110,7 +110,7 @@ def wizard_destination_account_keyboard(accounts: list[dict], source_account_id:
         for row in accounts
         if row["id"] != source_account_id
     ]
-    rows.append([InlineKeyboardButton("Cancel", callback_data="wizard:cancel")])
+    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -122,6 +122,6 @@ def wizard_category_keyboard(categories: list[dict]) -> InlineKeyboardMarkup:
         )]
         for row in categories
     ]
-    rows.append([InlineKeyboardButton("Back", callback_data="wizard:edit")])
-    rows.append([InlineKeyboardButton("Cancel", callback_data="wizard:cancel")])
+    rows.append([InlineKeyboardButton("⬅️ Back", callback_data="wizard:edit")])
+    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
     return InlineKeyboardMarkup(rows)
