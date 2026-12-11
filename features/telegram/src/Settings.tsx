@@ -22,6 +22,7 @@ export default function Settings({ initData, accounts, onDone }: {
   const [catName, setCatName] = useState('')
   const [catType, setCatType] = useState('EXPENSE')
   const [accName, setAccName] = useState('')
+  const [accKind, setAccKind] = useState('ASSET')
   const [accSubtype, setAccSubtype] = useState('CASH')
   const [accBalance, setAccBalance] = useState('0')
   const [goalName, setGoalName] = useState('')
@@ -39,7 +40,7 @@ export default function Settings({ initData, accounts, onDone }: {
   async function addAccount() {
     try {
       await post(initData, '/api/miniapp/accounts', {
-        name: accName, subtype: accSubtype,
+        name: accName, kind: accKind, subtype: accSubtype,
         opening_balance: Number(accBalance.replace(/\D/g, '')) || 0,
       })
       setMsg(`✅ Account ${accName} ditambah`); setAccName(''); onDone()
@@ -70,12 +71,27 @@ export default function Settings({ initData, accounts, onDone }: {
         </select></label>
       <button className="tma-submit" onClick={addCategory}>➕ Add Category</button>
       <label>New account
-        <input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder="BCA" /></label>
+        <input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder={accKind === 'LIABILITY' ? 'Kartu kredit BCA' : 'BCA'} /></label>
+      <label>Kind
+        <select value={accKind} onChange={(e) => {
+          setAccKind(e.target.value)
+          setAccSubtype(e.target.value === 'LIABILITY' ? 'CREDIT_CARD' : 'CASH')
+        }}>
+          <option value="ASSET">🏦 Asset (uang lu)</option>
+          <option value="LIABILITY">💳 Liability (utang lu)</option>
+        </select></label>
       <label>Subtype
         <select value={accSubtype} onChange={(e) => setAccSubtype(e.target.value)}>
-          <option>CASH</option><option>CHECKING</option><option>SAVINGS</option><option>EWALLET</option>
+          {accKind === 'LIABILITY' ? (<>
+            <option value="CREDIT_CARD">Credit Card</option>
+            <option value="PERSONAL_DEBT">Personal Debt</option>
+            <option value="PAYLATER">Paylater</option>
+            <option value="LOAN">Loan</option>
+          </>) : (<>
+            <option>CASH</option><option>CHECKING</option><option>SAVINGS</option><option>EWALLET</option>
+          </>)}
         </select></label>
-      <label>Opening balance (Rp)
+      <label>{accKind === 'LIABILITY' ? 'Amount owed (Rp)' : 'Opening balance (Rp)'}
         <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
       <button className="tma-submit" onClick={addAccount}>➕ Add Account</button>
 

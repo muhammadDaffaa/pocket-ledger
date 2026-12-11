@@ -67,8 +67,11 @@ export default function App() {
         {data && (
           <>
             <div className="tma-hero">
-              <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Total Balance</p>
+              <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Available Balance</p>
               <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
+              <p className="tma-hero-hi">🧭 Net worth (aset − liabilitas): <strong>{idr(data.position.tracked_net_worth)}</strong>
+                {data.position.tracked_liabilities > 0
+                  ? ` · utang ${idr(data.position.tracked_liabilities)}` : ' · bebas utang 🎉'}</p>
               <div className="tma-hero-accounts">
                 {data.position.asset_accounts.map((a) => (
                   <span className="tma-hero-chip" key={a.account_id}>
@@ -76,6 +79,19 @@ export default function App() {
                   </span>
                 ))}
               </div>
+            </div>
+
+            <div className="tma-card">
+              <h2>💳 Liabilities</h2>
+              {(data.position.liability_accounts ?? []).filter((l) => l.active !== false).length === 0
+                ? <p className="tma-muted tma-hint">Belum ada liabilitas bro — bersih. Tambah di Settings kalau punya kartu kredit / utang.</p>
+                : data.position.liability_accounts.filter((l) => l.active !== false).map((l) => (
+                  <div className="tma-row" key={l.account_id}>
+                    <span>💳 {l.name}{l.subtype ? <><br /><small className="tma-muted">{l.subtype.replaceAll('_', ' ')}</small></> : null}</span>
+                    <strong className={l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}>
+                      {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
+                  </div>
+                ))}
             </div>
 
             {data.budget && (
@@ -167,6 +183,7 @@ export default function App() {
                             type: tx.tx_type as EditInitial['type'], amount: amt,
                             accountId: tx.movements[0]?.account_id ?? 0,
                             toAccountId: tx.movements[1]?.account_id,
+                            categoryId: tx.category_id ?? undefined,
                             description: tx.description ?? '', date: tx.tx_date,
                           } })
                           setShowAdd(true)
@@ -189,7 +206,9 @@ export default function App() {
             {showAdd && (
               <AddForm key={edit ? `edit-${edit.id}` : 'add'} initData={initData}
                 accounts={data.position.asset_accounts}
+                liabilities={(data.position.liability_accounts ?? []).filter((l) => l.active !== false)}
                 balance={data.position.available_balance}
+                netWorth={data.position.tracked_net_worth}
                 budgetParents={data.budget?.parents ?? []}
                 initial={edit?.initial}
                 onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null) } : undefined}

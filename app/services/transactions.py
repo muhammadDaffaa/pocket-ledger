@@ -740,13 +740,15 @@ def create_liability_disbursement(
     return transaction_id
 
 
-def create_liability_repayment(
+def _create_liability_repayment_impl(
     *,
     tx_date: date,
     asset_account_id: int,
     liability_account_id: int,
     amount: int,
     description: str | None = None,
+    idempotency_key: str | None = None,
+    payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     if amount <= 0:
@@ -755,6 +757,8 @@ def create_liability_repayment(
         raise TransactionValidationError("Asset and Liability accounts must be different")
 
     with session_factory.begin() as db:
+        _idem_record = _idem_begin(
+            db, idempotency_key, "LIABILITY_REPAYMENT", payload_hash)
         asset = db.get(Account, asset_account_id)
         liability = db.get(Account, liability_account_id)
         if (
@@ -807,7 +811,18 @@ def create_liability_repayment(
         )
         transaction_id = transaction.id
         _record_audit_event(db, operation="LIABILITY_REPAYMENT_CREATED", transaction_id=transaction_id)
+        if _idem_record is not None:
+            _idem_record.transaction_id = transaction_id
     return transaction_id
+
+
+def create_liability_repayment(*, idempotency_key: str | None = None,
+                               session_factory: sessionmaker[Session] = SessionLocal,
+                               **kwargs) -> int:
+    payload_hash = _payload_fingerprint(
+        "LIABILITY_REPAYMENT", kwargs) if idempotency_key else None
+    return _with_idempotency(session_factory, idempotency_key, payload_hash,
+                             _create_liability_repayment_impl, **kwargs)
 
 
 def create_income_batch(

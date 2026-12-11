@@ -171,3 +171,8 @@ button { font: inherit; }
 .tma-form input, .tma-form select { padding: .55rem .7rem; font-size: .95rem; border-radius: 10px; }
 .tma-seg button { padding: .5rem .3rem; font-size: .9rem; }
 .tma-primary { padding: .7rem; border-radius: 12px; }
+
+.tma-seg button.on.seg-liability_repayment { background: #8e44ad; border-color: #8e44ad; color: #fff; }
+.chip-liability_repayment { background: #8e44ad; }
+.tma-seg { flex-wrap: wrap; }
+.tma-seg button { min-width: 70px; }
