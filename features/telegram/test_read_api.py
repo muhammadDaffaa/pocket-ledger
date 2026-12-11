@@ -1,6 +1,8 @@
 import asyncio
+from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
 
 from features.telegram import read_api
 from features.telegram.read_api import (
@@ -13,7 +15,13 @@ from features.telegram.read_api import (
 )
 
 
-def test_test_api_read_contracts_are_typed_after_synthetic_write() -> None:
+def test_test_api_read_contracts_are_typed_after_synthetic_write(monkeypatch) -> None:
+    # S2-B: TEST financial reads require the approved service credential,
+    # loaded from the ignored runtime env file (value never printed).
+    runtime_env = Path(__file__).with_name("telegram-test.env")
+    token = dotenv_values(runtime_env).get("POCKET_LEDGER_TEST_SERVICE_TOKEN")
+    if isinstance(token, str) and token:
+        monkeypatch.setenv("POCKET_LEDGER_TEST_SERVICE_TOKEN", token)
     async def exercise() -> None:
         accounts = await get_accounts()
         history = await get_history()
