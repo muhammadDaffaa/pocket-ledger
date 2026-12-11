@@ -34,7 +34,7 @@ from features.telegram.wizard import (
     wizard_review_keyboard,
     wizard_type_keyboard,
 )
-from features.telegram.write_api import TestWriteIdempotency, writes_enabled
+from features.telegram.write_api import TestWriteIdempotency, mode_label, writes_enabled
 
 
 CALLBACK_TTL_SECONDS = 10 * 60
@@ -62,7 +62,7 @@ def _balance_body(position) -> str:
         "💰 Your Balance\n" + DIVIDER + "\n"
         f"🟢 Available\n   {format_idr(position.get('available_balance'))}\n\n"
         f"🏦 Tracked net worth\n   {format_idr(position.get('tracked_net_worth'))}\n"
-        + DIVIDER + "\n🧪 TEST MODE · read only"
+        + DIVIDER + f"\n{mode_label()}"
     )
 
 
@@ -670,7 +670,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             elif parts[1] == "addcat" and len(parts) > 2:
                 if not writes_enabled():
                     body = ("⚙️ Settings\n" + DIVIDER + "\n"
-                            "🧪 TEST MODE · writes disabled.\n"
+                            f"{mode_label()} · writes disabled.\n"
                             "Category creation opens with Production writes.")
                 else:
                     user_id = getattr(getattr(update, "effective_user", None), "id", 0)

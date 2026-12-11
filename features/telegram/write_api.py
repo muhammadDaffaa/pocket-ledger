@@ -183,3 +183,8 @@ async def create_category(*, name: str, tx_type: str) -> dict[str, Any]:
     return await post_json(
         "/api/v1/categories", {"name": name, "tx_type": tx_type}
     )
+
+
+def mode_label() -> str:
+    """Human label for the environment this bot instance serves."""
+    return "🚀 PRODUCTION" if api_base_url().endswith(":8002") else "🧪 TEST MODE"
