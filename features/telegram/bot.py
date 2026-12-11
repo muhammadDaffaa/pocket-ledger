@@ -20,6 +20,7 @@ from features.telegram.authorization import (
     load_allowed_user_ids,
     reject_if_unauthorized,
 )
+from features.telegram.write_api import mode_label
 from features.telegram.menu import (
     callback,
     main_reply_keyboard,
@@ -47,7 +48,8 @@ def load_bot_token(env_file: str | Path | None = None) -> str:
     return token
 
 
-START_TEXT = (
+def _start_text() -> str:
+    return (
     "💰 Welcome to Pocket Ledger!\n\n"
     "Your personal finance companion,\n"
     "right inside Telegram.\n\n"
@@ -56,12 +58,12 @@ START_TEXT = (
     "📊 View monthly summary\n"
     "🧾 Explore recent activity\n"
     "🏦 Browse your accounts\n\n"
-    "🧪 TEST MODE\n"
-    "Financial changes are temporarily disabled.\n\n"
+    f"{mode_label()}\n\n"
     "👇 Tap a button below to begin!"
-)
+    )
 
-HELP_TEXT = (
+def _help_text() -> str:
+    return (
     "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
     "⌨️ Commands\n"
     "/start - 🏠 Main menu\n"
@@ -72,10 +74,8 @@ HELP_TEXT = (
     "🧾 Recent Activity - latest transactions\n"
     "🏦 Accounts - balances per account\n"
     "➕ Add Transaction - preview only for now\n\n"
-    "🧪 TEST MODE\n"
-    "Financial changes are temporarily disabled.\n"
-    "You can safely explore; nothing will be changed."
-)
+    f"{mode_label()}"
+    )
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -87,7 +87,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     # One message only: persistent reply keyboard is primary navigation;
     # inline keyboards are contextual and appear on later screens.
     await update.message.reply_text(
-        START_TEXT,
+        _start_text(),
         reply_markup=main_reply_keyboard(),
     )
 
@@ -98,7 +98,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     if update.message is None:
         return
-    await update.message.reply_text(HELP_TEXT)
+    await update.message.reply_text(_help_text())
 
 
 async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
