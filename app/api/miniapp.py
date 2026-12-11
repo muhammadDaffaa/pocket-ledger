@@ -13,7 +13,7 @@ import hmac
 import json
 import time
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -184,6 +184,7 @@ class MiniAppTransaction(BaseModel):
     category_id: int | None = None
     description: str | None = None
     tx_date: date | None = None
+    budget_period_id: int | None = None
     idempotency_key: str = Field(min_length=16, max_length=128)
 
 
@@ -216,9 +217,23 @@ def miniapp_form_data(
     today = date.today()
     periods = list_budget_periods(start_date=today, end_date=today, limit=1,
                                   session_factory=session_factory)
+    _m = today.year * 12 + today.month - 1 - 2
+    _y, _mo = _m // 12, _m % 12 + 1
+    min_date = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
+    window = list_budget_periods(
+        start_date=min_date, end_date=today + timedelta(days=62), limit=12,
+        session_factory=session_factory)
+    budget_periods = [{
+        "id": w["id"],
+        "start_date": w["start_date"].isoformat(),
+        "end_date": w["end_date"].isoformat(),
+        "overall_limit": w["overall_limit"],
+        "is_current": w["start_date"] <= today <= w["end_date"],
+    } for w in sorted(window, key=lambda w: w["start_date"])]
     return {
         "categories": list_categories(session_factory=session_factory),
         "budget_period_id": periods[0]["id"] if periods else None,
+        "budget_periods": budget_periods,
         "writes_enabled": os.getenv(
             "POCKET_LEDGER_MINIAPP_WRITES_ENABLED", "0") == "1",
     }
@@ -276,9 +291,25 @@ def miniapp_create_transaction(
         else:
             if not payload.category_id:
                 raise HTTPException(422, "Choose a category")
-            periods = list_budget_periods(
-                start_date=tx_date, end_date=tx_date, limit=1,
-                session_factory=session_factory)
+            if payload.budget_period_id is not None:
+                chosen = [w for w in list_budget_periods(
+                    start_date=min_date, end_date=today + timedelta(days=62),
+                    limit=12, session_factory=session_factory)
+                    if w["id"] == payload.budget_period_id]
+                if not chosen:
+                    raise HTTPException(
+                        422, "Budget period itu nggak ketemu / di luar jendela 2 bulan bro")
+                period = chosen[0]
+                if not (period["start_date"] <= tx_date <= period["end_date"]):
+                    raise HTTPException(
+                        422, f"Tanggal {tx_date.isoformat()} nggak masuk budget period "
+                             f"{period['start_date'].isoformat()} → {period['end_date'].isoformat()} bro — "
+                             "samakan tanggal atau period-nya")
+                periods = [period]
+            else:
+                periods = list_budget_periods(
+                    start_date=tx_date, end_date=tx_date, limit=1,
+                    session_factory=session_factory)
             if not periods:
                 from app.services.budgets import (BudgetValidationError as _BVE,
                                                   ensure_budget_period)
