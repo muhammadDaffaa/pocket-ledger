@@ -491,10 +491,12 @@ export default function App() {
                             ) : (<>
                               <p className="tma-muted tma-hint">Allocation per subcategory (total must not exceed the ceiling):</p>
                               {b.children!.map((c) => (
-                                <label key={c.id}>↳ {c.name}{' '}
-                                  <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
-                                    onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
-                                  {c.actual > 0 && <small className="tma-muted"> · used {idr(c.actual)}</small>}
+                                <label key={c.id}>
+                                  <span className="tma-sub-label-row">↳ {c.name}
+                                    <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
+                                      onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
+                                    {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}</small>}
+                                  </span>
                                   <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
                                     onChange={(e) => setAllocEdit((a) => ({
                                       ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
