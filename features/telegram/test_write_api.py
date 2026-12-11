@@ -15,7 +15,7 @@ def test_writes_are_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_writes_reject_non_test_api(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
-    monkeypatch.setenv("POCKET_LEDGER_TEST_API_URL", "http://127.0.0.1:8012")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8012")
     with pytest.raises(write_api.TestWriteBaseUrlError):
         write_api.assert_test_write_allowed()
 

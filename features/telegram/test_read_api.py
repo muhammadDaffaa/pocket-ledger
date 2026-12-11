@@ -40,8 +40,8 @@ def test_test_api_read_contracts_are_typed_after_synthetic_write(monkeypatch) ->
 
 
 def test_read_api_rejects_non_test_base_url(monkeypatch) -> None:
-    monkeypatch.setenv("POCKET_LEDGER_TEST_API_URL", "http://127.0.0.1:8012")
-    with pytest.raises(TelegramReadBaseUrlError, match="dedicated TEST API"):
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8012")
+    with pytest.raises(TelegramReadBaseUrlError, match="TEST :8013 or Production :8002"):
         assert_test_read_allowed()
 
 

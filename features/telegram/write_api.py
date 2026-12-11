@@ -20,22 +20,32 @@ class TestWriteBaseUrlError(RuntimeError):
 
 
 def writes_enabled() -> bool:
-    """TEST writes are disabled by default: only explicit "1" enables."""
-    return os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") == "1"
+    """Writes are disabled by default: only explicit "1" enables."""
+    return (os.getenv("POCKET_LEDGER_WRITES_ENABLED")
+            or os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED")) == "1"
+
+
+ALLOWED_API_BASE_URLS = {TEST_API_BASE_URL, "http://127.0.0.1:8002"}
+
+
+def api_base_url() -> str:
+    url = os.getenv("POCKET_LEDGER_API_URL", TEST_API_BASE_URL)
+    if url not in ALLOWED_API_BASE_URLS:
+        raise TestWriteBaseUrlError("API URL must be TEST :8013 or Production :8002")
+    return url
 
 
 def assert_test_write_allowed() -> None:
     if not writes_enabled():
         raise TestWriteDisabledError("TEST transaction writes are disabled")
-    if os.getenv("POCKET_LEDGER_TEST_API_URL", TEST_API_BASE_URL) != TEST_API_BASE_URL:
-        raise TestWriteBaseUrlError("Writes must use the dedicated TEST API")
+    api_base_url()
 
 
 async def post_json(path: str, payload: dict[str, Any],
                     idempotency_key: str | None = None) -> dict[str, Any]:
     assert_test_write_allowed()
     async with httpx.AsyncClient(
-        base_url=TEST_API_BASE_URL,
+        base_url=api_base_url(),
         timeout=10.0,
     ) as client:
         headers = service_auth_headers()

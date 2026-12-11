@@ -1,0 +1,18 @@
+[Unit]
+Description=Pocket Ledger Telegram Production bot
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/raspi/pocket-ledger
+Environment=POCKET_LEDGER_BOT_ENV_FILE=.env.telegram.prod.local
+Environment=POCKET_LEDGER_API_URL=http://127.0.0.1:8002
+Environment=POCKET_LEDGER_WRITES_ENABLED=1
+ExecStart=/home/raspi/pocket-ledger/.venv/bin/python -m features.telegram.bot
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/home/raspi/pocket-ledger-telegram-prod-bot.log
+StandardError=append:/home/raspi/pocket-ledger-telegram-prod-bot.log
+
+[Install]
+WantedBy=default.target
