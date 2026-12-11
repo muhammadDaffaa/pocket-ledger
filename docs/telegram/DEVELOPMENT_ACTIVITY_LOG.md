@@ -527,6 +527,72 @@ file, and re-add the preserved runtime env file to the Git index.
 After commit, use a normal revert commit; do not rewrite history.
 Re-tracking the runtime env file is not recommended.
 
+## S1 - Security Foundation Design
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Scope:** Design only. Muse was the sole active executor and GitHub
+Copilot remained on HOLD. No networking, Caddy, Production, financial
+logic, React, database schema, Telegram runtime, or authentication
+implementation was changed. S2 and S3 were not started.
+
+### Baseline and evidence
+
+- Branch `feature/telegram-miniapp` at
+  `3e511bb26ba0536a49211dbb7a3df504b0c56ab2`; working tree was clean
+  before S1 and no Git remote is configured.
+- Production `127.0.0.1:8002`, DEV `0.0.0.0:8012`, and Telegram TEST
+  `127.0.0.1:8013` health checks returned `200`.
+- OpenAPI evidence: Production 81 operations with 0 secured; DEV and
+  TEST 83 operations each with 0 secured; no security schemes.
+- Legacy `/api/*`, v1 `/api/v1/*`, server web/HTMX, React, Telegram
+  bot, Telegram Mini App, and test consumers were mapped.
+- React uses same-origin `/api/v1/*` fetch calls without credentials or
+  CSRF handling. Telegram Python uses loopback TEST `/api/v1/*` calls.
+  Mini App currently calls health only and does not validate Telegram
+  `initData`.
+
+### Design decision
+
+The evidence-backed design is recorded in
+`docs/security/S1_SECURITY_FOUNDATION_DESIGN.md`. It recommends:
+
+- DEV loopback binding with SSH forwarding or ACL-restricted Tailscale
+  access in a separate operations checkpoint.
+- FastAPI-native authenticated principal and viewer/operator/admin
+  role enforcement across legacy, v1, web, and React consumers.
+- Browser session cookie plus CSRF protection; scoped bearer
+  credentials for non-browser API clients.
+- Telegram bot service credential plus short-lived signed actor
+  assertion after numeric-ID/private-chat allowlist validation.
+- Server-side Telegram Mini App `initData` validation before any
+  financial access.
+- Environment-scoped credentials and server-side TEST database
+  identity assertion so TEST access cannot authorize Production.
+- Configuration-based identity first, avoiding schema change and
+  multi-tenancy in the security foundation.
+
+### Changed files
+
+- `docs/security/S1_SECURITY_FOUNDATION_DESIGN.md`
+- `docs/telegram/DEVELOPMENT_ACTIVITY_LOG.md`
+
+### Validation evidence
+
+- Telegram suite: `29 passed`.
+- Backend suite: `257 passed` with 3 existing warnings.
+- DEV, Telegram TEST, and Production database SHA-256 values were
+  unchanged.
+- Production, DEV, and Telegram TEST health remained `200`.
+- No secret or numeric Telegram ID was recorded.
+
+### Rollback and next gate
+
+Rollback is a normal revert of the S1 documentation commit. S2
+financial accountability requires S1 PASS plus explicit implementation
+approval. S3 Telegram LIVE requires S2 PASS plus explicit
+authorization. Neither was executed automatically.
+
 ## TGB-08 - Final Regression
 
 **Date:** 10 Dec 2026  
