@@ -464,6 +464,8 @@ export default function App() {
                           </strong>
                           <button className="tma-del" aria-label={`Edit budget ${b.name}`}
                             onClick={() => toggleParent(b)}>✏️</button>
+                          <button className="tma-del" aria-label={`Delete category ${b.name}`}
+                            onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
                         </div>
                         {b.ceiling > 0 && (
                           <div className="tma-bar">
@@ -484,7 +486,6 @@ export default function App() {
                                 onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
                                 placeholder="500000" /></label>
                             <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
-                            <button className="tma-secondary" onClick={() => removeCategory(b.id, b.name)}>🗑️ Delete Category {b.name}</button>
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
                             ) : (<>
