@@ -167,3 +167,9 @@ class TestWriteIdempotency:
         result = await create_test_transfer(idempotency_key=confirmation_key, **transfer)
         self._results[confirmation_key] = result
         return result
+
+
+async def create_category(*, name: str, tx_type: str) -> dict[str, Any]:
+    return await post_json(
+        "/api/v1/categories", {"name": name, "tx_type": tx_type}
+    )
