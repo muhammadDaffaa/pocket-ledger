@@ -81,6 +81,12 @@ export default function App() {
               </div>
             </div>
 
+            <nav className="tma-nav">
+              <button onClick={() => setShowAdd(true)}>➕ Transaksi</button>
+              <button onClick={() => document.getElementById('tma-budget')?.scrollIntoView({ behavior: 'smooth' })}>📊 Budget</button>
+              <button onClick={() => document.getElementById('tma-settings')?.scrollIntoView({ behavior: 'smooth' })}>⚙️ Settings</button>
+            </nav>
+
             <div className="tma-card">
               <h2>💳 Liabilities</h2>
               {(data.position.liability_accounts ?? []).filter((l) => l.active !== false).length === 0
@@ -96,7 +102,7 @@ export default function App() {
 
             {data.budget && (
               <div className="tma-card">
-                <h2>📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
+                <h2 id="tma-budget">📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
                 <p className="tma-muted tma-hint">Tap kategori buat set/edit ceiling-nya bro.</p>
                 {data.budget.parents.map((b) => {
                   const over = b.ceiling > 0 && b.actual > b.ceiling
@@ -214,8 +220,8 @@ export default function App() {
                 onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null) } : undefined}
                 onDone={() => load(initData)} />
             )}
-            <Settings initData={initData} accounts={data.position.asset_accounts}
-              onDone={() => load(initData)} />
+            <div id="tma-settings"><Settings initData={initData} accounts={data.position.asset_accounts}
+              onDone={() => load(initData)} /></div>
           </>
         )}
       </section>
