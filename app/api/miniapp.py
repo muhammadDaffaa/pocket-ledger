@@ -88,7 +88,7 @@ def miniapp_summary(
         goals = list_savings_goals(periods[0]["id"],
                                    session_factory=session_factory)
     monthly = get_pay_cycle_trend(as_of=today, mode="CALENDAR_MONTH",
-                                  cycles=3, session_factory=session_factory)
+                                  cycle_count=3, session_factory=session_factory)
     return {
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
