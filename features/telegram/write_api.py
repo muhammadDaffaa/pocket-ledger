@@ -5,6 +5,8 @@ from typing import Any
 
 import httpx
 
+from features.telegram.service_auth import service_auth_headers
+
 
 TEST_API_BASE_URL = "http://127.0.0.1:8013"
 
@@ -30,7 +32,7 @@ async def post_json(path: str, payload: dict[str, Any]) -> dict[str, Any]:
         base_url=TEST_API_BASE_URL,
         timeout=10.0,
     ) as client:
-        response = await client.post(path, json=payload)
+        response = await client.post(path, json=payload, headers=service_auth_headers())
         response.raise_for_status()
         body = response.json()
         return body if isinstance(body, dict) else {}

@@ -916,3 +916,113 @@ launcher integration. Continuation requires B03-B revalidation.
   TEST, then bind DEV to loopback in a separate authorized checkpoint.
 - To roll back a future loopback change, restore DEV host `0.0.0.0`, restart only
   `pocket-ledger-dev.service`, and verify listener, health, and database hashes.
+
+## S2-A - Authentication Foundation (TEST-only)
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Baseline:** `feature/telegram-miniapp` at
+`7b5772b5c71bd70984a1e47b21cde80ac6f788d5`, clean working tree, no remotes
+**Executor:** Muse sole authorized writer; GitHub Copilot on HOLD
+
+### Architecture decisions
+
+- Additive FastAPI-native foundation; authentication is NOT enforced
+  globally and existing legacy `/api/*`, v1 `/api/v1/*`, web/HTMX, and
+  React routes keep their current behavior.
+- Immutable `Principal` (subject, display name, roles, auth method,
+  channel, environment, correlation ID, optional session ID) with
+  roles `viewer` / `operator` / `admin` and a default-deny
+  role-to-permission map per the S1 design. S1 "configurable" operator
+  capabilities (edit/delete, budgets) default to denied.
+- Environment-scoped bearer service credentials. Server configuration
+  stores only SHA-256 token hashes
+  (`POCKET_LEDGER_SERVICE_CREDENTIALS_JSON`, single-quoted compact JSON
+  in the ignored mode-`600` runtime file); no secret is hardcoded,
+  logged, or returned. Explicit error codes: `missing_credentials`,
+  `invalid_credentials`, `credential_expired`, `environment_mismatch`,
+  `insufficient_role`, `auth_not_configured`,
+  `client_actor_not_trusted`. Client-supplied `X-Actor` is rejected;
+  Telegram username is never an identity (numeric-ID private-chat
+  allowlist unchanged).
+- Safe structured security logging: outcome, reason, environment,
+  subject, permission, correlation ID only.
+- TEST-only integration: `GET /api/v1/auth/principal`
+  (financial:read) and `GET /api/v1/auth/admin-check` (audit:read)
+  are active only when the server process is
+  `POCKET_LEDGER_ENV=test` + `POCKET_LEDGER_AUTH_MODE=enforce` AND the
+  server-side database identity is the dedicated Telegram TEST
+  database (`data/pocket-ledger-telegram-test.db`); otherwise 404
+  (DEV/Production) or 503 fail-closed (identity mismatch). The probes
+  expose no financial data and perform no mutation.
+- Telegram TEST client (`read_api.py`, `write_api.py`) sends the
+  service credential from `POCKET_LEDGER_TEST_SERVICE_TOKEN` when
+  configured. Financial writes were NOT activated:
+  `POCKET_LEDGER_TEST_WRITES_ENABLED` remains unset and the existing
+  TEST-only write guard is unchanged. Bot was not started.
+- One viewer credential `svc:telegram-test` (environment `test`,
+  channel `telegram_bot`, expires 11 Mar 2027) was provisioned into
+  the ignored mode-`600` `features/telegram/telegram-test.env`; the
+  TEST API process on `127.0.0.1:8013` was restarted to load it.
+  DEV (`0.0.0.0:8012`, LAN exception unchanged) and Production
+  (`127.0.0.1:8002`, Docker/Caddy) were not restarted or modified.
+  No schema, React, financial-service, or multi-tenancy change.
+
+### Changed files
+
+- `app/security/__init__.py`, `app/security/auth.py` (new)
+- `app/api/security.py` (new), `app/main.py` (router registration only)
+- `features/telegram/service_auth.py` (new),
+  `features/telegram/read_api.py`, `features/telegram/write_api.py`
+  (auth header only)
+- `features/telegram/telegram-test.env.example` (names/placeholders)
+- `tests/test_auth_foundation.py` (new),
+  `features/telegram/test_service_auth.py` (new)
+- `docs/security/S1_SECURITY_FOUNDATION_DESIGN.md` (status note),
+  this log
+
+### Evidence
+
+- EV-S2A-01 Baseline: branch/HEAD matched the reported baseline,
+  clean tree, no Git remotes; listeners Production `127.0.0.1:8002`,
+  DEV `0.0.0.0:8012`, TEST `127.0.0.1:8013`; health 200 on all three.
+- EV-S2A-02 Unit/integration tests:
+  `pytest tests/test_auth_foundation.py features/telegram/test_service_auth.py -q`
+  -> 19 passed (positive, missing/invalid, expiry, environment
+  mismatch, role/default-deny, log redaction, DB identity, probe
+  401/403/404/503/200, `X-Actor` rejection, Telegram allowlist).
+- EV-S2A-03 Live TEST boundary after TEST-only restart: health 200;
+  principal probe missing credential 401, invalid credential 401,
+  valid viewer credential 200 (`svc:telegram-test`, viewer, test);
+  viewer on admin-check 403; existing `GET /api/v1/accounts` still
+  200 unauthenticated (unchanged by design); DEV probe 404.
+- EV-S2A-04 Regression: `pytest tests/ -q` -> 274 passed;
+  Telegram suite (bot/menu/read/wizard/write/service_auth) ->
+  31 passed. No financial write was executed.
+- EV-S2A-05 Database hashes unchanged before/after:
+  DEV `56e83f94fe37584d0e005b364b3f88c2842e6fba56017dafaaf7b04c9183c8cf`,
+  TEST `04c4ecd46e023f90e2c55bb048a8df0c82da510fd13af69029b3d2e493c8191b`,
+  Production `c3d86a3f1e5d42e4e34c782742d06a65a3a2a4808361f28f5c603094f81e6da7`.
+- EV-S2A-06 Secret scan of the diff and code found no credential
+  values; runtime credential file is Git-ignored with mode `600`.
+
+### Remaining security gaps
+
+- Existing financial endpoints (legacy, v1, web/HTMX, React) are still
+  unauthenticated; global enforcement, browser session + CSRF, docs
+  restriction, and React client alignment are later checkpoints.
+- DEV remains LAN-reachable without FastAPI auth by user decision
+  (S1.1-B HOLD); firewall protection for 8012 remains UNVERIFIED.
+- Signed Telegram actor assertion, Mini App `initData` validation,
+  audit actor propagation (still `UNKNOWN`), and credential
+  rotation/revocation tooling are not implemented (S2-B+ scope).
+- TEST API process is manually launched (no systemd unit); a host
+  reboot will not restore it automatically.
+
+### Rollback
+
+- Code: revert the S2-A local commit; no schema or data migration.
+- Runtime: remove the four `POCKET_LEDGER_*` auth lines from
+  `features/telegram/telegram-test.env` and restart only the TEST
+  API process on `127.0.0.1:8013` with the remaining TEST config;
+  verify health 200 and database hashes. DEV/Production untouched.

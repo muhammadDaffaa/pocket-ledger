@@ -6,6 +6,8 @@ from typing import Any
 
 import httpx
 
+from features.telegram.service_auth import service_auth_headers
+
 
 TEST_API_BASE_URL = "http://127.0.0.1:8013"
 
@@ -25,7 +27,7 @@ async def _get(path: str) -> Any:
         base_url=TEST_API_BASE_URL,
         timeout=5.0,
     ) as client:
-        response = await client.get(path)
+        response = await client.get(path, headers=service_auth_headers())
         response.raise_for_status()
         return response.json()
 

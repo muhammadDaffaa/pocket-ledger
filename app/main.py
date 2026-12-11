@@ -181,8 +181,11 @@ def health() -> dict[str, str]:
 
 
 from app.api.v1 import router as api_v1_router
+from app.api.security import router as security_router
 
 app.include_router(api_v1_router)
+# S2-A: additive TEST-only protected probe; no global enforcement.
+app.include_router(security_router)
 
 
 app.include_router(accounts.router)
