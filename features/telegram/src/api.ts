@@ -14,3 +14,23 @@ export async function getApiHealth(): Promise<ApiHealth> {
   if (!response.ok) throw new Error(`API health request failed: ${response.status}`)
   return response.json() as Promise<ApiHealth>
 }
+
+export type MiniAppSummary = {
+  user: { first_name: string }
+  position: {
+    available_balance: number
+    asset_accounts: { account_id: number; name: string; balance_as_of: number }[]
+  }
+  recent: {
+    id: number; tx_type: string; tx_date: string; description: string | null
+    movements: { account: string; balance_delta: number }[]
+  }[]
+}
+
+export async function getMiniAppSummary(initData: string): Promise<MiniAppSummary> {
+  const response = await fetch('/api/miniapp/summary', {
+    headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData },
+  })
+  if (!response.ok) throw new Error(`Mini App request failed: ${response.status}`)
+  return response.json() as Promise<MiniAppSummary>
+}

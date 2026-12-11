@@ -7,6 +7,7 @@ export type TelegramWebApp = {
     button_color?: string
     button_text_color?: string
   }
+  initData: string
   ready: () => void
   expand: () => void
   onEvent?: (event: string, callback: () => void) => void

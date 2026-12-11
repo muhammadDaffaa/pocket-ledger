@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react'
-import { getApiHealth, getMiniAppEnvironment } from './api'
+import { getMiniAppSummary, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 
-type ApiState = 'loading' | 'ok' | 'error'
-
-const navItems = [
-  { id: 'home', label: 'Home' },
-  { id: 'activity', label: 'Activity' },
-  { id: 'add', label: 'Add', disabled: true },
-  { id: 'accounts', label: 'Accounts' },
-] as const
+const idr = (n: number) =>
+  (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
 
 export default function App() {
-  const [apiState, setApiState] = useState<ApiState>('loading')
-  const [activeNav, setActiveNav] = useState('home')
+  const [data, setData] = useState<MiniAppSummary | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -22,59 +15,58 @@ export default function App() {
       webApp.ready()
       webApp.expand()
       document.documentElement.dataset.theme = webApp.colorScheme
-      const theme = webApp.themeParams
-      if (theme.bg_color) document.documentElement.style.setProperty('--tma-bg', theme.bg_color)
-      if (theme.text_color) document.documentElement.style.setProperty('--tma-text', theme.text_color)
-      if (theme.hint_color) document.documentElement.style.setProperty('--tma-muted', theme.hint_color)
-      if (theme.button_color) document.documentElement.style.setProperty('--tma-accent', theme.button_color)
-      if (theme.button_text_color) document.documentElement.style.setProperty('--tma-accent-text', theme.button_text_color)
+      const t = webApp.themeParams
+      if (t.bg_color) document.documentElement.style.setProperty('--tma-bg', t.bg_color)
+      if (t.text_color) document.documentElement.style.setProperty('--tma-text', t.text_color)
+      if (t.hint_color) document.documentElement.style.setProperty('--tma-muted', t.hint_color)
+      if (t.button_color) document.documentElement.style.setProperty('--tma-accent', t.button_color)
     }
-
-    getApiHealth()
-      .then(() => setApiState('ok'))
-      .catch((cause: unknown) => {
-        setApiState('error')
-        setError(cause instanceof Error ? cause.message : 'Pocket Ledger API unavailable')
-      })
+    const initData = webApp?.initData ?? ''
+    if (!initData) {
+      setError('Buka Mini App ini dari dalam Telegram ya bro.')
+      return
+    }
+    getMiniAppSummary(initData)
+      .then(setData)
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
   }, [])
 
   return (
     <main className="tma-shell">
       <header className="tma-header">
-        <p>Pocket Ledger</p>
-        <span className="tma-environment" data-testid="environment">
-          TEST · {getMiniAppEnvironment()}
-        </span>
+        <p>💰 Pocket Ledger</p>
+        <span className="tma-environment">🧪 TEST</span>
       </header>
-
       <section className="tma-content" aria-live="polite">
-        {apiState === 'loading' && <div className="tma-state">Loading Pocket Ledger...</div>}
-        {apiState === 'error' && (
-          <div className="tma-state tma-error" role="alert">
-            {error}
-          </div>
-        )}
-        {apiState === 'ok' && (
+        {error && <div className="tma-state tma-error" role="alert">{error}</div>}
+        {!error && !data && <div className="tma-state">Loading…</div>}
+        {data && (
           <>
-            <h1>{activeNav.charAt(0).toUpperCase() + activeNav.slice(1)}</h1>
-            <p>Telegram Mini App foundation · financial writes disabled</p>
+            <p className="tma-muted">Halo {data.user.first_name} 👋 · Total Balance</p>
+            <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
+            <h2>🏦 Accounts</h2>
+            {data.position.asset_accounts.map((a) => (
+              <div className="tma-row" key={a.account_id}>
+                <span>{a.name}</span><strong>{idr(a.balance_as_of)}</strong>
+              </div>
+            ))}
+            <h2>🧾 Recent Activity</h2>
+            {data.recent.map((tx) => {
+              const delta = tx.movements.reduce((s, m) => s + m.balance_delta, 0)
+              const icon = tx.tx_type === 'INCOME' ? '🟢' : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'
+              return (
+                <div className="tma-row" key={tx.id}>
+                  <span>{icon} #{tx.id} {tx.description ?? tx.tx_type}<br />
+                    <small className="tma-muted">{tx.tx_date}</small></span>
+                  <strong>{tx.tx_type === 'TRANSFER' ? idr(Math.abs(delta)) : idr(delta)}</strong>
+                </div>
+              )
+            })}
+            <p className="tma-muted">Read-only dulu bro — catat transaksi tetap lewat bot.</p>
           </>
         )}
       </section>
-
-      <nav className="tma-navigation" aria-label="Primary navigation">
-        {navItems.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            disabled={'disabled' in item && item.disabled}
-            aria-current={activeNav === item.id ? 'page' : undefined}
-            onClick={() => setActiveNav(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
     </main>
   )
 }
