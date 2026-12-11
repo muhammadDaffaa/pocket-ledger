@@ -236,3 +236,14 @@ button { font: inherit; }
 .tma-hero-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .tma-hero-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tma-sticky { bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+/* Hero moral signal: green bebas utang, amber ada utang, red net worth negatif */
+.tma-hero { transition: background .6s ease, box-shadow .6s ease; }
+.tma-hero-debt-text { color: #f5c542; font-weight: 800; }
+.tma-hero-danger {
+  background: linear-gradient(135deg, rgb(150 32 32) 0%, rgb(92 14 14) 70%);
+  box-shadow: 0 12px 28px rgb(92 14 14 / .45);
+}
+.tma-hero-danger .tma-hero-hi { color: #ffd9d9 !important; }
+.tma-hero-warn { color: #ffe08a; font-weight: 800; }
+.tma-hero-danger .tma-hero-chip { border-color: rgb(255 217 217 / .4); }
