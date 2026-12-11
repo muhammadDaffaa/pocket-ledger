@@ -77,3 +77,11 @@ h2{margin:1.2rem 0 .4rem;font-size:1rem}
 
 .tma-bar{height:6px;border-radius:3px;background:#8883;margin:.3rem 0 .6rem}
 .tma-bar>div{height:100%;border-radius:3px;background:var(--tma-accent,#2ea6ff)}
+
+.tma-form{display:flex;flex-direction:column;gap:.7rem;margin-top:1rem}
+.tma-form label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--tma-muted,#888)}
+.tma-form input,.tma-form select{padding:.7rem;border-radius:10px;border:1px solid #8885;background:var(--tma-bg,#111);color:var(--tma-text,#fff);font-size:1rem}
+.tma-seg{display:flex;gap:.4rem}
+.tma-seg button{flex:1;padding:.6rem;border-radius:10px;border:1px solid #8885;background:transparent;color:var(--tma-text,#fff)}
+.tma-seg button.on{background:var(--tma-accent,#2ea6ff);color:#fff}
+.tma-submit{width:100%;padding:.8rem;border:none;border-radius:12px;background:var(--tma-accent,#2ea6ff);color:#fff;font-size:1rem;margin-top:1rem}

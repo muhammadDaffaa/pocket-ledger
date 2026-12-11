@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getMiniAppSummary, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
+import AddForm from './AddForm'
 
 const idr = (n: number) =>
   (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
@@ -8,6 +9,8 @@ const idr = (n: number) =>
 export default function App() {
   const [data, setData] = useState<MiniAppSummary | null>(null)
   const [error, setError] = useState('')
+  const [showAdd, setShowAdd] = useState(false)
+  const [initData, setInitData] = useState('')
 
   useEffect(() => {
     const webApp = getTelegramWebApp()
@@ -22,15 +25,18 @@ export default function App() {
       if (t.button_color) document.documentElement.style.setProperty('--tma-accent', t.button_color)
     }
     const initData = webApp?.initData ?? ''
+    setInitData(initData)
     if (!initData) {
       setError('Buka Mini App ini dari dalam Telegram ya bro.')
       return
     }
-    getMiniAppSummary(initData)
-      .then(setData)
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
+    load(initData)
   }, [])
+
+  function load(id: string) {
+    getMiniAppSummary(id).then(setData)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
+  }
 
   return (
     <main className="tma-shell">
@@ -99,7 +105,13 @@ export default function App() {
                 </div>
               )
             })}
-            <p className="tma-muted">Read-only dulu bro — catat transaksi tetap lewat bot.</p>
+            <button className="tma-submit" onClick={() => setShowAdd(!showAdd)}>
+              {showAdd ? '✖️ Tutup Form' : '➕ Add Transaction'}
+            </button>
+            {showAdd && (
+              <AddForm initData={initData} accounts={data.position.asset_accounts}
+                onDone={() => load(initData)} />
+            )}
           </>
         )}
       </section>
