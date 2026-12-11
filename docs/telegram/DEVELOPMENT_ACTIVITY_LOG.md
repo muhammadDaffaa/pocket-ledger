@@ -1617,3 +1617,25 @@ the stale branch demonstrably runs in fixtures.
   DEV/Production hashes unchanged.
 - Rollback: revert commit; category seed can be deactivated via
   admin API if required.
+
+## TG-SPRINT-01 Batch 5-6 UAT Closure
+
+**Date:** 11 Dec 2026.
+
+- Real-client UAT evidence (screenshots): Income wizard amount ->
+  account TGB-TEST Bank -> category TGB-TEST Income -> description
+  -> review -> Confirm. Earlier 13:55 Balance response traced to a
+  Check Balance action, not the amount handler; no transaction was
+  committed by that event.
+- EV-TGFIN-01: Tx 5 INCOME Rp1.000 created exactly once despite
+  double-tap instruction; balances Cash Rp978.500, Bank Rp509.000,
+  total Rp1.487.500; 5 transactions total.
+- EV-TGFIN-02: Idempotency records exactly one per UAT transaction
+  (EXPENSE tx3, TRANSFER tx4, INCOME tx5); income key is the
+  32-char session UUID. Audit actor operator with correlation.
+- Batch 5 (expense+income) PASS; Batch 6 (transfer) PASS.
+  Batch 7 final UAT remains partial: /help, stale alert, unauthorized,
+  empty/error states still lack real-client evidence.
+- UAT write window closed: manual bot stopped, systemd bot restored
+  writes `=0`, exactly one PID, health 200, DEV/Production hashes
+  unchanged.
