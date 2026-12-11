@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -99,6 +99,18 @@ export default function App() {
     setCeilingEdit({ id: b.id, value: b.ceiling ? String(b.ceiling) : '' })
     setAllocEdit(Object.fromEntries(
       (b.children ?? []).map((c) => [c.id, c.allocated ? String(c.allocated) : ''])))
+  }
+
+  async function removeCategory(id: number, name: string) {
+    if (!confirm(`Hapus kategori "${name}" bro?\n\nKalau belum pernah dipakai: terhapus permanen. Kalau sudah ada transaksi/budget/subcategory: dinonaktifkan (disembunyikan), histori tetap aman.`)) return
+    try {
+      const r = await deleteCategory(initData, id)
+      setCeilingMsg(r.deleted ? `🗑️ Kategori ${name} terhapus` : `🙈 Kategori ${name} dinonaktifkan (sudah ada histori)`)
+      setExpandedParent(null); setCeilingEdit(null)
+      load(initData)
+    } catch (e) {
+      setCeilingMsg(e instanceof Error ? e.message : 'Gagal hapus kategori')
+    }
   }
 
   async function saveAllocations(parentId: number) {
@@ -368,12 +380,15 @@ export default function App() {
                                 onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
                                 placeholder="500000" /></label>
                             <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
+                            <button className="tma-secondary" onClick={() => removeCategory(b.id, b.name)}>🗑️ Hapus Kategori {b.name}</button>
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">Belum ada subcategory bro — tambah di ⚙️ Settings, pilih parent {b.name}.</p>
                             ) : (<>
                               <p className="tma-muted tma-hint">Alokasi per subcategory (total nggak boleh lewat ceiling):</p>
                               {b.children!.map((c) => (
-                                <label key={c.id}>↳ {c.name}
+                                <label key={c.id}>↳ {c.name}{' '}
+                                  <button type="button" className="tma-del" aria-label={`Hapus subcategory ${c.name}`}
+                                    onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
                                   {c.actual > 0 && <small className="tma-muted"> · terpakai {idr(c.actual)}</small>}
                                   <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
                                     onChange={(e) => setAllocEdit((a) => ({
