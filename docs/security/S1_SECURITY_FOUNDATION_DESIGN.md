@@ -1,7 +1,7 @@
 # S1 Security Foundation Design
 
 **Date:** 11 Dec 2026
-**Status:** DESIGN ONLY — implementation requires separate approval
+**Status:** Design approved for staged implementation; S2-A authentication foundation implemented 11 Dec 2026 (see section 12). Global enforcement still requires separate approval.
 **Baseline:** `feature/telegram-miniapp` at
 `3e511bb26ba0536a49211dbb7a3df504b0c56ab2`
 **Executor:** Muse is the sole active writer; GitHub Copilot is on HOLD.
@@ -445,3 +445,18 @@ S1 PASS requires:
   or Telegram runtime change.
 - Existing safe tests pass and DB hashes remain unchanged.
 - Markdown evidence updated and local commit created only after PASS.
+
+## 12. S2-A implementation status (11 Dec 2026)
+
+Implemented additively, without global enforcement: immutable
+principal, viewer/operator/admin default-deny permission map,
+environment-scoped bearer service credentials stored server-side as
+SHA-256 hashes only, explicit authentication errors, secret-free
+structured security logging, and TEST-only protected probes
+(`GET /api/v1/auth/principal`, `GET /api/v1/auth/admin-check`)
+gated by `POCKET_LEDGER_ENV=test`, `POCKET_LEDGER_AUTH_MODE=enforce`,
+and server-side TEST database identity. Existing financial endpoints,
+browser session/CSRF, signed Telegram actor assertion, Mini App
+`initData` validation, and audit actor propagation remain future
+checkpoints. Evidence: EV-S2A-01..06 in
+`docs/telegram/DEVELOPMENT_ACTIVITY_LOG.md`.
