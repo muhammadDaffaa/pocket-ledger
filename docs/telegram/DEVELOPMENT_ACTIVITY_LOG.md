@@ -1639,3 +1639,21 @@ the stale branch demonstrably runs in fixtures.
 - UAT write window closed: manual bot stopped, systemd bot restored
   writes `=0`, exactly one PID, health 200, DEV/Production hashes
   unchanged.
+
+## TG-UX-06 Presentation Polish + Batch 7 Closure
+
+**Date:** 11 Dec 2026.
+
+- Real-client Batch 7 evidence received: /help, stale-button alert
+  popup, Monthly Summary (Income Rp1.000, Expense Rp13.500,
+  Surplus -Rp12.500), Recent Activity #5-#1, Accounts
+  (Bank Rp509.000, Cash Rp978.500), Balance Rp1.487.500.
+  Batch 7 PASS; unauthorized-client and empty/error states remain
+  documented limitations (no second account / no forced fixture).
+  TG-SPRINT-01 Batch 1-7 complete.
+- Eye-catchy presentation: shared body formatters for Balance,
+  Monthly, Recent, Accounts with dividers and status icons
+  (🟢/🔴/🔁/📈/📉), review and confirmation polish, help sections.
+  Labels, routing, authorization, and financial logic unchanged.
+- Telegram suite green after assertion updates; bot restarted via
+  systemd writes `=0`; health 200.

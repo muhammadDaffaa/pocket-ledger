@@ -49,6 +49,54 @@ def _transaction_amount_suffix(row: dict) -> str:
         return ""
     return f" - {format_idr(sum(amounts))}"
 
+
+DIVIDER = "━━━━━━━━━━━━━━━"
+
+
+def _balance_body(position) -> str:
+    if not position:
+        return "💰 Your Balance\n" + DIVIDER + "\nNo financial position returned."
+    return (
+        "💰 Your Balance\n" + DIVIDER + "\n"
+        f"🟢 Available\n   {format_idr(position.get('available_balance'))}\n\n"
+        f"🏦 Tracked net worth\n   {format_idr(position.get('tracked_net_worth'))}\n"
+        + DIVIDER + "\n🧪 TEST MODE · read only"
+    )
+
+
+def _monthly_body(bucket) -> str:
+    surplus = bucket.get("surplus") or 0
+    icon = "📈" if surplus >= 0 else "📉"
+    return (
+        "📊 Monthly Summary\n" + DIVIDER + "\n"
+        f"🟢 Income    {format_idr(bucket.get('income'))}\n"
+        f"🔴 Expense   {format_idr(bucket.get('expense'))}\n"
+        + DIVIDER + f"\n{icon} Surplus   {format_idr(bucket.get('surplus'))}"
+    )
+
+
+def _recent_body(items) -> str:
+    if not items:
+        return "🧾 Recent Activity\n" + DIVIDER + "\nNo recent transactions."
+    icons = {"INCOME": "🟢", "EXPENSE": "🔴", "TRANSFER": "🔁"}
+    lines = [
+        f"{icons.get(row.get('tx_type'), '•')} #{row['id']} "
+        f"{row.get('description') or row.get('counterparty') or row['tx_type']}"
+        f"{_transaction_amount_suffix(row)}"
+        for row in items[:10]
+    ]
+    return "🧾 Recent Activity\n" + DIVIDER + "\n" + "\n".join(lines)
+
+
+def _accounts_body(accounts) -> str:
+    if not accounts:
+        return "🏦 Accounts\n" + DIVIDER + "\nNo accounts found."
+    lines = [
+        f"▸ {row['name']}\n   {format_idr(row.get('current_balance', row.get('opening_balance')))}"
+        for row in accounts
+    ]
+    return "🏦 Accounts\n" + DIVIDER + "\n" + "\n".join(lines)
+
 # Centralized menu labels: (plain label, icon, inline callback_data).
 # Reply and inline keyboards render the same icon label; text routing
 # accepts both the icon label and the legacy plain label.
@@ -234,7 +282,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             wizard.description = None if text.lower() in ("-", "none") else text
             wizard.state = "review"
             review = (
-                f"Review preview\n"
+                f"🧾 Review Transaction\n{DIVIDER}\n"
                 f"Type: {wizard.type.title()}\n"
                 f"Amount: {format_idr(wizard.amount)}\n"
                 f"Account ID: {wizard.account_id}\n"
@@ -261,36 +309,17 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         if text == "Accounts":
             accounts = await get_accounts()
-            body = "No accounts found." if not accounts else "\n".join(
-                f"{row['name']}: {format_idr(row.get('current_balance', row.get('opening_balance')))}"
-                for row in accounts
-            )
+            body = _accounts_body(accounts)
         elif text == "Check Balance":
             position = await get_financial_position()
-            body = (
-                "No financial position returned."
-                if not position
-                else (
-                    "💰 Your Balance\n\n"
-                    f"Available\n{format_idr(position.get('available_balance'))}\n\n"
-                    f"Tracked net worth\n{format_idr(position.get('tracked_net_worth'))}\n\n"
-                    "🧪 TEST MODE - read only"
-                )
-            )
+            body = _balance_body(position)
         elif text == "Recent Activity":
             history = await get_history()
             items = history.get("items", [])
-            body = "No recent transactions." if not items else "\n".join(
-                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}{_transaction_amount_suffix(row)}"
-                for row in items[:10]
-            )
+            body = _recent_body(items)
         elif text == "Monthly Summary":
             summary = await get_monthly_summary()
-            body = (
-                f"Income: {format_idr(summary['cash_flow'].get('buckets', [{}])[-1].get('income'))}\n"
-                f"Expense: {format_idr(summary['cash_flow'].get('buckets', [{}])[-1].get('expense'))}\n"
-                f"Surplus: {format_idr(summary['cash_flow'].get('buckets', [{}])[-1].get('surplus'))}"
-            )
+            body = _monthly_body(summary["cash_flow"].get("buckets", [{}])[-1])
         elif text == "Add Transaction":
             await update.message.reply_text(
                 "Choose transaction type.",
@@ -453,7 +482,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     )
                 await query.answer("Transaction submitted.")
                 await query.edit_message_text(
-                    f"TEST transaction submitted. Amount: {format_idr(wizard.amount)}. "
+                    f"✅ Transaction submitted!\n{DIVIDER}\nAmount: {format_idr(wizard.amount)}\n"
                     f"{'ID' if 'id' in result else 'IDs'}: "
                     f"{result.get('id') or result.get('transaction_ids')}",
                 )
@@ -586,38 +615,19 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         if data == "menu:accounts":
             accounts = await get_accounts()
-            body = "No accounts found." if not accounts else "\n".join(
-                f"{row['name']}: {format_idr(row.get('current_balance', row.get('opening_balance')))}"
-                for row in accounts
-            )
+            body = _accounts_body(accounts)
         elif data == "menu:balance":
             position = await get_financial_position()
-            body = (
-                "No financial position returned."
-                if not position
-                else (
-                    "💰 Your Balance\n\n"
-                    f"Available\n{format_idr(position.get('available_balance'))}\n\n"
-                    f"Tracked net worth\n{format_idr(position.get('tracked_net_worth'))}\n\n"
-                    "🧪 TEST MODE - read only"
-                )
-            )
+            body = _balance_body(position)
         elif data == "menu:recent":
             history = await get_history()
             items = history.get("items", [])
-            body = "No recent transactions." if not items else "\n".join(
-                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}{_transaction_amount_suffix(row)}"
-                for row in items[:10]
-            )
+            body = _recent_body(items)
             keyboard = recent_inline_keyboard(items) if items else context_inline_keyboard()
         elif data == "menu:monthly":
             summary = await get_monthly_summary()
             bucket = summary["cash_flow"].get("buckets", [{}])[-1]
-            body = (
-                f"Income: {format_idr(bucket.get('income'))}\n"
-                f"Expense: {format_idr(bucket.get('expense'))}\n"
-                f"Surplus: {format_idr(bucket.get('surplus'))}"
-            )
+            body = _monthly_body(bucket)
         else:
             body = f"⚙️ {label}\n\n🧪 TEST MODE\nFinancial changes are temporarily disabled."
     except Exception:
