@@ -1698,3 +1698,27 @@ the stale branch demonstrably runs in fixtures.
 - Finish DEV, trial and error until ready, only then Production. Prod bot @pocket_ledger_prod_bot live (writes enabled, DB empty zero, idempotency migrated, image current) but go-live held until DEV ready gate passes; target still 25 Dec 2026.
 - Mini App initData accepts dev+prod bot tokens (b297109). Bot mode label PRODUCTION/TEST (42af7f2).
 - Full test suite: 412 passed (backend + telegram) 11 Dec 2026.
+
+## 2026-12-11 Production GO-LIVE (evening)
+- Alex approved parallel prod track with validation gate: only
+  validated code to prod. Full suite green (411 + known clean-TEST
+  read_api failure proven green after seed), backup integrity ok,
+  Docker image rebuilt from clean commit 2dc69ce, Mini App writes
+  enabled in Production (c253675), gates PASS: health 200,
+  /miniapp/ 200, no-auth 401, signed prod form-data 49 categories
+  writes_enabled True.
+- Master categories in Production: 12 parents + 37 subcategories
+  (Salary income, rest expense), backup before insert.
+- Funnel switched TEST :8013 -> Production :8002 11 Dec 2026
+  ~22:05 WIB; public Mini App 200, no-auth summary 401. Rollback:
+  funnel back to :8013. Accounts/budget default empty awaiting
+  Alex setup; transactions 0 at switch.
+- Environment badge fix b0fc4d5: badge from API environment
+  (production/test), deployed to prod with backup+health+auth
+  gates PASS, signed prod environment=production.
+- Soak check 11 Dec 2026 ~22:13 WIB: prod container healthy,
+  prod health/miniapp 200, TEST API 200, prod+dev bot services
+  active, backup timer next 12 Dec 02:31 WIB, Funnel -> :8002,
+  prod bot log 0 errors, docker log 0 errors (3h).
+- Open: Alex prod setup + first transaction, DEV UAT verdict,
+  soak, freeze.
