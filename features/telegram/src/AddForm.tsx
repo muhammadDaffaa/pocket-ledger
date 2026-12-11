@@ -14,6 +14,7 @@ type QueueItem = {
   toAccountId: number | null; toAccountName: string | null
   categoryId: number | null; categoryName: string | null
   parentCategoryId: number | null
+  budgetPeriodId: number | null; budgetPeriodLabel: string | null
   description: string; date: string; key: string
 }
 
@@ -48,6 +49,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [queue, setQueue] = useState<QueueItem[]>([])
+  const [periodId, setPeriodId] = useState<number | null>(null)
+  const [periodManual, setPeriodManual] = useState(false)
   const [results, setResults] = useState<string[]>([])
   const keyRef = useRef(newKey())
   const editing = Boolean(initial)
@@ -62,6 +65,18 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const cats = [...rawCats].sort((a, b) =>
     catLabel(a).localeCompare(catLabel(b)) || a.id - b.id)
   useEffect(() => { if (cats.length && !cats.some((c) => c.id === category)) setCategory(cats[0].id) }, [type, form]) // eslint-disable-line
+
+  const periods = form?.budget_periods ?? []
+  const periodLabel = (id: number | null) => {
+    const w = periods.find((x) => x.id === id)
+    return w ? `${w.start_date} → ${w.end_date}${w.is_current ? ' (aktif)' : ''}` : null
+  }
+  useEffect(() => {
+    if (!periods.length || periodManual) return
+    const covering = periods.find((w) => w.start_date <= date && date <= w.end_date)
+    setPeriodId(covering?.id ?? form?.budget_period_id ?? periods[periods.length - 1].id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, date, periodManual])
 
   const amt = Number(amount.replace(/\D/g, '')) || 0
 
@@ -83,6 +98,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       categoryName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : (cat ? catLabel(cat) : null),
       parentCategoryId: type === 'EXPENSE'
         ? (cat?.parent_category_id ?? cat?.id ?? null) : null,
+      budgetPeriodId: type === 'EXPENSE' ? periodId : null,
+      budgetPeriodLabel: type === 'EXPENSE' ? periodLabel(periodId) : null,
       description: desc.trim(), date, key: newKey(),
     }
   }
@@ -115,7 +132,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     if (it.toAccountId && it.type === 'LIABILITY_REPAYMENT') setLiability(it.toAccountId)
     else if (it.toAccountId) setToAccount(it.toAccountId)
     if (it.categoryId) setCategory(it.categoryId)
-    setDesc(it.description); setDate(it.date); setMsg('✏️ Item ditarik balik ke form — edit lalu Add to queue lagi bro')
+    setDesc(it.description); setDate(it.date)
+    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } setMsg('✏️ Item ditarik balik ke form — edit lalu Add to queue lagi bro')
   }
 
   const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
@@ -128,7 +146,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       if (it.type === 'EXPENSE') {
         perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
         total -= it.amount
-        if (it.parentCategoryId)
+        if (it.parentCategoryId && (it.budgetPeriodId === null || it.budgetPeriodId === form?.budget_period_id))
           perBudget.set(it.parentCategoryId, (perBudget.get(it.parentCategoryId) ?? 0) + it.amount)
       } else if (it.type === 'INCOME') {
         perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) + it.amount)
@@ -146,13 +164,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     }
     return { perAccount, perLiability, perBudget, total }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue, amount, type, account, toAccount, category, desc, date, form])
+  }, [queue, amount, type, account, toAccount, category, desc, date, form, periodId])
 
   async function postItem(it: QueueItem) {
     return createTransaction(initData, {
       tx_type: it.type, amount: it.amount, account_id: it.accountId,
       to_account_id: it.toAccountId, category_id: it.categoryId,
       description: it.description || null, tx_date: it.date,
+      budget_period_id: it.budgetPeriodId,
       idempotency_key: it.key,
     })
   }
@@ -235,6 +254,18 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => setDate(e.target.value)} />
         <small className="tma-muted">Maksimal 2 bulan ke belakang, masuk budget period sesuai tanggal.</small></label>
+      {type === 'EXPENSE' && periods.length > 0 && (
+        <label>Budget Period
+          <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
+            {periods.map((w) => (
+              <option key={w.id} value={w.id}>{w.start_date} → {w.end_date}{w.is_current ? ' (aktif)' : ''}</option>
+            ))}
+          </select>
+          <small className="tma-muted">{periodManual
+            ? 'Dipilih manual bro — tanggal harus masuk period ini.'
+            : 'Otomatis ngikutin tanggal, bisa diganti manual.'}</small>
+        </label>
+      )}
       <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="beli kopi" /></label>
 
       {!editing && (
@@ -256,7 +287,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 {it.description || it.categoryName || it.toAccountName || ''}
                 <br /><small className="tma-muted">{it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
-                  {it.categoryName ? ` · ${it.categoryName}` : ''} · {it.date}</small></span>
+                  {it.categoryName ? ` · ${it.categoryName}` : ''} · {it.date}
+                  {it.budgetPeriodLabel ? ` · 📊 ${it.budgetPeriodLabel}` : ''}</small></span>
               <span><strong>{idr(it.amount)}</strong>{' '}
                 <button className="tma-del" aria-label="Edit queue item" title="Edit"
                   onClick={() => editQueueItem(it)}>✏️</button>{' '}
@@ -323,6 +355,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               </div>
             )
           })}
+          {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
+            <p className="tma-muted">📊 Expense di period lain nggak ngitung ke budget aktif di preview ini bro.</p>
+          )}
           {balanceAfter < 0 && <p className="tma-warn">⚠️ Total balance jadi negatif bro — yakin?</p>}
         </div>
       )}
