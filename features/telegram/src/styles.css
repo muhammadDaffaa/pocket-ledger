@@ -179,3 +179,60 @@ button { font: inherit; }
 
 .tma-nav { display: flex; gap: 6px; }
 .tma-nav button { flex: 1; padding: .55rem .3rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--tma-text); font-weight: 700; font-size: .88rem; cursor: pointer; }
+
+/* Tab bar + collapsible + tabulation overhaul */
+.tma-content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.tma-tabpane { display: flex; flex-direction: column; gap: 10px; animation: tma-fade .22s ease; }
+@keyframes tma-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.tma-tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--tma-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+}
+.tma-tabbar button {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  min-height: 50px; padding: 6px 2px; border: none; border-radius: 14px;
+  background: transparent; color: var(--tma-muted);
+  font-size: .72rem; font-weight: 700; cursor: pointer;
+  transition: background .18s, color .18s;
+}
+.tma-tab-icon { font-size: 1.15rem; line-height: 1.1; }
+.tma-tabbar button.on {
+  background: linear-gradient(135deg, var(--forest), var(--forest-deep));
+  color: var(--lime); box-shadow: 0 6px 16px rgb(13 52 45 / .35);
+}
+.tma-card-title {
+  margin: 0 0 .35rem; font-size: .8rem; font-weight: 800;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--tma-muted);
+}
+.tma-collapse-head {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  background: none; border: none; padding: 2px 0; cursor: pointer; color: inherit; text-align: left;
+}
+.tma-collapse-head .tma-card-title { margin: 0; flex: 1; min-width: 0; }
+.tma-collapse-badge {
+  font-size: .75rem; font-weight: 800; color: var(--forest);
+  background: color-mix(in srgb, var(--lime) 55%, transparent);
+  padding: 2px 8px; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.tma-chevron { color: var(--tma-muted); transition: transform .2s; font-size: .9rem; }
+.tma-chevron.open { transform: rotate(180deg); }
+.tma-collapse-body { animation: tma-fade .2s ease; }
+.tma-grid-row, .tma-budget-row, .tma-recent-row {
+  display: grid; align-items: center; gap: 10px;
+  padding: .42rem 0; border-bottom: 1px solid var(--border); font-size: .92rem;
+}
+.tma-grid-row { grid-template-columns: minmax(0, 1fr) auto; }
+.tma-budget-row { grid-template-columns: minmax(0, 1fr) auto 28px; border-bottom: none; padding-bottom: .15rem; }
+.tma-recent-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.tma-grid-block { border-bottom: 1px solid var(--border); padding-bottom: .35rem; }
+.tma-grid-block:last-child, .tma-grid-row:last-child, .tma-recent-row:last-child { border-bottom: none; }
+.tma-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tma-amt { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.tma-actions { display: flex; gap: 2px; white-space: nowrap; }
+.tma-hero-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.tma-hero-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tma-sticky { bottom: calc(76px + env(safe-area-inset-bottom)); }
