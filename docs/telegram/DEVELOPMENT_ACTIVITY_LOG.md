@@ -439,6 +439,94 @@ queries, backup/restore boundaries, and accidental cross-ledger access.
 - Next checkpoint requires separate authorization; do not start LIVE-02
   automatically.
 
+## SEC-02 Design + SEC-05 Config Hardening
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Scope:** Read-only network-containment design plus environment
+configuration cleanup. DEV network configuration, systemd, Caddy,
+firewall, application behavior, databases, and Production were not
+modified. Authentication was not implemented and the Telegram bot was
+not started.
+
+### Baseline and findings
+
+- Branch `feature/telegram-miniapp` at
+  `12404fed0e86b0a20117274a13e70c0f300b0b03`; working tree was clean
+  before this checkpoint and no Git remote is configured.
+- Production `127.0.0.1:8002`, DEV `0.0.0.0:8012`, and Telegram TEST
+  `127.0.0.1:8013` health checks returned `200`.
+- DEV, Telegram TEST, and Production SQLite files are separate files
+  with distinct inodes and SHA-256 values.
+- DEV LAN preview is a documented dependency, so binding DEV to
+  loopback would remove direct LAN browser access. It would not affect
+  Production Caddy, Telegram TEST, or local health checks.
+- Caddy reverse-proxies only to Production `127.0.0.1:8002`; no Caddy
+  route to DEV `8012` or TEST `8013` was found. No Caddy basic/forward
+  authentication directive was found.
+- Firewalld is active, but its rules were not readable in this
+  checkpoint; firewall protection for DEV remains UNVERIFIED.
+- Tailscale is running on the Raspberry Pi with one peer. Tailscale
+  reachability is not application authentication.
+- `features/telegram/telegram-test.env` contained only TEST host,
+  TEST port, and a credential-free SQLite `DATABASE_URL` for the
+  isolated TEST database. No bot token, allowlist, password, or other
+  credential key was present. Values are not recorded here.
+
+### Recommended containment design
+
+1. In a separate authorized operations checkpoint, change DEV Uvicorn
+   from `0.0.0.0:8012` to `127.0.0.1:8012`.
+2. Access DEV remotely through an SSH local forward or a Tailscale
+   Serve/private proxy restricted by tailnet ACL to the administrator
+   device. Do not merely bind DEV to the Tailscale interface while
+   FastAPI authentication is absent.
+3. Keep Caddy limited to Production `127.0.0.1:8002`; do not add a DEV
+   or TEST Caddy route as a substitute for authentication.
+4. After loopback binding is verified, remove any firewalld LAN rule
+   for TCP `8012` in the same authorized operations checkpoint.
+5. If LAN DEV preview is temporarily essential, restrict TCP `8012`
+   by firewall source address to the administrator device and treat it
+   as a time-boxed exception, not the target design.
+
+Rollback for the future network change: restore the DEV unit host to
+`0.0.0.0`, restore the prior firewall rule only if it existed, restart
+only `pocket-ledger-dev.service`, then verify the listener, DEV health,
+Production health, TEST health, and unchanged database hashes. That
+rollback was not executed in this checkpoint.
+
+### Changed files
+
+- `.gitignore`
+- `features/telegram/telegram-test.env.example`
+- `features/telegram/telegram-test.env` removed from the Git index only
+- `docs/telegram/DEVELOPMENT_ACTIVITY_LOG.md`
+
+The local runtime `telegram-test.env` was preserved byte-for-byte and
+its mode was tightened from `664` to `600`. Git now ignores `*.env`
+while allowing `*.env.example`. The example contains only sanitized
+loopback TEST configuration and a TEST SQLite path.
+
+### Validation evidence
+
+- Runtime env SHA-256 unchanged before and after cleanup.
+- Runtime env remains present locally, is ignored, and is no longer
+  tracked; the example file is not ignored.
+- Telegram suite: `29 passed`.
+- Backend suite: `257 passed` with 3 existing warnings.
+- DEV, Telegram TEST, and Production database SHA-256 values were
+  unchanged before and after cleanup and tests.
+- Production, DEV, and Telegram TEST health remained `200`.
+- No secret, database, service, systemd, Caddy, firewall, or
+  Production change was staged.
+
+### Rollback
+
+Before commit, rollback is to restore `.gitignore`, remove the example
+file, and re-add the preserved runtime env file to the Git index.
+After commit, use a normal revert commit; do not rewrite history.
+Re-tracking the runtime env file is not recommended.
+
 ## TGB-08 - Final Regression
 
 **Date:** 10 Dec 2026  
