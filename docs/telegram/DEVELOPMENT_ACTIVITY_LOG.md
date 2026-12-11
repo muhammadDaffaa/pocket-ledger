@@ -336,6 +336,109 @@ No numeric ID was exposed or printed. The allowlist remains deny-all.
 - No numeric IDs or credentials are recorded in this log
 - No LIVE-02 startup performed
 
+## LIVE-01B Backend Revalidation and Multi-User Assessment
+
+**Date:** 11 Dec 2026
+**Verdict:** PASS
+**Scope:** Standalone Pocket Ledger backend; Telegram authorization,
+TEST API integration boundaries, regression, and read-only multi-user
+assessment. LIVE-02 was not started and the Telegram bot was not started.
+
+### Baseline and authorization evidence
+
+- Branch: `feature/telegram-miniapp`; working tree was clean at baseline.
+- Baseline HEAD already contained the LIVE-01B allowlist enrollment fix;
+  the earlier HOLD entries above are historical.
+- Production Docker/Caddy boundary, DEV `8012`, and Telegram TEST
+  `127.0.0.1:8013` health checks returned `200`.
+- `.env.telegram.local` exists with mode `600`.
+  `TELEGRAM_ALLOWED_USER_IDS` is configured with numeric entries only;
+  no user ID or credential is recorded here.
+- `load_allowed_user_ids()` reads comma-separated numeric IDs from
+  `.env.telegram.local`; missing, empty, or invalid-only configuration
+  resolves to deny-all, and invalid entries are filtered out.
+- Authorization uses numeric Telegram user ID plus private-chat type;
+  username is not an authorization factor.
+- Authorized private update: PASS. Unauthorized private update: rejected.
+  Authorized group/supergroup update: rejected. Unauthorized callback:
+  rejected with a generic access-denied response and no financial data.
+- `/whoami` remains an enrollment-only private-chat command that reveals
+  only the requester's own numeric ID and does not auto-authorize it.
+
+### Backend integration findings and changed files
+
+- `features/telegram/read_api.py`
+- `features/telegram/test_read_api.py`
+- `docs/telegram/DEVELOPMENT_ACTIVITY_LOG.md`
+
+- Telegram TEST reads now enforce the same dedicated
+  `http://127.0.0.1:8013` boundary already enforced for TEST writes;
+  a non-TEST `POCKET_LEDGER_TEST_API_URL` is rejected before any request.
+- Account listing now merges `balance_as_of` from the TEST
+  financial-position contract into `current_balance`, instead of letting
+  the Telegram Accounts view fall back to stale `opening_balance` because
+  `AccountResponse` does not expose the service-computed current balance.
+- TEST GET contracts validated with status/shape only: accounts,
+  categories, transaction history, transaction detail, transaction
+  activity, financial position, cash flow, and audit events returned `200`.
+- Expense, income, and transfer POST contracts were inspected through
+  OpenAPI only; no financial write was performed in this checkpoint.
+- No financial endpoint, financial business logic, React application,
+  DEV database, Production database, or running service was modified
+  or restarted.
+
+### Multi-user assessment
+
+Scenario A, multiple Telegram users sharing one ledger: **PARTIAL**.
+The numeric allowlist, private-chat restriction, per-user wizard sessions,
+and user-scoped confirmation keys already support multiple authorized
+Telegram users against one shared TEST ledger. Missing pieces are
+role-based permissions, durable idempotency, and reliable actor
+attribution; audit events have `actor`/`source` fields, but current
+financial services commonly record actor as `UNKNOWN`, and FastAPI has
+no authenticated user dependency.
+
+Scenario B, isolated personal ledgers per Telegram user: **MISSING**.
+There is no user, household, tenant, or ledger ownership model;
+accounts, categories, budgets, savings goals, transactions, movements,
+and audit events have no owner/ledger foreign key, account names are
+globally unique, budget configuration is effectively singleton, and
+queries have no tenant isolation predicate. Supporting isolated ledgers
+requires an explicit ownership model and migration, composite uniqueness,
+authorization dependencies, query-level isolation in every service,
+tenant-scoped audit/idempotency, and negative cross-tenant tests.
+No multi-tenancy was implemented in this checkpoint.
+
+Recommended architecture: keep Pocket Ledger standalone. For a shared
+household, add authenticated principals and roles first, then propagate
+actor attribution into audit events. For isolated personal ledgers,
+introduce a `ledger` aggregate and membership/role model before adding
+ownership columns and backfilling the existing single ledger; do not
+infer ownership from Telegram IDs alone. Main migration risks are
+global unique constraints, singleton budget configuration, unscoped
+queries, backup/restore boundaries, and accidental cross-ledger access.
+
+### Regression evidence
+
+- Telegram suite: `29 passed`.
+- Backend suite: `257 passed`.
+- DEV, Telegram TEST, and Production database SHA-256 values were
+  unchanged before and after validation.
+- DEV, Telegram TEST, and Production health remained `200`.
+- Telegram bot process was not started; LIVE-02 remains NOT STARTED.
+
+### Open items
+
+- Add authenticated FastAPI principals/roles before any non-TEST
+  multi-user access; network reachability is not user authorization.
+- Propagate actor attribution instead of `UNKNOWN` for shared-ledger use.
+- Decide shared-household versus isolated-ledger product direction
+  before any schema migration.
+- `features/telegram/telegram-test.env` remains tracked by Git; remove it
+  from tracking and ignore `*.env` in a separate authorized checkpoint.
+- Next checkpoint requires separate authorization; do not start LIVE-02
+  automatically.
+
 ## TGB-08 - Final Regression
 
 **Date:** 10 Dec 2026  

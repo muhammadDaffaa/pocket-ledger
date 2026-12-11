@@ -7,13 +7,20 @@ from typing import Any
 import httpx
 
 
-TEST_API_BASE_URL = os.getenv(
-    "POCKET_LEDGER_TEST_API_URL",
-    "http://127.0.0.1:8013",
-)
+TEST_API_BASE_URL = "http://127.0.0.1:8013"
+
+
+class TelegramReadBaseUrlError(RuntimeError):
+    pass
+
+
+def assert_test_read_allowed() -> None:
+    if os.getenv("POCKET_LEDGER_TEST_API_URL", TEST_API_BASE_URL) != TEST_API_BASE_URL:
+        raise TelegramReadBaseUrlError("Reads must use the dedicated TEST API")
 
 
 async def _get(path: str) -> Any:
+    assert_test_read_allowed()
     async with httpx.AsyncClient(
         base_url=TEST_API_BASE_URL,
         timeout=5.0,
@@ -25,7 +32,28 @@ async def _get(path: str) -> Any:
 
 async def get_accounts() -> list[dict]:
     payload = await _get("/api/v1/accounts")
-    return payload if isinstance(payload, list) else []
+    accounts = payload if isinstance(payload, list) else []
+    position = await get_financial_position()
+    balances = {
+        row["account_id"]: row["balance_as_of"]
+        for row in (
+            position.get("asset_accounts", [])
+            + position.get("liability_accounts", [])
+        )
+        if isinstance(row, dict) and "account_id" in row and "balance_as_of" in row
+    }
+    return [
+        {
+            **account,
+            **(
+                {"current_balance": balances[account["id"]]}
+                if account.get("id") in balances
+                else {}
+            ),
+        }
+        for account in accounts
+        if isinstance(account, dict)
+    ]
 
 
 async def get_categories(tx_type: str | None = None) -> list[dict]:
