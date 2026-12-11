@@ -55,8 +55,8 @@ def test_check_balance_menu_renders_formatted_amounts(monkeypatch) -> None:
     context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
     asyncio.run(menu.menu_text(update, context))
     body = message.reply_text.await_args.args[0]
-    assert "💰 Your Balance" in body and "Available\nRp1.487.500" in body
-    assert "Tracked net worth\n-Rp12.500" in body
+    assert "💰 Your Balance" in body and "Available\n   Rp1.487.500" in body
+    assert "Tracked net worth\n   -Rp12.500" in body
 
 
 def test_accounts_menu_renders_formatted_amounts(monkeypatch) -> None:
@@ -72,4 +72,4 @@ def test_accounts_menu_renders_formatted_amounts(monkeypatch) -> None:
     )
     context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
     asyncio.run(menu.menu_text(update, context))
-    assert "Cash: Rp510.000" in message.reply_text.await_args.args[0]
+    assert "▸ Cash\n   Rp510.000" in message.reply_text.await_args.args[0]

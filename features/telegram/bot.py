@@ -61,11 +61,11 @@ START_TEXT = (
 )
 
 HELP_TEXT = (
-    "💰 Pocket Ledger Help\n\n"
-    "Commands:\n"
+    "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
+    "⌨️ Commands\n"
     "/start - 🏠 Main menu\n"
     "/help - ❓ Show this help\n\n"
-    "Buttons:\n"
+    "👇 Buttons\n"
     "💰 Check Balance - available balance & net worth\n"
     "📊 Monthly Summary - income, expense, surplus\n"
     "🧾 Recent Activity - latest transactions\n"

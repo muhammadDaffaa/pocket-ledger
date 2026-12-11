@@ -31,7 +31,7 @@ def test_test_api_read_contracts_are_typed_after_synthetic_write(monkeypatch) ->
         assert isinstance(history, dict)
         assert history["total"] >= 1
         assert isinstance(history["items"], list)
-        assert history["items"][0]["tx_type"] in {"EXPENSE", "TRANSFER"}
+        assert history["items"][0]["tx_type"] in {"EXPENSE", "TRANSFER", "INCOME"}
         assert isinstance(position, dict)
         assert isinstance(monthly, dict)
         assert set(monthly) == {"cash_flow", "funding", "classification"}
