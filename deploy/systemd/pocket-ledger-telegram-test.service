@@ -1,0 +1,28 @@
+[Unit]
+Description=Pocket Ledger Telegram TEST bot (read-only, writes disabled)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/raspi/pocket-ledger
+# Writes are disabled by default. This process environment wins over
+# .env.telegram.local because the bot loads it with override=False.
+# No secrets in this unit: token/allowlist stay in the mode-600
+# .env.telegram.local, TEST API credential in the mode-600
+# features/telegram/telegram-test.env.
+Environment=POCKET_LEDGER_TEST_WRITES_ENABLED=0
+ExecStart=/home/raspi/pocket-ledger/.venv/bin/python -m features.telegram.bot
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGINT
+# User journal is not readable on this host; append to the existing
+# bot log file instead (no credentials or user IDs are logged).
+StandardOutput=append:/home/raspi/pocket-ledger-telegram-bot.log
+StandardError=append:/home/raspi/pocket-ledger-telegram-bot.log
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
