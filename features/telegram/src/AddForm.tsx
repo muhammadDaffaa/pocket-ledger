@@ -53,7 +53,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const editing = Boolean(initial)
 
   useEffect(() => { getFormData(initData).then(setForm).catch((e) => setMsg(String(e))) }, [initData])
-  const cats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)
+  const rawCats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)
+  const catLabel = (c: (typeof rawCats)[number]) => {
+    if (!c.parent_category_id) return c.name
+    const parent = rawCats.find((x) => x.id === c.parent_category_id)
+    return parent ? `${parent.name} › ${c.name}` : c.name
+  }
+  const cats = [...rawCats].sort((a, b) =>
+    catLabel(a).localeCompare(catLabel(b)) || a.id - b.id)
   useEffect(() => { if (cats.length && !cats.some((c) => c.id === category)) setCategory(cats[0].id) }, [type, form]) // eslint-disable-line
 
   const amt = Number(amount.replace(/\D/g, '')) || 0
@@ -73,7 +80,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       toAccountName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
         ? (to?.name ?? null) : null,
       categoryId: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : category,
-      categoryName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : (cat?.name ?? null),
+      categoryName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : (cat ? catLabel(cat) : null),
       parentCategoryId: type === 'EXPENSE'
         ? (cat?.parent_category_id ?? cat?.id ?? null) : null,
       description: desc.trim(), date, key: newKey(),
@@ -221,7 +228,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       ) : (
         <label>Category
           <select value={category} onChange={(e) => setCategory(Number(e.target.value))}>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.parent_category_id ? '↳ ' : ''}{c.name}</option>)}
+            {cats.map((c) => <option key={c.id} value={c.id}>{catLabel(c)}</option>)}
           </select></label>
       )}
       <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

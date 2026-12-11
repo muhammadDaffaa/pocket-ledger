@@ -247,3 +247,8 @@ button { font: inherit; }
 .tma-hero-danger .tma-hero-hi { color: #ffd9d9 !important; }
 .tma-hero-warn { color: #ffe08a; font-weight: 800; }
 .tma-hero-danger .tma-hero-chip { border-color: rgb(255 217 217 / .4); }
+
+.tma-name-btn { background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tma-ceiling-edit label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; }
+
+.tma-hero-sub { font-size: .78rem; opacity: .85; margin-top: -.35rem; }
