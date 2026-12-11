@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { deleteTransaction, getMiniAppSummary, type MiniAppSummary } from './api'
+import { deleteTransaction, getMiniAppSummary, setBudgetCeiling, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -13,6 +13,8 @@ export default function App() {
   const [showAdd, setShowAdd] = useState(false)
   const [edit, setEdit] = useState<{ id: number; initial: EditInitial } | null>(null)
   const [initData, setInitData] = useState('')
+  const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
+  const [ceilingMsg, setCeilingMsg] = useState('')
 
   useEffect(() => {
     const webApp = getTelegramWebApp()
@@ -40,6 +42,19 @@ export default function App() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
   }
 
+  async function saveCeiling() {
+    if (!ceilingEdit) return
+    const ceiling = Number(ceilingEdit.value.replace(/\D/g, '')) || 0
+    try {
+      await setBudgetCeiling(initData, ceilingEdit.id, ceiling)
+      setCeilingMsg(ceiling > 0 ? `✅ Ceiling ${idr(ceiling)} tersimpan` : '✅ Ceiling dihapus')
+      setCeilingEdit(null)
+      load(initData)
+    } catch (e) {
+      setCeilingMsg(e instanceof Error ? e.message : 'Gagal simpan ceiling')
+    }
+  }
+
   return (
     <main className="tma-shell">
       <header className="tma-header">
@@ -51,91 +66,137 @@ export default function App() {
         {!error && !data && <div className="tma-state">Loading…</div>}
         {data && (
           <>
-            <p className="tma-muted">Halo {data.user.first_name} 👋 · Total Balance</p>
-            <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
-            <h2>🏦 Accounts</h2>
-            {data.position.asset_accounts.map((a) => (
-              <div className="tma-row" key={a.account_id}>
-                <span>{a.name}</span><strong>{idr(a.balance_as_of)}</strong>
+            <div className="tma-hero">
+              <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Total Balance</p>
+              <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
+              <div className="tma-hero-accounts">
+                {data.position.asset_accounts.map((a) => (
+                  <span className="tma-hero-chip" key={a.account_id}>
+                    🏦 {a.name} · {idr(a.balance_as_of)}
+                  </span>
+                ))}
               </div>
-            ))}
+            </div>
+
             {data.budget && (
-              <>
+              <div className="tma-card">
                 <h2>📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
-                {data.budget.parents.map((b) => (
-                  <div key={b.id}>
-                    <div className="tma-row">
-                      <span>{b.name}</span>
-                      <strong>{idr(b.actual)}{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ''}</strong>
+                <p className="tma-muted tma-hint">Tap kategori buat set/edit ceiling-nya bro.</p>
+                {data.budget.parents.map((b) => {
+                  const over = b.ceiling > 0 && b.actual > b.ceiling
+                  return (
+                    <div key={b.id}>
+                      <button className="tma-row tma-row-btn"
+                        onClick={() => setCeilingEdit(
+                          ceilingEdit?.id === b.id ? null
+                            : { id: b.id, value: b.ceiling ? String(b.ceiling) : '' })}>
+                        <span>{b.name}</span>
+                        <strong className={over ? 'tma-neg' : ''}>
+                          {idr(b.actual)}{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · set ceiling ✏️'}
+                        </strong>
+                      </button>
+                      {b.ceiling > 0 && (
+                        <div className="tma-bar">
+                          <div className={over ? 'over' : ''}
+                            style={{ width: `${Math.min(100, (b.actual / b.ceiling) * 100)}%` }} />
+                        </div>
+                      )}
+                      {ceilingEdit?.id === b.id && (
+                        <div className="tma-ceiling-edit">
+                          <label>Ceiling {b.name} (Rp, 0 = hapus)
+                            <input inputMode="numeric" value={ceilingEdit.value}
+                              onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
+                              placeholder="500000" /></label>
+                          <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
+                        </div>
+                      )}
                     </div>
-                    {b.ceiling > 0 && (
-                      <div className="tma-bar"><div style={{ width: `${Math.min(100, (b.actual / b.ceiling) * 100)}%` }} /></div>
-                    )}
-                  </div>
-                ))}
-              </>
-            )}
-            <h2>📅 Monthly</h2>
-            {data.monthly.map((m) => (
-              <div className="tma-row" key={m.label}>
-                <span>{m.label}<br /><small className="tma-muted">🟢 {idr(m.income)} · 🔴 {idr(m.expense)}</small></span>
-                <strong>{idr(m.surplus)}</strong>
+                  )
+                })}
+                {ceilingMsg && <p className="tma-muted">{ceilingMsg}</p>}
               </div>
-            ))}
-            {data.goals.length > 0 && (
-              <>
-                <h2>🎯 Savings Goals</h2>
-                {data.goals.map((g) => (
-                  <div className="tma-row" key={g.id}>
-                    <span>{g.name}</span>
-                    <strong>{idr(g.current_amount ?? 0)}{g.target_amount ? ` / ${idr(g.target_amount)}` : ''}</strong>
-                  </div>
-                ))}
-              </>
             )}
-            <h2>🧾 Recent Activity</h2>
-            {data.recent.map((tx) => {
-              const delta = tx.tx_type === 'TRANSFER'
-                ? Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
-                : tx.movements.reduce((s, m) => s + m.balance_delta, 0)
-              const icon = tx.tx_type === 'INCOME' ? '🟢' : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'
-              return (
-                <div className="tma-row" key={tx.id}>
-                  <span>{icon} #{tx.id} {tx.description ?? tx.tx_type}<br />
-                    <small className="tma-muted">{tx.tx_date}</small></span>
-                  <span><strong>{idr(delta)}</strong>{' '}
-                    <button className="tma-del" aria-label={`Edit ${tx.id}`}
-                      onClick={() => {
-                        const amt = Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
-                        setEdit({ id: tx.id, initial: {
-                          type: tx.tx_type as EditInitial['type'], amount: amt,
-                          accountId: tx.movements[0]?.account_id ?? 0,
-                          toAccountId: tx.movements[1]?.account_id,
-                          description: tx.description ?? '', date: tx.tx_date,
-                        } })
-                        setShowAdd(true)
-                        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
-                      }}>✏️</button>
-                    <button className="tma-del" aria-label={`Delete ${tx.id}`}
-                      onClick={() => {
-                        if (confirm(`Hapus transaksi #${tx.id}?`))
-                          deleteTransaction(initData, tx.id).then(() => load(initData))
-                            .catch((e) => setError(String(e)))
-                      }}>🗑️</button></span>
+
+            <div className="tma-card">
+              <h2>📅 Monthly</h2>
+              {data.monthly.map((m) => (
+                <div className="tma-row" key={m.label}>
+                  <span>{m.label}<br /><small className="tma-muted">🟢 {idr(m.income)} · 🔴 {idr(m.expense)}</small></span>
+                  <strong className={m.surplus < 0 ? 'tma-neg' : 'tma-pos'}>{idr(m.surplus)}</strong>
                 </div>
-              )
-            })}
-            <button className="tma-submit" onClick={() => setShowAdd(!showAdd)}>
+              ))}
+            </div>
+
+            {data.goals.length > 0 && (
+              <div className="tma-card">
+                <h2>🎯 Savings Goals</h2>
+                {data.goals.map((g) => {
+                  const pct = g.target_amount
+                    ? Math.min(100, ((g.current_amount ?? 0) / g.target_amount) * 100) : 0
+                  return (
+                    <div key={g.id}>
+                      <div className="tma-row">
+                        <span>{g.name}</span>
+                        <strong>{idr(g.current_amount ?? 0)}{g.target_amount ? ` / ${idr(g.target_amount)}` : ''}</strong>
+                      </div>
+                      {g.target_amount ? (
+                        <div className="tma-bar tma-bar-goal"><div style={{ width: `${pct}%` }} /></div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <div className="tma-card">
+              <h2>🧾 Recent Activity</h2>
+              {data.recent.map((tx) => {
+                const delta = tx.tx_type === 'TRANSFER'
+                  ? Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
+                  : tx.movements.reduce((s, m) => s + m.balance_delta, 0)
+                const icon = tx.tx_type === 'INCOME' ? '🟢' : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'
+                return (
+                  <div className="tma-row" key={tx.id}>
+                    <span>{icon} #{tx.id} {tx.description ?? tx.tx_type}<br />
+                      <small className="tma-muted">{tx.tx_date}</small></span>
+                    <span><strong className={delta < 0 ? 'tma-neg' : 'tma-pos'}>{idr(delta)}</strong>{' '}
+                      <button className="tma-del" aria-label={`Edit ${tx.id}`}
+                        onClick={() => {
+                          const amt = Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
+                          setEdit({ id: tx.id, initial: {
+                            type: tx.tx_type as EditInitial['type'], amount: amt,
+                            accountId: tx.movements[0]?.account_id ?? 0,
+                            toAccountId: tx.movements[1]?.account_id,
+                            description: tx.description ?? '', date: tx.tx_date,
+                          } })
+                          setShowAdd(true)
+                          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
+                        }}>✏️</button>
+                      <button className="tma-del" aria-label={`Delete ${tx.id}`}
+                        onClick={() => {
+                          if (confirm(`Hapus transaksi #${tx.id}?`))
+                            deleteTransaction(initData, tx.id).then(() => load(initData))
+                              .catch((e) => setError(String(e)))
+                        }}>🗑️</button></span>
+                  </div>
+                )
+              })}
+            </div>
+
+            <button className="tma-submit tma-cta" onClick={() => setShowAdd(!showAdd)}>
               {showAdd ? '✖️ Tutup Form' : '➕ Add Transaction'}
             </button>
-            <Settings initData={initData} onDone={() => load(initData)} />
             {showAdd && (
               <AddForm key={edit ? `edit-${edit.id}` : 'add'} initData={initData}
                 accounts={data.position.asset_accounts}
+                balance={data.position.available_balance}
+                budgetParents={data.budget?.parents ?? []}
                 initial={edit?.initial}
                 onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null) } : undefined}
                 onDone={() => load(initData)} />
             )}
+            <Settings initData={initData} accounts={data.position.asset_accounts}
+              onDone={() => load(initData)} />
           </>
         )}
       </section>

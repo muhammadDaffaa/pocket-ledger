@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createTransaction, getFormData, type FormData, type MiniAppSummary } from './api'
 
 export type EditInitial = {
@@ -6,15 +6,35 @@ export type EditInitial = {
   accountId: number; toAccountId?: number; categoryId?: number
   description?: string; date?: string
 }
-export default function AddForm({ initData, accounts, onDone, initial, onSaved }: {
+
+type TxType = 'EXPENSE' | 'INCOME' | 'TRANSFER'
+type QueueItem = {
+  localId: string; type: TxType; amount: number
+  accountId: number; accountName: string
+  toAccountId: number | null; toAccountName: string | null
+  categoryId: number | null; categoryName: string | null
+  parentCategoryId: number | null
+  description: string; date: string; key: string
+}
+
+const idr = (n: number) =>
+  (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
+const signed = (n: number) => (n > 0 ? '+' : '') + idr(n)
+const newKey = () => crypto.randomUUID().replaceAll('-', '')
+const chip = (t: TxType) =>
+  t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income' : '🔁 Transfer'
+
+export default function AddForm({ initData, accounts, balance, budgetParents, onDone, initial, onSaved }: {
   initData: string
   accounts: MiniAppSummary['position']['asset_accounts']
+  balance: number
+  budgetParents: NonNullable<MiniAppSummary['budget']>['parents']
   onDone: () => void
   initial?: EditInitial
   onSaved?: (newId: number) => Promise<void>
 }) {
   const [form, setForm] = useState<FormData | null>(null)
-  const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>(initial?.type ?? 'EXPENSE')
+  const [type, setType] = useState<TxType>(initial?.type ?? 'EXPENSE')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [account, setAccount] = useState(initial?.accountId ?? accounts[0]?.account_id ?? 0)
   const [toAccount, setToAccount] = useState(initial?.toAccountId ?? accounts[1]?.account_id ?? 0)
@@ -23,27 +43,95 @@ export default function AddForm({ initData, accounts, onDone, initial, onSaved }
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const keyRef = useRef(crypto.randomUUID().replaceAll('-', ''))
+  const [queue, setQueue] = useState<QueueItem[]>([])
+  const [results, setResults] = useState<string[]>([])
+  const keyRef = useRef(newKey())
+  const editing = Boolean(initial)
 
   useEffect(() => { getFormData(initData).then(setForm).catch((e) => setMsg(String(e))) }, [initData])
-  const cats = (form?.categories ?? []).filter((c) => c.tx_type === type)
+  const cats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)
   useEffect(() => { if (cats.length && !cats.some((c) => c.id === category)) setCategory(cats[0].id) }, [type, form]) // eslint-disable-line
 
-  async function submit() {
-    const amt = Number(amount.replace(/\D/g, ''))
-    if (!amt) { setMsg('Isi amount dulu bro'); return }
-    setBusy(true); setMsg('')
+  const amt = Number(amount.replace(/\D/g, '')) || 0
+
+  function draftItem(): QueueItem | null {
+    if (!amt) return null
+    const acc = accounts.find((a) => a.account_id === account)
+    const to = accounts.find((a) => a.account_id === toAccount)
+    const cat = cats.find((c) => c.id === category)
+    return {
+      localId: newKey(), type, amount: amt,
+      accountId: account, accountName: acc?.name ?? `#${account}`,
+      toAccountId: type === 'TRANSFER' ? toAccount : null,
+      toAccountName: type === 'TRANSFER' ? (to?.name ?? `#${toAccount}`) : null,
+      categoryId: type === 'TRANSFER' ? null : category,
+      categoryName: type === 'TRANSFER' ? null : (cat?.name ?? null),
+      parentCategoryId: type === 'EXPENSE'
+        ? (cat?.parent_category_id ?? cat?.id ?? null) : null,
+      description: desc.trim(), date, key: newKey(),
+    }
+  }
+
+  function validate(item: QueueItem | null): string {
+    if (!item) return 'Isi amount dulu bro'
+    if (!item.accountId) return 'Pilih account dulu bro'
+    if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
+      return 'Transfer harus ke account yang beda bro'
+    if (item.type !== 'TRANSFER' && !item.categoryId) return 'Pilih category dulu bro'
+    return ''
+  }
+
+  function addToQueue() {
+    const item = draftItem()
+    const err = validate(item)
+    if (err || !item) { setMsg(err); return }
+    setQueue((q) => [...q, item])
+    setAmount(''); setDesc(''); setMsg(''); setResults([])
+  }
+
+  const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
+  const impact = useMemo(() => {
+    const perAccount = new Map<number, number>()
+    const perBudget = new Map<number, number>()
+    let total = 0
+    for (const it of impactItems) {
+      if (it.type === 'EXPENSE') {
+        perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
+        total -= it.amount
+        if (it.parentCategoryId)
+          perBudget.set(it.parentCategoryId, (perBudget.get(it.parentCategoryId) ?? 0) + it.amount)
+      } else if (it.type === 'INCOME') {
+        perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) + it.amount)
+        total += it.amount
+      } else {
+        perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
+        if (it.toAccountId)
+          perAccount.set(it.toAccountId, (perAccount.get(it.toAccountId) ?? 0) + it.amount)
+      }
+    }
+    return { perAccount, perBudget, total }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue, amount, type, account, toAccount, category, desc, date, form])
+
+  async function postItem(it: QueueItem) {
+    return createTransaction(initData, {
+      tx_type: it.type, amount: it.amount, account_id: it.accountId,
+      to_account_id: it.toAccountId, category_id: it.categoryId,
+      description: it.description || null, tx_date: it.date,
+      idempotency_key: it.key,
+    })
+  }
+
+  async function submitSingle() {
+    const item = draftItem()
+    const err = validate(item)
+    if (err || !item) { setMsg(err); return }
+    setBusy(true); setMsg(''); setResults([])
     try {
-      const r = await createTransaction(initData, {
-        tx_type: type, amount: amt, account_id: account,
-        to_account_id: type === 'TRANSFER' ? toAccount : null,
-        category_id: type === 'TRANSFER' ? null : category,
-        description: desc || null, tx_date: date,
-        idempotency_key: keyRef.current,
-      })
+      const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
       setMsg(`✅ Tersimpan #${r.id}`)
-      keyRef.current = crypto.randomUUID().replaceAll('-', '')
+      keyRef.current = newKey()
       setAmount(''); setDesc('')
       onDone()
     } catch (e) {
@@ -51,36 +139,139 @@ export default function AddForm({ initData, accounts, onDone, initial, onSaved }
     } finally { setBusy(false) }
   }
 
+  async function saveAll() {
+    if (!queue.length) return
+    setBusy(true); setMsg(''); setResults([])
+    const done: string[] = []
+    const failed: QueueItem[] = []
+    for (const it of queue) {
+      try {
+        const r = await postItem(it)
+        done.push(`✅ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} → #${r.id}`)
+      } catch (e) {
+        failed.push(it)
+        done.push(`❌ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message : 'gagal'}`)
+      }
+    }
+    setQueue(failed)
+    setResults(done)
+    setBusy(false)
+    onDone()
+  }
+
   if (!form) return <div className="tma-state">{msg || 'Loading form…'}</div>
   if (!form.writes_enabled) return <div className="tma-state">Writes disabled</div>
+
+  const balanceAfter = balance + impact.total
   return (
-    <div className="tma-form">
+    <div className="tma-form tma-card">
+      <h2>{editing ? '✏️ Edit Transaction' : '➕ Add Transaction'}</h2>
       <div className="tma-seg">
         {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((t) => (
-          <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>
-            {t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income' : '🔁 Transfer'}
-          </button>
+          <button key={t} className={`${type === t ? 'on' : ''} seg-${t.toLowerCase()}`}
+            onClick={() => setType(t)}>{chip(t)}</button>
         ))}
       </div>
-      <label>Amount (Rp)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="50000" /></label>
+      <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idr(amt)}</span>}
+        <input inputMode="numeric" value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="50000" /></label>
       <label>{type === 'TRANSFER' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
-          {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
+          {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
         </select></label>
       {type === 'TRANSFER' ? (
         <label>To account
           <select value={toAccount} onChange={(e) => setToAccount(Number(e.target.value))}>
-            {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
+            {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
         <label>Category
           <select value={category} onChange={(e) => setCategory(Number(e.target.value))}>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.parent_category_id ? '↳ ' : ''}{c.name}</option>)}
           </select></label>
       )}
       <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="beli kopi" /></label>
-      <button className="tma-submit" disabled={busy} onClick={submit}>{busy ? 'Saving…' : '💾 Save Transaction'}</button>
+
+      {!editing && (
+        <button className="tma-secondary" disabled={busy} onClick={addToQueue}>
+          ➕ Add to queue{queue.length > 0 ? ` (${queue.length} antri)` : ''}
+        </button>
+      )}
+
+      {queue.length > 0 && (
+        <div className="tma-queue">
+          <h3>🧺 Queue ({queue.length})</h3>
+          {queue.map((it) => (
+            <div className="tma-row" key={it.localId}>
+              <span><span className={`tma-chip chip-${it.type.toLowerCase()}`}>{chip(it.type)}</span>{' '}
+                {it.description || it.categoryName || it.toAccountName || ''}
+                <br /><small className="tma-muted">{it.accountName}
+                  {it.toAccountName ? ` → ${it.toAccountName}` : ''}
+                  {it.categoryName ? ` · ${it.categoryName}` : ''} · {it.date}</small></span>
+              <span><strong>{idr(it.amount)}</strong>{' '}
+                <button className="tma-del" aria-label="Remove from queue"
+                  onClick={() => setQueue((q) => q.filter((x) => x.localId !== it.localId))}>✖️</button></span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {impactItems.length > 0 && (
+        <div className="tma-impact">
+          <h3>👀 Impact preview{queue.length > 0 ? ` — ${queue.length} transaksi` : ''}</h3>
+          <div className="tma-row">
+            <span>Total balance</span>
+            <strong>{idr(balance)} → <span className={balanceAfter < 0 ? 'tma-neg' : 'tma-pos'}>{idr(balanceAfter)}</span>
+              {' '}({signed(impact.total)})</strong>
+          </div>
+          {[...impact.perAccount.entries()].map(([accId, delta]) => {
+            const acc = accounts.find((a) => a.account_id === accId)
+            if (!acc) return null
+            const after = acc.balance_as_of + delta
+            return (
+              <div className="tma-row" key={accId}>
+                <span>🏦 {acc.name}</span>
+                <span>{idr(acc.balance_as_of)} → <strong className={after < 0 ? 'tma-neg' : ''}>{idr(after)}</strong> ({signed(delta)})</span>
+              </div>
+            )
+          })}
+          {[...impact.perBudget.entries()].map(([parentId, add]) => {
+            const b = budgetParents.find((p) => p.id === parentId)
+            if (!b) return null
+            const after = b.actual + add
+            const pct = b.ceiling > 0 ? Math.min(100, (after / b.ceiling) * 100) : 0
+            const over = b.ceiling > 0 && after > b.ceiling
+            return (
+              <div key={parentId}>
+                <div className="tma-row">
+                  <span>📊 {b.name}</span>
+                  <span>{idr(b.actual)} → <strong className={over ? 'tma-neg' : ''}>{idr(after)}</strong>
+                    {b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
+                </div>
+                {b.ceiling > 0 && (
+                  <div className="tma-bar"><div className={over ? 'over' : ''} style={{ width: `${pct}%` }} /></div>
+                )}
+                {over && <p className="tma-warn">⚠️ Budget {b.name} bakal lewat ceiling {idr(after - b.ceiling)} bro.</p>}
+              </div>
+            )
+          })}
+          {balanceAfter < 0 && <p className="tma-warn">⚠️ Total balance jadi negatif bro — yakin?</p>}
+        </div>
+      )}
+
+      <div className="tma-sticky">
+        {queue.length > 0 ? (
+          <button className="tma-submit" disabled={busy} onClick={saveAll}>
+            {busy ? 'Saving…' : `💾 Save all (${queue.length})`}
+          </button>
+        ) : (
+          <button className="tma-submit" disabled={busy} onClick={submitSingle}>
+            {busy ? 'Saving…' : editing ? '💾 Save Edit' : '💾 Save Transaction'}
+          </button>
+        )}
+      </div>
+      {results.map((r, i) => <p className="tma-muted" key={i}>{r}</p>)}
       {msg && <p className="tma-muted">{msg}</p>}
     </div>
   )
