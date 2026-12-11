@@ -1,6 +1,11 @@
 import asyncio
 
+import pytest
+
+from features.telegram import read_api
 from features.telegram.read_api import (
+    TelegramReadBaseUrlError,
+    assert_test_read_allowed,
     get_accounts,
     get_financial_position,
     get_history,
@@ -24,3 +29,27 @@ def test_test_api_read_contracts_are_typed_after_synthetic_write() -> None:
         assert set(monthly) == {"cash_flow", "funding", "classification"}
 
     asyncio.run(exercise())
+
+
+def test_read_api_rejects_non_test_base_url(monkeypatch) -> None:
+    monkeypatch.setenv("POCKET_LEDGER_TEST_API_URL", "http://127.0.0.1:8012")
+    with pytest.raises(TelegramReadBaseUrlError, match="dedicated TEST API"):
+        assert_test_read_allowed()
+
+
+def test_get_accounts_merges_current_balance(monkeypatch) -> None:
+    async def fake_get(path: str):
+        if path == "/api/v1/accounts":
+            return [{"id": 7, "name": "Cash", "opening_balance": 1000}]
+        if path.startswith("/api/v1/analytics/financial-position"):
+            return {
+                "asset_accounts": [{"account_id": 7, "balance_as_of": 750}],
+                "liability_accounts": [],
+            }
+        raise AssertionError(path)
+
+    monkeypatch.setattr(read_api, "_get", fake_get)
+    accounts = asyncio.run(get_accounts())
+    assert accounts == [
+        {"id": 7, "name": "Cash", "opening_balance": 1000, "current_balance": 750}
+    ]
