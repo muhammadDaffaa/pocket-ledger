@@ -44,7 +44,7 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
 }
 
 export type FormData = {
-  categories: { id: number; name: string; tx_type: string }[]
+  categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean }[]
   budget_period_id: number | null
   writes_enabled: boolean
 }
@@ -71,4 +71,30 @@ export async function deleteTransaction(initData: string, id: number): Promise<v
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
   if (!r.ok) throw new Error(`Delete failed: ${r.status}`)
+}
+
+async function postMiniApp(initData: string, path: string, body: unknown) {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({})) as { detail?: string }
+    throw new Error((d.detail === 'Request validation failed'
+      ? 'Cek lagi isian lu bro — nama wajib diisi, nominal harus angka di atas 0.'
+      : d.detail) ?? `Failed: ${r.status}`)
+  }
+  return r.json()
+}
+
+export function setBudgetCeiling(initData: string, categoryId: number, ceiling: number) {
+  return postMiniApp(initData, '/api/miniapp/budget-ceiling',
+    { category_id: categoryId, ceiling })
+}
+
+export function createSavingsGoal(initData: string, body: {
+  name: string; account_id: number; target_amount: number; target_date: string | null
+}) {
+  return postMiniApp(initData, '/api/miniapp/savings-goals', body)
 }

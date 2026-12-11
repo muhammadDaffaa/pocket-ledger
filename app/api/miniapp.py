@@ -310,3 +310,91 @@ def miniapp_create_account(
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": aid}
+
+
+from sqlalchemy import select
+
+from app.models.domain import BudgetChildAllocation
+from app.services.budgets import BudgetValidationError
+from app.services.planning import create_savings_goal, update_parent_spending_plan
+
+
+class MiniAppBudgetCeiling(BaseModel):
+    category_id: int
+    ceiling: int = Field(ge=0)
+
+
+class MiniAppSavingsGoal(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    account_id: int
+    target_amount: int = Field(gt=0)
+    target_date: date | None = None
+
+
+@router.post("/budget-ceiling")
+def miniapp_set_budget_ceiling(
+    payload: MiniAppBudgetCeiling,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    today = date.today()
+    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
+                                  session_factory=session_factory)
+    if not periods:
+        raise HTTPException(422, "Belum ada budget period aktif bro — buat dulu di web.")
+    period_id = periods[0]["id"]
+    # Preserve existing subcategory allocations: the service requires an
+    # amount for every active child, so pass current values through.
+    with session_factory() as db:
+        child_ids = db.scalars(
+            select(Category.id).where(
+                Category.parent_category_id == payload.category_id,
+                Category.active.is_(True),
+                Category.tx_type == CategoryType.EXPENSE,
+            )
+        ).all()
+        existing = dict(db.execute(
+            select(BudgetChildAllocation.child_category_id,
+                   BudgetChildAllocation.planned_amount)
+            .where(BudgetChildAllocation.budget_period_id == period_id)
+        ).all()) if child_ids else {}
+    child_amounts = {cid: existing.get(cid, 0) for cid in child_ids}
+    allocated = sum(child_amounts.values())
+    if allocated > payload.ceiling:
+        raise HTTPException(
+            422,
+            f"Ceiling lebih kecil dari alokasi subcategory yang sudah ada "
+            f"(Rp{allocated:,}). Naikkan ceiling-nya atau atur ulang di web bro."
+            .replace(",", "."))
+    try:
+        update_parent_spending_plan(
+            period_id, payload.category_id,
+            parent_ceiling=payload.ceiling, child_amounts=child_amounts,
+            session_factory=session_factory)
+    except BudgetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"category_id": payload.category_id, "ceiling": payload.ceiling,
+            "budget_period_id": period_id}
+
+
+@router.post("/savings-goals", status_code=201)
+def miniapp_create_savings_goal(
+    payload: MiniAppSavingsGoal,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    if payload.target_date is not None and payload.target_date < date.today():
+        raise HTTPException(422, "Target date sudah lewat bro — pilih tanggal ke depan.")
+    try:
+        goal_id = create_savings_goal(
+            name=payload.name.strip(), account_id=payload.account_id,
+            target_amount=payload.target_amount,
+            target_date=payload.target_date,
+            session_factory=session_factory)
+    except SettingsValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": goal_id}
