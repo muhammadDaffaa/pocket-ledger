@@ -1680,3 +1680,11 @@ the stale branch demonstrably runs in fixtures.
 - Frontend: balance/accounts/recent activity, telegram-web-app.js, vite base /miniapp/, dist served by TEST API 8013.
 - Verified: signed initData summary 200 (Rp1.487.500, 5 tx), no-auth 401, /miniapp/ 200, security+telegram tests 131 passed, DEV/Production DB hashes unchanged, health 8002/8012/8013 200. DEV process not restarted (still pre-MiniApp code).
 - BLOCKED: Funnel not enabled on tailnet; Alex must enable via Tailscale admin link, then `tailscale funnel --bg 8013` + BotFather menu button.
+
+## 2026-12-11 Mini App Fase 1-3 + wizard fix
+- Fase 1 read parity (budget/monthly/goals) commit 6d92c82; 500 fix cycle_count 9767e68 (lesson: signed end-to-end validation before commit/report).
+- Fase 2 write parity 8bd3c13: POST /api/miniapp/transactions + form-data, idempotency verified double-submit single tx; writes flag enabled on TEST API only via systemd override.
+- Fase 2b delete ff9d8b0: DELETE endpoint + UI; fixed FK bug deleting idempotency records with transaction.
+- Fase 3 settings eb684ed: add category/account endpoints + UI; signed create category verified.
+- Wizard review keyboard text-button bug fixed 96cbbd6/43726c3 (Confirm disabled callback).
+- Alex target: Production go-live 25 Dec 2026, web kept. Open: UAT Mini App writes, Fase 4 bridge (master data waiting Alex), backup off-device, edit tx, actor assertion, multi-user.
