@@ -84,7 +84,7 @@ def wizard_review_keyboard(confirm_enabled: bool = False) -> InlineKeyboardMarku
     confirm_button = (
         InlineKeyboardButton("✅ Confirm", callback_data="wizard:confirm")
         if confirm_enabled
-        else InlineKeyboardButton("🔒 Confirm (disabled)", callback_data=None)
+        else InlineKeyboardButton("🔒 Confirm (disabled)", callback_data="wizard:confirm")
     )
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✏️ Edit", callback_data="wizard:edit")],
