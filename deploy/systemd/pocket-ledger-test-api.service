@@ -1,0 +1,18 @@
+[Unit]
+Description=Pocket Ledger Telegram TEST API (loopback 8013)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/raspi/pocket-ledger
+EnvironmentFile=/home/raspi/pocket-ledger/features/telegram/telegram-test.env
+ExecStart=/home/raspi/pocket-ledger/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8013
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+StandardOutput=append:/home/raspi/pocket-ledger-test-api.log
+StandardError=append:/home/raspi/pocket-ledger-test-api.log
+
+[Install]
+WantedBy=default.target
