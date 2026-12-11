@@ -53,13 +53,15 @@ export default function App() {
             ))}
             <h2>🧾 Recent Activity</h2>
             {data.recent.map((tx) => {
-              const delta = tx.movements.reduce((s, m) => s + m.balance_delta, 0)
+              const delta = tx.tx_type === 'TRANSFER'
+                ? Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
+                : tx.movements.reduce((s, m) => s + m.balance_delta, 0)
               const icon = tx.tx_type === 'INCOME' ? '🟢' : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'
               return (
                 <div className="tma-row" key={tx.id}>
                   <span>{icon} #{tx.id} {tx.description ?? tx.tx_type}<br />
                     <small className="tma-muted">{tx.tx_date}</small></span>
-                  <strong>{tx.tx_type === 'TRANSFER' ? idr(Math.abs(delta)) : idr(delta)}</strong>
+                  <strong>{idr(delta)}</strong>
                 </div>
               )
             })}
