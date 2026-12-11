@@ -2,7 +2,7 @@ from datetime import date
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -44,6 +44,7 @@ from app.services.transactions import (
     BatchOperation,
     ItemInput,
     PaymentInput,
+    IdempotencyConflictError,
     TransactionValidationError,
     create_expense,
     create_income,
@@ -749,9 +750,12 @@ def api_v1_edit_transaction(
 @router.post("/transactions/expenses", tags=["Transactions"], status_code=201)
 def api_v1_create_expense(
     payload: ExpensePayload,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    transaction_id = create_expense(
+    try:
+        transaction_id = create_expense(
+        idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
         budget_period_id=payload.budget_period_id,
         items=_with_expense_parent_ids(payload.items, session_factory),
@@ -759,16 +763,21 @@ def api_v1_create_expense(
         counterparty=payload.counterparty,
         description=payload.description,
         session_factory=session_factory,
-    )
+        )
+    except IdempotencyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"id": transaction_id}
 
 
 @router.post("/transactions/income", tags=["Transactions"], status_code=201)
 def api_v1_create_income(
     payload: IncomePayload,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    transaction_id = create_income(
+    try:
+        transaction_id = create_income(
+        idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
         destination_account_id=payload.destination_account_id,
         received_amount=payload.received_amount,
@@ -776,23 +785,30 @@ def api_v1_create_income(
         counterparty=payload.counterparty,
         description=payload.description,
         session_factory=session_factory,
-    )
+        )
+    except IdempotencyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"id": transaction_id}
 
 
 @router.post("/transactions/transfers", tags=["Transactions"], status_code=201)
 def api_v1_create_transfer(
     payload: TransferPayload,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    transaction_id = create_transfer(
+    try:
+        transaction_id = create_transfer(
+        idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
         source_account_id=payload.source_account_id,
         destination_account_id=payload.destination_account_id,
         amount=payload.amount,
         description=payload.description,
         session_factory=session_factory,
-    )
+        )
+    except IdempotencyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"id": transaction_id}
 
 

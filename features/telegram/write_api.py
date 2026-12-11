@@ -31,13 +31,17 @@ def assert_test_write_allowed() -> None:
         raise TestWriteBaseUrlError("Writes must use the dedicated TEST API")
 
 
-async def post_json(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+async def post_json(path: str, payload: dict[str, Any],
+                    idempotency_key: str | None = None) -> dict[str, Any]:
     assert_test_write_allowed()
     async with httpx.AsyncClient(
         base_url=TEST_API_BASE_URL,
         timeout=10.0,
     ) as client:
-        response = await client.post(path, json=payload, headers=service_auth_headers())
+        headers = service_auth_headers()
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+        response = await client.post(path, json=payload, headers=headers)
         response.raise_for_status()
         body = response.json()
         return body if isinstance(body, dict) else {}
@@ -45,6 +49,7 @@ async def post_json(path: str, payload: dict[str, Any]) -> dict[str, Any]:
 
 async def create_test_expense(
     *,
+    idempotency_key: str | None = None,
     tx_date: str,
     budget_period_id: int,
     item_category_id: int,
@@ -72,11 +77,13 @@ async def create_test_expense(
             ],
             "description": description,
         },
+        idempotency_key=idempotency_key,
     )
 
 
 async def create_test_income(
     *,
+    idempotency_key: str | None = None,
     tx_date: str,
     destination_account_id: int,
     received_amount: int,
@@ -98,11 +105,13 @@ async def create_test_income(
             ],
             "description": description,
         },
+        idempotency_key=idempotency_key,
     )
 
 
 async def create_test_transfer(
     *,
+    idempotency_key: str | None = None,
     tx_date: str,
     source_account_id: int,
     destination_account_id: int,
@@ -118,6 +127,7 @@ async def create_test_transfer(
             "amount": amount,
             "description": description,
         },
+        idempotency_key=idempotency_key,
     )
 
 
@@ -132,7 +142,7 @@ class TestWriteIdempotency:
     ) -> dict[str, Any]:
         if confirmation_key in self._results:
             return self._results[confirmation_key]
-        result = await create_test_expense(**expense)
+        result = await create_test_expense(idempotency_key=confirmation_key, **expense)
         self._results[confirmation_key] = result
         return result
 
@@ -143,7 +153,7 @@ class TestWriteIdempotency:
     ) -> dict[str, Any]:
         if confirmation_key in self._results:
             return self._results[confirmation_key]
-        result = await create_test_income(**income)
+        result = await create_test_income(idempotency_key=confirmation_key, **income)
         self._results[confirmation_key] = result
         return result
 
@@ -154,6 +164,6 @@ class TestWriteIdempotency:
     ) -> dict[str, Any]:
         if confirmation_key in self._results:
             return self._results[confirmation_key]
-        result = await create_test_transfer(**transfer)
+        result = await create_test_transfer(idempotency_key=confirmation_key, **transfer)
         self._results[confirmation_key] = result
         return result
