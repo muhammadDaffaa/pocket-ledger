@@ -1495,3 +1495,37 @@ the stale branch demonstrably runs in fixtures.
   process environ writes `=0`, health 8013/8012/8002 = 200.
 - Rollback: revert commit; runtime config stays `=0` unless a
   controlled UAT explicitly enables it for one process.
+
+## TG-SPRINT-01 Batch 3 - S2-C Trusted Actor Attribution
+
+**Date:** 11 Dec 2026.
+
+### Impact assessment
+
+- `audit_events` already has `actor`, `source`, and
+  `correlation_id` columns: **no schema change, no migration**.
+- Middleware already authenticates the principal server-side and
+  rejects client-supplied `X-Actor`. Financial service semantics
+  unchanged; DEV/Production enforcement unchanged (no principal
+  context there, attribution stays `UNKNOWN`).
+
+### Implementation
+
+- New `app/security/context.py`: context-variable principal,
+  `audit_actor()` / `audit_correlation_id()` helpers.
+- TEST middleware sets/resets the trusted principal around the
+  downstream app call.
+- Audit creation in transaction/functional services now records
+  actor = principal subject and correlation ID from context;
+  existing `source` values retained.
+
+### Validation evidence
+
+- EV-S2C-01: new isolated tests (UNKNOWN without principal;
+  subject + correlation with principal; context reset) plus auth
+  foundation, TEST financial auth, and transaction suites:
+  111 passed.
+- EV-S2C-02: TEST API restarted to load S2-C code; health 200,
+  unauthenticated accounts 401, viewer accounts 200, database
+  hashes unchanged. No financial write performed.
+- Rollback: revert this commit and restart TEST API only.

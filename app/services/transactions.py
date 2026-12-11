@@ -1,3 +1,4 @@
+from app.security.context import audit_actor, audit_correlation_id
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -134,7 +135,8 @@ def _record_audit_event(
         AuditEvent(
             operation=operation,
             source=source,
-            actor="UNKNOWN",
+            actor=audit_actor(),
+            correlation_id=audit_correlation_id(),
             entity_type="Transaction",
             entity_id=transaction_id,
             related_transaction_id=transaction_id,
@@ -1590,7 +1592,8 @@ def _detach_and_audit_delete(
         AuditEvent(
             operation="TRANSACTION_DELETE",
             source="WEB",
-            actor="UNKNOWN",
+            actor=audit_actor(),
+            correlation_id=audit_correlation_id(),
             entity_type="Transaction",
             entity_id=payload.get("transaction_id"),
             reason=f"deletion_mode={mode.value}",
