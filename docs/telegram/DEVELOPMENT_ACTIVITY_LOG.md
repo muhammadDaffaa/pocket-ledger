@@ -1688,3 +1688,8 @@ the stale branch demonstrably runs in fixtures.
 - Fase 3 settings eb684ed: add category/account endpoints + UI; signed create category verified.
 - Wizard review keyboard text-button bug fixed 96cbbd6/43726c3 (Confirm disabled callback).
 - Alex target: Production go-live 25 Dec 2026, web kept. Open: UAT Mini App writes, Fase 4 bridge (master data waiting Alex), backup off-device, edit tx, actor assertion, multi-user.
+
+## 2026-12-11 Production master data wipe + cleanup
+- Alex decision: clear all Production master/data to zero instead of seeding list. Fresh backup pocket_ledger-prod-20261211-165212.db (integrity ok) before wipe; 123 rows deleted across all tables except alembic_version (c84a1f2d3b4e kept), integrity ok, accounts API [], health 8002/8012/8013 200.
+- Cleanup: removed restore-test/, .pytest_cache, __pycache__ (regenerable). Kept node_modules (frontend 202M + telegram 110M, regenerable via npm ci but needed for builds), frontend/ React candidate (served /ui-shell), root package.json/assets (Tailwind build for web UI).
+- Bot Production: recommendation separate prod bot token, keep dev bot for TEST.
