@@ -1657,3 +1657,19 @@ the stale branch demonstrably runs in fixtures.
   Labels, routing, authorization, and financial logic unchanged.
 - Telegram suite green after assertion updates; bot restarted via
   systemd writes `=0`; health 200.
+
+## Production Gate 1 - Backup
+
+**Date:** 11 Dec 2026.
+
+- `scripts/backup_production.py`: SQLite online backup API from
+  Production DB to `~/pocket-ledger-backups/` (dir 700, file 600),
+  integrity check, retention newest 14.
+- User systemd `pocket-ledger-backup.timer` enabled, daily 02:30
+  WIB + randomized delay, Persistent=true.
+- EV-GATE1-01: first scheduled-path backup created
+  `pocket_ledger-prod-20261211-143753.db`; restore test to /tmp
+  passed integrity ok and table counts matched Production
+  (15 tables); health 8002/8012/8013 = 200.
+- Next run shown by systemd timer list. Off-device copy remains
+  an open improvement (backups currently on same Pi/SD card).
