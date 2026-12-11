@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteTransaction, getMiniAppSummary, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -38,6 +38,8 @@ export default function App() {
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [ceilingMsg, setCeilingMsg] = useState('')
+  const [expandedParent, setExpandedParent] = useState<number | null>(null)
+  const [allocEdit, setAllocEdit] = useState<Record<number, string>>({})
   const [cycleType, setCycleType] = useState('CALENDAR_MONTH')
   const [anchor, setAnchor] = useState('25')
   const [overall, setOverall] = useState('')
@@ -91,6 +93,27 @@ export default function App() {
     }
   }
 
+  function toggleParent(b: NonNullable<MiniAppSummary['budget']>['parents'][number]) {
+    if (expandedParent === b.id) { setExpandedParent(null); setCeilingEdit(null); return }
+    setExpandedParent(b.id)
+    setCeilingEdit({ id: b.id, value: b.ceiling ? String(b.ceiling) : '' })
+    setAllocEdit(Object.fromEntries(
+      (b.children ?? []).map((c) => [c.id, c.allocated ? String(c.allocated) : ''])))
+  }
+
+  async function saveAllocations(parentId: number) {
+    const allocations = Object.fromEntries(
+      Object.entries(allocEdit).map(([k, v]) =>
+        [Number(k), Number(String(v).replace(/\D/g, '')) || 0]))
+    try {
+      await setBudgetAllocations(initData, parentId, allocations)
+      setCeilingMsg('✅ Alokasi subcategory tersimpan')
+      load(initData)
+    } catch (e) {
+      setCeilingMsg(e instanceof Error ? e.message : 'Gagal simpan alokasi')
+    }
+  }
+
   const liabilities = (data?.position.liability_accounts ?? []).filter((l) => l.active !== false)
 
   const goalsCard = data && data.goals.length > 0 && (
@@ -129,9 +152,15 @@ export default function App() {
               <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
                 <p className="tma-hero-hi">Halo {data.user.first_name} 👋 · Available Balance</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
+                {data.position.asset_accounts.some((a) => a.reserved) && (
+                  <p className="tma-hero-hi tma-hero-sub">tidak termasuk tabungan reserved{' '}
+                    {idr(data.position.asset_accounts.filter((a) => a.reserved)
+                      .reduce((sum, a) => sum + a.balance_as_of, 0))} 🔒</p>)}
                 <p className="tma-hero-hi">🧭 Net worth (aset − liabilitas): <strong>{idr(data.position.tracked_net_worth)}</strong>
-                  {data.position.tracked_net_worth < 0
+                  {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
                     ? <span className="tma-hero-warn"> · ⚠️ utang lebih besar dari aset bro — fokus lunasi!</span>
+                    : data.position.tracked_net_worth < 0
+                      ? <span className="tma-hero-warn"> · ⚠️ ada akun aset minus bro — cek transaksinya</span>
                     : data.position.tracked_liabilities > 0
                       ? <span className="tma-hero-debt-text"> · utang {idr(data.position.tracked_liabilities)}</span>
                       : ' · bebas utang 🎉'}</p>
@@ -300,35 +329,60 @@ export default function App() {
               {data.budget ? (
                 <div className="tma-card">
                   <h2 className="tma-card-title">📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
-                  <p className="tma-muted tma-hint">Tap ✏️ buat set/edit ceiling kategori bro.</p>
+                  <p className="tma-muted tma-hint">Tap kategori buat edit ceiling + alokasi subcategory bro.</p>
                   {data.budget.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
                     const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
                     return (
                       <div key={b.id} className="tma-grid-block">
                         <div className="tma-budget-row">
-                          <span className="tma-name">{b.name}</span>
+                          <button className="tma-name tma-name-btn" aria-expanded={expandedParent === b.id}
+                            onClick={() => toggleParent(b)}>
+                            {expandedParent === b.id ? '▾ ' : '▸ '}{b.name}
+                            {(b.children?.length ?? 0) > 0 &&
+                              <small className="tma-muted"> · {b.children!.length} sub</small>}
+                          </button>
                           <strong className={`tma-amt ${over ? 'tma-neg' : ''}`}>
                             {idr(b.actual)}
                             <span className="tma-muted">{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
                           </strong>
-                          <button className="tma-del" aria-label={`Edit ceiling ${b.name}`}
-                            onClick={() => setCeilingEdit(
-                              ceilingEdit?.id === b.id ? null
-                                : { id: b.id, value: b.ceiling ? String(b.ceiling) : '' })}>✏️</button>
+                          <button className="tma-del" aria-label={`Edit budget ${b.name}`}
+                            onClick={() => toggleParent(b)}>✏️</button>
                         </div>
                         {b.ceiling > 0 && (
                           <div className="tma-bar">
                             <div className={over ? 'over' : ''} style={{ width: `${pct}%` }} />
                           </div>
                         )}
-                        {ceilingEdit?.id === b.id && (
+                        {(b.children?.length ?? 0) > 0 && (
+                          <p className="tma-muted tma-hint">
+                            🧮 Teralokasi ke subcategory {idr(b.allocated ?? 0)}
+                            {b.ceiling > 0 && <> · belum teralokasi{' '}
+                              <strong className={(b.unallocated ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
+                                {idr(b.unallocated ?? 0)}</strong></>}
+                          </p>)}
+                        {expandedParent === b.id && ceilingEdit?.id === b.id && (
                           <div className="tma-ceiling-edit">
                             <label>Ceiling {b.name} (Rp, 0 = hapus)
                               <input inputMode="numeric" value={ceilingEdit.value}
                                 onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
                                 placeholder="500000" /></label>
                             <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
+                            {(b.children?.length ?? 0) === 0 ? (
+                              <p className="tma-muted tma-hint">Belum ada subcategory bro — tambah di ⚙️ Settings, pilih parent {b.name}.</p>
+                            ) : (<>
+                              <p className="tma-muted tma-hint">Alokasi per subcategory (total nggak boleh lewat ceiling):</p>
+                              {b.children!.map((c) => (
+                                <label key={c.id}>↳ {c.name}
+                                  {c.actual > 0 && <small className="tma-muted"> · terpakai {idr(c.actual)}</small>}
+                                  <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
+                                    onChange={(e) => setAllocEdit((a) => ({
+                                      ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
+                                    placeholder="0" /></label>
+                              ))}
+                              <button className="tma-submit" onClick={() => saveAllocations(b.id)}>
+                                💾 Save Alokasi Subcategory</button>
+                            </>)}
                           </div>
                         )}
                       </div>

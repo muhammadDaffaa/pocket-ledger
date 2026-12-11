@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { createSavingsGoal, type MiniAppSummary } from './api'
+import { useEffect, useState } from 'react'
+import { createSavingsGoal, getFormData, type FormData, type MiniAppSummary } from './api'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -21,6 +21,14 @@ export default function Settings({ initData, accounts, onDone }: {
 }) {
   const [catName, setCatName] = useState('')
   const [catType, setCatType] = useState('EXPENSE')
+  const [catParent, setCatParent] = useState(0)
+  const [allCats, setAllCats] = useState<FormData['categories']>([])
+  const [catRefresh, setCatRefresh] = useState(0)
+  useEffect(() => {
+    getFormData(initData).then((d) => setAllCats(d.categories)).catch(() => {})
+  }, [initData, catRefresh])
+  const expenseParents = allCats.filter(
+    (c) => c.tx_type === 'EXPENSE' && !c.parent_category_id && c.active !== false)
   const [accName, setAccName] = useState('')
   const [accKind, setAccKind] = useState('ASSET')
   const [accSubtype, setAccSubtype] = useState('CASH')
@@ -33,8 +41,11 @@ export default function Settings({ initData, accounts, onDone }: {
 
   async function addCategory() {
     try {
-      await post(initData, '/api/miniapp/categories', { name: catName, tx_type: catType })
-      setMsg(`✅ Category ${catName} ditambah`); setCatName(''); onDone()
+      await post(initData, '/api/miniapp/categories', {
+        name: catName, tx_type: catType,
+        parent_category_id: catType === 'EXPENSE' && catParent ? catParent : null,
+      })
+      setMsg(`✅ Category ${catName} ditambah`); setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Gagal') }
   }
   async function addAccount() {
@@ -66,9 +77,15 @@ export default function Settings({ initData, accounts, onDone }: {
       <label>New category
         <input value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="Transport" /></label>
       <label>Type
-        <select value={catType} onChange={(e) => setCatType(e.target.value)}>
+        <select value={catType} onChange={(e) => { setCatType(e.target.value); setCatParent(0) }}>
           <option value="EXPENSE">🔴 Expense</option><option value="INCOME">🟢 Income</option>
         </select></label>
+      {catType === 'EXPENSE' && (
+        <label>Parent category (optional, buat subcategory)
+          <select value={catParent} onChange={(e) => setCatParent(Number(e.target.value))}>
+            <option value={0}>— kategori utama —</option>
+            {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>)}
       <button className="tma-submit" onClick={addCategory}>➕ Add Category</button>
       <label>New account
         <input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder={accKind === 'LIABILITY' ? 'Kartu kredit BCA' : 'BCA'} /></label>

@@ -94,6 +94,7 @@ def miniapp_summary(
                                       session_factory=session_factory)}
         goals = list_savings_goals(periods[0]["id"],
                                    session_factory=session_factory)
+        _enrich_budget_children(budget, periods[0]["id"], session_factory)
     from app.models.domain import BudgetConfig as _BC
     with session_factory() as _db:
         _cfg = _db.get(_BC, 1)
@@ -115,6 +116,44 @@ def miniapp_summary(
             for tx in history
         ],
     }
+
+
+def _enrich_budget_children(budget: dict, period_id: int, session_factory) -> None:
+    """Attach subcategory rows (allocation + actual) to each budget parent."""
+    from sqlalchemy import func, select
+
+    from app.models.domain import (
+        BudgetChildAllocation, Category, CategoryType, Transaction,
+        TransactionItem, TransactionType,
+    )
+    with session_factory() as db:
+        allocations = dict(db.execute(
+            select(BudgetChildAllocation.child_category_id,
+                   BudgetChildAllocation.planned_amount)
+            .where(BudgetChildAllocation.budget_period_id == period_id)
+        ).all())
+        actuals = dict(db.execute(
+            select(TransactionItem.category_id,
+                   func.coalesce(func.sum(TransactionItem.amount), 0))
+            .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+            .where(Transaction.tx_type == TransactionType.EXPENSE,
+                   Transaction.budget_period_id == period_id)
+            .group_by(TransactionItem.category_id)
+        ).all())
+        for parent in budget.get("parents", []):
+            children = db.scalars(
+                select(Category).where(
+                    Category.parent_category_id == parent["id"],
+                    Category.tx_type == CategoryType.EXPENSE,
+                    Category.active.is_(True),
+                ).order_by(Category.name, Category.id)
+            ).all()
+            parent["children"] = [
+                {"id": c.id, "name": c.name,
+                 "allocated": allocations.get(c.id, 0),
+                 "actual": int(actuals.get(c.id, 0) or 0)}
+                for c in children
+            ]
 
 
 import os
@@ -284,6 +323,7 @@ from app.services.settings import (
 class MiniAppCategory(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     tx_type: Literal["EXPENSE", "INCOME"]
+    parent_category_id: int | None = None
 
 
 ASSET_SUBTYPES = {"CASH", "CHECKING", "SAVINGS", "EWALLET", "BANK",
@@ -314,6 +354,7 @@ def miniapp_create_category(
     try:
         cid = create_category(name=payload.name.strip(),
                               tx_type=CategoryType(payload.tx_type),
+                              parent_category_id=payload.parent_category_id,
                               session_factory=session_factory)
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -409,6 +450,82 @@ def miniapp_set_budget_ceiling(
     except BudgetValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"category_id": payload.category_id, "ceiling": payload.ceiling,
+            "budget_period_id": period_id}
+
+
+class MiniAppBudgetAllocations(BaseModel):
+    category_id: int
+    allocations: dict[str, int]
+
+
+@router.post("/budget-allocations")
+def miniapp_set_budget_allocations(
+    payload: MiniAppBudgetAllocations,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    today = date.today()
+    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
+                                  session_factory=session_factory)
+    if not periods:
+        raise HTTPException(422, "Belum ada budget period aktif bro — buat dulu cycle-nya.")
+    period_id = periods[0]["id"]
+    from app.models.domain import BudgetCategoryLimit
+    with session_factory() as db:
+        parent = db.get(Category, payload.category_id)
+        if (parent is None or not parent.active
+                or parent.parent_category_id is not None
+                or parent.tx_type != CategoryType.EXPENSE):
+            raise HTTPException(422, "Kategori parent expense-nya nggak valid bro.")
+        child_ids = db.scalars(
+            select(Category.id).where(
+                Category.parent_category_id == payload.category_id,
+                Category.active.is_(True),
+                Category.tx_type == CategoryType.EXPENSE,
+            )
+        ).all()
+        existing = dict(db.execute(
+            select(BudgetChildAllocation.child_category_id,
+                   BudgetChildAllocation.planned_amount)
+            .where(BudgetChildAllocation.budget_period_id == period_id)
+        ).all()) if child_ids else {}
+        ceiling_row = db.scalar(
+            select(BudgetCategoryLimit.amount_limit).where(
+                BudgetCategoryLimit.budget_period_id == period_id,
+                BudgetCategoryLimit.category_id == payload.category_id,
+            )
+        )
+    ceiling = ceiling_row or 0
+    try:
+        requested = {int(k): int(v) for k, v in payload.allocations.items()}
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Alokasi harus angka bro.")
+    unknown = set(requested) - set(child_ids)
+    if unknown:
+        raise HTTPException(422, "Ada subcategory yang bukan anak kategori ini bro.")
+    if any(v < 0 for v in requested.values()):
+        raise HTTPException(422, "Alokasi nggak boleh negatif bro.")
+    # Service requires every active child; fill gaps with current values.
+    child_amounts = {cid: requested.get(cid, existing.get(cid, 0))
+                     for cid in child_ids}
+    total = sum(child_amounts.values())
+    if total > ceiling:
+        raise HTTPException(
+            422,
+            f"Total alokasi subcategory Rp{total:,} lewat ceiling "
+            f"{parent.name} Rp{ceiling:,} bro — naikkan ceiling atau "
+            f"kurangi alokasinya.".replace(",", "."))
+    try:
+        update_parent_spending_plan(
+            period_id, payload.category_id,
+            parent_ceiling=ceiling, child_amounts=child_amounts,
+            session_factory=session_factory)
+    except BudgetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"category_id": payload.category_id, "ceiling": ceiling,
+            "allocated": total, "unallocated": ceiling - total,
             "budget_period_id": period_id}
 
 

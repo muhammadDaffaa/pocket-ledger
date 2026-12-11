@@ -22,14 +22,17 @@ export type MiniAppSummary = {
     tracked_assets: number
     tracked_liabilities: number
     tracked_net_worth: number
-    asset_accounts: { account_id: number; name: string; balance_as_of: number }[]
+    asset_accounts: { account_id: number; name: string; balance_as_of: number; reserved?: boolean }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
                           balance_as_of: number; active?: boolean }[]
   }
   budget: {
     period: { start_date: string; end_date: string; overall_limit: number }
     parents: { id: number; name: string; ceiling: number; actual: number;
-               remaining: number; utilization: number | null }[]
+               remaining: number; utilization: number | null
+               allocated?: number; unallocated?: number
+               children?: { id: number; name: string; allocated: number;
+                            actual: number }[] }[]
   } | null
   budget_config: { cycle_type: string; payday_anchor: number | null } | null
   goals: { id: number; name: string; target_amount?: number;
@@ -116,4 +119,10 @@ export function setOverallLimit(initData: string, overallLimit: number) {
 }
 export function createBudgetPeriod(initData: string, action: 'current' | 'next') {
   return postMiniApp(initData, '/api/miniapp/budget-period', { action })
+}
+
+export function setBudgetAllocations(initData: string, categoryId: number,
+                                     allocations: Record<number, number>) {
+  return postMiniApp(initData, '/api/miniapp/budget-allocations',
+    { category_id: categoryId, allocations })
 }
