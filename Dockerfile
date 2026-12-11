@@ -11,6 +11,7 @@ RUN python -m pip install --no-cache-dir -r requirements.lock.txt
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./
+COPY features/telegram/dist ./features/telegram/dist
 
 RUN mkdir -p /data
 

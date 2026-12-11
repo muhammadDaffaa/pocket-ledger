@@ -8,5 +8,6 @@ services:
       DATABASE_URL: sqlite:////data/pocket_ledger.db
     volumes:
       - ./production-data:/data
+      - ./.env.telegram.local:/app/.env.telegram.local:ro
     ports:
       - "127.0.0.1:8002:8000"
