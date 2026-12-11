@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,8 +11,8 @@ from telegram import Update
 ACCESS_DENIED_TEXT = "Access denied."
 
 
-def load_allowed_user_ids(env_file: str | Path = ".env.telegram.local") -> set[int]:
-    path = Path(env_file)
+def load_allowed_user_ids(env_file: str | Path | None = None) -> set[int]:
+    path = Path(env_file or os.getenv("POCKET_LEDGER_BOT_ENV_FILE", ".env.telegram.local"))
     if not path.is_file():
         return set()
 

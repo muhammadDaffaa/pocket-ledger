@@ -30,7 +30,8 @@ from features.telegram.menu import (
 LOG = logging.getLogger("pocket-ledger.telegram")
 
 
-def load_bot_token(env_file: str | Path = ".env.telegram.local") -> str:
+def load_bot_token(env_file: str | Path | None = None) -> str:
+    env_file = env_file or os.getenv("POCKET_LEDGER_BOT_ENV_FILE", ".env.telegram.local")
     path = Path(env_file)
     if not path.is_file():
         raise RuntimeError("Telegram bot environment file is missing")
@@ -139,7 +140,7 @@ def build_application(token: str) -> Application:
 
 
 def configure_logging() -> None:
-    load_dotenv(".env.telegram.local", override=False)
+    load_dotenv(os.getenv("POCKET_LEDGER_BOT_ENV_FILE", ".env.telegram.local"), override=False)
     logging.basicConfig(
         level=os.getenv("POCKET_LEDGER_BOT_LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",

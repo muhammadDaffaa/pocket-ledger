@@ -10,6 +10,14 @@ from features.telegram.service_auth import service_auth_headers
 
 
 TEST_API_BASE_URL = "http://127.0.0.1:8013"
+ALLOWED_API_BASE_URLS = {TEST_API_BASE_URL, "http://127.0.0.1:8002"}
+
+
+def api_base_url() -> str:
+    url = os.getenv("POCKET_LEDGER_API_URL", TEST_API_BASE_URL)
+    if url not in ALLOWED_API_BASE_URLS:
+        raise TelegramReadBaseUrlError("API URL must be TEST :8013 or Production :8002")
+    return url
 
 
 class TelegramReadBaseUrlError(RuntimeError):
@@ -17,14 +25,13 @@ class TelegramReadBaseUrlError(RuntimeError):
 
 
 def assert_test_read_allowed() -> None:
-    if os.getenv("POCKET_LEDGER_TEST_API_URL", TEST_API_BASE_URL) != TEST_API_BASE_URL:
-        raise TelegramReadBaseUrlError("Reads must use the dedicated TEST API")
+    api_base_url()
 
 
 async def _get(path: str) -> Any:
     assert_test_read_allowed()
     async with httpx.AsyncClient(
-        base_url=TEST_API_BASE_URL,
+        base_url=api_base_url(),
         timeout=5.0,
     ) as client:
         response = await client.get(path, headers=service_auth_headers())
