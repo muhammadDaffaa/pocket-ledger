@@ -97,3 +97,117 @@ def miniapp_summary(
         "monthly": monthly.get("buckets", []),
         "recent": [{k: v for k, v in tx.items() if k != "edit_token"} for tx in history],
     }
+
+
+import os
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.models.domain import Category
+from app.services.catalog import list_categories
+from app.services.transactions import (
+    IdempotencyConflictError,
+    ItemInput,
+    PaymentInput,
+    TransactionValidationError,
+    create_expense,
+    create_income,
+    create_transfer,
+)
+
+
+class MiniAppTransaction(BaseModel):
+    tx_type: Literal["EXPENSE", "INCOME", "TRANSFER"]
+    amount: int = Field(gt=0)
+    account_id: int
+    to_account_id: int | None = None
+    category_id: int | None = None
+    description: str | None = None
+    tx_date: date | None = None
+    idempotency_key: str = Field(min_length=16, max_length=128)
+
+
+def _authorize(init_data: str) -> dict:
+    token, allowed = _bot_config()
+    if not token:
+        raise HTTPException(503, "Mini App not configured")
+    user = validate_init_data(init_data, token)
+    if user.get("id") not in allowed:
+        raise HTTPException(403, "Access denied")
+    return user
+
+
+@router.get("/form-data")
+def miniapp_form_data(
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    today = date.today()
+    periods = list_budget_periods(start_date=today, end_date=today, limit=1,
+                                  session_factory=session_factory)
+    return {
+        "categories": list_categories(session_factory=session_factory),
+        "budget_period_id": periods[0]["id"] if periods else None,
+        "writes_enabled": os.getenv(
+            "POCKET_LEDGER_MINIAPP_WRITES_ENABLED", "0") == "1",
+    }
+
+
+@router.post("/transactions", status_code=201)
+def miniapp_create_transaction(
+    payload: MiniAppTransaction,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    if os.getenv("POCKET_LEDGER_MINIAPP_WRITES_ENABLED", "0") != "1":
+        raise HTTPException(403, "Mini App writes are disabled")
+    tx_date = payload.tx_date or date.today()
+    desc = (payload.description or "").strip() or None
+    try:
+        if payload.tx_type == "TRANSFER":
+            if not payload.to_account_id or payload.to_account_id == payload.account_id:
+                raise HTTPException(422, "Choose a different destination account")
+            tx_id = create_transfer(
+                idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                source_account_id=payload.account_id,
+                destination_account_id=payload.to_account_id,
+                amount=payload.amount, description=desc,
+                session_factory=session_factory)
+        elif payload.tx_type == "INCOME":
+            if not payload.category_id:
+                raise HTTPException(422, "Choose a category")
+            tx_id = create_income(
+                idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                destination_account_id=payload.account_id,
+                received_amount=payload.amount,
+                items=[ItemInput(category_id=payload.category_id,
+                                 amount=payload.amount, description=desc)],
+                description=desc, session_factory=session_factory)
+        else:
+            if not payload.category_id:
+                raise HTTPException(422, "Choose a category")
+            periods = list_budget_periods(
+                start_date=tx_date, end_date=tx_date, limit=1,
+                session_factory=session_factory)
+            if not periods:
+                raise HTTPException(422, "No budget period for this date")
+            with session_factory() as db:
+                category = db.get(Category, payload.category_id)
+                parent_id = category.parent_category_id if category else None
+            tx_id = create_expense(
+                idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                budget_period_id=periods[0]["id"],
+                items=[ItemInput(category_id=payload.category_id,
+                                 amount=payload.amount, description=desc,
+                                 parent_category_id=parent_id)],
+                payments=[PaymentInput(account_id=payload.account_id,
+                                       amount=payload.amount)],
+                description=desc, session_factory=session_factory)
+    except IdempotencyConflictError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except TransactionValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": tx_id}

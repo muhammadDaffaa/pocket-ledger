@@ -42,3 +42,26 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
   if (!response.ok) throw new Error(`Mini App request failed: ${response.status}`)
   return response.json() as Promise<MiniAppSummary>
 }
+
+export type FormData = {
+  categories: { id: number; name: string; tx_type: string }[]
+  budget_period_id: number | null
+  writes_enabled: boolean
+}
+export async function getFormData(initData: string): Promise<FormData> {
+  const r = await fetch('/api/miniapp/form-data', { headers: { 'X-Telegram-Init-Data': initData } })
+  if (!r.ok) throw new Error(`Form data failed: ${r.status}`)
+  return r.json() as Promise<FormData>
+}
+export async function createTransaction(initData: string, body: unknown): Promise<{ id: number }> {
+  const r = await fetch('/api/miniapp/transactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({})) as { detail?: string }
+    throw new Error(d.detail ?? `Create failed: ${r.status}`)
+  }
+  return r.json() as Promise<{ id: number }>
+}
