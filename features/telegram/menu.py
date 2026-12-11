@@ -126,11 +126,19 @@ def _budget_body(payload) -> str:
     period = payload.get("period", {})
     lines = ["📊 Budget", DIVIDER,
              f"🗓️ {period.get('start_date')} → {period.get('end_date')}"]
+    overall = period.get("overall_limit")
+    if overall:
+        lines.append(f"🎯 Overall limit: {format_idr(overall)}")
     for parent in payload.get("parents", []):
-        lines.append(
-            f"▸ {parent.get('name')}: {format_idr(parent.get('spent'))} / "
-            f"{format_idr(parent.get('limit'))}"
-        )
+        ceiling = parent.get("ceiling") or 0
+        actual = parent.get("actual") or 0
+        if ceiling:
+            lines.append(
+                f"▸ {parent.get('name')}: {format_idr(actual)} / "
+                f"{format_idr(ceiling)}"
+            )
+        else:
+            lines.append(f"▸ {parent.get('name')}: {format_idr(actual)} spent · no ceiling set")
     return "\n".join(lines)
 
 # Centralized menu labels: (plain label, icon, inline callback_data).

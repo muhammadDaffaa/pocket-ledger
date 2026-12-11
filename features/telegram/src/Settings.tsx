@@ -8,7 +8,7 @@ async function post(initData: string, path: string, body: unknown) {
   })
   if (!r.ok) {
     const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error(d.detail ?? `Failed: ${r.status}`)
+    throw new Error((d.detail === 'Request validation failed' ? 'Cek lagi isian lu bro — nama wajib diisi, nominal harus angka.' : d.detail) ?? `Failed: ${r.status}`)
   }
   return r.json()
 }
@@ -54,7 +54,7 @@ export default function Settings({ initData, onDone }: { initData: string; onDon
           <option>CASH</option><option>CHECKING</option><option>SAVINGS</option><option>EWALLET</option>
         </select></label>
       <label>Opening balance (Rp)
-        <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value)} /></label>
+        <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
       <button className="tma-submit" onClick={addAccount}>➕ Add Account</button>
       {msg && <p className="tma-muted">{msg}</p>}
     </div>

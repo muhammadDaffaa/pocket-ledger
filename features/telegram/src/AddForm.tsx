@@ -62,7 +62,7 @@ export default function AddForm({ initData, accounts, onDone, initial, onSaved }
           </button>
         ))}
       </div>
-      <label>Amount (Rp)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="50000" /></label>
+      <label>Amount (Rp)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="50000" /></label>
       <label>{type === 'TRANSFER' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
