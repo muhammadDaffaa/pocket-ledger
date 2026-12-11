@@ -1529,3 +1529,24 @@ the stale branch demonstrably runs in fixtures.
   unauthenticated accounts 401, viewer accounts 200, database
   hashes unchanged. No financial write performed.
 - Rollback: revert this commit and restart TEST API only.
+
+## TG-SPRINT-01 Batch 4 - S2-D Idempotency Assessment: HOLD
+
+**Date:** 11 Dec 2026.
+
+- Existing idempotency is bot-side in-memory only
+  (`TestWriteIdempotency` dict): lost on bot restart, no payload
+  conflict detection, no concurrent-request safety, backend does
+  not own enforcement.
+- No idempotency table/column exists in the schema (accounts,
+  categories, budgets, savings goals, transactions, items,
+  movements, balance corrections, valuations, audit events).
+- Durable, atomic, backend-owned idempotency therefore requires a
+  database migration (new additive idempotency records table with
+  unique key, payload hash, and transaction reference, written in
+  the same transaction as the financial record).
+- Per sprint rules: **STOP with HOLD and request approval** for the
+  migration. No schema change was made.
+- Consequences: Batch 5 (TG-FIN-01) and Batch 6 (TG-FIN-02)
+  preconditions are not met and remain HOLD; Batch 7 financial UAT
+  cannot run. Financial writes remain disabled everywhere.
