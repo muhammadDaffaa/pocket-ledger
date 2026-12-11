@@ -31,7 +31,7 @@ export type MiniAppSummary = {
   monthly: { label: string; income: number; expense: number; surplus: number }[]
   recent: {
     id: number; tx_type: string; tx_date: string; description: string | null
-    movements: { account: string; balance_delta: number }[]
+    movements: { account_id: number; account: string; balance_delta: number }[]
   }[]
 }
 

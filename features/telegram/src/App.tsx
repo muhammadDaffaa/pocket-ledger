@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { deleteTransaction, getMiniAppSummary, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
-import AddForm from './AddForm'
+import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
 
 const idr = (n: number) =>
@@ -11,6 +11,7 @@ export default function App() {
   const [data, setData] = useState<MiniAppSummary | null>(null)
   const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const [edit, setEdit] = useState<{ id: number; initial: EditInitial } | null>(null)
   const [initData, setInitData] = useState('')
 
   useEffect(() => {
@@ -103,6 +104,18 @@ export default function App() {
                   <span>{icon} #{tx.id} {tx.description ?? tx.tx_type}<br />
                     <small className="tma-muted">{tx.tx_date}</small></span>
                   <span><strong>{idr(delta)}</strong>{' '}
+                    <button className="tma-del" aria-label={`Edit ${tx.id}`}
+                      onClick={() => {
+                        const amt = Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
+                        setEdit({ id: tx.id, initial: {
+                          type: tx.tx_type as EditInitial['type'], amount: amt,
+                          accountId: tx.movements[0]?.account_id ?? 0,
+                          toAccountId: tx.movements[1]?.account_id,
+                          description: tx.description ?? '', date: tx.tx_date,
+                        } })
+                        setShowAdd(true)
+                        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
+                      }}>✏️</button>
                     <button className="tma-del" aria-label={`Delete ${tx.id}`}
                       onClick={() => {
                         if (confirm(`Hapus transaksi #${tx.id}?`))
@@ -117,7 +130,10 @@ export default function App() {
             </button>
             <Settings initData={initData} onDone={() => load(initData)} />
             {showAdd && (
-              <AddForm initData={initData} accounts={data.position.asset_accounts}
+              <AddForm key={edit ? `edit-${edit.id}` : 'add'} initData={initData}
+                accounts={data.position.asset_accounts}
+                initial={edit?.initial}
+                onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null) } : undefined}
                 onDone={() => load(initData)} />
             )}
           </>

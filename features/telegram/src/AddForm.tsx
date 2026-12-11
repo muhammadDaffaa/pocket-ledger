@@ -1,19 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import { createTransaction, getFormData, type FormData, type MiniAppSummary } from './api'
 
-export default function AddForm({ initData, accounts, onDone }: {
+export type EditInitial = {
+  type: 'EXPENSE' | 'INCOME' | 'TRANSFER'; amount: number
+  accountId: number; toAccountId?: number; categoryId?: number
+  description?: string; date?: string
+}
+export default function AddForm({ initData, accounts, onDone, initial, onSaved }: {
   initData: string
   accounts: MiniAppSummary['position']['asset_accounts']
   onDone: () => void
+  initial?: EditInitial
+  onSaved?: (newId: number) => Promise<void>
 }) {
   const [form, setForm] = useState<FormData | null>(null)
-  const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE')
-  const [amount, setAmount] = useState('')
-  const [account, setAccount] = useState(accounts[0]?.account_id ?? 0)
-  const [toAccount, setToAccount] = useState(accounts[1]?.account_id ?? 0)
-  const [category, setCategory] = useState(0)
-  const [desc, setDesc] = useState('')
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>(initial?.type ?? 'EXPENSE')
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
+  const [account, setAccount] = useState(initial?.accountId ?? accounts[0]?.account_id ?? 0)
+  const [toAccount, setToAccount] = useState(initial?.toAccountId ?? accounts[1]?.account_id ?? 0)
+  const [category, setCategory] = useState(initial?.categoryId ?? 0)
+  const [desc, setDesc] = useState(initial?.description ?? '')
+  const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const keyRef = useRef(crypto.randomUUID().replaceAll('-', ''))
@@ -34,6 +41,7 @@ export default function AddForm({ initData, accounts, onDone }: {
         description: desc || null, tx_date: date,
         idempotency_key: keyRef.current,
       })
+      if (onSaved) await onSaved(r.id)
       setMsg(`✅ Tersimpan #${r.id}`)
       keyRef.current = crypto.randomUUID().replaceAll('-', '')
       setAmount(''); setDesc('')
