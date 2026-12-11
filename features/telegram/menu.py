@@ -32,7 +32,7 @@ from features.telegram.wizard import (
     wizard_review_keyboard,
     wizard_type_keyboard,
 )
-from features.telegram.write_api import TestWriteIdempotency
+from features.telegram.write_api import TestWriteIdempotency, writes_enabled
 
 
 CALLBACK_TTL_SECONDS = 10 * 60
@@ -245,7 +245,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await update.message.reply_text(
                 review,
                 reply_markup=wizard_review_keyboard(
-                    confirm_enabled=os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") == "1"
+                    confirm_enabled=writes_enabled()
                 ),
             )
             return
@@ -385,7 +385,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         if action[0] == "confirm":
-            if os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") != "1":
+            if not writes_enabled():
                 await query.answer("⚠️ Writes are disabled.", show_alert=True)
                 await query.edit_message_text(
                     "Confirmation is preview-only. No transaction was submitted.",

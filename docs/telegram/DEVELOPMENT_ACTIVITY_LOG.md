@@ -1474,3 +1474,24 @@ the stale branch demonstrably runs in fixtures.
 - Keyboard labels, routing, authorization, IDR formatting
   preserved. EV-TGUX05-01: Telegram suite 70 passed.
 - Rollback: revert this commit, restart bot via helper script.
+
+## TG-SPRINT-01 Batch 2 - TG-CFG-01 Writes Disabled by Default
+
+**Date:** 11 Dec 2026.
+
+- Configuration precedence verified: systemd unit environment >
+  `.env.telegram.local` (bot loads with `override=False`) > code
+  default. Missing/invalid write flag means disabled; only explicit
+  `1` enables (`writes_enabled()` centralized in
+  `features/telegram/write_api.py`, used by menu + write guard).
+- Local runtime config `.env.telegram.local` changed from
+  `POCKET_LEDGER_TEST_WRITES_ENABLED=1` to `=0` (mode 600 kept;
+  file is ignored, not committed). The standing restart risk from
+  S3-A is closed: no layer defaults to enabled anymore.
+- EV-TGCFG01-01: writes-default tests (missing/0/yes disabled, 1
+  enabled); Telegram + TEST financial auth suites 130 passed.
+- EV-TGCFG01-02: live viewer mutation probe 403, unauthenticated
+  401, TEST DB hash unchanged; bot restarted via systemd helper,
+  process environ writes `=0`, health 8013/8012/8002 = 200.
+- Rollback: revert commit; runtime config stays `=0` unless a
+  controlled UAT explicitly enables it for one process.

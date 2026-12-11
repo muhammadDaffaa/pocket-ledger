@@ -19,8 +19,13 @@ class TestWriteBaseUrlError(RuntimeError):
     pass
 
 
+def writes_enabled() -> bool:
+    """TEST writes are disabled by default: only explicit "1" enables."""
+    return os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") == "1"
+
+
 def assert_test_write_allowed() -> None:
-    if os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED") != "1":
+    if not writes_enabled():
         raise TestWriteDisabledError("TEST transaction writes are disabled")
     if os.getenv("POCKET_LEDGER_TEST_API_URL", TEST_API_BASE_URL) != TEST_API_BASE_URL:
         raise TestWriteBaseUrlError("Writes must use the dedicated TEST API")
