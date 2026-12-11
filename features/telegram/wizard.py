@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -36,6 +37,9 @@ class TransactionWizard:
     items: list[WizardItem] = field(default_factory=list)
     payments: list[WizardPayment] = field(default_factory=list)
     confirmed: bool = False
+    # Session-scoped idempotency key: stable across double-taps of
+    # Confirm, contains no user or callback identifiers.
+    confirmation_key: str = field(default_factory=lambda: uuid.uuid4().hex)
     budget_period_id: int | None = None
 
     def expired(self) -> bool:
