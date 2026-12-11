@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Iterable
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
@@ -89,12 +89,13 @@ def main_inline_keyboard() -> InlineKeyboardMarkup:
 
 
 def context_inline_keyboard() -> InlineKeyboardMarkup:
+    # Read-only screens: Back/Main Menu only. Cancel is reserved for
+    # active transaction wizards (wizard keyboards keep wizard:cancel).
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("Back", callback_data="action:back"),
-            InlineKeyboardButton("Cancel", callback_data="action:cancel"),
+            InlineKeyboardButton("Main Menu", callback_data="action:main"),
         ],
-        [InlineKeyboardButton("Main Menu", callback_data="action:main")],
     ])
 
 
@@ -106,7 +107,10 @@ def recent_inline_keyboard(items: Iterable[dict]) -> InlineKeyboardMarkup:
         )]
         for row in items[:8]
     ]
-    rows.append([InlineKeyboardButton("Main Menu", callback_data="action:main")])
+    rows.append([
+        InlineKeyboardButton("Back", callback_data="action:back"),
+        InlineKeyboardButton("Main Menu", callback_data="action:main"),
+    ])
     return InlineKeyboardMarkup(rows)
 
 
@@ -121,6 +125,38 @@ def callback_is_expired(context: ContextTypes.DEFAULT_TYPE, callback_id: str) ->
     if created is None:
         return True
     return time.monotonic() - created > CALLBACK_TTL_SECONDS
+
+
+def _is_duplicate_callback(context: ContextTypes.DEFAULT_TYPE, query_id: str) -> bool:
+    """True if this exact callback query was already processed."""
+    processed = context.bot_data.setdefault("processed_callbacks", {})
+    now = time.monotonic()
+    for key in [k for k, ts in processed.items() if now - ts > CALLBACK_TTL_SECONDS]:
+        processed.pop(key, None)
+    if query_id in processed:
+        return True
+    processed[query_id] = now
+    return False
+
+
+def _is_stale_callback(query) -> bool:
+    """True if the button message is older than the callback TTL."""
+    message = getattr(query, "message", None)
+    sent_at = getattr(message, "date", None)
+    if not isinstance(sent_at, datetime):
+        return False
+    if sent_at.tzinfo is None:
+        sent_at = sent_at.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - sent_at).total_seconds() > CALLBACK_TTL_SECONDS
+
+
+async def _safe_edit(query, text: str, reply_markup=None) -> bool:
+    """Edit in place; on failure send nothing (no duplicate menus)."""
+    try:
+        await query.edit_message_text(text, reply_markup=reply_markup)
+        return True
+    except Exception:
+        return False
 
 
 async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -250,24 +286,27 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.edit_message_text("Invalid callback. Return to the main menu.")
         return
 
-    callback_id = f"{query.id}:{data}"
-    if callback_is_expired(context, callback_id):
-        register_callback(context, callback_id)
+    if _is_duplicate_callback(context, str(query.id)):
+        await query.answer("Already processed.")
+        return
+    if _is_stale_callback(query):
+        await query.answer("This button has expired.")
+        await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
+        return
+    register_callback(context, f"{query.id}:{data}")
 
     if data == "action:cancel":
+        # Legacy read-only Cancel buttons on old messages still work.
         await query.answer("Cancelled.")
-        await query.edit_message_text(
+        await _safe_edit(
+            query,
             "Cancelled. No data was changed.",
             reply_markup=context_inline_keyboard(),
         )
         return
-    if data == "action:main":
-        await query.answer("Main menu.")
-        await query.edit_message_text("Main Menu", reply_markup=main_inline_keyboard())
-        return
-    if data == "action:back":
-        await query.answer("Back.")
-        await query.edit_message_text("Main Menu", reply_markup=main_inline_keyboard())
+    if data in ("action:main", "action:back"):
+        await query.answer("Main menu." if data == "action:main" else "Back.")
+        await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
         return
 
     if data.startswith("tx:"):

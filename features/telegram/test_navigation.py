@@ -1,0 +1,117 @@
+"""TG-UX-03 navigation tests: no duplicate menus, safe stale/duplicate."""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from features.telegram.menu import (
+    CALLBACK_TTL_SECONDS,
+    callback,
+    context_inline_keyboard,
+    main_reply_keyboard,
+    recent_inline_keyboard,
+)
+from features.telegram.wizard import wizard_type_keyboard
+
+
+def _buttons(markup):
+    return [b.text for row in markup.inline_keyboard for b in row]
+
+
+def _update(query, user_id=123, chat_type="private"):
+    return SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=user_id),
+        effective_chat=SimpleNamespace(type=chat_type),
+    )
+
+
+def _context():
+    return SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
+
+
+def test_readonly_context_keyboard_has_no_cancel() -> None:
+    assert _buttons(context_inline_keyboard()) == ["Back", "Main Menu"]
+    assert "Cancel" not in _buttons(recent_inline_keyboard([]))
+
+
+def test_wizard_keyboard_keeps_cancel() -> None:
+    assert "Cancel" in _buttons(wizard_type_keyboard())
+
+
+def test_reply_keyboard_is_persistent() -> None:
+    markup = main_reply_keyboard()
+    assert markup.one_time_keyboard is False
+    assert markup.resize_keyboard is True
+
+
+def test_back_edits_message_instead_of_new_menu() -> None:
+    async def exercise():
+        query = SimpleNamespace(
+            id="q-back", data="action:back",
+            answer=AsyncMock(), edit_message_text=AsyncMock(),
+        )
+        await callback(_update(query), _context())
+        query.answer.assert_awaited_with("Back.")
+        query.edit_message_text.assert_awaited_once()
+        assert query.edit_message_text.await_args.args[0] == "Main Menu"
+
+    asyncio.run(exercise())
+
+
+def test_duplicate_callback_processed_once() -> None:
+    async def exercise():
+        query = SimpleNamespace(
+            id="q-dup", data="action:main",
+            answer=AsyncMock(), edit_message_text=AsyncMock(),
+        )
+        context = _context()
+        await callback(_update(query), context)
+        await callback(_update(query), context)
+        assert query.edit_message_text.await_count == 1
+        query.answer.assert_awaited_with("Already processed.")
+
+    asyncio.run(exercise())
+
+
+def test_stale_callback_expires_safely() -> None:
+    async def exercise():
+        old = datetime.now(timezone.utc) - timedelta(seconds=CALLBACK_TTL_SECONDS + 60)
+        query = SimpleNamespace(
+            id="q-stale", data="menu:accounts",
+            answer=AsyncMock(), edit_message_text=AsyncMock(),
+            message=SimpleNamespace(date=old),
+        )
+        await callback(_update(query), _context())
+        query.answer.assert_awaited_with("This button has expired.")
+        assert query.edit_message_text.await_args.args[0] == "Main Menu"
+
+    asyncio.run(exercise())
+
+
+def test_edit_failure_sends_no_duplicate() -> None:
+    async def exercise():
+        query = SimpleNamespace(
+            id="q-edit-fail", data="action:back",
+            answer=AsyncMock(),
+            edit_message_text=AsyncMock(side_effect=RuntimeError("cannot edit")),
+        )
+        await callback(_update(query), _context())  # must not raise
+        query.answer.assert_awaited_with("Back.")
+
+    asyncio.run(exercise())
+
+
+def test_unauthorized_and_group_callbacks_rejected() -> None:
+    async def exercise():
+        for user_id, chat_type in [(999, "private"), (123, "group")]:
+            query = SimpleNamespace(
+                id=f"q-{user_id}-{chat_type}", data="menu:accounts",
+                answer=AsyncMock(), edit_message_text=AsyncMock(),
+            )
+            await callback(_update(query, user_id, chat_type), _context())
+            query.answer.assert_awaited_with("Access denied.")
+            query.edit_message_text.assert_not_awaited()
+
+    asyncio.run(exercise())

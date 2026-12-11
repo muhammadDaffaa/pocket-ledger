@@ -1196,3 +1196,94 @@ disabled and DEV/Production were not restarted or modified.
 
 - Revert the TG-UX-01 local commit and restart only the Telegram bot
   process (writes override `=0`) if it is running.
+
+## S3-A UAT Closure Reconciliation + TG-UX-03 Navigation
+
+**Date:** 11 Dec 2026
+**Baseline:** `feature/telegram-miniapp` at
+`e942c0c26a7dc608ef20894afbdf073dabe094c7`, clean working tree.
+Exactly one bot process running with process-level
+`POCKET_LEDGER_TEST_WRITES_ENABLED=0` (runtime file still contains
+`=1` and was not modified; bot must not be started without the
+override). Health 200 on 8002/8012/8013; database hashes unchanged
+(DEV `56e83f94…`, TEST `04c4ecd4…`, Production `c3d86a3f…`).
+
+### Batch A - UAT evidence reconciliation (read-only)
+
+User-provided real-client observations: `/start` responds, Main Menu
+appears, Balance `Rp1.487.500`, Accounts `Rp510.000` + `Rp977.500`,
+Monthly expense `Rp12.500`, Recent Activity shows TEST transactions,
+Cancel responds, Back returns to Main Menu.
+
+Authenticated FastAPI TEST comparison matched exactly:
+available/net worth `Rp1.487.500`; accounts TGB-TEST Bank
+`Rp510.000`, TGB-TEST Cash `Rp977.500`; monthly income `Rp0`,
+expense `Rp12.500`, surplus `-Rp12.500`; history total 2
+(TRANSFER, EXPENSE).
+
+Gate verdicts (missing evidence is HOLD, never silently PASS):
+
+- LIVE-02: **HOLD** - `/start` + Main Menu observed; real `/help`
+  response evidence missing.
+- LIVE-03: **HOLD** - Main Menu/Back/Cancel observed; stale-callback
+  and unauthorized-user real-client evidence missing (automated
+  tests cover both, but that is not client evidence).
+- LIVE-04: **HOLD** - Accounts/Balance/Monthly/Recent values match
+  the authenticated TEST API exactly; empty/error-state client
+  evidence missing.
+
+### Batch B - TG-UX-03 navigation improvement
+
+Precondition met for the affected navigation functionality
+(Back/Cancel/Main Menu observed working in the real client).
+
+- `/start` sends one message with the persistent reply keyboard
+  (primary navigation); the duplicate inline Main Menu message was
+  removed. Inline keyboards are contextual on later screens.
+- Back/Main Menu edit the existing message in place; if editing
+  fails, nothing extra is sent (no unbounded duplicate menus, no
+  aggressive message deletion).
+- Read-only context keyboard is Back + Main Menu (Cancel removed);
+  Recent Activity also offers Back + Main Menu. Transaction wizard
+  keyboards keep Cancel; legacy `action:cancel` callbacks from old
+  messages still work.
+- Duplicate callback queries are processed once
+  (`Already processed.`); stale buttons (message older than the
+  10-minute callback TTL) answer `This button has expired.` and edit
+  back to Main Menu. Authorized-user + private-chat restrictions and
+  IDR formatting preserved; financial payloads/logic untouched.
+
+### Batch C - Validation evidence
+
+- EV-TGUX03-01 Telegram navigation/formatting/bot/menu/read/wizard/
+  write/service-auth + auth foundation + TEST financial auth tests
+  -> 140 passed, including new `test_navigation.py` (no-Cancel
+  read-only, wizard Cancel kept, persistent reply keyboard, Back
+  edits in place, duplicate processed once, stale expiry, edit
+  failure sends nothing, unauthorized/group rejection).
+- EV-TGUX03-02 Backend regression `pytest tests/ -q` -> 333 passed.
+- EV-TGUX03-03 No financial write executed; write guard remained
+  disabled in the running bot process; DEV/Production unchanged;
+  database hashes unchanged (above).
+
+### Changed files
+
+- `features/telegram/menu.py`, `features/telegram/bot.py`,
+  `features/telegram/test_navigation.py` (new),
+  `features/telegram/test_menu.py` (unique query id per tap),
+  this log.
+
+### Open items
+
+- Real-client evidence still required to close LIVE-02 (`/help`),
+  LIVE-03 (stale callback, unauthorized user), LIVE-04
+  (empty/error states). Re-run those taps after the TG-UX-03 bot
+  restart; stale test = tap a button on a message older than
+  10 minutes.
+- `.env.telegram.local` write flag `=1` remains a standing risk;
+  fixing it is a separate explicit decision.
+
+### Rollback
+
+- Revert the TG-UX-03 local commit and restart only the Telegram bot
+  process with `POCKET_LEDGER_TEST_WRITES_ENABLED=0`.

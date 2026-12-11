@@ -23,7 +23,6 @@ from features.telegram.authorization import (
 from features.telegram.menu import (
     callback,
     main_reply_keyboard,
-    main_inline_keyboard,
     menu_text,
 )
 
@@ -66,13 +65,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if update.message is None:
         return
+    # One message only: persistent reply keyboard is primary navigation;
+    # inline keyboards are contextual and appear on later screens.
     await update.message.reply_text(
         START_TEXT,
         reply_markup=main_reply_keyboard(),
-    )
-    await update.message.reply_text(
-        "Main Menu",
-        reply_markup=main_inline_keyboard(),
     )
 
 

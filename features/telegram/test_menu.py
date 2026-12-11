@@ -60,6 +60,7 @@ def test_invalid_callback_is_safe_and_context_actions_route() -> None:
         query.answer.assert_awaited_with("Invalid action.")
         assert "Invalid callback" in query.edit_message_text.await_args.args[0]
 
+        query.id = "q1-cancel"  # each real tap has a unique query id
         query.data = "action:cancel"
         await callback(update, context)
         query.answer.assert_awaited_with("Cancelled.")
