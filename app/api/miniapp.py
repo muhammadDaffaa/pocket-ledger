@@ -30,13 +30,20 @@ router = APIRouter(prefix="/api/miniapp", tags=["MiniApp"])
 MAX_AUTH_AGE_SECONDS = 3600
 
 
-def _bot_config() -> tuple[str, set[int]]:
-    values = dotenv_values(Path(".env.telegram.local"))
-    token = values.get("TELEGRAM_BOT_TOKEN") or ""
-    raw_ids = values.get("TELEGRAM_ALLOWED_USER_IDS") or ""
-    allowed = {int(x) for x in raw_ids.replace(";", ",").split(",")
-               if x.strip().isdigit()}
-    return token, allowed
+def _bot_config() -> tuple[list[str], set[int]]:
+    """Tokens for every bot that may open this Mini App (dev + prod),
+    plus the shared numeric allowlist."""
+    tokens: list[str] = []
+    allowed: set[int] = set()
+    for name in (".env.telegram.local", ".env.telegram.prod.local"):
+        values = dotenv_values(Path(name))
+        token = values.get("TELEGRAM_BOT_TOKEN") or ""
+        if token and "PASTE" not in token:
+            tokens.append(token)
+        raw_ids = values.get("TELEGRAM_ALLOWED_USER_IDS") or ""
+        allowed |= {int(x) for x in raw_ids.replace(";", ",").split(",")
+                    if x.strip().isdigit()}
+    return tokens, allowed
 
 
 def validate_init_data(init_data: str, bot_token: str) -> dict:
@@ -66,10 +73,10 @@ def miniapp_summary(
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    token, allowed = _bot_config()
-    if not token:
+    tokens, allowed = _bot_config()
+    if not tokens:
         raise HTTPException(503, "Mini App not configured")
-    user = validate_init_data(x_telegram_init_data, token)
+    user = _validate_any(x_telegram_init_data, tokens)
     if user.get("id") not in allowed:
         raise HTTPException(403, "Access denied")
     position = get_financial_position(as_of=date.today(),
@@ -128,11 +135,21 @@ class MiniAppTransaction(BaseModel):
     idempotency_key: str = Field(min_length=16, max_length=128)
 
 
+def _validate_any(init_data: str, tokens: list[str]) -> dict:
+    last: HTTPException | None = None
+    for token in tokens:
+        try:
+            return validate_init_data(init_data, token)
+        except HTTPException as exc:
+            last = exc
+    raise last or HTTPException(401, "Invalid initData")
+
+
 def _authorize(init_data: str) -> dict:
-    token, allowed = _bot_config()
-    if not token:
+    tokens, allowed = _bot_config()
+    if not tokens:
         raise HTTPException(503, "Mini App not configured")
-    user = validate_init_data(init_data, token)
+    user = _validate_any(init_data, tokens)
     if user.get("id") not in allowed:
         raise HTTPException(403, "Access denied")
     return user
