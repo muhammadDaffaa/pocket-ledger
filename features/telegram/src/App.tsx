@@ -15,8 +15,9 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: 'settings', icon: '⚙️', label: 'Settings' },
 ]
 
-function Collapsible({ title, open, onToggle, badge, children }: {
-  title: string; open: boolean; onToggle: () => void; badge?: string; children: ReactNode
+function Collapsible({ title, open, onToggle, badge, summary, children }: {
+  title: string; open: boolean; onToggle: () => void; badge?: string
+  summary?: ReactNode; children: ReactNode
 }) {
   return (
     <div className="tma-card">
@@ -25,6 +26,7 @@ function Collapsible({ title, open, onToggle, badge, children }: {
         {badge && <span className="tma-collapse-badge">{badge}</span>}
         <span className={`tma-chevron${open ? ' open' : ''}`}>▾</span>
       </button>
+      {!open && summary && <p className="tma-muted tma-hint">{summary}</p>}
       {open && <div className="tma-collapse-body">{children}</div>}
     </div>
   )
@@ -85,7 +87,7 @@ export default function App() {
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
   const [cycleMsg, setCycleMsg] = useState('')
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({
-    accounts: true, liabilities: true, monthly: false, goals: true, recent: true,
+    accounts: true, liabilities: true, monthly: false, goals: true, recent: true, cycle: false,
   })
   const toggleCard = (k: string) =>
     setOpenCards((s) => ({ ...s, [k]: !s[k] }))
@@ -354,8 +356,107 @@ export default function App() {
             )}
 
             {tab === 'budget' && (<>
-              <div className="tma-card">
-                <h2 className="tma-card-title">🔁 Budget Cycle</h2>
+              {selectedBudget(data) ? (
+                <div className="tma-card">
+                  <h2 className="tma-card-title">📊 Budget {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}
+                    {selectedBudget(data)!.period.is_current
+                      ? <small className="tma-pos"> · active</small>
+                      : <small className="tma-muted"> · planning ahead</small>}</h2>
+                  {planningBudgets(data).length > 1 && (
+                    <div className="tma-form">
+                      <label>Budget period
+                        <select value={selectedBudget(data)?.period.id ?? ''}
+                          onChange={(e) => {
+                            const b = planningBudgets(data).find(
+                              (x) => x.period.id === Number(e.target.value))
+                            if (b) pickPeriod(b)
+                          }}>
+                          {planningBudgets(data).map((b) => (
+                            <option key={b.period.id} value={b.period.id}>
+                              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
+                              {b.period.start_date} → {b.period.end_date}
+                            </option>
+                          ))}
+                        </select></label>
+                    </div>
+                  )}
+                  <p className="tma-muted tma-hint">Tap a category to edit its ceiling + subcategory allocations for this period.</p>
+                  {selectedBudget(data)!.parents.map((b) => {
+                    const over = b.ceiling > 0 && b.actual > b.ceiling
+                    const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
+                    return (
+                      <div key={b.id} className="tma-grid-block">
+                        <div className="tma-budget-row">
+                          <button className="tma-name tma-name-btn" aria-expanded={expandedParent === b.id}
+                            onClick={() => toggleParent(b)}>
+                            {expandedParent === b.id ? '▾ ' : '▸ '}{b.name}
+                            {(b.children?.length ?? 0) > 0 &&
+                              <small className="tma-muted"> · {b.children!.length} sub</small>}
+                          </button>
+                          <strong className={`tma-amt ${over ? 'tma-neg' : ''}`}>
+                            {idr(b.actual)}
+                            <span className="tma-muted">{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
+                          </strong>
+                          <button className="tma-del" aria-label={`Edit budget ${b.name}`}
+                            onClick={() => toggleParent(b)}>✏️</button>
+                          <button className="tma-del" aria-label={`Delete category ${b.name}`}
+                            onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
+                        </div>
+                        {b.ceiling > 0 && (
+                          <div className="tma-bar">
+                            <div className={over ? 'over' : ''} style={{ width: `${pct}%` }} />
+                          </div>
+                        )}
+                        {(b.children?.length ?? 0) > 0 && (
+                          <p className="tma-muted tma-hint">
+                            🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
+                            {b.ceiling > 0 && <> · unallocated{' '}
+                              <strong className={(b.unallocated ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
+                                {idr(b.unallocated ?? 0)}</strong></>}
+                          </p>)}
+                        {expandedParent === b.id && ceilingEdit?.id === b.id && (
+                          <div className="tma-ceiling-edit">
+                            <label>Ceiling {b.name} (Rp, 0 = remove)
+                              <input inputMode="numeric" value={ceilingEdit.value}
+                                onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
+                                placeholder="500000" /></label>
+                            <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
+                            {(b.children?.length ?? 0) === 0 ? (
+                              <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
+                            ) : (<>
+                              <p className="tma-muted tma-hint">Allocation per subcategory (total must not exceed the ceiling):</p>
+                              {b.children!.map((c) => (
+                                <label key={c.id}>
+                                  <span className="tma-sub-label-row">↳ {c.name}
+                                    <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
+                                      onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
+                                    {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}</small>}
+                                  </span>
+                                  <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
+                                    onChange={(e) => setAllocEdit((a) => ({
+                                      ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
+                                    placeholder="0" /></label>
+                              ))}
+                              <button className="tma-submit" onClick={() => saveAllocations(b.id)}>
+                                💾 Save Subcategory Allocations</button>
+                            </>)}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                  {ceilingMsg && <p className="tma-muted">{ceilingMsg}</p>}
+                </div>
+              ) : (
+                <div className="tma-card"><p className="tma-muted tma-hint">No active budget period yet.</p></div>
+              )}
+              <Collapsible title="🔁 Budget Cycle" open={!!openCards.cycle}
+                onToggle={() => toggleCard('cycle')}
+                summary={<>🟢 Active {data.budget
+                  ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
+                  : 'none yet'}{selectedBudget(data) && !selectedBudget(data)!.period.is_current
+                  && <> · ⏭️ Planning {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}</>}
+                  {' '}· tap to set cycle, overall limit & periods</>}>
                 <div className="tma-row"><span>Active period</span>
                   <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'}</strong></div>
                 <div className="tma-row"><span>Cycle type</span>
@@ -485,101 +586,7 @@ export default function App() {
                   </>)}
                   {cycleMsg && <p className="tma-muted">{cycleMsg}</p>}
                 </div>
-              </div>
-              {selectedBudget(data) ? (
-                <div className="tma-card">
-                  <h2 className="tma-card-title">📊 Budget {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}
-                    {selectedBudget(data)!.period.is_current
-                      ? <small className="tma-pos"> · active</small>
-                      : <small className="tma-muted"> · planning ahead</small>}</h2>
-                  {planningBudgets(data).length > 1 && (
-                    <div className="tma-form">
-                      <label>Budget period
-                        <select value={selectedBudget(data)?.period.id ?? ''}
-                          onChange={(e) => {
-                            const b = planningBudgets(data).find(
-                              (x) => x.period.id === Number(e.target.value))
-                            if (b) pickPeriod(b)
-                          }}>
-                          {planningBudgets(data).map((b) => (
-                            <option key={b.period.id} value={b.period.id}>
-                              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
-                              {b.period.start_date} → {b.period.end_date}
-                            </option>
-                          ))}
-                        </select></label>
-                    </div>
-                  )}
-                  <p className="tma-muted tma-hint">Tap a category to edit its ceiling + subcategory allocations for this period.</p>
-                  {selectedBudget(data)!.parents.map((b) => {
-                    const over = b.ceiling > 0 && b.actual > b.ceiling
-                    const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
-                    return (
-                      <div key={b.id} className="tma-grid-block">
-                        <div className="tma-budget-row">
-                          <button className="tma-name tma-name-btn" aria-expanded={expandedParent === b.id}
-                            onClick={() => toggleParent(b)}>
-                            {expandedParent === b.id ? '▾ ' : '▸ '}{b.name}
-                            {(b.children?.length ?? 0) > 0 &&
-                              <small className="tma-muted"> · {b.children!.length} sub</small>}
-                          </button>
-                          <strong className={`tma-amt ${over ? 'tma-neg' : ''}`}>
-                            {idr(b.actual)}
-                            <span className="tma-muted">{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
-                          </strong>
-                          <button className="tma-del" aria-label={`Edit budget ${b.name}`}
-                            onClick={() => toggleParent(b)}>✏️</button>
-                          <button className="tma-del" aria-label={`Delete category ${b.name}`}
-                            onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
-                        </div>
-                        {b.ceiling > 0 && (
-                          <div className="tma-bar">
-                            <div className={over ? 'over' : ''} style={{ width: `${pct}%` }} />
-                          </div>
-                        )}
-                        {(b.children?.length ?? 0) > 0 && (
-                          <p className="tma-muted tma-hint">
-                            🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
-                            {b.ceiling > 0 && <> · unallocated{' '}
-                              <strong className={(b.unallocated ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
-                                {idr(b.unallocated ?? 0)}</strong></>}
-                          </p>)}
-                        {expandedParent === b.id && ceilingEdit?.id === b.id && (
-                          <div className="tma-ceiling-edit">
-                            <label>Ceiling {b.name} (Rp, 0 = remove)
-                              <input inputMode="numeric" value={ceilingEdit.value}
-                                onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
-                                placeholder="500000" /></label>
-                            <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
-                            {(b.children?.length ?? 0) === 0 ? (
-                              <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
-                            ) : (<>
-                              <p className="tma-muted tma-hint">Allocation per subcategory (total must not exceed the ceiling):</p>
-                              {b.children!.map((c) => (
-                                <label key={c.id}>
-                                  <span className="tma-sub-label-row">↳ {c.name}
-                                    <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
-                                      onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
-                                    {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}</small>}
-                                  </span>
-                                  <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
-                                    onChange={(e) => setAllocEdit((a) => ({
-                                      ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
-                                    placeholder="0" /></label>
-                              ))}
-                              <button className="tma-submit" onClick={() => saveAllocations(b.id)}>
-                                💾 Save Subcategory Allocations</button>
-                            </>)}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                  {ceilingMsg && <p className="tma-muted">{ceilingMsg}</p>}
-                </div>
-              ) : (
-                <div className="tma-card"><p className="tma-muted tma-hint">No active budget period yet.</p></div>
-              )}
+              </Collapsible>
               {goalsCard}
             </>)}
 
