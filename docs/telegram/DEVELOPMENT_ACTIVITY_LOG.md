@@ -1406,3 +1406,56 @@ the stale branch demonstrably runs in fixtures.
 - TG-UX-04: **PASS**. Rollback: revert the TG-UX-04 local commit
   and restart only the Telegram bot with
   `POCKET_LEDGER_TEST_WRITES_ENABLED=0`.
+
+## TG-OPS-01 - Safe Telegram Bot Lifecycle Management
+
+**Date:** 11 Dec 2026
+**Baseline:** `feature/telegram-miniapp` at
+`93e03888b4153c19e934b99816c4bd515252d274`, clean working tree.
+
+### Runtime discovery (read-only)
+
+- Bot was a manual Muse `setsid` process (PPID 1, user `raspi`),
+  entry `.venv/bin/python -m features.telegram.bot`, env from
+  mode-600 `.env.telegram.local` loaded with `override=False` plus
+  process writes override `=0`; log appended to
+  `/home/raspi/pocket-ledger-telegram-bot.log`.
+- TEST API dependency `127.0.0.1:8013` is a separate manual process
+  and is not managed by this lifecycle. DEV 8012 / Production 8002
+  untouched.
+- User systemd is available and linger is enabled; the user journal
+  is not readable on this host, so unit output appends to the
+  existing bot log file.
+
+### Implementation
+
+- User unit `deploy/systemd/pocket-ledger-telegram-test.service`
+  installed to `~/.config/systemd/user/`: writes disabled via unit
+  environment (wins over the env file), `Restart=on-failure`,
+  SIGINT shutdown, no secrets, no listening port,
+  `NoNewPrivileges`/`PrivateTmp`.
+- Helper `scripts/telegram_bot.sh`
+  (install/status/start/stop/restart/enable/logs/health) targets
+  only this unit and refuses start/restart while a foreign bot
+  process exists. Full runbook: `docs/telegram/BOT_LIFECYCLE.md`.
+
+### Validation evidence
+
+- EV-TGOPS01-01 Guard proven: start refused (exit 1) while the
+  manual bot was running; no duplicate poller created.
+- EV-TGOPS01-02 Stop/start/restart cycle via helper: exactly one
+  bot PID after each operation, restart replaced the PID, stop left
+  zero bot processes; unit enabled for boot auto-start after
+  single-instance validation passed.
+- EV-TGOPS01-03 Running process environ shows
+  `POCKET_LEDGER_TEST_WRITES_ENABLED=0`; health 8013/8012/8002 =
+  200; database hashes unchanged; no secret pattern in log tail.
+- EV-TGOPS01-04 Telegram regression suite green (see commit).
+- HOLD: real-client `/start` after systemd restart not yet
+  evidenced by the user; automated/process evidence only.
+
+### Rollback
+
+- `systemctl --user disable --now
+  pocket-ledger-telegram-test.service`, remove the installed unit,
+  `daemon-reload`; manual start only with writes override `=0`.
