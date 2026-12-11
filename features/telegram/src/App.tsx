@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type BudgetHealth, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -82,6 +82,7 @@ export default function App() {
   const [cycleType, setCycleType] = useState('CALENDAR_MONTH')
   const [anchor, setAnchor] = useState('25')
   const [overall, setOverall] = useState('')
+  const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
   const [cycleMsg, setCycleMsg] = useState('')
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({
     accounts: true, liabilities: true, monthly: false, goals: true, recent: true,
@@ -110,11 +111,29 @@ export default function App() {
     load(initData)
   }, [])
 
+  function planningBudgets(d: MiniAppSummary | null): BudgetHealth[] {
+    if (!d) return []
+    if (d.budgets && d.budgets.length > 0) return d.budgets
+    return d.budget ? [d.budget] : []
+  }
+  function selectedBudget(d: MiniAppSummary | null): BudgetHealth | null {
+    const list = planningBudgets(d)
+    return list.find((b) => b.period.id === selectedPeriodId)
+      ?? list.find((b) => b.period.is_current) ?? list[0] ?? null
+  }
+  function pickPeriod(b: BudgetHealth) {
+    setSelectedPeriodId(b.period.id ?? null)
+    setOverall(String(b.period.overall_limit || ''))
+    setExpandedParent(null); setCeilingEdit(null); setCeilingMsg('')
+  }
+
   function load(id: string) {
     getMiniAppSummary(id).then((d) => { setData(d)
       if (d.budget_config) { setCycleType(d.budget_config.cycle_type)
         if (d.budget_config.payday_anchor) setAnchor(String(d.budget_config.payday_anchor)) }
-      if (d.budget) setOverall(String(d.budget.period.overall_limit || ''))
+      const sel = selectedBudget(d)
+      if (sel) { setSelectedPeriodId(sel.period.id ?? null)
+        setOverall(String(sel.period.overall_limit || '')) }
     })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
   }
@@ -123,7 +142,8 @@ export default function App() {
     if (!ceilingEdit) return
     const ceiling = Number(ceilingEdit.value.replace(/\D/g, '')) || 0
     try {
-      await setBudgetCeiling(initData, ceilingEdit.id, ceiling)
+      await setBudgetCeiling(initData, ceilingEdit.id, ceiling,
+        selectedBudget(data)?.period.id ?? null)
       setCeilingMsg(ceiling > 0 ? `✅ Ceiling ${idr(ceiling)} saved` : '✅ Ceiling removed')
       setCeilingEdit(null)
       load(initData)
@@ -157,7 +177,8 @@ export default function App() {
       Object.entries(allocEdit).map(([k, v]) =>
         [Number(k), Number(String(v).replace(/\D/g, '')) || 0]))
     try {
-      await setBudgetAllocations(initData, parentId, allocations)
+      await setBudgetAllocations(initData, parentId, allocations,
+        selectedBudget(data)?.period.id ?? null)
       setCeilingMsg('✅ Subcategory allocations saved')
       load(initData)
     } catch (e) {
@@ -340,8 +361,26 @@ export default function App() {
                 <div className="tma-row"><span>Cycle type</span>
                   <strong className="tma-amt">{data.budget_config
                     ? (data.budget_config.cycle_type === 'PAYDAY'
-                      ? `Payday tgl ${data.budget_config.payday_anchor}` : 'Calendar month')
+                      ? `Payday on day ${data.budget_config.payday_anchor}` : 'Calendar month')
                     : 'not set'}</strong></div>
+                {planningBudgets(data).length > 1 && (
+                  <div className="tma-form">
+                    <label>Planning period (ceiling, allocations & overall limit below apply to this period)
+                      <select value={selectedBudget(data)?.period.id ?? ''}
+                        onChange={(e) => {
+                          const b = planningBudgets(data).find(
+                            (x) => x.period.id === Number(e.target.value))
+                          if (b) pickPeriod(b)
+                        }}>
+                        {planningBudgets(data).map((b) => (
+                          <option key={b.period.id} value={b.period.id}>
+                            {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
+                            {b.period.start_date} → {b.period.end_date}
+                          </option>
+                        ))}
+                      </select></label>
+                  </div>
+                )}
                 <div className="tma-form">
                   <label>Cycle type
                     <select value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
@@ -352,9 +391,10 @@ export default function App() {
                     <label>Payday date (1-28)
                       <input inputMode="numeric" value={anchor}
                         onChange={(e) => setAnchor(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>)}
-                  {data.budget && (() => {
-                    const allocated = data.budget.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
-                    const limit = data.budget.period.overall_limit || 0
+                  {selectedBudget(data) && (() => {
+                    const sel = selectedBudget(data)!
+                    const allocated = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
+                    const limit = sel.period.overall_limit || 0
                     const unalloc = limit - allocated
                     return <p className="tma-muted tma-hint">
                       🧮 Total category ceilings: <strong>{idr(allocated)}</strong>
@@ -365,9 +405,10 @@ export default function App() {
                         : ' · overall limit not set'}
                     </p>
                   })()}
-                  {data.budget && data.budget.period.overall_limit > 0 && (() => {
-                    const allocated = data.budget.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
-                    const limit = data.budget.period.overall_limit
+                  {selectedBudget(data) && selectedBudget(data)!.period.overall_limit > 0 && (() => {
+                    const sel = selectedBudget(data)!
+                    const allocated = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
+                    const limit = sel.period.overall_limit
                     const pct = Math.min(100, (allocated / limit) * 100)
                     return (
                       <div>
@@ -378,20 +419,23 @@ export default function App() {
                       </div>
                     )
                   })()}
-                  <label>Overall limit this period (Rp, 0 = no limit)
+                  <label>Overall limit for {selectedBudget(data)
+                      ? `${selectedBudget(data)!.period.start_date} → ${selectedBudget(data)!.period.end_date}`
+                      : 'this period'} (Rp, 0 = no limit)
                     <input inputMode="numeric" value={overall}
                       onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
                       placeholder="5000000" /></label>
                   <button className="tma-submit" onClick={async () => {
                     try { await setBudgetConfig(initData, cycleType,
                         cycleType === 'PAYDAY' ? Number(anchor) : null)
-                      await setOverallLimit(initData, Number(overall) || 0)
+                      await setOverallLimit(initData, Number(overall) || 0,
+                        selectedBudget(data)?.period.id ?? null)
                       setCycleMsg('✅ Budget config saved — cycle applies from the next period'); load(initData)
                     } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
                   }}>💾 Save Budget Config</button>
-                  {data.budget && (
+                  {selectedBudget(data) && (
                     <button className="tma-secondary" onClick={() => setOverall(String(
-                      data.budget!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
+                      selectedBudget(data)!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
                       🧮 Auto-fill = total category ceilings
                     </button>)}
                   {!data.budget && (
@@ -442,11 +486,32 @@ export default function App() {
                   {cycleMsg && <p className="tma-muted">{cycleMsg}</p>}
                 </div>
               </div>
-              {data.budget ? (
+              {selectedBudget(data) ? (
                 <div className="tma-card">
-                  <h2 className="tma-card-title">📊 Budget {data.budget.period.start_date} → {data.budget.period.end_date}</h2>
-                  <p className="tma-muted tma-hint">Tap a category to edit its ceiling + subcategory allocations.</p>
-                  {data.budget.parents.map((b) => {
+                  <h2 className="tma-card-title">📊 Budget {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}
+                    {selectedBudget(data)!.period.is_current
+                      ? <small className="tma-pos"> · active</small>
+                      : <small className="tma-muted"> · planning ahead</small>}</h2>
+                  {planningBudgets(data).length > 1 && (
+                    <div className="tma-form">
+                      <label>Budget period
+                        <select value={selectedBudget(data)?.period.id ?? ''}
+                          onChange={(e) => {
+                            const b = planningBudgets(data).find(
+                              (x) => x.period.id === Number(e.target.value))
+                            if (b) pickPeriod(b)
+                          }}>
+                          {planningBudgets(data).map((b) => (
+                            <option key={b.period.id} value={b.period.id}>
+                              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
+                              {b.period.start_date} → {b.period.end_date}
+                            </option>
+                          ))}
+                        </select></label>
+                    </div>
+                  )}
+                  <p className="tma-muted tma-hint">Tap a category to edit its ceiling + subcategory allocations for this period.</p>
+                  {selectedBudget(data)!.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
                     const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
                     return (
