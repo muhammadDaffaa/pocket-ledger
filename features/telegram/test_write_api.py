@@ -65,3 +65,16 @@ def test_double_transfer_confirmation_posts_once(monkeypatch: pytest.MonkeyPatch
         assert poster.await_count == 1
 
     asyncio.run(exercise())
+
+
+def test_writes_disabled_by_default(monkeypatch) -> None:
+    from features.telegram.write_api import writes_enabled
+
+    monkeypatch.delenv("POCKET_LEDGER_TEST_WRITES_ENABLED", raising=False)
+    assert writes_enabled() is False
+    monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "0")
+    assert writes_enabled() is False
+    monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "yes")
+    assert writes_enabled() is False
+    monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
+    assert writes_enabled() is True
