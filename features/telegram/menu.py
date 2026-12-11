@@ -9,6 +9,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMa
 from telegram.ext import ContextTypes
 
 from features.telegram.authorization import reject_if_unauthorized
+from features.telegram.formatting import format_idr
 from features.telegram.read_api import (
     get_accounts,
     get_categories,
@@ -34,6 +35,16 @@ from features.telegram.write_api import TestWriteIdempotency
 
 
 CALLBACK_TTL_SECONDS = 10 * 60
+
+
+def _transaction_amount_suffix(row: dict) -> str:
+    items = row.get("items") if isinstance(row, dict) else None
+    if not isinstance(items, list) or not items:
+        return ""
+    amounts = [item.get("amount") for item in items if isinstance(item, dict)]
+    if not amounts or any(not isinstance(a, int) for a in amounts):
+        return ""
+    return f" - {format_idr(sum(amounts))}"
 
 MAIN_LABELS = (
     "Add Transaction",
@@ -90,7 +101,7 @@ def context_inline_keyboard() -> InlineKeyboardMarkup:
 def recent_inline_keyboard(items: Iterable[dict]) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(
-            f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}",
+            f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}{_transaction_amount_suffix(row)}",
             callback_data=f"tx:{row['id']}",
         )]
         for row in items[:8]
@@ -158,7 +169,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             review = (
                 f"Review preview\n"
                 f"Type: {wizard.type.title()}\n"
-                f"Amount: {wizard.amount}\n"
+                f"Amount: {format_idr(wizard.amount)}\n"
                 f"Account ID: {wizard.account_id}\n"
                 f"Destination ID: {wizard.destination_account_id or '-'}\n"
                 f"Category ID: {wizard.category_id}\n"
@@ -183,7 +194,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if text == "Accounts":
             accounts = await get_accounts()
             body = "No accounts found." if not accounts else "\n".join(
-                f"{row['name']}: {row.get('current_balance', row.get('opening_balance', 0))}"
+                f"{row['name']}: {format_idr(row.get('current_balance', row.get('opening_balance')))}"
                 for row in accounts
             )
         elif text == "Check Balance":
@@ -191,22 +202,22 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             body = (
                 "No financial position returned."
                 if not position
-                else f"Available: {position.get('available_balance', 0)}\n"
-                f"Tracked net worth: {position.get('tracked_net_worth', 0)}"
+                else f"Available: {format_idr(position.get('available_balance'))}\n"
+                f"Tracked net worth: {format_idr(position.get('tracked_net_worth'))}"
             )
         elif text == "Recent Activity":
             history = await get_history()
             items = history.get("items", [])
             body = "No recent transactions." if not items else "\n".join(
-                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}"
+                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}{_transaction_amount_suffix(row)}"
                 for row in items[:10]
             )
         elif text == "Monthly Summary":
             summary = await get_monthly_summary()
             body = (
-                f"Income: {summary['cash_flow'].get('buckets', [{}])[-1].get('income', 0)}\n"
-                f"Expense: {summary['cash_flow'].get('buckets', [{}])[-1].get('expense', 0)}\n"
-                f"Surplus: {summary['cash_flow'].get('buckets', [{}])[-1].get('surplus', 0)}"
+                f"Income: {format_idr(summary['cash_flow'].get('buckets', [{}])[-1].get('income'))}\n"
+                f"Expense: {format_idr(summary['cash_flow'].get('buckets', [{}])[-1].get('expense'))}\n"
+                f"Surplus: {format_idr(summary['cash_flow'].get('buckets', [{}])[-1].get('surplus'))}"
             )
         elif text == "Add Transaction":
             await update.message.reply_text(
@@ -269,7 +280,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 body = (
                     f"#{transaction['id']} {transaction['tx_type']}\n"
                     f"Date: {transaction['tx_date']}\n"
-                    f"Description: {transaction.get('description') or '-'}"
+                    f"Description: {transaction.get('description') or '-'}\n"
+                    f"Amount:{_transaction_amount_suffix(transaction) or ' Rp-'}"
                 )
         except Exception:
             body = "Transaction could not be loaded."
@@ -357,7 +369,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 wizard.confirmed = True
                 await query.answer("Transaction submitted.")
                 await query.edit_message_text(
-                    f"TEST transaction submitted. "
+                    f"TEST transaction submitted. Amount: {format_idr(wizard.amount)}. "
                     f"{'ID' if 'id' in result else 'IDs'}: "
                     f"{result.get('id') or result.get('transaction_ids')}",
                 )
@@ -490,7 +502,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if data == "menu:accounts":
             accounts = await get_accounts()
             body = "No accounts found." if not accounts else "\n".join(
-                f"{row['name']}: {row.get('current_balance', row.get('opening_balance', 0))}"
+                f"{row['name']}: {format_idr(row.get('current_balance', row.get('opening_balance')))}"
                 for row in accounts
             )
         elif data == "menu:balance":
@@ -498,14 +510,14 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             body = (
                 "No financial position returned."
                 if not position
-                else f"Available: {position.get('available_balance', 0)}\n"
-                f"Tracked net worth: {position.get('tracked_net_worth', 0)}"
+                else f"Available: {format_idr(position.get('available_balance'))}\n"
+                f"Tracked net worth: {format_idr(position.get('tracked_net_worth'))}"
             )
         elif data == "menu:recent":
             history = await get_history()
             items = history.get("items", [])
             body = "No recent transactions." if not items else "\n".join(
-                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}"
+                f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}{_transaction_amount_suffix(row)}"
                 for row in items[:10]
             )
             keyboard = recent_inline_keyboard(items) if items else context_inline_keyboard()
@@ -513,9 +525,9 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             summary = await get_monthly_summary()
             bucket = summary["cash_flow"].get("buckets", [{}])[-1]
             body = (
-                f"Income: {bucket.get('income', 0)}\n"
-                f"Expense: {bucket.get('expense', 0)}\n"
-                f"Surplus: {bucket.get('surplus', 0)}"
+                f"Income: {format_idr(bucket.get('income'))}\n"
+                f"Expense: {format_idr(bucket.get('expense'))}\n"
+                f"Surplus: {format_idr(bucket.get('surplus'))}"
             )
         else:
             body = f"{label}: preview mode. Financial writes are disabled."
