@@ -61,7 +61,7 @@ export async function createTransaction(initData: string, body: unknown): Promis
   })
   if (!r.ok) {
     const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error(d.detail ?? `Create failed: ${r.status}`)
+    throw new Error((d.detail === 'Request validation failed' ? 'Cek lagi isian lu bro — nominal harus angka di atas 0.' : d.detail) ?? `Create failed: ${r.status}`)
   }
   return r.json() as Promise<{ id: number }>
 }
