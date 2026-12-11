@@ -1693,3 +1693,8 @@ the stale branch demonstrably runs in fixtures.
 - Alex decision: clear all Production master/data to zero instead of seeding list. Fresh backup pocket_ledger-prod-20261211-165212.db (integrity ok) before wipe; 123 rows deleted across all tables except alembic_version (c84a1f2d3b4e kept), integrity ok, accounts API [], health 8002/8012/8013 200.
 - Cleanup: removed restore-test/, .pytest_cache, __pycache__ (regenerable). Kept node_modules (frontend 202M + telegram 110M, regenerable via npm ci but needed for builds), frontend/ React candidate (served /ui-shell), root package.json/assets (Tailwind build for web UI).
 - Bot Production: recommendation separate prod bot token, keep dev bot for TEST.
+
+## 2026-12-11 DEV trial gate (Alex decision)
+- Finish DEV, trial and error until ready, only then Production. Prod bot @pocket_ledger_prod_bot live (writes enabled, DB empty zero, idempotency migrated, image current) but go-live held until DEV ready gate passes; target still 25 Dec 2026.
+- Mini App initData accepts dev+prod bot tokens (b297109). Bot mode label PRODUCTION/TEST (42af7f2).
+- Full test suite: 412 passed (backend + telegram) 11 Dec 2026.
