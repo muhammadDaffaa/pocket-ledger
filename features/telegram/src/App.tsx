@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, type BudgetHealth, type MiniAppSummary } from './api'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type MiniAppSummary } from './api'
+import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft, savePlanDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -43,7 +44,7 @@ function Collapsible({ title, open, onToggle, badge, summary, children }: {
       <button className="tma-collapse-head" onClick={onToggle} aria-expanded={open}>
         <span className="tma-card-title">{title}</span>
         {badge && <span className="tma-collapse-badge">{badge}</span>}
-        <span className={`tma-chevron${open ? ' open' : ''}`}>▾</span>
+        <span className="tma-collapse-action">{open ? 'Tap to close ▾' : 'Tap to open ▸'}</span>
       </button>
       {!open && summary && <p className="tma-muted tma-hint">{summary}</p>}
       {open && <div className="tma-collapse-body">{children}</div>}
@@ -229,6 +230,19 @@ export default function App() {
     }))
   const toggleCard = (k: string) =>
     setOpenCards((s) => { const next = { ...s, [k]: !s[k] }; saveUiState('cards', next); return next })
+  // Categories open/close remembered per budget period for this session,
+  // so a manual close is respected and switching period can auto-open.
+  const [categoriesManualOpen, setCategoriesManualOpen] =
+    useState<Record<string, boolean>>(() => loadUiState('budget-categories', {}))
+  const setCategoriesOpen = (periodKey: string, open: boolean) =>
+    setCategoriesManualOpen((m) => {
+      const next = { ...m, [periodKey]: open }
+      saveUiState('budget-categories', next)
+      return next
+    })
+  const [planDraftNotice, setPlanDraftNotice] = useState('')
+  const [overallDraftNotice, setOverallDraftNotice] = useState('')
+  const draftToastShown = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     const webApp = getTelegramWebApp()
@@ -260,11 +274,61 @@ export default function App() {
     return list.find((b) => b.period.id === (preferPeriodId ?? selectedPeriodId))
       ?? list.find((b) => b.period.is_current) ?? list[0] ?? null
   }
+  const envOf = (d: MiniAppSummary | null) => d?.environment ?? 'test'
+
+  function applyOverall(b: BudgetHealth, env: string) {
+    const draft = getOverallDraft(env, periodDraftKey(b.period))
+    if (draft && draft.value !== String(b.period.overall_limit || '')) {
+      setOverall(draft.value)
+      setOverallDraftNotice(
+        'Draft overall limit restored — not saved yet. Tap Save Budget Config to apply it.')
+    } else {
+      setOverall(String(b.period.overall_limit || ''))
+      setOverallDraftNotice('')
+    }
+  }
+
+  function notifyPlanDrafts(b: BudgetHealth, env: string) {
+    const key = periodDraftKey(b.period)
+    const differing = planDraftCategoryIds(env, key).filter((catId) => {
+      const parent = b.parents.find((x) => x.id === catId)
+      const draft = getPlanDraft(env, key, catId)
+      if (!parent || !draft) return false
+      if (draft.ceiling !== String(parent.ceiling || '')) return true
+      return (parent.children ?? []).some(
+        (c) => (draft.allocations[String(c.id)] ?? '') !== String(c.allocated || ''))
+    })
+    const toastKey = `${env}:${key}`
+    if (differing.length > 0 && !draftToastShown.current.has(toastKey)) {
+      draftToastShown.current.add(toastKey)
+      toast.info(
+        `Draft restored for ${differing.length} ` +
+        `${differing.length === 1 ? 'category' : 'categories'} in this period — ` +
+        'numbers are filled in below but not saved yet. Tap Save on each category to apply.')
+    }
+  }
+
   function pickPeriod(b: BudgetHealth) {
     setSelectedPeriodId(b.period.id ?? null)
-    setOverall(String(b.period.overall_limit || ''))
-    setExpandedParent(null); setCeilingEdit(null)
+    applyOverall(b, envOf(data))
+    notifyPlanDrafts(b, envOf(data))
+    setExpandedParent(null); setCeilingEdit(null); setPlanDraftNotice('')
   }
+
+  // Auto-open Categories while a period has no ceilings yet (setup), so
+  // the number inputs are never hidden behind a closed section. A manual
+  // close for that period is recorded and respected; latching the open
+  // state also keeps the list open after the first ceiling is saved.
+  useEffect(() => {
+    const sel = data ? selectedBudget(data) : null
+    if (!sel) return
+    const filled = sel.parents.filter((b) => b.ceiling > 0).length
+    const key = periodDraftKey(sel.period)
+    if (filled === 0 && categoriesManualOpen[key] === undefined) {
+      setCategoriesOpen(key, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, selectedPeriodId, categoriesManualOpen])
 
   function load(id: string, preferPeriodId?: number | null) {
     getMiniAppSummary(id).then((d) => { setData(d)
@@ -272,16 +336,33 @@ export default function App() {
         if (d.budget_config.payday_anchor) setAnchor(String(d.budget_config.payday_anchor)) }
       const sel = selectedBudget(d, preferPeriodId)
       if (sel) { setSelectedPeriodId(sel.period.id ?? null)
-        setOverall(String(sel.period.overall_limit || ''))
-        // Restore the expanded category's edit panel after a session reload.
+        applyOverall(sel, envOf(d))
+        notifyPlanDrafts(sel, envOf(d))
+        // Restore the expanded category's edit panel after a session
+        // reload, preferring an unsaved local draft over server values.
         const openParent = sel.parents.find((b) => b.id === expandedParent)
         if (openParent) {
-          setCeilingEdit({ id: openParent.id, value: openParent.ceiling ? String(openParent.ceiling) : '' })
+          const draft = getPlanDraft(envOf(d), periodDraftKey(sel.period), openParent.id)
+          setCeilingEdit({ id: openParent.id,
+            value: draft ? draft.ceiling
+              : (openParent.ceiling ? String(openParent.ceiling) : '') })
           setAllocEdit(Object.fromEntries(
-            (openParent.children ?? []).map((c) => [c.id, c.allocated ? String(c.allocated) : ''])))
+            (openParent.children ?? []).map((c) => [c.id,
+              draft ? (draft.allocations[String(c.id)] ?? '')
+                : (c.allocated ? String(c.allocated) : '')])))
+          if (draft) setPlanDraftNotice(
+            `Draft for ${openParent.name} restored — not saved yet. ` +
+            'Tap Save Ceiling + Allocations to apply it.')
         } }
     })
-      .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m); toast.error(`Failed to load Pocket Ledger: ${m}. Check your connection and reopen the Mini App.`) })
+      .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m);
+        toast.error(m === SESSION_EXPIRED_MESSAGE ? m
+          : `Failed to load Pocket Ledger: ${m}. Check your connection and reopen the Mini App.`) })
+  }
+
+  const saveError = (prefix: string, e: unknown, suffix: string) => {
+    const m = errText(e, 'unknown error')
+    return m === SESSION_EXPIRED_MESSAGE ? m : `${prefix}: ${m} ${suffix}`
   }
 
   async function savePlan(b: NonNullable<MiniAppSummary['budget']>['parents'][number]) {
@@ -303,6 +384,8 @@ export default function App() {
     setBusy('plan')
     try {
       await setBudgetPlan(initData, b.id, ceiling, allocations, per?.id ?? null)
+      clearPlanDraft(envOf(data), periodDraftKey(per), b.id)
+      setPlanDraftNotice('')
       toast.success(ceiling > 0
         ? `Ceiling ${b.name} ${idr(ceiling)} saved${total > 0 ? ` with subcategory allocations ${idr(total)}` : ''}${per ? ` for period ${periodLabel(per)}` : ''}.`
         : `Ceiling ${b.name} removed${per ? ` for period ${periodLabel(per)}` : ''} — no budget limit for this category now.`)
@@ -310,7 +393,8 @@ export default function App() {
       // refreshes the inputs from the server copy.
       load(initData)
     } catch (e) {
-      toast.error(`Failed to save ${b.name} budget: ${errText(e, 'unknown error')} Nothing was saved; your input is kept — fix it and tap Save again.`)
+      toast.error(saveError(`Failed to save ${b.name} budget`, e,
+        'Nothing was saved; your input is kept — fix it and tap Save again.'))
     } finally { setBusy('') }
   }
 
@@ -335,16 +419,29 @@ export default function App() {
         : `Active budget period ${label} created. Set its overall limit and category ceilings below.`)
       load(initData, r?.id ?? null)
     } catch (e) {
-      toast.error(`Failed to create budget period: ${errText(e, 'unknown error')}`)
+      toast.error(saveError('Failed to create budget period', e, ''))
     } finally { setBusy('') }
   }
 
   function toggleParent(b: NonNullable<MiniAppSummary['budget']>['parents'][number]) {
-    if (expandedParent === b.id) { setExpandedParent(null); setCeilingEdit(null); return }
+    if (expandedParent === b.id) {
+      setExpandedParent(null); setCeilingEdit(null); setPlanDraftNotice(''); return
+    }
     setExpandedParent(b.id)
-    setCeilingEdit({ id: b.id, value: b.ceiling ? String(b.ceiling) : '' })
+    const sel = selectedBudget(data)
+    const draft = getPlanDraft(envOf(data), periodDraftKey(sel?.period), b.id)
+    setCeilingEdit({ id: b.id,
+      value: draft ? draft.ceiling : (b.ceiling ? String(b.ceiling) : '') })
     setAllocEdit(Object.fromEntries(
-      (b.children ?? []).map((c) => [c.id, c.allocated ? String(c.allocated) : ''])))
+      (b.children ?? []).map((c) => [c.id,
+        draft ? (draft.allocations[String(c.id)] ?? '')
+          : (c.allocated ? String(c.allocated) : '')])))
+    const differs = draft && (draft.ceiling !== String(b.ceiling || '')
+      || (b.children ?? []).some(
+        (c) => (draft.allocations[String(c.id)] ?? '') !== String(c.allocated || '')))
+    setPlanDraftNotice(differs
+      ? `Draft for ${b.name} restored — not saved yet. Tap Save Ceiling + Allocations to apply it.`
+      : '')
   }
 
   async function removeCategory(id: number, name: string) {
@@ -359,7 +456,7 @@ export default function App() {
       setExpandedParent(null); setCeilingEdit(null)
       load(initData)
     } catch (e) {
-      toast.error(`Failed to delete category ${name}: ${errText(e, 'unknown error')}`)
+      toast.error(saveError(`Failed to delete category ${name}`, e, ''))
     } finally { setBusy('') }
   }
 
@@ -540,7 +637,9 @@ export default function App() {
                 const remaining = basis - actualTotal
                 const usedPct = basis > 0 ? Math.min(100, (actualTotal / basis) * 100) : 0
                 const unallocated = overallLimit - totalCeiling
-                const categoriesOpen = !!openCards.budgetCategories
+                const categoriesKey = periodDraftKey(sel.period)
+                const categoriesOpen = categoriesManualOpen[categoriesKey]
+                  ?? (filled === 0 || !!openCards.budgetCategories)
                 return (
                 <div className="tma-card">
                   <h2 className="tma-card-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
@@ -609,16 +708,31 @@ export default function App() {
                   ) : planning && planning.future_count >= planning.max_future ? (
                     <p className="tma-muted tma-hint">Planning ahead: {planning.future_count}/{planning.max_future} periods created — maximum reached.</p>
                   ) : null}
-                  <button className="tma-collapse-head tma-budget-categories-head"
-                    aria-expanded={categoriesOpen}
-                    onClick={() => toggleCard('budgetCategories')}>
+                  <button type="button" className="tma-submit tma-ceiling-cta"
+                    aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
+                    onClick={() => {
+                      setCategoriesOpen(categoriesKey, true)
+                      document.getElementById('budget-categories-head')
+                        ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                    }}>
+                    ✏️ {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
+                    <span className="tma-ceiling-cta-sub">
+                      {categoriesOpen
+                        ? 'Categories are open below — tap a category to type its numbers'
+                        : 'Tap to open the category list and type each number'}
+                    </span>
+                  </button>
+                  <button type="button" id="budget-categories-head"
+                    className="tma-collapse-head tma-budget-categories-head"
+                    aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
+                    onClick={() => setCategoriesOpen(categoriesKey, !categoriesOpen)}>
                     <span className="tma-card-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
-                    <span className={`tma-chevron${categoriesOpen ? ' open' : ''}`}>▾</span>
+                    <span className="tma-collapse-action">{categoriesOpen ? 'Tap to close ▾' : 'Tap to open ▸'}</span>
                   </button>
                   {!categoriesOpen && (
-                    <p className="tma-muted tma-hint">Tap Categories to expand and edit ceiling + subcategory allocations for this period.</p>
+                    <p className="tma-muted tma-hint">Tap “{filled === 0 ? 'Set' : 'Edit'} category ceilings” above to open the list and type ceiling + subcategory allocations for this period.</p>
                   )}
-                  {categoriesOpen && (<>
+                  {categoriesOpen && (<div id="budget-categories-list">
                   <p className="tma-muted tma-hint">Tap ▸ a category to expand it. Ceiling + subcategory allocations save together with one button. One category open at a time.</p>
                   {sel.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
@@ -666,9 +780,17 @@ export default function App() {
                             <p className="tma-muted tma-hint">💡 Ceiling = maximum budget for {b.name} in period{' '}
                               <strong>{periodLabel(sel.period)}</strong>.
                               Subcategory allocations below share this ceiling. One Save button saves both.</p>
+                            {planDraftNotice && (
+                              <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {planDraftNotice}</p>
+                            )}
                             <label>Ceiling {b.name} (Rp, 0 = remove)
                               <input inputMode="numeric" value={ceilingEdit.value}
-                                onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
+                                onChange={(e) => {
+                                  const value = e.target.value.replace(/\D/g, '')
+                                  setCeilingEdit({ id: b.id, value })
+                                  savePlanDraft(envOf(data), categoriesKey, b.id, value, allocEdit)
+                                  setPlanDraftNotice('Unsaved draft kept on this device — tap Save Ceiling + Allocations to apply it.')
+                                }}
                                 placeholder="500000" /></label>
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
@@ -682,8 +804,14 @@ export default function App() {
                                     {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}{c.allocated > 0 ? ` of ${idr(c.allocated)}` : ''}</small>}
                                   </span>
                                   <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
-                                    onChange={(e) => setAllocEdit((a) => ({
-                                      ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
+                                    onChange={(e) => {
+                                      const next = { ...allocEdit,
+                                        [c.id]: e.target.value.replace(/\D/g, '') }
+                                      setAllocEdit(next)
+                                      savePlanDraft(envOf(data), categoriesKey, b.id,
+                                        ceilingEdit?.value ?? '', next)
+                                      setPlanDraftNotice('Unsaved draft kept on this device — tap Save Ceiling + Allocations to apply it.')
+                                    }}
                                     placeholder="0" /></label>
                               ))}
                             </>)}
@@ -695,7 +823,7 @@ export default function App() {
                       </div>
                     )
                   })}
-                  </>)}
+                  </div>)}
                 </div>
                 )
               })() : (
@@ -781,8 +909,20 @@ export default function App() {
                       ? `${selectedBudget(data)!.period.start_date} → ${selectedBudget(data)!.period.end_date}`
                       : 'this period'} (Rp, 0 = no limit)
                     <input inputMode="numeric" value={overall}
-                      onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/\D/g, '').slice(0, 12)
+                        setOverall(value)
+                        const selNow = selectedBudget(data)
+                        if (selNow) {
+                          saveOverallDraft(envOf(data), periodDraftKey(selNow.period), value)
+                          setOverallDraftNotice(
+                            'Unsaved draft kept on this device — tap Save Budget Config to apply it.')
+                        }
+                      }}
                       placeholder="5000000" /></label>
+                  {overallDraftNotice && (
+                    <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {overallDraftNotice}</p>
+                  )}
                   <button className="tma-submit" disabled={busy === 'config'} onClick={async () => {
                     if (busy) return
                     const per = selectedBudget(data)?.period
@@ -795,15 +935,25 @@ export default function App() {
                     try { await setBudgetConfig(initData, cycleType,
                         cycleType === 'PAYDAY' ? Number(anchor) : null)
                       await setOverallLimit(initData, limit, per?.id ?? null)
+                      clearOverallDraft(envOf(data), periodDraftKey(per))
+                      setOverallDraftNotice('')
                       toast.success(`Budget config saved: ${cycleType === 'PAYDAY' ? `payday on day ${anchor}` : 'calendar month'} cycle (applies from the next period), overall limit ${limit > 0 ? idr(limit) : 'none'}${per ? ` for period ${periodLabel(per)}` : ''}.`)
                       load(initData)
                     } catch (e) {
-                      toast.error(`Failed to save budget config: ${errText(e, 'unknown error')} Your input is kept — fix it and try again.`)
+                      toast.error(saveError('Failed to save budget config', e,
+                        'Your input is kept — fix it and try again.'))
                     } finally { setBusy('') }
                   }}>{busy === 'config' ? 'Saving…' : '💾 Save Budget Config'}</button>
                   {selectedBudget(data) && (
-                    <button className="tma-secondary" onClick={() => setOverall(String(
-                      selectedBudget(data)!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
+                    <button className="tma-secondary" onClick={() => {
+                      const selNow = selectedBudget(data)!
+                      const value = String(
+                        selNow.parents.reduce((a, b) => a + (b.ceiling || 0), 0))
+                      setOverall(value)
+                      saveOverallDraft(envOf(data), periodDraftKey(selNow.period), value)
+                      setOverallDraftNotice(
+                        'Unsaved draft kept on this device — tap Save Budget Config to apply it.')
+                    }}>
                       🧮 Auto-fill = total category ceilings
                     </button>)}
                   <p className="tma-muted tma-hint">Create the active period or the next payday cycle from the buttons at the top of the Budget card above.</p>
