@@ -1,10 +1,10 @@
-# Pocket Ledger — Deployment Guide
+# 🚀 Pocket Ledger — Deployment Guide
 
 How to deploy Pocket Ledger from zero on a single Linux host  (the
 reference setup is a small Linux host, but any box or VM
 works), and how to update or roll back safely.
 
-## What you will end up with
+## 🎯 What you will end up with
 
 - Production FastAPI + Mini App in Docker on `127.0.0.1:8002`
 - A production Telegram bot and an optional test bot (systemd user
@@ -12,7 +12,7 @@ works), and how to update or roll back safely.
 - Public HTTPS for the Mini App via Tailscale Funnel
 - Daily database backups via a systemd timer
 
-## Prerequisites
+## ✅ Prerequisites
 
 - Linux with systemd (user services + linger), Docker with the
   Compose plugin, Python 3.13, Node.js 20+, git
@@ -21,7 +21,7 @@ works), and how to update or roll back safely.
 - Two Telegram bots created via @BotFather (one prod, one dev/test),
   with their tokens kept private
 
-## 1. Clone and prepare the host
+## 1️⃣ Clone and prepare the host
 
 ```bash
 git clone https://github.com/<owner>/pocket-ledger.git
@@ -37,7 +37,7 @@ cd features/telegram && npm ci && npm run build && cd ../..
 mkdir -p production-data data
 ```
 
-## 2. Create the env files (names only — fill in your own values)
+## 2️⃣ Create the env files (names only — fill in your own values)
 
 All env files are git-ignored. Create them with mode 600 and never
 commit or paste their contents anywhere.
@@ -61,7 +61,7 @@ Production runtime flags live in `compose.yaml`:
 `POCKET_LEDGER_MINIAPP_WRITES_ENABLED=1`. The container mounts
 `./production-data` as `/data` and both bot env files read-only.
 
-## 3. Initialize the production database
+## 3️⃣ Initialize the production database
 
 The app does not auto-create tables; run Alembic against the
 production database file before first start:
@@ -78,7 +78,7 @@ DATABASE_URL=sqlite:///$PWD/data/pocket-ledger-telegram-test.db \
   .venv/bin/alembic upgrade head
 ```
 
-## 4. Start production (Docker)
+## 4️⃣ Start production (Docker)
 
 ```bash
 docker compose up -d --build
@@ -92,7 +92,7 @@ The container publishes only to loopback. Optionally put a LAN
 reverse proxy (e.g. Caddy) in front for the web UI; do not expose the
 web UI to the internet — it has no login by design.
 
-## 5. Install the systemd user services
+## 5️⃣ Install the systemd user services
 
 Units live in `deploy/systemd/`. They contain absolute paths from the
 reference host — adjust them to your checkout path first:
@@ -123,7 +123,7 @@ systemctl --user status pocket-ledger-telegram-prod.service
   time plus jitter). `scripts/backup_production.py` also contains a
   reference-host path — adjust `SRC` to your production database.
 
-## 6. Expose the Mini App with Tailscale Funnel
+## 6️⃣ Expose the Mini App with Tailscale Funnel
 
 ```bash
 tailscale funnel --bg --https=443 http://127.0.0.1:8002
@@ -135,7 +135,7 @@ Then set each bot's menu button URL (via @BotFather or the Bot API
 Pointing Funnel at `:8013` instead serves the TEST environment —
 that is also your instant rollback lever (below).
 
-## 7. First-run setup in the app
+## 7️⃣ First-run setup in the app
 
 1. Open the Mini App from the prod bot; the badge must read
    PRODUCTION.
@@ -145,7 +145,7 @@ that is also your instant rollback lever (below).
    create the active period, set the overall limit and ceilings.
 4. Record one small real transaction and reconcile the balance.
 
-## Verification checklist
+## ✔️ Verification checklist
 
 - [ ] `GET /health` on `:8002` returns 200; container is healthy
 - [ ] `/miniapp/` returns 200; `/api/miniapp/summary` without
@@ -157,7 +157,7 @@ that is also your instant rollback lever (below).
       integrity ok
 - [ ] Test suite green: `.venv/bin/python -m pytest tests/ features/telegram/ -q`
 
-## Updating / redeploying
+## 🔁 Updating / redeploying
 
 Only deploy code that is committed and validated in TEST first.
 
@@ -183,7 +183,7 @@ systemctl --user restart pocket-ledger-telegram-prod.service \
 curl -s http://127.0.0.1:8002/health
 ```
 
-## Rollback
+## ⏪ Rollback
 
 - **Mini App points at the wrong environment**: re-point Funnel,
   e.g. `tailscale funnel --bg --https=443 http://127.0.0.1:8013`
@@ -203,7 +203,7 @@ curl -s http://127.0.0.1:8002/health
   pocket-ledger-telegram-test.service pocket-ledger-test-api.service`.
   Data files and backups are untouched by stopping services.
 
-## Troubleshooting
+## 🩺 Troubleshooting
 
 - Mini App shows a TEST badge in production: the container is missing
   `POCKET_LEDGER_ENV=production` (see `compose.yaml`).
