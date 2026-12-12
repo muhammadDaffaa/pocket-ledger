@@ -141,6 +141,44 @@ def miniapp_summary(
                  **get_budget_health(bp["id"], session_factory=session_factory)}
         _enrich_budget_children(entry, bp["id"], session_factory)
         budgets.append(entry)
+    # Planning meta so the UI can offer "create next cycle" (with its
+    # exact dates) even before any period is active, and can show the
+    # active period that would be created from a future-only state.
+    from app.models.domain import BudgetPeriod as _BP2
+    from app.services.budgets import budget_period_dates as _bp_dates
+    from app.services.budgets import next_budget_period_dates as _next_dates
+    from app.services.planning import MAX_FUTURE_BUDGET_PERIODS as _MAX_FUTURE
+    with session_factory() as _db:
+        _all_periods = _db.scalars(
+            select(_BP2).order_by(_BP2.start_date, _BP2.id)).all()
+        _cfg_row = _db.get(_BC, 1)
+    _future_count = sum(1 for w in _all_periods if w.start_date > today)
+    _has_active = any(w.start_date <= today <= w.end_date
+                      for w in _all_periods)
+    _next_start = _next_end = _active_start = _active_end = None
+    if _cfg_row is not None and _all_periods:
+        _latest = max(_all_periods,
+                      key=lambda w: (w.end_date, w.start_date, w.id))
+        _ns, _ne = _next_dates(previous_end_date=_latest.end_date,
+                               cycle_type=_cfg_row.cycle_type,
+                               payday_anchor=_cfg_row.payday_anchor)
+        _next_start, _next_end = _ns.isoformat(), _ne.isoformat()
+    if _cfg_row is not None and not _has_active:
+        _as, _ae = _bp_dates(cycle_type=_cfg_row.cycle_type,
+                             payday_anchor=_cfg_row.payday_anchor,
+                             reference_date=today)
+        _active_start, _active_end = _as.isoformat(), _ae.isoformat()
+    budget_planning = {
+        "has_active": _has_active,
+        "future_count": _future_count,
+        "max_future": _MAX_FUTURE,
+        "can_create_next": bool(_all_periods)
+        and _future_count < _MAX_FUTURE,
+        "next_start_date": _next_start,
+        "next_end_date": _next_end,
+        "active_start_date": _active_start,
+        "active_end_date": _active_end,
+    }
     return {
         "environment": _environment(),
         "user": {"first_name": user.get("first_name", "")},
@@ -148,6 +186,7 @@ def miniapp_summary(
         "budget": budget,
         "budgets": budgets,
         "budget_periods": budget_periods,
+        "budget_planning": budget_planning,
         "budget_config": budget_config,
         "goals": goals,
         "monthly": monthly.get("buckets", []),
@@ -670,6 +709,88 @@ def miniapp_set_budget_allocations(
             "budget_period_id": period_id}
 
 
+class MiniAppBudgetPlan(BaseModel):
+    category_id: int
+    ceiling: int = Field(ge=0)
+    allocations: dict[str, int] = {}
+    budget_period_id: int | None = None
+
+
+@router.post("/budget-plan")
+def miniapp_set_budget_plan(
+    payload: MiniAppBudgetPlan,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Save a parent ceiling + subcategory allocations in ONE atomic call.
+
+    Replaces the old two-save journey (ceiling first, allocations second
+    against the stale ceiling). Either everything is saved or nothing
+    is; validation errors name the amounts so the UI toast can tell the
+    user exactly what to fix. The legacy /budget-ceiling and
+    /budget-allocations endpoints stay for backward compatibility.
+    """
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    period_id = _resolve_budget_period_id(payload.budget_period_id,
+                                          session_factory)
+    from app.models.domain import Category as _Category
+    from app.models.domain import CategoryType as _CategoryType
+    with session_factory() as db:
+        parent = db.get(_Category, payload.category_id)
+        if (parent is None or not parent.active
+                or parent.parent_category_id is not None
+                or parent.tx_type != _CategoryType.EXPENSE):
+            raise HTTPException(422, "That expense parent category is not valid.")
+        child_ids = db.scalars(
+            select(_Category.id).where(
+                _Category.parent_category_id == payload.category_id,
+                _Category.active.is_(True),
+                _Category.tx_type == _CategoryType.EXPENSE,
+            )
+        ).all()
+        existing = dict(db.execute(
+            select(BudgetChildAllocation.child_category_id,
+                   BudgetChildAllocation.planned_amount)
+            .where(BudgetChildAllocation.budget_period_id == period_id)
+        ).all()) if child_ids else {}
+    try:
+        requested = {int(k): int(v) for k, v in payload.allocations.items()}
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Allocations must be numbers.")
+    unknown = set(requested) - set(child_ids)
+    if unknown:
+        raise HTTPException(422, "A subcategory does not belong to this category.")
+    if any(v < 0 for v in requested.values()):
+        raise HTTPException(422, "Allocations cannot be negative.")
+    # Service requires every active child; fill gaps with current values.
+    child_amounts = {cid: requested.get(cid, existing.get(cid, 0))
+                     for cid in child_ids}
+    total = sum(child_amounts.values())
+    if payload.ceiling <= 0 and total > 0:
+        raise HTTPException(
+            422,
+            f"{parent.name} has no ceiling yet, so subcategory allocations "
+            f"(Rp{total:,}) cannot be saved. Set a ceiling first — "
+            "nothing was saved.".replace(",", "."))
+    if total > payload.ceiling:
+        raise HTTPException(
+            422,
+            f"Allocations total Rp{total:,} exceeds {parent.name} ceiling "
+            f"Rp{payload.ceiling:,}. Lower the allocations or raise the "
+            "ceiling — nothing was saved.".replace(",", "."))
+    try:
+        update_parent_spending_plan(
+            period_id, payload.category_id,
+            parent_ceiling=payload.ceiling, child_amounts=child_amounts,
+            session_factory=session_factory)
+    except BudgetValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"category_id": payload.category_id, "ceiling": payload.ceiling,
+            "allocated": total, "unallocated": payload.ceiling - total,
+            "budget_period_id": period_id}
+
+
 @router.post("/savings-goals", status_code=201)
 def miniapp_create_savings_goal(
     payload: MiniAppSavingsGoal,
@@ -692,8 +813,8 @@ def miniapp_create_savings_goal(
 
 
 from app.models.domain import BudgetCycleType, BudgetPeriod
-from app.services.budgets import ensure_initial_budget_period
-from app.services.planning import create_next_budget_period
+from app.services.budgets import ensure_active_budget_period
+from app.services.planning import create_next_planning_period
 from app.services.settings import update_budget_config
 
 
@@ -761,26 +882,17 @@ def miniapp_create_budget_period(
     _require_writes()
     try:
         if payload.action == "current":
-            period_id = ensure_initial_budget_period(
+            # Creates the period covering today even when a future
+            # planning period already exists (future-only go-live);
+            # existing periods/overall limits are untouched.
+            period_id = ensure_active_budget_period(
                 reference_date=date.today(), session_factory=session_factory)
         elif payload.action == "next":
-            today = date.today()
-            periods = list_budget_periods(start_date=today, end_date=today,
-                                          limit=1, session_factory=session_factory)
-            if not periods:
-                raise HTTPException(422, "No active period to base the next cycle on yet.")
-            active = periods[0]
-            ahead = [w for w in list_budget_periods(
-                start_date=active["end_date"] + timedelta(days=1),
-                end_date=today + timedelta(days=200), limit=12,
-                session_factory=session_factory)
-                if w["start_date"] > active["end_date"]]
-            if len(ahead) >= 3:
-                raise HTTPException(
-                    422, "You can plan at most 3 periods ahead.")
-            base = max(ahead, key=lambda w: w["start_date"]) if ahead else active
-            period_id = create_next_budget_period(
-                base["id"], copy_previous_plan=True,
+            # Base is the latest existing period, so planning ahead
+            # also works before the first period becomes active.
+            # Cap: at most 3 periods starting after today.
+            period_id = create_next_planning_period(
+                reference_date=date.today(), copy_previous_plan=True,
                 session_factory=session_factory)
         else:
             raise HTTPException(422, "Action must be current or next.")

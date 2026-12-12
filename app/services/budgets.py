@@ -174,3 +174,28 @@ def ensure_budget_period(
             db.flush()
         period_id = period.id
     return period_id
+
+def ensure_active_budget_period(
+    *,
+    reference_date: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> int:
+    """Return the period covering ``reference_date``, creating it if needed.
+
+    First-ever setup keeps the historical semantics of
+    :func:`ensure_initial_budget_period` (the first period starts at the
+    next payday). But once any period exists -- e.g. a future planning
+    period created before go-live -- "create active period" must create
+    the period that actually covers today instead of returning that
+    future period again, which deadlocked planning-ahead-first setup.
+    Existing periods (and their overall limits) are never modified.
+    """
+    with session_factory() as db:
+        any_period = db.scalar(select(BudgetPeriod.id).limit(1))
+    if any_period is None:
+        return ensure_initial_budget_period(
+            reference_date=reference_date, session_factory=session_factory
+        )
+    return ensure_budget_period(
+        reference_date=reference_date, session_factory=session_factory
+    )
