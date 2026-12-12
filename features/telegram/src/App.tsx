@@ -126,12 +126,10 @@ export default function App() {
     if (webApp) {
       webApp.ready()
       webApp.expand()
+      // Only the light/dark scheme comes from Telegram. Text/muted/accent
+      // tokens are ours (styles.css) so contrast stays >= 4.5:1 in both
+      // themes; Telegram hint_color is too faint to read on cards.
       document.documentElement.dataset.theme = webApp.colorScheme
-      const t = webApp.themeParams
-      if (t.bg_color) document.documentElement.style.setProperty('--tma-bg', t.bg_color)
-      if (t.text_color) document.documentElement.style.setProperty('--tma-text', t.text_color)
-      if (t.hint_color) document.documentElement.style.setProperty('--tma-muted', t.hint_color)
-      if (t.button_color) document.documentElement.style.setProperty('--tma-accent', t.button_color)
     }
     const initData = webApp?.initData ?? ''
     setInitData(initData)

@@ -1,0 +1,23 @@
+/* Readability restyle (web UI, light): contrast tokens + larger type.
+   Loaded last so it wins over the compiled app.css without editing it.
+   Contrast: ink 15.4:1, muted 7.6:1, coral 6.6:1, notice 9.2:1. */
+:root {
+  --ink: #14201d;
+  --muted: #3f524c;
+  --line: #b9c8c0;
+  --coral: #b42318;
+  --forest: #174e43;
+}
+body { font-size: 15px; line-height: 1.55; color: var(--ink); }
+.page-subtitle { font-size: 14px; color: var(--muted); }
+.field-label, label { font-size: 13px; }
+.table-secondary { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.notice { font-size: 14px; color: #2f4a1e; }
+.status-error { color: var(--coral); font-weight: 700; }
+small, .small { font-size: 12.5px; }
+input, select, textarea { font-size: 15px; color: var(--ink); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+button, .button { font-size: 14px; }
+table { font-size: 14px; }
+td, th { font-variant-numeric: tabular-nums; }
+.sidebar-footer, .nav-label, .topbar-kicker { font-size: 12.5px; color: var(--muted); }

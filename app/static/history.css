@@ -91,7 +91,7 @@
 
 .transaction-delete-details dt {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
 }
 
 .transaction-delete-details dd {
@@ -182,7 +182,7 @@
     tbody td::before {
         content: attr(data-label);
         color: var(--muted);
-        font-size: 10px;
+        font-size: 12.5px;
         font-weight: 800;
         text-transform: uppercase;
     }
@@ -220,7 +220,7 @@
 
 .history-page-size label {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
 }
 
@@ -231,7 +231,7 @@
 
 .history-range {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
     text-align: center;
 }
 
