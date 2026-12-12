@@ -1,0 +1,11 @@
+[Unit]
+Description=Pocket Ledger daily finance reminder (Telegram, read-only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/raspi/pocket-ledger
+Environment=POCKET_LEDGER_BOT_ENV_FILE=.env.telegram.prod.local
+ExecStart=/home/raspi/pocket-ledger/.venv/bin/python /home/raspi/pocket-ledger/scripts/finance_reminder.py
+NoNewPrivileges=true
+PrivateTmp=true
