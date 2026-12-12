@@ -279,3 +279,73 @@ describe('categories affordance + budget drafts', () => {
     clearOverallDraft('test', 'id-1')
   })
 })
+
+describe("bottom-up ceiling (blank ceiling = subcategory total)", () => {
+  const emptySummary = () => summaryWith([{
+    period: { id: 1, start_date: "2026-12-25", end_date: "2027-01-24",
+      overall_limit: 6500000, is_current: false },
+    parents: [parent(10, "Food"), parent(12, "Baby Needs")],
+  }])
+
+  it("shows live auto helper, saves subcategories only, toast names auto ceiling", async () => {
+    stubTelegram()
+    const calls: { url: string; body: any }[] = []
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: any) => {
+      if (String(url).includes("/budget-plan")) {
+        calls.push({ url: String(url), body: JSON.parse(init.body) })
+        return jsonOk({ category_id: 10, ceiling: 400000, ceiling_auto: true,
+          allocated: 400000, unallocated: 0, budget_period_id: 1 })
+      }
+      return jsonOk(emptySummary())
+    }))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    fireEvent.click(await screen.findByRole("button", { name: /▸ Food/ }))
+    fireEvent.change(await screen.findByPlaceholderText("0"),
+      { target: { value: "400000" } })
+    expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Rp400\.000/).length).toBeGreaterThan(0)
+    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("")
+
+    fireEvent.click(screen.getByRole("button",
+      { name: /Save Ceiling \+ Allocations/ }))
+    expect(await screen.findByText(
+      /Ceiling Food Rp400\.000 set from subcategory allocations/))
+      .toBeInTheDocument()
+    expect(calls).toHaveLength(1)
+    expect(calls[0].body.ceiling).toBe(0)
+    expect(calls[0].body.allocations).toEqual({ "11": 400000 })
+  })
+
+  it("manual ceiling below total offers one-tap use-subcategory-total", async () => {
+    stubTelegram()
+    vi.stubGlobal("fetch", vi.fn(async () => jsonOk(emptySummary())))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    fireEvent.click(await screen.findByRole("button", { name: /▸ Food/ }))
+    fireEvent.change(await screen.findByLabelText(/Ceiling Food/),
+      { target: { value: "100000" } })
+    fireEvent.change(screen.getByPlaceholderText("0"),
+      { target: { value: "400000" } })
+    const useTotal = await screen.findByRole("button",
+      { name: /Use subcategory total as ceiling \(Rp400\.000\)/ })
+    fireEvent.click(useTotal)
+    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("400000")
+    expect(screen.queryByRole("button",
+      { name: /Use subcategory total as ceiling/ })).not.toBeInTheDocument()
+  })
+
+  it("restored draft with blank ceiling shows the auto helper", async () => {
+    stubTelegram()
+    savePlanDraft("test", "id-1", 10, "", { 11: "300000" })
+    vi.stubGlobal("fetch", vi.fn(async () => jsonOk(emptySummary())))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    fireEvent.click(await screen.findByRole("button", { name: /▸ Food/ }))
+    expect(await screen.findByText(/Draft for Food restored/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("")
+    expect(screen.getByDisplayValue("300000")).toBeInTheDocument()
+    expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Rp300\.000/).length).toBeGreaterThan(0)
+  })
+})
