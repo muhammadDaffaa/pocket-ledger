@@ -1,13 +1,18 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { ToastProvider } from './toast'
+import {
+  clearOverallDraft, getOverallDraft, getPlanDraft, saveOverallDraft,
+  savePlanDraft,
+} from './budgetDrafts'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   sessionStorage.clear()
+  localStorage.clear()
   delete window.Telegram
 })
 
@@ -80,9 +85,15 @@ describe('budget tab from a future-only state', () => {
     expect(screen.getByRole('button', { name: /Create active period 25 Nov 2026/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Create next payday cycle 25 Jan 2027.*planning 1\/3/ })).toBeInTheDocument()
 
-    // Category list is collapsed by default with a one-line summary.
+    // Filled period: category list stays collapsed by default, but the
+    // CTA + header make the tap target obvious.
+    const cta = screen.getByRole('button', { name: /Edit category ceilings \(1\/2 filled\)/ })
+    expect(cta).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: /Categories · 1\/2 ceilings.*Tap to open/ }))
+      .toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText(/Groceries/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Categories · 1\/2 ceilings/ }))
+    fireEvent.click(cta)
+    expect(cta).toHaveAttribute('aria-expanded', 'true')
     expect(await screen.findByText(/Rp375\.000 left · 25% used/)).toBeInTheDocument()
 
     // Expanding a category shows exactly one atomic save button.
@@ -90,5 +101,181 @@ describe('budget tab from a future-only state', () => {
     expect(await screen.findByRole('button', { name: /Save Ceiling \+ Allocations/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^💾 Save Ceiling$/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Save Subcategory Allocations/ })).not.toBeInTheDocument()
+  })
+})
+
+const jsonOk = (body: unknown) => new Response(JSON.stringify(body),
+  { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+function stubTelegram() {
+  window.Telegram = {
+    WebApp: {
+      colorScheme: 'dark', themeParams: {}, initData: 'signed-test',
+      ready: () => {}, expand: () => {},
+    },
+  }
+}
+
+function parent(id: number, name: string, ceiling = 0) {
+  return {
+    id, name, ceiling, actual: 0, remaining: ceiling,
+    utilization: ceiling ? 0 : null, allocated: 0, unallocated: ceiling,
+    children: id === 10
+      ? [{ id: 11, name: 'Groceries', allocated: 0, actual: 0 }] : [],
+  }
+}
+
+function summaryWith(budgets: unknown[], extra: Record<string, unknown> = {}) {
+  return {
+    ...futureOnlySummary,
+    budget: (budgets as { period: { is_current?: boolean } }[])
+      .find((b) => b.period.is_current) ?? null,
+    budgets,
+    ...extra,
+  }
+}
+
+async function openBudgetTab() {
+  fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
+}
+
+describe('categories affordance + budget drafts', () => {
+  it('auto-opens Categories when ceilings are empty; manual close is respected on remount; CTA reopens', async () => {
+    stubTelegram()
+    const parents = Array.from({ length: 11 }, (_, i) =>
+      parent(10 + i, i === 0 ? 'Food' : `Category ${i + 1}`))
+    const summary = summaryWith([{
+      period: { id: 1, start_date: '2026-12-25', end_date: '2027-01-24',
+        overall_limit: 6000000, is_current: false },
+      parents,
+    }])
+    vi.stubGlobal('fetch', vi.fn(async () => jsonOk(summary)))
+    const first = render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+
+    const cta = await screen.findByRole('button',
+      { name: /Set category ceilings \(0\/11 filled\)/ })
+    expect(cta).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /Categories · 0\/11 ceilings.*Tap to close/ }))
+      .toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
+
+    // Manual close, then remount (close/reopen Mini App): stays closed.
+    fireEvent.click(screen.getByRole('button', { name: /Categories · 0\/11 ceilings/ }))
+    expect(screen.queryByRole('button', { name: /▸ Food/ })).not.toBeInTheDocument()
+    first.unmount()
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    const cta2 = await screen.findByRole('button',
+      { name: /Set category ceilings \(0\/11 filled\)/ })
+    expect(cta2).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: /▸ Food/ })).not.toBeInTheDocument()
+
+    fireEvent.click(cta2)
+    expect(await screen.findByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
+    expect(cta2).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('switching to an empty-ceiling period auto-opens; manual close per period is kept', async () => {
+    stubTelegram()
+    const active = {
+      period: { id: 2, start_date: '2026-11-25', end_date: '2026-12-24',
+        overall_limit: 0, is_current: true },
+      parents: [parent(10, 'Food', 500000), parent(12, 'Baby Needs')],
+    }
+    const planning = {
+      period: { id: 1, start_date: '2026-12-25', end_date: '2027-01-24',
+        overall_limit: 6000000, is_current: false },
+      parents: [parent(10, 'Food'), parent(12, 'Baby Needs')],
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => jsonOk(summaryWith(
+      [active, planning],
+      { budget_planning: { has_active: true, future_count: 1, max_future: 3,
+          can_create_next: true, next_start_date: '2027-01-25',
+          next_end_date: '2027-02-24', active_start_date: '2026-11-25',
+          active_end_date: '2026-12-24' } },
+    ))))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    // Active period has a ceiling: collapsed (old behaviour).
+    expect(await screen.findByRole('button',
+      { name: /Edit category ceilings \(1\/2 filled\)/ }))
+      .toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: /▸ Food/ })).not.toBeInTheDocument()
+
+    const select = screen.getByLabelText(/Budget period/)
+    fireEvent.change(select, { target: { value: '1' } })
+    expect(await screen.findByRole('button',
+      { name: /Set category ceilings \(0\/2 filled\)/ }))
+      .toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
+
+    // Close manually, switch away and back: still closed for that period.
+    fireEvent.click(screen.getByRole('button', { name: /Categories · 0\/2 ceilings/ }))
+    fireEvent.change(select, { target: { value: '2' } })
+    fireEvent.change(select, { target: { value: '1' } })
+    expect(screen.getByRole('button',
+      { name: /Set category ceilings \(0\/2 filled\)/ }))
+      .toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: /▸ Food/ })).not.toBeInTheDocument()
+  })
+
+  it('restores ceiling/allocation + overall drafts and tells the user', async () => {
+    stubTelegram()
+    savePlanDraft('test', 'id-1', 10, '750000', { 11: '300000' })
+    saveOverallDraft('test', 'id-1', '9000000')
+    const summary = summaryWith([{
+      period: { id: 1, start_date: '2026-12-25', end_date: '2027-01-24',
+        overall_limit: 6000000, is_current: false },
+      parents: [parent(10, 'Food'), parent(12, 'Baby Needs')],
+    }])
+    vi.stubGlobal('fetch', vi.fn(async () => jsonOk(summary)))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    expect(await screen.findByText(/Draft restored for 1 category/))
+      .toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /▸ Food/ }))
+    expect(await screen.findByLabelText(/Ceiling Food/)).toHaveValue('750000')
+    expect(screen.getByDisplayValue('300000')).toBeInTheDocument()
+    expect(screen.getByText(/Draft for Food restored/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Budget Cycle/ }))
+    expect(await screen.findByLabelText(/Overall limit for/)).toHaveValue('9000000')
+    expect(screen.getByText(/Draft overall limit restored/)).toBeInTheDocument()
+  })
+
+  it('typing saves a draft; successful save clears it (plan + overall)', async () => {
+    stubTelegram()
+    const summary = summaryWith([{
+      period: { id: 1, start_date: '2026-12-25', end_date: '2027-01-24',
+        overall_limit: 6000000, is_current: false },
+      parents: [parent(10, 'Food'), parent(12, 'Baby Needs')],
+    }])
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      jsonOk(String(url).includes('/summary') ? summary : { ok: true })))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+
+    fireEvent.click(await screen.findByRole('button', { name: /▸ Food/ }))
+    fireEvent.change(await screen.findByLabelText(/Ceiling Food/),
+      { target: { value: '750000' } })
+    expect(getPlanDraft('test', 'id-1', 10)?.ceiling).toBe('750000')
+    // A different category/period has no draft: keys do not collide.
+    expect(getPlanDraft('test', 'id-1', 12)).toBeNull()
+    expect(getPlanDraft('test', 'id-2', 10)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button',
+      { name: /Save Ceiling \+ Allocations/ }))
+    await waitFor(() => expect(getPlanDraft('test', 'id-1', 10)).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: /Budget Cycle/ }))
+    const overall = await screen.findByLabelText(/Overall limit for/)
+    fireEvent.change(overall, { target: { value: '9000000' } })
+    expect(getOverallDraft('test', 'id-1')?.value).toBe('9000000')
+    expect(getOverallDraft('test', 'id-2')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Save Budget Config/ }))
+    await waitFor(() => expect(getOverallDraft('test', 'id-1')).toBeNull())
+    clearOverallDraft('test', 'id-1')
   })
 })

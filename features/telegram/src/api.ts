@@ -17,6 +17,27 @@ export async function getApiHealth(): Promise<ApiHealth> {
   return response.json() as Promise<ApiHealth>
 }
 
+export const SESSION_EXPIRED_MESSAGE =
+  'Session expired — close and reopen the Mini App. ' +
+  'Unsaved budget draft numbers are kept and will reappear.'
+
+/** One place that turns a failed Mini App response into a user message.
+ *  A 401 "initData expired" (Mini App open longer than the backend auth
+ *  window) becomes a friendly instruction instead of raw jargon; the
+ *  auth window itself is unchanged. */
+export async function miniAppError(
+  response: Response, fallback: string, validationMessage?: string,
+): Promise<Error> {
+  const d = await response.json().catch(() => ({})) as { detail?: string }
+  if (response.status === 401 && d.detail === 'initData expired') {
+    return new Error(SESSION_EXPIRED_MESSAGE)
+  }
+  if (d.detail === 'Request validation failed' && validationMessage) {
+    return new Error(validationMessage)
+  }
+  return new Error(d.detail ?? `${fallback}: ${response.status}`)
+}
+
 export type BudgetHealth = {
   period: { id?: number; start_date: string; end_date: string;
             overall_limit: number; is_current?: boolean }
@@ -69,7 +90,7 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
   const response = await fetch('/api/miniapp/summary', {
     headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData },
   })
-  if (!response.ok) throw new Error(`Mini App request failed: ${response.status}`)
+  if (!response.ok) throw await miniAppError(response, 'Mini App request failed')
   return response.json() as Promise<MiniAppSummary>
 }
 
@@ -82,7 +103,7 @@ export type FormData = {
 }
 export async function getFormData(initData: string): Promise<FormData> {
   const r = await fetch('/api/miniapp/form-data', { headers: { 'X-Telegram-Init-Data': initData } })
-  if (!r.ok) throw new Error(`Form data failed: ${r.status}`)
+  if (!r.ok) throw await miniAppError(r, 'Form data failed')
   return r.json() as Promise<FormData>
 }
 export async function createTransaction(initData: string, body: unknown): Promise<{ id: number }> {
@@ -92,8 +113,8 @@ export async function createTransaction(initData: string, body: unknown): Promis
     body: JSON.stringify(body),
   })
   if (!r.ok) {
-    const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error((d.detail === 'Request validation failed' ? 'Check your entries — amounts must be numbers above 0.' : d.detail) ?? `Create failed: ${r.status}`)
+    throw await miniAppError(r, 'Create failed',
+      'Check your entries — amounts must be numbers above 0.')
   }
   return r.json() as Promise<{ id: number }>
 }
@@ -102,7 +123,7 @@ export async function deleteTransaction(initData: string, id: number): Promise<v
   const r = await fetch(`/api/miniapp/transactions/${id}`, {
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
-  if (!r.ok) throw new Error(`Delete failed: ${r.status}`)
+  if (!r.ok) throw await miniAppError(r, 'Delete failed')
 }
 
 async function postMiniApp(initData: string, path: string, body: unknown) {
@@ -112,10 +133,8 @@ async function postMiniApp(initData: string, path: string, body: unknown) {
     body: JSON.stringify(body),
   })
   if (!r.ok) {
-    const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error((d.detail === 'Request validation failed'
-      ? 'Check your entries — name is required, amounts must be numbers above 0.'
-      : d.detail) ?? `Failed: ${r.status}`)
+    throw await miniAppError(r, 'Failed',
+      'Check your entries — name is required, amounts must be numbers above 0.')
   }
   return r.json()
 }
@@ -166,10 +185,7 @@ export async function deleteCategory(initData: string, id: number):
   const r = await fetch(`/api/miniapp/categories/${id}`, {
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error(d.detail ?? `Delete category failed: ${r.status}`)
-  }
+  if (!r.ok) throw await miniAppError(r, 'Delete category failed')
   return r.json() as Promise<{ deleted: boolean; deactivated: boolean }>
 }
 
@@ -178,10 +194,7 @@ export async function deleteAccount(initData: string, id: number):
   const r = await fetch(`/api/miniapp/accounts/${id}`, {
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error(d.detail ?? `Delete account failed: ${r.status}`)
-  }
+  if (!r.ok) throw await miniAppError(r, 'Delete account failed')
   return r.json() as Promise<{ deleted: boolean; deactivated: boolean }>
 }
 
@@ -190,9 +203,6 @@ export async function deleteBudgetPeriod(initData: string, id: number):
   const r = await fetch(`/api/miniapp/budget-period/${id}`, {
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error(d.detail ?? `Delete budget period failed: ${r.status}`)
-  }
+  if (!r.ok) throw await miniAppError(r, 'Delete budget period failed')
   return r.json() as Promise<{ deleted: boolean }>
 }

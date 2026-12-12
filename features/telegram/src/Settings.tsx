@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, type FormData, type MiniAppSummary } from './api'
+import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, miniAppError, type FormData, type MiniAppSummary } from './api'
 import { useToast } from './toast'
 
 async function post(initData: string, path: string, body: unknown) {
@@ -9,8 +9,8 @@ async function post(initData: string, path: string, body: unknown) {
     body: JSON.stringify(body),
   })
   if (!r.ok) {
-    const d = await r.json().catch(() => ({})) as { detail?: string }
-    throw new Error((d.detail === 'Request validation failed' ? 'Check your entries — name is required, amounts must be numbers.' : d.detail) ?? `Failed: ${r.status}`)
+    throw await miniAppError(r, 'Failed',
+      'Check your entries — name is required, amounts must be numbers.')
   }
   return r.json()
 }
