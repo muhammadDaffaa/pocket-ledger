@@ -26,10 +26,18 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState('')
-  const [open, setOpen] = useState<Record<string, boolean>>({
-    accounts: true, categories: true, addCat: false, addAcc: false, addGoal: false,
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    const fallback = { accounts: false, categories: false, addCat: false, addAcc: false, addGoal: false }
+    try {
+      const raw = sessionStorage.getItem('pl-ui-settings')
+      return raw ? { ...fallback, ...JSON.parse(raw) } : fallback
+    } catch { return fallback }
   })
-  const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
+  const toggle = (k: string) => setOpen((o) => {
+    const next = { ...o, [k]: !o[k] }
+    try { sessionStorage.setItem('pl-ui-settings', JSON.stringify(next)) } catch { /* private mode */ }
+    return next
+  })
   const [catName, setCatName] = useState('')
   const [catType, setCatType] = useState('EXPENSE')
   const [catParent, setCatParent] = useState(0)
@@ -145,7 +153,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   return (
     <div className="tma-settings">
       <div className="tma-card">
-        {head('accounts', '🏦 My Accounts', `${activeAccounts.length + liabilities.length}`)}
+        {head('accounts', '🏦 My Accounts', `${activeAccounts.length} asset · ${liabilities.length} liability`)}
+        {!open.accounts && <p className="tma-muted tma-hint">▸ Tap to expand — {activeAccounts.length} asset, {liabilities.length} liability account{activeAccounts.length + liabilities.length === 1 ? '' : 's'}.</p>}
         {open.accounts && (<div className="tma-collapse-body">
           {activeAccounts.map((a) => (
             <div className="tma-recent-row" key={a.account_id}>
@@ -172,7 +181,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       </div>
 
       <div className="tma-card">
-        {head('categories', '🏷️ My Categories', `${visibleCats.length}`)}
+        {head('categories', '🏷️ My Categories', `${roots.length} parent · ${visibleCats.length - roots.length} sub`)}
+        {!open.categories && <p className="tma-muted tma-hint">▸ Tap to expand — {roots.length} parent categories, {visibleCats.length - roots.length} subcategories.</p>}
         {open.categories && (<div className="tma-collapse-body">
           {roots.map((c) => (<div key={c.id}>
             <div className="tma-recent-row">
