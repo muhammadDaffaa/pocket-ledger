@@ -1,4 +1,10 @@
-# Pocket Ledger
+# 💰 Pocket Ledger
+
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Telegram](https://img.shields.io/badge/Telegram-Bot%20%2B%20Mini%20App-26A5E4?logo=telegram&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
 
 A single-household personal finance ledger: one FastAPI engine, three
 front doors — a server-rendered web UI, a Telegram bot, and a Telegram
@@ -6,35 +12,35 @@ Mini App. All money is stored as integer rupiah; every financial write
 goes through the same service layer, so balances reconcile no matter
 which client created the transaction.
 
-## Features
+## ✨ Features
 
-- **Accounts** — asset and liability accounts (cash, bank, savings,
+- 🏦 **Accounts** — asset and liability accounts (cash, bank, savings,
   credit card, paylater, loans) with opening balances, reserved
   (savings-goal) accounts excluded from "available balance", and a
   net-worth view that turns red when liabilities exceed assets.
-- **Transactions** — expense, income, transfer, and liability repayment;
+- 💸 **Transactions** — expense, income, transfer, and liability repayment;
   atomic multi-item / multi-movement writes, balance corrections,
   backdating up to 2 months into the matching budget period.
-- **Budgets** — calendar-month or payday-anchored cycles, an overall
+- 📊 **Budgets** — calendar-month or payday-anchored cycles, an overall
   limit (top-down) versus category ceilings and subcategory allocations
   (bottom-up), planning up to 3 periods ahead, allocated vs.
   unallocated comparison.
-- **Categories** — parent categories with subcategories, expense/income
+- 🏷️ **Categories** — parent categories with subcategories, expense/income
   types, delete-or-deactivate semantics that preserve history.
-- **Savings goals** — target amount/date linked to a reserved account,
+- 🎯 **Savings goals** — target amount/date linked to a reserved account,
   per-period planned allocations.
-- **Insights** — monthly income vs. expense bar chart (6 months) with
+- 📈 **Insights** — monthly income vs. expense bar chart (6 months) with
   month-to-month deltas, budget health, spending summaries.
-- **Telegram Mini App** — bottom-tab mobile UI (Home / Transactions /
+- 📱 **Telegram Mini App** — bottom-tab mobile UI (Home / Transactions /
   Budget / Settings), multi-transaction queue with impact preview
   before saving, English UI.
-- **Telegram bot** — balance/budget views and a guided transaction
+- 🤖 **Telegram bot** — balance/budget views and a guided transaction
   wizard with preview-and-confirm.
-- **Safety** — Telegram `initData` HMAC validation, numeric user-ID
+- 🔐 **Safety** — Telegram `initData` HMAC validation, numeric user-ID
   allowlist, idempotent writes (safe retries), audit events, daily
   SQLite backups with integrity checks.
 
-## Architecture at a glance
+## 🏗️ Architecture at a glance
 
 ```mermaid
 flowchart LR
@@ -58,7 +64,7 @@ Details, flow diagrams, the ERD, and the API catalog live in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Deploying from zero is
 covered step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## Run with Docker (quickstart)
+## 🐳 Run with Docker (quickstart)
 
 The fastest way to try Pocket Ledger. You need Docker with Compose and
 Node.js 20+ (only to build the Mini App bundle the image copies in).
@@ -88,37 +94,37 @@ curl -s http://127.0.0.1:8002/health
 Open `http://127.0.0.1:8002/` for the web UI. Create your accounts and
 categories under Settings, set a budget period, and start recording.
 
-### What is inside the Docker image
+### 📦 What is inside the Docker image
 
 | Piece | Detail |
 | --- | --- |
-| Base | `python:3.13-slim`, dependencies from `requirements.lock.txt` |
-| App | FastAPI (`app/`) + Alembic migrations, served by uvicorn on container port `8000` |
-| Web UI | Server-rendered Jinja/HTMX templates inside `app/` |
-| Mini App | Pre-built React bundle copied to `features/telegram/dist/`; served at `/miniapp/` |
-| Database | SQLite file on the `/data` volume (`./production-data` on the host), so data survives image rebuilds |
-| Published port | `127.0.0.1:8002` on the host only (loopback by design) |
-| Env vars | `POCKET_LEDGER_ENV=production`, `POCKET_LEDGER_MINIAPP_WRITES_ENABLED=1`, `DATABASE_URL` pointing at `/data` (all set in `compose.yaml`) |
-| Bot env files | `.env.telegram.local` + `.env.telegram.prod.local` mounted read-only for `initData` validation |
+| 🐍 Base | `python:3.13-slim`, dependencies from `requirements.lock.txt` |
+| ⚡ App | FastAPI (`app/`) + Alembic migrations, served by uvicorn on container port `8000` |
+| 🌐 Web UI | Server-rendered Jinja/HTMX templates inside `app/` |
+| 📱 Mini App | Pre-built React bundle copied to `features/telegram/dist/`; served at `/miniapp/` |
+| 🗄️ Database | SQLite file on the `/data` volume (`./production-data` on the host), so data survives image rebuilds |
+| 🔌 Published port | `127.0.0.1:8002` on the host only (loopback by design) |
+| ⚙️ Env vars | `POCKET_LEDGER_ENV=production`, `POCKET_LEDGER_MINIAPP_WRITES_ENABLED=1`, `DATABASE_URL` pointing at `/data` (all set in `compose.yaml`) |
+| 🔑 Bot env files | `.env.telegram.local` + `.env.telegram.prod.local` mounted read-only for `initData` validation |
 
 The Telegram **bot itself does not run in the container** — it is a
 separate Python process (systemd user service in production, see
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 
-### Three deployment levels
+### 🚀 Three deployment levels
 
 | Level | What you run | What works | What you need |
 | --- | --- | --- | --- |
-| 1. Docker only | `docker compose up` | Web UI, full ledger/budget features | Docker + Node for the bundle build |
-| 2. Docker + Telegram bot | Level 1 + bot process | + bot balance/budget/wizard in Telegram | A Telegram bot (below) |
-| 3. Full production | Level 2 + Tailscale Funnel + systemd + backups | + Mini App inside Telegram, auto-restart, daily backups | A host that stays on, Tailscale account |
+| 🐳 1. Docker only | `docker compose up` | Web UI, full ledger/budget features | Docker + Node for the bundle build |
+| 🤖 2. Docker + Telegram bot | Level 1 + bot process | + bot balance/budget/wizard in Telegram | A Telegram bot (below) |
+| 🚀 3. Full production | Level 2 + Tailscale Funnel + systemd + backups | + Mini App inside Telegram, auto-restart, daily backups | A host that stays on, Tailscale account |
 
 Honest note: the Mini App only opens inside Telegram (it requires
 signed `initData`), and Telegram requires a public HTTPS URL for it —
 that is what Tailscale Funnel provides in level 3. At level 1 the
 web UI is the front door; nothing is lost functionally.
 
-### Telegram prerequisite (levels 2-3)
+### ✈️ Telegram prerequisite (levels 2-3)
 
 You need a Telegram account and your own bot. One-time setup:
 
@@ -144,7 +150,7 @@ You need a Telegram account and your own bot. One-time setup:
    (Tailscale Funnel in the guide), then in BotFather set the bot's
    **menu button** URL to `https://<your-host>/miniapp/`.
 
-## Quickstart (local development)
+## 🛠️ Quickstart (local development)
 
 Prerequisites: Python 3.13, Node.js 20+ (for the Mini App build).
 
@@ -176,7 +182,7 @@ Run the tests:
 .venv/bin/python -m pytest tests/ features/telegram/ -q
 ```
 
-## Repository layout
+## 🗂️ Repository layout
 
 | Path | What lives there |
 | --- | --- |
@@ -190,7 +196,7 @@ Run the tests:
 | `compose.yaml`, `Dockerfile` | Production container (FastAPI + built Mini App) |
 | `data/`, `production-data/` | SQLite databases (git-ignored, never commit) |
 
-## Environments
+## 🌍 Environments
 
 | Environment | Purpose | Typical binding |
 | --- | --- | --- |
@@ -202,7 +208,7 @@ Each environment has its own SQLite file and its own bot token.
 Secrets live only in mode-600 `*.env*` files that are git-ignored;
 see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the file names.
 
-## Documentation
+## 📚 Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — system design, flows, ERD, API catalog
 - [Deployment](docs/DEPLOYMENT.md) — deploy from zero, update, rollback
@@ -210,6 +216,6 @@ see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the file names.
 - [Telegram handover](docs/telegram/TELEGRAM_HANDOVER.md)
 - [Bot lifecycle](docs/telegram/BOT_LIFECYCLE.md)
 
-## License
+## 📄 License
 
 Personal project; no license granted yet.

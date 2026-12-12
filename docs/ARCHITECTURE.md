@@ -1,4 +1,4 @@
-# Pocket Ledger — Architecture
+# 🏗️ Pocket Ledger — Architecture
 
 Pocket Ledger is a single-household modular monolith. One FastAPI
 process is the only financial engine and source of truth; the web UI,
@@ -6,7 +6,7 @@ the Telegram bot, and the Telegram Mini App are all clients of it.
 Money is stored as integer rupiah everywhere — no floats, no rounding
 drift.
 
-## System overview
+## 🧭 System overview
 
 ```mermaid
 flowchart TB
@@ -82,7 +82,7 @@ Key points:
   `Restart=on-failure` where applicable and linger enabled so they
   survive reboot.
 
-## Environments
+## 🌍 Environments
 
 | | DEV | TEST | PROD |
 | --- | --- | --- | --- |
@@ -96,7 +96,7 @@ Key points:
 The API reports its environment (`POCKET_LEDGER_ENV`) in Mini App
 responses so the UI badge always shows PRODUCTION or TEST truthfully.
 
-## Security model
+## 🔐 Security model
 
 - **Mini App `initData`**: every `/api/miniapp/*` request carries the
   raw Telegram `initData` in the `X-Telegram-Init-Data` header. The
@@ -128,9 +128,9 @@ responses so the UI badge always shows PRODUCTION or TEST truthfully.
   expose it to the internet; the Funnel path is authenticated by
   `initData` instead.
 
-## Flows
+## 🔄 Flows
 
-### Expense end to end (Mini App)
+### 💸 Expense end to end (Mini App)
 
 ```mermaid
 sequenceDiagram
@@ -161,7 +161,7 @@ Backdating is allowed up to 2 calendar months; the expense lands in
 the budget period covering its date (created from the cycle config if
 missing), or in an explicitly selected period that matches the date.
 
-### Queue with impact preview
+### 🧾 Queue with impact preview
 
 ```mermaid
 flowchart TD
@@ -179,7 +179,7 @@ The preview is advisory only; the server re-validates every item.
 Each queue item is an independent idempotent write, so a partial
 failure can be retried without duplicating the items that succeeded.
 
-### Budget cycle planning
+### 📊 Budget cycle planning
 
 ```mermaid
 flowchart TD
@@ -199,7 +199,7 @@ Changing the cycle type applies from the next period; the active
 period is never rewritten mid-flight. Empty non-active periods can be
 deleted; periods with transactions cannot.
 
-### initData authentication
+### 🔑 initData authentication
 
 ```mermaid
 sequenceDiagram
@@ -223,7 +223,7 @@ sequenceDiagram
     end
 ```
 
-### Backup
+### 💾 Backup
 
 ```mermaid
 flowchart LR
@@ -238,7 +238,7 @@ flowchart LR
 The online backup API is safe while the app is running. Copy backups
 off-device regularly; a backup on the same disk is not a backup.
 
-## Data model (ERD)
+## 🗄️ Data model (ERD)
 
 15 tables. Amounts are integer rupiah. `transactions` is the header;
 `transaction_items` carry category lines and `account_movements` carry
@@ -382,7 +382,7 @@ erDiagram
 Schema changes go through Alembic (`migrations/versions/`); the app
 never auto-creates tables in production.
 
-## Mini App API catalog
+## 📡 Mini App API catalog
 
 Base path `/api/miniapp`. Every endpoint requires the
 `X-Telegram-Init-Data` header; writes additionally require the writes
