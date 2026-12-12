@@ -64,6 +64,32 @@ Details, flow diagrams, the ERD, and the API catalog live in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Deploying from zero is
 covered step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+## 🧭 Which deployment path should you choose?
+
+Start from your goal, not from the tooling:
+
+```mermaid
+flowchart TD
+    START([What is your goal?]) --> TRY{Just try it out?}
+    TRY -->|Yes| DOCKER_Q{Comfortable<br/>with Docker?}
+    DOCKER_Q -->|Yes| A[🐳 A. Docker quickstart<br/>web UI in minutes]
+    DOCKER_Q -->|No| B[🐍 B. venv + uvicorn<br/>local development]
+    TRY -->|No| DAILY{Daily use in<br/>Telegram Mini App?}
+    DAILY -->|Yes| C[✈️ C. Docker + bot + Funnel<br/>Mini App on your phone]
+    DAILY -->|No, long-term<br/>self-hosting| D[🚀 D. Full production<br/>systemd + backups + rollback]
+    B -.->|want to contribute / hack| DEV[🛠️ Develop locally,<br/>tests + hot reload]
+```
+
+| Path | How | Pros | Cons |
+| --- | --- | --- | --- |
+| 🐳 **A. Docker only** | [Docker quickstart](#-run-with-docker-quickstart) below | Fastest try-out, isolated, data in a volume | No Telegram Mini App/bot; needs Docker + Node for the bundle |
+| 🐍 **B. No Docker** | [Local development](#%EF%B8%8F-quickstart-local-development): venv + Alembic + uvicorn | No Docker needed, easiest to debug/hack | You manage Python/Node versions; not a production setup |
+| ✈️ **C. Docker + Telegram** | A + bot process + Tailscale Funnel (levels 2–3 below) | Mini App + bot on your phone, daily-driver ready | Needs a bot token, public HTTPS, host stays on |
+| 🚀 **D. Full production** | [Deployment guide](docs/DEPLOYMENT.md): C + systemd + backups | Auto-restart, daily backups, documented update/rollback | Most moving parts to operate |
+
+Rule of thumb: **A** to evaluate, **B** to develop, **C** for daily
+personal use, **D** when the data matters and downtime would hurt.
+
 ## 🐳 Run with Docker (quickstart)
 
 The fastest way to try Pocket Ledger. You need Docker with Compose and

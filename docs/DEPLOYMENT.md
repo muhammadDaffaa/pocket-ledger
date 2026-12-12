@@ -4,6 +4,11 @@ How to deploy Pocket Ledger from zero on a single Linux host  (the
 reference setup is a small Linux host, but any box or VM
 works), and how to update or roll back safely.
 
+> 🧭 Not sure you need the full setup? Start with the
+> [deployment decision tree](../README.md#-which-deployment-path-should-you-choose)
+> in the README — Docker-only and no-Docker paths are much shorter.
+> This guide is path **D (full production)**.
+
 ## 🎯 What you will end up with
 
 - Production FastAPI + Mini App in Docker on `127.0.0.1:8002`
