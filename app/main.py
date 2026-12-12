@@ -4,7 +4,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
-from starlette.responses import FileResponse
 
 from app.api import accounts, budgets, categories, dashboard, settings, transactions
 from app.web import router as web_router
@@ -37,25 +36,6 @@ app.mount(
     StaticFiles(directory=Path(__file__).parent / "static"),
     name="static",
 )
-frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
-if frontend_dist.exists():
-    class ReactStaticFiles(StaticFiles):
-        async def get_response(self, path: str, scope):
-            index_file = Path(self.directory) / "index.html"
-            candidate = (Path(self.directory) / path).resolve()
-            if candidate.is_file():
-                return await super().get_response(path, scope)
-            if candidate.suffix:
-                return await super().get_response(path, scope)
-            return FileResponse(index_file)
-
-    app.mount(
-        "/ui-shell",
-        ReactStaticFiles(directory=frontend_dist, html=True),
-        name="ui-shell",
-    )
-
-
 @app.exception_handler(TransactionValidationError)
 async def transaction_validation_error(
     request: Request, exc: TransactionValidationError

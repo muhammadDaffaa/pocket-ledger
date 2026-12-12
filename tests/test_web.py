@@ -44,30 +44,6 @@ def web_client(session_factory):
     app.dependency_overrides.pop(get_session_factory, None)
 
 
-def test_react_ui_shell_and_assets_are_served(web_client):
-    response = web_client.get("/ui-shell/")
-    assert response.status_code == 200
-    assert '<div id="root"></div>' in response.text
-
-    asset_paths = re.findall(
-        r'(?:src|href)="(/ui-shell/assets/[^\"]+)"',
-        response.text,
-    )
-    assert asset_paths
-    for asset_path in asset_paths:
-        asset_response = web_client.get(asset_path)
-        assert asset_response.status_code == 200
-
-
-def test_react_ui_shell_deep_link_fallback(web_client):
-    response = web_client.get("/ui-shell/transactions/history")
-    assert response.status_code == 200
-    assert '<div id="root"></div>' in response.text
-
-    missing_asset = web_client.get("/ui-shell/assets/missing.js")
-    assert missing_asset.status_code == 404
-
-
 @pytest.mark.parametrize(
     "path",
     ["/", "/transactions", "/transactions/new", "/budgeting", "/settings"],
