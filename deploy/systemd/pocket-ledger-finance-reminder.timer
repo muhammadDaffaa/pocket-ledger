@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Pocket Ledger finance reminder at 20:30 Asia/Jakarta
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 Asia/Jakarta
+Persistent=true
+Unit=pocket-ledger-finance-reminder.service
+
+[Install]
+WantedBy=timers.target
