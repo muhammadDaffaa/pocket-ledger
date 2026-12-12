@@ -168,7 +168,7 @@
         </div>
         <div class="parent-plan-grid">
             <div class="field parent-ceiling-field">
-                <label for="category-amount-{{ selected_parent.id }}">Budget Ceiling</label>
+                <label for="category-amount-{{ selected_parent.id }}">Budget Ceiling (0 = total of subcategories)</label>
                 <div class="money-input"><span aria-hidden="true">Rp</span><input
                     id="category-amount-{{ selected_parent.id }}" data-idr-visible type="text"
                     inputmode="numeric" autocomplete="off" value="{{ selected_parent.planned }}" required>
@@ -179,7 +179,7 @@
             <div class="parent-plan-total"><span>Unallocated</span><strong data-parent-unallocated>{{ selected_parent.unallocated|idr }}</strong></div>
         </div>
         <section class="child-allocation-editor" aria-label="{{ selected_parent.name }} Subcategories">
-            <div class="child-allocation-heading"><h3>{{ selected_parent.name }} Subcategories</h3><p>Allocations are a breakdown of the Budget Ceiling.</p></div>
+            <div class="child-allocation-heading"><h3>{{ selected_parent.name }} Subcategories</h3><p>Allocations are a breakdown of the Budget Ceiling. Leave the ceiling at 0 and fill only subcategories to set the ceiling from their total, or type a larger ceiling for buffer.</p></div>
             {% if selected_parent.children %}
             <div class="child-allocation-list">
                 {% for child in selected_parent.children %}

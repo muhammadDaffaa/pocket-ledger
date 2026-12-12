@@ -1255,28 +1255,20 @@ async def save_spending_plan(
                         strict=True,
                     )
                 }
+            # Bottom-up, same semantics as the Mini App: a blank/0
+            # ceiling with subcategory allocations stores the
+            # allocation total as the ceiling. A manual ceiling below
+            # the total is still rejected by the service.
+            allocated_total = sum(child_amount_values.values())
+            ceiling_auto = parent_ceiling_value <= 0 and allocated_total > 0
+            effective_ceiling = (
+                allocated_total if ceiling_auto else parent_ceiling_value
+            )
             update_parent_spending_plan(
                 budget_period_id,
                 int(selected_parent_id),
-                parent_ceiling=parse_idr_integer(
-                    str(
-                        form.get("parent_ceiling")
-                        or form.get("category_amount")
-                        or "0"
-                    ),
-                    field_name="Budget Ceiling",
-                ),
-                child_amounts={
-                    child_id: parse_idr_integer(
-                        amount,
-                        field_name="Subcategory Allocation",
-                    )
-                    for child_id, amount in zip(
-                        parsed_child_ids,
-                        child_amounts,
-                        strict=True,
-                    )
-                },
+                parent_ceiling=effective_ceiling,
+                child_amounts=child_amount_values,
                 session_factory=session_factory,
             )
         except (BudgetValidationError, ValueError) as exc:
@@ -1293,9 +1285,13 @@ async def save_spending_plan(
             _entity_name(session_factory, Category, int(selected_parent_id))
             or f"category #{selected_parent_id}"
         )
+        auto_note = (
+            " (set from subcategory allocations)" if ceiling_auto else ""
+        )
         return _flash_redirect(
             f"/budgeting?view_period_id={budget_period_id}",
-            f"Ceiling {parent_name} {format_idr(parent_ceiling_value)} saved for period "
+            f"Ceiling {parent_name} {format_idr(effective_ceiling)}{auto_note} "
+            f"saved for period "
             f"{_period_label(session_factory, budget_period_id)}; subcategory allocations "
             f"total {format_idr(sum(child_amount_values.values()))}.",
         )

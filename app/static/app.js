@@ -377,8 +377,11 @@ document.addEventListener("DOMContentLoaded", () => {
             );
             const allocated = parentPlanForm.querySelector("[data-parent-allocated]");
             const unallocated = parentPlanForm.querySelector("[data-parent-unallocated]");
+            // Bottom-up: ceiling 0 means the ceiling is the
+            // subcategory total, so nothing is unallocated.
+            const effectiveCeiling = ceiling > 0 ? ceiling : childTotal;
             if (allocated) allocated.textContent = money(childTotal);
-            if (unallocated) unallocated.textContent = money(ceiling - childTotal);
+            if (unallocated) unallocated.textContent = money(effectiveCeiling - childTotal);
         };
         parentPlanForm.addEventListener("input", (event) => {
             if (event.target.matches("[data-idr-visible]")) dirty = true;
