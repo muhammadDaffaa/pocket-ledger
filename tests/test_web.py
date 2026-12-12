@@ -713,6 +713,7 @@ def test_transaction_delete_invalid_mode_ui_toast_and_json_422(web_client):
     )
     assert api.status_code == 422
     assert api.json()["code"] == "INVALID_DELETE_MODE"
+    assert "Unknown delete mode 'NOPE'" in api.json()["message"]
 
 
 def test_transaction_delete_conflict_ui_toast_and_json_409(
