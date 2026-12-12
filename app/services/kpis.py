@@ -46,6 +46,48 @@ def _shift_month(value: date, offset: int) -> date:
     return date(year, month_zero + 1, 1)
 
 
+
+def _position_snapshot(
+    *,
+    period_end_exclusive: date,
+    as_of: date,
+    previous_net_worth: int | None,
+    session_factory: sessionmaker[Session],
+) -> dict:
+    """Month-end assets/liabilities/net-worth snapshot for a bucket.
+
+    Reuses get_financial_position so the monthly view can never drift
+    from the hero definition. The current (partial) bucket snapshots
+    as of today instead of month end. Historical limits of the shared
+    logic apply: the account ``active`` flag is today's, and an asset
+    valuation replaces the movement-based balance from its date on.
+    """
+    snapshot_date = min(period_end_exclusive - timedelta(days=1), as_of)
+    # Monthly snapshots must not crash the whole summary/dashboard on
+    # an overpaid liability (negative balance); clamp it to zero debt
+    # for the snapshot totals. The hero keeps the strict default.
+    position = get_financial_position(
+        as_of=snapshot_date, clamp_negative_liabilities=True,
+        session_factory=session_factory)
+    assets = position["tracked_assets"]
+    liabilities = position["tracked_liabilities"]
+    net_worth = position["tracked_net_worth"]
+    return {
+        "snapshot_date": snapshot_date,
+        "is_partial": period_end_exclusive - timedelta(days=1) > as_of,
+        "tracked_assets": assets,
+        "tracked_liabilities": liabilities,
+        "tracked_net_worth": net_worth,
+        "available_balance": position["available_balance"],
+        "debt_to_asset_ratio": (
+            round(liabilities / assets, 4) if assets > 0 else None
+        ),
+        "net_worth_change": (
+            net_worth - previous_net_worth
+            if previous_net_worth is not None else None
+        ),
+    }
+
 def get_cash_flow_months(
     *,
     as_of: date,
@@ -103,6 +145,18 @@ def get_cash_flow_months(
             bucket["net"] = net_cash_flow
             bucket.pop("start_date")
             bucket.pop("end_date")
+    previous_net_worth = None
+    for bucket in buckets:
+        # end_date was popped above; recompute from month_key.
+        year, month = map(int, bucket["month_key"].split("-"))
+        snapshot = _position_snapshot(
+            period_end_exclusive=_shift_month(date(year, month, 1), 1),
+            as_of=as_of,
+            previous_net_worth=previous_net_worth,
+            session_factory=session_factory,
+        )
+        bucket.update(snapshot)
+        previous_net_worth = snapshot["tracked_net_worth"]
 
     relevant_values = [
         abs(value)
@@ -482,6 +536,7 @@ def get_expense_funding_analytics(
 def get_financial_position(
     *,
     as_of: date,
+    clamp_negative_liabilities: bool = False,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> dict:
     if not isinstance(as_of, date):
@@ -546,12 +601,12 @@ def get_financial_position(
                     "reserved": account.is_reserved,
                 })
             else:
-                if balance < 0:
+                if balance < 0 and not clamp_negative_liabilities:
                     raise KPIQueryError(
                         f"Invalid negative liability balance for {account.name}"
                     )
                 if account.active:
-                    tracked_liabilities += balance
+                    tracked_liabilities += max(0, balance)
                 liability_accounts.append({
                     "account_id": account.id,
                     "name": account.name,
@@ -664,6 +719,14 @@ def get_pay_cycle_trend(
 
         surplus = income - expense
         surplus_rate = round(surplus * 100 / income, 2) if income > 0 else None
+        snapshot = _position_snapshot(
+            period_end_exclusive=period_end,
+            as_of=as_of,
+            previous_net_worth=(
+                buckets[-1]["tracked_net_worth"] if buckets else None
+            ),
+            session_factory=session_factory,
+        )
         buckets.append({
             "mode": mode,
             "period_start": period_start,
@@ -677,6 +740,7 @@ def get_pay_cycle_trend(
             "net_asset_cash_flow": net_asset_cash_flow,
             "liability_change": liability_change,
             "debt_repayment_cash_outflow": 0,
+            **snapshot,
         })
 
     return {
