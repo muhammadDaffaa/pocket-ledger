@@ -274,6 +274,13 @@ def _validate_any(init_data: str, tokens: list[str]) -> dict:
         try:
             return validate_init_data(init_data, token)
         except HTTPException as exc:
+            # An expired-but-validly-signed initData (right bot, session
+            # older than MAX_AUTH_AGE_SECONDS) must not be masked by the
+            # other bot token's signature failure: the client maps the
+            # expired detail to a friendly "reopen the Mini App" message.
+            # Auth itself is unchanged — still rejected either way.
+            if exc.detail == "initData expired":
+                raise
             last = exc
     raise last or HTTPException(401, "Invalid initData")
 
