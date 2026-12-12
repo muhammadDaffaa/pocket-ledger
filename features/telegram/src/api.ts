@@ -43,6 +43,12 @@ export type MiniAppSummary = {
   budgets?: BudgetHealth[]
   budget_periods?: { id: number; start_date: string; end_date: string;
                      overall_limit: number; is_current: boolean; tx_count: number }[]
+  budget_planning?: {
+    has_active: boolean; future_count: number; max_future: number
+    can_create_next: boolean
+    next_start_date: string | null; next_end_date: string | null
+    active_start_date: string | null; active_end_date: string | null
+  }
   budget_config: { cycle_type: string; payday_anchor: number | null } | null
   goals: { id: number; name: string; target_amount?: number;
            current_amount?: number; progress_percent?: number }[]
@@ -132,6 +138,15 @@ export function setOverallLimit(initData: string, overallLimit: number,
 }
 export function createBudgetPeriod(initData: string, action: 'current' | 'next') {
   return postMiniApp(initData, '/api/miniapp/budget-period', { action })
+}
+
+export function setBudgetPlan(initData: string, categoryId: number,
+                              ceiling: number,
+                              allocations: Record<number, number>,
+                              budgetPeriodId?: number | null) {
+  return postMiniApp(initData, '/api/miniapp/budget-plan',
+    { category_id: categoryId, ceiling, allocations,
+      budget_period_id: budgetPeriodId ?? null })
 }
 
 export function setBudgetAllocations(initData: string, categoryId: number,

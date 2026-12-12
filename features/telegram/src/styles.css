@@ -369,3 +369,12 @@ body { font-size: 1rem; line-height: 1.55; }
 .tma-bar > div { background: linear-gradient(90deg, var(--forest), var(--pos)); }
 .tma-bar > div.over { background: linear-gradient(90deg, var(--warn), var(--neg)); }
 button:disabled { opacity: .7; }
+
+/* Budget vs actual summary + collapsible category list (12 Dec 2026) */
+.tma-budget-summary { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: .35rem 0; margin: .35rem 0 .6rem; }
+.tma-budget-summary .tma-row { display: flex; justify-content: space-between; gap: 12px; padding: .18rem 0; }
+.tma-budget-summary .tma-row span { min-width: 0; }
+.tma-budget-categories-head { min-height: 44px; padding: .45rem 0; border-top: 1px solid var(--border); margin-top: .5rem; }
+.tma-budget-categories-head .tma-card-title { overflow-wrap: anywhere; }
+.tma-bar-mini { height: 6px; margin: .15rem 0 .2rem; }
+.tma-budget-left { margin: 0 0 .3rem; }

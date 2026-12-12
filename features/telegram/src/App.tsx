@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetAllocations, setBudgetCeiling, setBudgetConfig, setOverallLimit, type BudgetHealth, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, type BudgetHealth, type MiniAppSummary } from './api'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
@@ -116,7 +116,7 @@ export default function App() {
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
   const [openCards, setOpenCards] = useState<Record<string, boolean>>(() =>
     loadUiState('cards', {
-      accounts: true, liabilities: true, monthly: false, goals: false, recent: true, cycle: false,
+      accounts: true, liabilities: true, monthly: false, goals: false, recent: true, cycle: false, budgetCategories: false,
     }))
   const toggleCard = (k: string) =>
     setOpenCards((s) => { const next = { ...s, [k]: !s[k] }; saveUiState('cards', next); return next })
@@ -145,9 +145,10 @@ export default function App() {
     if (d.budgets && d.budgets.length > 0) return d.budgets
     return d.budget ? [d.budget] : []
   }
-  function selectedBudget(d: MiniAppSummary | null): BudgetHealth | null {
+  function selectedBudget(d: MiniAppSummary | null,
+                          preferPeriodId?: number | null): BudgetHealth | null {
     const list = planningBudgets(d)
-    return list.find((b) => b.period.id === selectedPeriodId)
+    return list.find((b) => b.period.id === (preferPeriodId ?? selectedPeriodId))
       ?? list.find((b) => b.period.is_current) ?? list[0] ?? null
   }
   function pickPeriod(b: BudgetHealth) {
@@ -156,11 +157,11 @@ export default function App() {
     setExpandedParent(null); setCeilingEdit(null)
   }
 
-  function load(id: string) {
+  function load(id: string, preferPeriodId?: number | null) {
     getMiniAppSummary(id).then((d) => { setData(d)
       if (d.budget_config) { setCycleType(d.budget_config.cycle_type)
         if (d.budget_config.payday_anchor) setAnchor(String(d.budget_config.payday_anchor)) }
-      const sel = selectedBudget(d)
+      const sel = selectedBudget(d, preferPeriodId)
       if (sel) { setSelectedPeriodId(sel.period.id ?? null)
         setOverall(String(sel.period.overall_limit || ''))
         // Restore the expanded category's edit panel after a session reload.
@@ -174,20 +175,58 @@ export default function App() {
       .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m); toast.error(`Failed to load Pocket Ledger: ${m}. Check your connection and reopen the Mini App.`) })
   }
 
-  async function saveCeiling(name: string) {
-    if (!ceilingEdit || busy) return
+  async function savePlan(b: NonNullable<MiniAppSummary['budget']>['parents'][number]) {
+    if (!ceilingEdit || ceilingEdit.id !== b.id || busy) return
     const ceiling = Number(ceilingEdit.value.replace(/\D/g, '')) || 0
+    const allocations = Object.fromEntries(
+      (b.children ?? []).map((c) =>
+        [c.id, Number(String(allocEdit[c.id] ?? '').replace(/\D/g, '')) || 0]))
+    const total = Object.values(allocations).reduce((a, v) => a + v, 0)
     const per = selectedBudget(data)?.period
-    setBusy('ceiling')
+    if (ceiling <= 0 && total > 0) {
+      toast.error(`Failed: ${b.name} has no ceiling yet, so subcategory allocations (${idr(total)}) cannot be saved. Set a ceiling above first. Nothing was saved; your input is kept.`)
+      return
+    }
+    if (total > ceiling) {
+      toast.error(`Failed: allocations total ${idr(total)} exceeds ${b.name} ceiling ${idr(ceiling)}. Lower the allocations or raise the ceiling. Nothing was saved; your input is kept.`)
+      return
+    }
+    setBusy('plan')
     try {
-      await setBudgetCeiling(initData, ceilingEdit.id, ceiling, per?.id ?? null)
+      await setBudgetPlan(initData, b.id, ceiling, allocations, per?.id ?? null)
       toast.success(ceiling > 0
-        ? `Ceiling ${name} ${idr(ceiling)} saved${per ? ` for period ${periodLabel(per)}` : ''}.`
-        : `Ceiling ${name} removed${per ? ` for period ${periodLabel(per)}` : ''} — no budget limit for this category now.`)
-      setCeilingEdit(null); setExpandedParent(null)
+        ? `Ceiling ${b.name} ${idr(ceiling)} saved${total > 0 ? ` with subcategory allocations ${idr(total)}` : ''}${per ? ` for period ${periodLabel(per)}` : ''}.`
+        : `Ceiling ${b.name} removed${per ? ` for period ${periodLabel(per)}` : ''} — no budget limit for this category now.`)
+      // Panel stays open so the saved values are visible; load()
+      // refreshes the inputs from the server copy.
       load(initData)
     } catch (e) {
-      toast.error(`Failed to save ceiling ${name}: ${errText(e, 'unknown error')} Your input is kept — fix it and tap Save Ceiling again.`)
+      toast.error(`Failed to save ${b.name} budget: ${errText(e, 'unknown error')} Nothing was saved; your input is kept — fix it and tap Save again.`)
+    } finally { setBusy('') }
+  }
+
+  async function createPeriod(action: 'current' | 'next') {
+    if (busy) return
+    const planning = data?.budget_planning
+    const label = action === 'next'
+      ? (planning?.next_start_date && planning?.next_end_date
+        ? `${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date)}`
+        : 'the next cycle')
+      : (planning?.active_start_date && planning?.active_end_date
+        ? `${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date)}`
+        : 'the active period')
+    if (!confirm(action === 'next'
+      ? `Create the next payday cycle ${label}? Category ceilings will be copied from the latest period.`
+      : `Create the active budget period ${label}? Existing periods and their overall limits stay unchanged.`)) return
+    setBusy('period')
+    try {
+      const r = await createBudgetPeriod(initData, action) as { id?: number }
+      toast.success(action === 'next'
+        ? `Next budget period ${label} created with ceilings copied. It is selected below so you can edit its ceilings.`
+        : `Active budget period ${label} created. Set its overall limit and category ceilings below.`)
+      load(initData, r?.id ?? null)
+    } catch (e) {
+      toast.error(`Failed to create budget period: ${errText(e, 'unknown error')}`)
     } finally { setBusy('') }
   }
 
@@ -215,30 +254,6 @@ export default function App() {
     } finally { setBusy('') }
   }
 
-  async function saveAllocations(parentId: number, name: string, ceiling: number) {
-    if (busy) return
-    const allocations = Object.fromEntries(
-      Object.entries(allocEdit).map(([k, v]) =>
-        [Number(k), Number(String(v).replace(/\D/g, '')) || 0]))
-    const total = Object.values(allocations).reduce((a, v) => a + v, 0)
-    const per = selectedBudget(data)?.period
-    if (ceiling > 0 && total > ceiling) {
-      toast.error(`Failed: allocations total ${idr(total)} exceeds ${name} ceiling ${idr(ceiling)}. Lower the allocations or raise and save the ceiling first. Nothing was saved; your input is kept.`)
-      return
-    }
-    if (ceiling <= 0 && total > 0) {
-      toast.error(`Failed: ${name} has no ceiling yet, so subcategory allocations (${idr(total)}) cannot be saved. Set and save a ceiling first. Nothing was saved; your input is kept.`)
-      return
-    }
-    setBusy('alloc')
-    try {
-      await setBudgetAllocations(initData, parentId, allocations, per?.id ?? null)
-      toast.success(`Subcategory allocations for ${name} saved: total ${idr(total)} of ${idr(ceiling)} ceiling${per ? ` for period ${periodLabel(per)}` : ''}.`)
-      load(initData)
-    } catch (e) {
-      toast.error(`Failed to save subcategory allocations for ${name}: ${errText(e, 'unknown error')} Nothing was saved; your input is kept.`)
-    } finally { setBusy('') }
-  }
 
   const liabilities = (data?.position.liability_accounts ?? []).filter((l) => l.active !== false)
 
@@ -417,16 +432,28 @@ export default function App() {
             )}
 
             {tab === 'budget' && (<>
-              {selectedBudget(data) ? (
+              {selectedBudget(data) ? (() => {
+                const sel = selectedBudget(data)!
+                const planning = data.budget_planning
+                const totalCeiling = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
+                const actualTotal = sel.parents.reduce((a, b) => a + (b.actual || 0), 0)
+                const filled = sel.parents.filter((b) => b.ceiling > 0).length
+                const overallLimit = sel.period.overall_limit || 0
+                const basis = overallLimit > 0 ? overallLimit : totalCeiling
+                const remaining = basis - actualTotal
+                const usedPct = basis > 0 ? Math.min(100, (actualTotal / basis) * 100) : 0
+                const unallocated = overallLimit - totalCeiling
+                const categoriesOpen = !!openCards.budgetCategories
+                return (
                 <div className="tma-card">
-                  <h2 className="tma-card-title">📊 Budget {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}
-                    {selectedBudget(data)!.period.is_current
+                  <h2 className="tma-card-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
+                    {sel.period.is_current
                       ? <small className="tma-pos"> · active</small>
                       : <small className="tma-muted"> · planning ahead</small>}</h2>
                   {planningBudgets(data).length > 1 && (
                     <div className="tma-form">
                       <label>Budget period
-                        <select value={selectedBudget(data)?.period.id ?? ''}
+                        <select value={sel.period.id ?? ''}
                           onChange={(e) => {
                             const b = planningBudgets(data).find(
                               (x) => x.period.id === Number(e.target.value))
@@ -441,10 +468,65 @@ export default function App() {
                         </select></label>
                     </div>
                   )}
-                  <p className="tma-muted tma-hint">Tap ▸ a category to expand it and edit its ceiling + subcategory allocations for this period. One category open at a time.</p>
-                  {selectedBudget(data)!.parents.map((b) => {
+                  {!sel.period.is_current && (
+                    <p className="tma-muted tma-hint">⏭️ Planning ahead — this period has not started yet, so actual spending stays Rp0 until it becomes active and expenses are recorded in it.</p>
+                  )}
+                  <div className="tma-budget-summary" aria-label="Budget versus actual summary">
+                    <div className="tma-row"><span>Overall limit</span>
+                      <strong className="tma-amt">{overallLimit > 0 ? idr(overallLimit) : 'not set'}</strong></div>
+                    <div className="tma-row"><span>Total category ceilings ({filled}/{sel.parents.length} filled)</span>
+                      <strong className="tma-amt">{idr(totalCeiling)}</strong></div>
+                    <div className="tma-row"><span>Actual spent</span>
+                      <strong className="tma-amt">{idr(actualTotal)}</strong></div>
+                    <div className="tma-row"><span>Remaining{overallLimit > 0 ? ' of overall limit' : ' of total ceilings'}</span>
+                      <strong className={`tma-amt ${remaining < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(remaining)}</strong></div>
+                    {basis > 0 && (
+                      <div className="tma-bar" role="progressbar" aria-valuenow={Math.round(usedPct)}
+                        aria-valuemin={0} aria-valuemax={100}
+                        aria-label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`}>
+                        <div className={actualTotal > basis ? 'over' : ''} style={{ width: `${usedPct}%` }} />
+                      </div>
+                    )}
+                    <p className="tma-muted tma-hint">
+                      {basis > 0
+                        ? `${usedPct.toFixed(0)}% used · `
+                        : 'Set an overall limit or category ceilings to track usage · '}
+                      {overallLimit > 0
+                        ? (unallocated >= 0
+                          ? <>unallocated <strong className="tma-pos">{idr(unallocated)}</strong> of the overall limit</>
+                          : <>⚠️ over-allocated <strong className="tma-neg">{idr(-unallocated)}</strong> over the overall limit</>)
+                        : 'overall limit not set yet (Budget Cycle below)'}
+                    </p>
+                  </div>
+                  {planning && !planning.has_active && planning.active_start_date && (
+                    <button className="tma-submit" disabled={busy === 'period'}
+                      onClick={() => createPeriod('current')}>
+                      {busy === 'period' ? 'Saving…' : `➕ Create active period ${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date ?? '')}`}
+                    </button>
+                  )}
+                  {planning?.can_create_next && planning.next_start_date ? (
+                    <button className="tma-secondary" disabled={busy === 'period'}
+                      onClick={() => createPeriod('next')}>
+                      {busy === 'period' ? 'Saving…' : `⏭️ Create next payday cycle ${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date ?? '')} (copy ceilings) · planning ${planning.future_count}/${planning.max_future}`}
+                    </button>
+                  ) : planning && planning.future_count >= planning.max_future ? (
+                    <p className="tma-muted tma-hint">Planning ahead: {planning.future_count}/{planning.max_future} periods created — maximum reached.</p>
+                  ) : null}
+                  <button className="tma-collapse-head tma-budget-categories-head"
+                    aria-expanded={categoriesOpen}
+                    onClick={() => toggleCard('budgetCategories')}>
+                    <span className="tma-card-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
+                    <span className={`tma-chevron${categoriesOpen ? ' open' : ''}`}>▾</span>
+                  </button>
+                  {!categoriesOpen && (
+                    <p className="tma-muted tma-hint">Tap Categories to expand and edit ceiling + subcategory allocations for this period.</p>
+                  )}
+                  {categoriesOpen && (<>
+                  <p className="tma-muted tma-hint">Tap ▸ a category to expand it. Ceiling + subcategory allocations save together with one button. One category open at a time.</p>
+                  {sel.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
                     const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
+                    const left = b.ceiling - b.actual
                     return (
                       <div key={b.id} className="tma-grid-block">
                         <div className="tma-budget-row">
@@ -463,11 +545,18 @@ export default function App() {
                           <button className="tma-del" aria-label={`Delete category ${b.name}`}
                             onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
                         </div>
-                        {expandedParent === b.id && b.ceiling > 0 && (
-                          <div className="tma-bar">
+                        {b.ceiling > 0 ? (<>
+                          <div className="tma-bar tma-bar-mini">
                             <div className={over ? 'over' : ''} style={{ width: `${pct}%` }} />
                           </div>
-                        )}
+                          <p className="tma-muted tma-hint tma-budget-left">
+                            {over
+                              ? <>⚠️ over by <strong className="tma-neg">{idr(-left)}</strong> · {pct.toFixed(0)}% used</>
+                              : <>{idr(left)} left · {pct.toFixed(0)}% used</>}
+                          </p>
+                        </>) : b.actual > 0 ? (
+                          <p className="tma-muted tma-hint tma-budget-left">⚠️ spent {idr(b.actual)} with no ceiling set</p>
+                        ) : null}
                         {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
                           <p className="tma-muted tma-hint">
                             🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
@@ -478,13 +567,12 @@ export default function App() {
                         {expandedParent === b.id && ceilingEdit?.id === b.id && (
                           <div className="tma-ceiling-edit">
                             <p className="tma-muted tma-hint">💡 Ceiling = maximum budget for {b.name} in period{' '}
-                              <strong>{selectedBudget(data) ? periodLabel(selectedBudget(data)!.period) : ''}</strong>.
-                              Subcategory allocations below share this ceiling.</p>
+                              <strong>{periodLabel(sel.period)}</strong>.
+                              Subcategory allocations below share this ceiling. One Save button saves both.</p>
                             <label>Ceiling {b.name} (Rp, 0 = remove)
                               <input inputMode="numeric" value={ceilingEdit.value}
                                 onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
                                 placeholder="500000" /></label>
-                            <button className="tma-submit" disabled={busy === 'ceiling'} onClick={() => saveCeiling(b.name)}>{busy === 'ceiling' ? 'Saving…' : '💾 Save Ceiling'}</button>
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
                             ) : (<>
@@ -494,25 +582,33 @@ export default function App() {
                                   <span className="tma-sub-label-row">↳ {c.name}
                                     <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
                                       onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
-                                    {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}</small>}
+                                    {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}{c.allocated > 0 ? ` of ${idr(c.allocated)}` : ''}</small>}
                                   </span>
                                   <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
                                     onChange={(e) => setAllocEdit((a) => ({
                                       ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
                                     placeholder="0" /></label>
                               ))}
-                              <button className="tma-submit" disabled={busy === 'alloc'}
-                                onClick={() => saveAllocations(b.id, b.name, b.ceiling)}>
-                                {busy === 'alloc' ? 'Saving…' : '💾 Save Subcategory Allocations'}</button>
                             </>)}
+                            <button className="tma-submit" disabled={busy === 'plan'}
+                              onClick={() => savePlan(b)}>
+                              {busy === 'plan' ? 'Saving…' : '💾 Save Ceiling + Allocations'}</button>
                           </div>
                         )}
                       </div>
                     )
                   })}
+                  </>)}
                 </div>
-              ) : (
-                <div className="tma-card"><p className="tma-muted tma-hint">No active budget period yet.</p></div>
+                )
+              })() : (
+                <div className="tma-card">
+                  <p className="tma-muted tma-hint">No budget period yet. Create the first period, then set its overall limit and category ceilings.</p>
+                  <button className="tma-submit" disabled={busy === 'period'}
+                    onClick={() => createPeriod('current')}>
+                    {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
+                  </button>
+                </div>
               )}
               <Collapsible title="🔁 Budget Cycle" open={!!openCards.cycle}
                 onToggle={() => toggleCard('cycle')}
@@ -613,36 +709,7 @@ export default function App() {
                       selectedBudget(data)!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
                       🧮 Auto-fill = total category ceilings
                     </button>)}
-                  {!data.budget && (
-                    <button className="tma-submit" disabled={busy === 'period'} onClick={async () => {
-                      if (busy) return
-                      setBusy('period')
-                      try { await createBudgetPeriod(initData, 'current')
-                        toast.success('Active budget period created. You can now set category ceilings for it.')
-                        load(initData)
-                      } catch (e) { toast.error(`Failed to create active period: ${errText(e, 'unknown error')}`) }
-                      finally { setBusy('') }
-                    }}>{busy === 'period' ? 'Saving…' : '➕ Create Active Period'}</button>)}
-                  {data.budget && (() => {
-                    const periods = data.budget_periods ?? []
-                    const curIdx = periods.findIndex((bp) => bp.is_current)
-                    const aheadCount = curIdx >= 0 ? periods.length - curIdx - 1 : 0
-                    const atMax = aheadCount >= 3
-                    return (<>
-                      <button className="tma-secondary" disabled={atMax || busy === 'period'} onClick={async () => {
-                        if (busy || !confirm('Create the next cycle? Category ceilings will be copied from the previous period.')) return
-                        setBusy('period')
-                        try { await createBudgetPeriod(initData, 'next')
-                          toast.success('Next budget period created with ceilings copied. Pick it in the Budget period dropdown above to edit its ceilings.')
-                          load(initData)
-                        } catch (e) { toast.error(`Failed to create next period: ${errText(e, 'unknown error')}`) }
-                        finally { setBusy('') }
-                      }}>{busy === 'period' ? 'Saving…' : '⏭️ Create Next Cycle (copy ceilings)'}</button>
-                      <p className="tma-muted tma-hint">{atMax
-                        ? 'You can plan at most 3 periods ahead.'
-                        : `Planning ahead: ${aheadCount} of 3 periods created.`}</p>
-                    </>)
-                  })()}
+                  <p className="tma-muted tma-hint">Create the active period or the next payday cycle from the buttons at the top of the Budget card above.</p>
                   {(data.budget_periods?.length ?? 0) > 0 && (<>
                     <p className="tma-muted tma-hint">📅 Budget periods:</p>
                     {data.budget_periods!.map((bp) => (
