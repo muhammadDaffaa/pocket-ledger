@@ -1,4 +1,6 @@
-import type { ApiHealth } from '../../../frontend/src/types/api'
+export type ApiHealth = {
+  status: string
+}
 
 export type MiniAppEnvironment = 'telegram' | 'browser'
 

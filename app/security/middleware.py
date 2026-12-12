@@ -35,7 +35,7 @@ from app.security.auth import (
 from app.security.context import reset_current_principal, set_current_principal
 
 _PUBLIC_PATHS = {"/health", "/api/v1/health", "/favicon.ico"}
-_PUBLIC_PREFIXES = ("/static/", "/ui-shell/", "/miniapp/", "/api/miniapp/")
+_PUBLIC_PREFIXES = ("/static/", "/miniapp/", "/api/miniapp/")
 _DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 _WEB_READ_PATHS = {
     "/",

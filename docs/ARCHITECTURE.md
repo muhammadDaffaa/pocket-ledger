@@ -12,7 +12,6 @@ drift.
 flowchart TB
     subgraph Clients
         WEB[Web UI<br/>Jinja + HTMX + Alpine]
-        REACT[React web candidate<br/>frontend/]
         BOT[Telegram bot<br/>features/telegram/bot.py]
         MINI[Telegram Mini App<br/>React, features/telegram/src]
     end
@@ -37,7 +36,6 @@ flowchart TB
     BKP[(Backups<br/>online SQLite backup)]
 
     WEB --> CADDY --> API
-    REACT --> API
     MINI --> FUNNEL --> API
     BOT --> BOTD -->|HTTP| API
     BOTD -->|HTTP, test bot| TESTAPI
@@ -62,7 +60,6 @@ Key points:
   Routers never write tables directly.
 - **Web UI** (`app/templates/`, Jinja + HTMX) is the admin/planning
   surface: master data, budgeting workspace, history, reports.
-  `frontend/` is a React candidate for the same surface.
 - **Telegram bot** (`features/telegram/bot.py`) is a separate process
   (systemd user service). It talks HTTP to the API, enforces a numeric
   user-ID allowlist in private chats, and runs a preview-and-confirm

@@ -96,7 +96,6 @@ Run the tests:
 | --- | --- |
 | `app/` | FastAPI application: `api/` routers, `services/` business logic, `models/` SQLAlchemy domain, `security/` auth, `templates/` web UI |
 | `features/telegram/` | Telegram bot (Python) and Mini App (React/TypeScript in `src/`, built to `dist/`) |
-| `frontend/` | React web candidate UI |
 | `migrations/` | Alembic migrations |
 | `deploy/systemd/` | User systemd units for bots, TEST API, and backups |
 | `scripts/` | Production backup script, bot lifecycle helper |
