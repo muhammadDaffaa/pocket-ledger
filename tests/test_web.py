@@ -1428,6 +1428,37 @@ def test_h05_budgeting_overview_opens_one_atomic_parent_editor(
         ).planned_amount == 700_000
 
 
+def test_web_spending_plan_blank_ceiling_becomes_subcategory_total(
+    web_client, ledger, session_factory
+):
+    """Bottom-up parity with the Mini App: ceiling 0 + subcategory
+    allocations saves ceiling = allocation total."""
+    susu = create_category(
+        name="Susu",
+        tx_type=CategoryType.EXPENSE,
+        parent_category_id=ledger["food"],
+        session_factory=session_factory,
+    )
+    saved = web_client.post(
+        f"/budgeting/periods/{ledger['period']}/spending-plan",
+        data={
+            "parent_category_id": str(ledger["food"]),
+            "category_amount": "0",
+            "child_category_id": [str(susu)],
+            "child_amount": ["250000"],
+        },
+        follow_redirects=False,
+    )
+    assert saved.status_code == 303
+    with session_factory() as db:
+        assert db.get(
+            BudgetCategoryLimit, (ledger["period"], ledger["food"])
+        ).amount_limit == 250_000
+        assert db.get(
+            BudgetChildAllocation, (ledger["period"], susu)
+        ).planned_amount == 250_000
+
+
 def test_h05_expense_form_accepts_optional_active_subcategory(
     web_client, ledger, session_factory
 ):
