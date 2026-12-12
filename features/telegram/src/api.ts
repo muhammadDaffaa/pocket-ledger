@@ -52,7 +52,12 @@ export type MiniAppSummary = {
   budget_config: { cycle_type: string; payday_anchor: number | null } | null
   goals: { id: number; name: string; target_amount?: number;
            current_amount?: number; progress_percent?: number }[]
-  monthly: { label: string; income: number; expense: number; surplus: number }[]
+  monthly: { label: string; income: number; expense: number; surplus: number
+             snapshot_date?: string; is_partial?: boolean
+             tracked_assets?: number; tracked_liabilities?: number
+             tracked_net_worth?: number; available_balance?: number
+             debt_to_asset_ratio?: number | null
+             net_worth_change?: number | null }[]
   recent: {
     id: number; tx_type: string; tx_date: string; description: string | null
     category_id: number | null
