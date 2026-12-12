@@ -59,33 +59,142 @@ function mom(cur: number, prev: number | undefined): string {
   return ` · MoM ${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%`
 }
 
-function MonthlyChart({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
-  const max = Math.max(1, ...monthly.flatMap((m) => [m.income, m.expense]))
+type MonthlyView = 'cashflow' | 'position'
+
+function MonthlyChart({ monthly, view }: {
+  monthly: MiniAppSummary['monthly']; view: MonthlyView
+}) {
+  const [selected, setSelected] = useState<number | null>(null)
+  const values = view === 'cashflow'
+    ? monthly.flatMap((m) => [m.income, m.expense, Math.abs(m.surplus)])
+    : monthly.flatMap((m) => [m.tracked_assets ?? 0, m.tracked_liabilities ?? 0,
+        Math.abs(m.tracked_net_worth ?? 0)])
+  const max = Math.max(1, ...values)
   const W = 320, H = 120, base = 96, group = W / Math.max(1, monthly.length)
   const bw = Math.min(16, group / 3)
+  const sel = selected !== null ? monthly[selected] : null
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} className="tma-chart" role="img"
-        aria-label="Income versus expense, last 6 months">
+        aria-label={view === 'cashflow'
+          ? 'Income versus expense, last 6 months'
+          : 'Assets versus liabilities with net worth marker, last 6 months'}>
         <line x1="0" y1={base} x2={W} y2={base} stroke="currentColor" opacity=".25" />
         {monthly.map((m, i) => {
           const x = i * group + group / 2
-          const ih = (m.income / max) * 78, eh = (m.expense / max) * 78
+          const a = view === 'cashflow' ? m.income : (m.tracked_assets ?? 0)
+          const b = view === 'cashflow' ? m.expense : (m.tracked_liabilities ?? 0)
+          const dot = view === 'cashflow' ? m.surplus : (m.tracked_net_worth ?? 0)
+          const ah = (a / max) * 78, bh = (b / max) * 78
+          const aLabel = view === 'cashflow' ? 'income' : 'assets'
+          const bLabel = view === 'cashflow' ? 'expense' : 'liabilities'
+          const dotLabel = view === 'cashflow' ? 'surplus' : 'net worth'
           return (
-            <g key={m.label}>
-              <rect x={x - bw - 1} y={base - ih} width={bw} height={ih} rx="2" fill="#2e9e6b">
-                <title>{m.label} income {idr(m.income)}</title></rect>
-              <rect x={x + 1} y={base - eh} width={bw} height={eh} rx="2" fill="#d9534f">
-                <title>{m.label} expense {idr(m.expense)}</title></rect>
-              <circle cx={x} cy={base - Math.max(-14, Math.min(84, (m.surplus / max) * 78))}
-                r="2.5" fill="#f5c542"><title>{m.label} surplus {idr(m.surplus)}</title></circle>
+            <g key={m.label} onClick={() => setSelected(i)} style={{ cursor: 'pointer' }}>
+              <rect x={x - group / 2} y={0} width={group} height={H} fill="transparent">
+                <title>{m.label} {aLabel} {idr(a)}, {bLabel} {idr(b)}, {dotLabel} {idr(dot)}</title>
+              </rect>
+              <rect x={x - bw - 1} y={base - ah} width={bw} height={ah} rx="2" fill="#2e9e6b">
+                <title>{m.label} {aLabel} {idr(a)}</title></rect>
+              <rect x={x + 1} y={base - bh} width={bw} height={bh} rx="2"
+                fill={view === 'cashflow' ? '#d9534f' : '#d98a1f'}>
+                <title>{m.label} {bLabel} {idr(b)}</title></rect>
+              <circle cx={x} cy={base - Math.max(-14, Math.min(84, (dot / max) * 78))}
+                r="3" fill={dot < 0 ? '#d9534f' : '#f5c542'}
+                stroke="rgba(0,0,0,.35)" strokeWidth=".6">
+                <title>{m.label} {dotLabel} {idr(dot)}</title></circle>
               <text x={x} y={H - 4} textAnchor="middle" fontSize="9" fill="currentColor" opacity=".65">
-                {m.label.slice(0, 3)}</text>
+                {m.label.slice(0, 3)}{m.is_partial ? '*' : ''}</text>
             </g>
           )
         })}
       </svg>
-      <p className="tma-muted tma-hint">🟢 Income · 🔴 Expense · 🟡 Surplus dot — tap/hold a bar for exact values.</p>
+      <p className="tma-muted tma-hint">
+        {view === 'cashflow'
+          ? '🟢 Income · 🔴 Expense · 🟡 Surplus dot'
+          : '🟢 Assets · 🟠 Liabilities · 🟡 Net worth dot (🔴 when negative)'}
+        {' '}— tap a month for exact values{monthly.some((m) => m.is_partial) ? '; * = month to date' : ''}.
+      </p>
+      {sel && (
+        <p className="tma-hint" aria-live="polite">
+          <strong>{sel.label}{sel.is_partial ? ' (month to date)' : ''}:</strong>{' '}
+          {view === 'cashflow'
+            ? <>income {idr(sel.income)} · expense {idr(sel.expense)} · surplus {idr(sel.surplus)}</>
+            : <>assets {idr(sel.tracked_assets ?? 0)} · liabilities {idr(sel.tracked_liabilities ?? 0)}
+                {' '}· net worth {idr(sel.tracked_net_worth ?? 0)}
+                {sel.debt_to_asset_ratio != null
+                  ? ` · debt-to-asset ${(sel.debt_to_asset_ratio * 100).toFixed(0)}%` : ''}</>}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
+  const [view, setView] = useState<MonthlyView>(() => {
+    try {
+      const raw = sessionStorage.getItem('pl-ui-monthly-view')
+      return raw === 'cashflow' ? 'cashflow' : 'position'
+    } catch { return 'position' }
+  })
+  const pick = (v: MonthlyView) => {
+    setView(v)
+    try { sessionStorage.setItem('pl-ui-monthly-view', v) } catch { /* private mode */ }
+  }
+  const empty = monthly.every((m) => !m.income && !m.expense
+    && !(m.tracked_assets ?? 0) && !(m.tracked_liabilities ?? 0))
+  const first = monthly[0]
+  const last = monthly[monthly.length - 1]
+  const nwChange = first && last
+    ? (last.tracked_net_worth ?? 0) - (first.tracked_net_worth ?? 0) : 0
+  return (
+    <div>
+      <div className="tma-seg" role="tablist" aria-label="Monthly view">
+        <button role="tab" aria-selected={view === 'position'}
+          className={view === 'position' ? 'on' : ''}
+          onClick={() => pick('position')}>Assets vs Liabilities</button>
+        <button role="tab" aria-selected={view === 'cashflow'}
+          className={view === 'cashflow' ? 'on' : ''}
+          onClick={() => pick('cashflow')}>Cash flow</button>
+      </div>
+      {empty ? (
+        <p className="tma-muted tma-hint">📭 No income, expense, assets, or liabilities recorded yet.
+          This chart fills in after you add accounts and record transactions.</p>
+      ) : (<>
+        <MonthlyChart monthly={monthly} view={view} />
+        {last && (
+          <p className="tma-hint">
+            Net worth {nwChange >= 0 ? 'up' : 'down'} <strong className={nwChange < 0 ? 'tma-neg' : 'tma-pos'}>
+              {idr(Math.abs(nwChange))}</strong> over 6 months
+            {last.debt_to_asset_ratio != null
+              ? <> · liabilities are <strong>{(last.debt_to_asset_ratio * 100).toFixed(0)}%</strong> of assets now</>
+              : <> · no assets recorded yet, so no debt-to-asset ratio</>}
+            . Surplus and net-worth change can differ (opening balances, corrections, repayments).
+          </p>
+        )}
+      </>)}
+      {monthly.map((m, i) => {
+        const prev = monthly[i - 1]
+        return (
+          <div className="tma-grid-block" key={m.label}>
+            <div className="tma-grid-row">
+              <span className="tma-name">{m.label}{m.is_partial ? ' *' : ''}
+                <small className="tma-muted"> · 🟢 {idr(m.income)}{mom(m.income, prev?.income)}
+                  {' '}· 🔴 {idr(m.expense)}{mom(m.expense, prev?.expense)}</small></span>
+              <strong className={`tma-amt ${m.surplus < 0 ? 'tma-neg' : 'tma-pos'}`}>
+                {idr(m.surplus)}<small className="tma-muted">{mom(m.surplus, prev?.surplus)}</small></strong>
+            </div>
+            <p className="tma-muted tma-hint tma-monthly-position">
+              Assets {idr(m.tracked_assets ?? 0)} · Liabilities {idr(m.tracked_liabilities ?? 0)}
+              {' '}· Net worth <strong className={(m.tracked_net_worth ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
+                {idr(m.tracked_net_worth ?? 0)}</strong>
+              {m.net_worth_change != null && <> · Δ {idr(m.net_worth_change)}</>}
+              {m.debt_to_asset_ratio != null
+                && <> · debt-to-asset {(m.debt_to_asset_ratio * 100).toFixed(0)}%</>}
+            </p>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -348,19 +457,7 @@ export default function App() {
 
               <Collapsible title="📅 Monthly (6 months)" open={openCards.monthly}
                 onToggle={() => toggleCard('monthly')}>
-                <MonthlyChart monthly={data.monthly} />
-                {data.monthly.map((m, i) => {
-                  const prev = data.monthly[i - 1]
-                  return (
-                  <div className="tma-grid-row" key={m.label}>
-                    <span className="tma-name">{m.label}
-                      <small className="tma-muted"> · 🟢 {idr(m.income)}{mom(m.income, prev?.income)}
-                        {' '}· 🔴 {idr(m.expense)}{mom(m.expense, prev?.expense)}</small></span>
-                    <strong className={`tma-amt ${m.surplus < 0 ? 'tma-neg' : 'tma-pos'}`}>
-                      {idr(m.surplus)}<small className="tma-muted">{mom(m.surplus, prev?.surplus)}</small></strong>
-                  </div>
-                  )
-                })}
+                <MonthlyCard monthly={data.monthly} />
               </Collapsible>
 
               {goalsCard}

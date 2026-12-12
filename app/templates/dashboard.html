@@ -189,8 +189,8 @@
 
 <div class="section-head">
     <div>
-        <h2>Six-month cash flow</h2>
-        <p>Rolling calendar view ending {{ today.strftime('%B %Y') }}</p>
+        <h2>Six-month cash flow &amp; position</h2>
+        <p>Rolling calendar view ending {{ today.strftime('%B %Y') }} · assets vs liabilities snapshot at month end (current month: as of today)</p>
     </div>
 </div>
 <section class="surface cash-flow-section" aria-label="Six-month cash flow">
@@ -203,9 +203,12 @@
         {% for month in cash_flow.months %}
         <article class="cash-flow-month" aria-label="{{ month.month_label }} income {{ month.income|idr }}, expense {{ month.expense|idr }}, net {{ month.net|idr }}">
             <div class="cash-flow-values">
-                <strong>{{ month.month_label }}</strong>
+                <strong>{{ month.month_label }}{% if month.is_partial %} *{% endif %}</strong>
                 <span>In {{ month.income|idr }}</span>
                 <span>Out {{ month.expense|idr }}</span>
+                <span>Assets {{ month.tracked_assets|idr }}</span>
+                <span>Liabilities {{ month.tracked_liabilities|idr }}</span>
+                <span>Net worth {{ month.tracked_net_worth|idr }}{% if month.debt_to_asset_ratio is not none %} · debt-to-asset {{ (month.debt_to_asset_ratio * 100)|round|int }}%{% endif %}</span>
             </div>
             <div class="cash-flow-bars" aria-hidden="true">
                 <span class="cash-flow-bar income" style="height: {{ month.income_percent }}%;"></span>

@@ -378,3 +378,7 @@ button:disabled { opacity: .7; }
 .tma-budget-categories-head .tma-card-title { overflow-wrap: anywhere; }
 .tma-bar-mini { height: 6px; margin: .15rem 0 .2rem; }
 .tma-budget-left { margin: 0 0 .3rem; }
+
+/* Monthly assets-vs-liabilities toggle + position rows (12 Dec 2026) */
+.tma-seg button.on { background: var(--forest, #174e43); border-color: var(--forest, #174e43); color: #fff; font-weight: 700; }
+.tma-monthly-position { margin: 0 0 .35rem; overflow-wrap: anywhere; }
