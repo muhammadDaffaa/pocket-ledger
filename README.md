@@ -58,6 +58,92 @@ Details, flow diagrams, the ERD, and the API catalog live in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Deploying from zero is
 covered step by step in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+## Run with Docker (quickstart)
+
+The fastest way to try Pocket Ledger. You need Docker with Compose and
+Node.js 20+ (only to build the Mini App bundle the image copies in).
+
+```bash
+git clone https://github.com/<owner>/pocket-ledger.git
+cd pocket-ledger
+
+# Build the Mini App bundle first: it is git-ignored and the
+# Dockerfile copies features/telegram/dist into the image.
+cd features/telegram && npm ci && npm run build && cd ../..
+
+# Compose mounts these two files read-only; empty placeholders are
+# fine for a web-UI-only try-out (see Telegram setup below).
+touch .env.telegram.local .env.telegram.prod.local
+mkdir -p production-data
+
+# Initialize the database schema (the app does not auto-create tables)
+python3 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt
+DATABASE_URL=sqlite:///$PWD/production-data/pocket_ledger.db \
+  .venv/bin/alembic upgrade head
+
+docker compose up -d --build
+curl -s http://127.0.0.1:8002/health
+```
+
+Open `http://127.0.0.1:8002/` for the web UI. Create your accounts and
+categories under Settings, set a budget period, and start recording.
+
+### What is inside the Docker image
+
+| Piece | Detail |
+| --- | --- |
+| Base | `python:3.13-slim`, dependencies from `requirements.lock.txt` |
+| App | FastAPI (`app/`) + Alembic migrations, served by uvicorn on container port `8000` |
+| Web UI | Server-rendered Jinja/HTMX templates inside `app/` |
+| Mini App | Pre-built React bundle copied to `features/telegram/dist/`; served at `/miniapp/` |
+| Database | SQLite file on the `/data` volume (`./production-data` on the host), so data survives image rebuilds |
+| Published port | `127.0.0.1:8002` on the host only (loopback by design) |
+| Env vars | `POCKET_LEDGER_ENV=production`, `POCKET_LEDGER_MINIAPP_WRITES_ENABLED=1`, `DATABASE_URL` pointing at `/data` (all set in `compose.yaml`) |
+| Bot env files | `.env.telegram.local` + `.env.telegram.prod.local` mounted read-only for `initData` validation |
+
+The Telegram **bot itself does not run in the container** — it is a
+separate Python process (systemd user service in production, see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+### Three deployment levels
+
+| Level | What you run | What works | What you need |
+| --- | --- | --- | --- |
+| 1. Docker only | `docker compose up` | Web UI, full ledger/budget features | Docker + Node for the bundle build |
+| 2. Docker + Telegram bot | Level 1 + bot process | + bot balance/budget/wizard in Telegram | A Telegram bot (below) |
+| 3. Full production | Level 2 + Tailscale Funnel + systemd + backups | + Mini App inside Telegram, auto-restart, daily backups | A host that stays on, Tailscale account |
+
+Honest note: the Mini App only opens inside Telegram (it requires
+signed `initData`), and Telegram requires a public HTTPS URL for it —
+that is what Tailscale Funnel provides in level 3. At level 1 the
+web UI is the front door; nothing is lost functionally.
+
+### Telegram prerequisite (levels 2-3)
+
+You need a Telegram account and your own bot. One-time setup:
+
+1. In Telegram, talk to **@BotFather** → `/newbot` → pick a name and
+   username. BotFather gives you a **bot token** — treat it like a
+   password, never commit or share it.
+2. Find your **numeric user ID**: message **@userinfobot** (or any
+   ID bot) and note the number. This is the allowlist — only listed
+   IDs can use your bot and Mini App.
+3. Put both into `.env.telegram.prod.local` in the repo root
+   (copy [.env.example](.env.example), then `chmod 600` it):
+
+   ```bash
+   TELEGRAM_BOT_TOKEN=<token from BotFather>
+   TELEGRAM_ALLOWED_USER_IDS=<your numeric ID, comma-separate more>
+   ```
+
+4. Run the bot process against the API
+   (`POCKET_LEDGER_API_URL=http://127.0.0.1:8002`,
+   `POCKET_LEDGER_WRITES_ENABLED=1`); the systemd unit and exact
+   commands are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+5. For the Mini App (level 3): expose the API over public HTTPS
+   (Tailscale Funnel in the guide), then in BotFather set the bot's
+   **menu button** URL to `https://<your-host>/miniapp/`.
+
 ## Quickstart (local development)
 
 Prerequisites: Python 3.13, Node.js 20+ (for the Mini App build).
