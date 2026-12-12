@@ -791,10 +791,15 @@ async def remove_transaction(
             request, transaction_id,
             status_code=422, code="DELETE_VALIDATION_ERROR", message=str(exc),
         )
-    except ValueError as exc:
+    except ValueError:
         return _delete_error_response(
             request, transaction_id,
-            status_code=422, code="INVALID_DELETE_MODE", message=str(exc),
+            status_code=422,
+            code="INVALID_DELETE_MODE",
+            message=(
+                f"Unknown delete mode '{raw_mode}' — "
+                "refresh the page and try again"
+            ),
         )
     if not deleted:
         return _delete_error_response(
