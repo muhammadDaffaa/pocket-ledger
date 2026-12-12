@@ -706,6 +706,51 @@ def create_next_budget_period(
         return period.id
 
 
+MAX_FUTURE_BUDGET_PERIODS = 3
+
+
+def create_next_planning_period(
+    *,
+    reference_date: date,
+    copy_previous_plan: bool = True,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> int:
+    """Create the cycle after the latest existing period.
+
+    Works from a planning-ahead-first state (only future period(s), no
+    period covering ``reference_date`` yet): the base is the latest
+    period that exists, not the active one. At most
+    ``MAX_FUTURE_BUDGET_PERIODS`` periods may start after
+    ``reference_date``; beyond that a clear validation error is raised
+    and nothing is created.
+    """
+    with session_factory() as db:
+        periods = db.scalars(
+            select(BudgetPeriod).order_by(
+                BudgetPeriod.start_date, BudgetPeriod.id
+            )
+        ).all()
+        if not periods:
+            raise BudgetValidationError(
+                "Create the first budget period before planning ahead."
+            )
+        future_count = sum(
+            1 for period in periods if period.start_date > reference_date
+        )
+        latest_id = max(
+            periods, key=lambda period: (period.end_date, period.start_date, period.id)
+        ).id
+    if future_count >= MAX_FUTURE_BUDGET_PERIODS:
+        raise BudgetValidationError(
+            f"You can plan at most {MAX_FUTURE_BUDGET_PERIODS} periods ahead."
+        )
+    return create_next_budget_period(
+        latest_id,
+        copy_previous_plan=copy_previous_plan,
+        session_factory=session_factory,
+    )
+
+
 def _budget_periods_with_expenses(
     db: Session,
     period_ids: set[int],
