@@ -128,8 +128,37 @@ def _set_flash(response, message: str, kind: str = "success"):
     return response
 
 
-def _flash_redirect(url: str, message: str):
-    return _set_flash(RedirectResponse(url=url, status_code=303), message)
+def _flash_redirect(url: str, message: str, kind: str = "success"):
+    return _set_flash(RedirectResponse(url=url, status_code=303), message, kind)
+
+
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
+def _delete_error_response(
+    request: Request,
+    transaction_id: int,
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+):
+    """Delete failure: JSON clients keep status+code; the browser form gets
+    redirected back to History with a red error toast instead of a raw
+    JSON error page."""
+    if _wants_json(request):
+        return JSONResponse(
+            status_code=status_code,
+            content={"code": code, "message": message, "details": None},
+        )
+    reason = message.rstrip(".")
+    return _flash_redirect(
+        "/transactions",
+        f"Transaction #{transaction_id} could not be deleted: {reason}. "
+        "Nothing was deleted.",
+        kind="error",
+    )
 
 
 def _entity_name(session_factory, model, entity_id) -> str | None:
@@ -753,50 +782,28 @@ async def remove_transaction(
             session_factory=session_factory,
         )
     except TransactionDeleteConflictError as exc:
-        if request.headers.get("accept", "").find("application/json") >= 0:
-            return JSONResponse(
-                status_code=409,
-                content={
-                    "code": "DELETE_CONFLICT",
-                    "message": str(exc),
-                    "details": None,
-                },
-            )
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _delete_error_response(
+            request, transaction_id,
+            status_code=409, code="DELETE_CONFLICT", message=str(exc),
+        )
     except TransactionValidationError as exc:
-        if request.headers.get("accept", "").find("application/json") >= 0:
-            return JSONResponse(
-                status_code=422,
-                content={
-                    "code": "DELETE_VALIDATION_ERROR",
-                    "message": str(exc),
-                    "details": None,
-                },
-            )
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return _delete_error_response(
+            request, transaction_id,
+            status_code=422, code="DELETE_VALIDATION_ERROR", message=str(exc),
+        )
     except ValueError as exc:
-        if request.headers.get("accept", "").find("application/json") >= 0:
-            return JSONResponse(
-                status_code=422,
-                content={
-                    "code": "INVALID_DELETE_MODE",
-                    "message": str(exc),
-                    "details": None,
-                },
-            )
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return _delete_error_response(
+            request, transaction_id,
+            status_code=422, code="INVALID_DELETE_MODE", message=str(exc),
+        )
     if not deleted:
-        if request.headers.get("accept", "").find("application/json") >= 0:
-            return JSONResponse(
-                status_code=404,
-                content={
-                    "code": "TRANSACTION_NOT_FOUND",
-                    "message": "Transaction not found",
-                    "details": None,
-                },
-            )
-        raise HTTPException(status_code=404, detail="Transaction not found")
-    if request.headers.get("accept", "").find("application/json") >= 0:
+        return _delete_error_response(
+            request, transaction_id,
+            status_code=404,
+            code="TRANSACTION_NOT_FOUND",
+            message="Transaction not found (it may already have been deleted)",
+        )
+    if _wants_json(request):
         return JSONResponse(
             status_code=200,
             content={"deleted": True, "mode": raw_mode},

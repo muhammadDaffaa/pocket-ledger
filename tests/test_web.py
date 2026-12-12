@@ -1,5 +1,7 @@
 from datetime import date
+import json
 import re
+from urllib.parse import unquote
 
 from sqlalchemy import event, func, select
 import pytest
@@ -7,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_session_factory
 from app.main import app
+from app import web as web_module
 from app.web import parse_idr_integer
 from app.models.domain import (
     Account,
@@ -33,7 +36,15 @@ from app.services.transactions import (
     create_balance_correction,
     create_transfer,
     delete_transaction,
+    TransactionDeleteConflictError,
 )
+
+
+def _flash_payload(response):
+    cookie = response.headers.get("set-cookie", "")
+    match = re.search(r"pl_flash=([^;]*)", cookie)
+    assert match, f"no pl_flash cookie in {cookie!r}"
+    return json.loads(unquote(match.group(1)))
 
 
 @pytest.fixture
@@ -637,6 +648,9 @@ def test_transaction_delete_removes_ledger_rows_and_restores_balance(
     deleted = web_client.post("/transactions/1/delete", follow_redirects=False)
     assert deleted.status_code == 303
     assert deleted.headers["location"] == "/transactions"
+    flash = _flash_payload(deleted)
+    assert flash["kind"] == "success"
+    assert "Transaction #1 deleted" in flash["message"]
     with session_factory() as db:
         assert db.scalar(select(func.count()).select_from(Transaction)) == 0
         assert db.scalar(select(func.count()).select_from(TransactionItem)) == 0
@@ -646,17 +660,84 @@ def test_transaction_delete_removes_ledger_rows_and_restores_balance(
                 AccountMovement.account_id == ledger["bank"]
             )
         ) == 10_000
+    # Browser form retry: back to History with a red error toast, not a
+    # raw JSON error page.
     repeated = web_client.post("/transactions/1/delete", follow_redirects=False)
-    assert repeated.status_code == 404
+    assert repeated.status_code == 303
+    assert repeated.headers["location"] == "/transactions"
+    flash = _flash_payload(repeated)
+    assert flash["kind"] == "error"
+    assert "Transaction #1 could not be deleted" in flash["message"]
+    assert "Nothing was deleted" in flash["message"]
     with session_factory() as db:
         assert db.scalar(select(func.count()).select_from(Transaction)) == 0
         assert db.scalar(select(func.count()).select_from(TransactionItem)) == 0
         assert db.scalar(select(func.count()).select_from(AccountMovement)) == 0
 
 
-def test_transaction_delete_returns_404_for_missing_transaction(web_client):
-    response = web_client.post("/transactions/999/delete")
+def test_transaction_delete_missing_redirects_with_error_toast(web_client):
+    response = web_client.post("/transactions/999/delete", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/transactions"
+    flash = _flash_payload(response)
+    assert flash["kind"] == "error"
+    assert "Transaction #999 could not be deleted" in flash["message"]
+    assert "not found" in flash["message"]
+    assert "Nothing was deleted" in flash["message"]
+
+
+def test_transaction_delete_missing_json_client_keeps_404(web_client):
+    response = web_client.post(
+        "/transactions/999/delete", headers={"accept": "application/json"}
+    )
     assert response.status_code == 404
+    assert response.json()["code"] == "TRANSACTION_NOT_FOUND"
+
+
+def test_transaction_delete_invalid_mode_ui_toast_and_json_422(web_client):
+    ui = web_client.post(
+        "/transactions/1/delete",
+        data={"mode": "NOPE"},
+        follow_redirects=False,
+    )
+    assert ui.status_code == 303
+    flash = _flash_payload(ui)
+    assert flash["kind"] == "error"
+    assert "could not be deleted" in flash["message"]
+    assert "Nothing was deleted" in flash["message"]
+
+    api = web_client.post(
+        "/transactions/1/delete",
+        data={"mode": "NOPE"},
+        headers={"accept": "application/json"},
+    )
+    assert api.status_code == 422
+    assert api.json()["code"] == "INVALID_DELETE_MODE"
+
+
+def test_transaction_delete_conflict_ui_toast_and_json_409(
+    web_client, monkeypatch
+):
+    def conflict(*args, **kwargs):
+        raise TransactionDeleteConflictError(
+            "Transaction is linked to a balance correction"
+        )
+
+    monkeypatch.setattr(web_module, "delete_transaction", conflict)
+    ui = web_client.post("/transactions/7/delete", follow_redirects=False)
+    assert ui.status_code == 303
+    assert ui.headers["location"] == "/transactions"
+    flash = _flash_payload(ui)
+    assert flash["kind"] == "error"
+    assert "Transaction #7 could not be deleted" in flash["message"]
+    assert "linked to a balance correction" in flash["message"]
+    assert "Nothing was deleted" in flash["message"]
+
+    api = web_client.post(
+        "/transactions/7/delete", headers={"accept": "application/json"}
+    )
+    assert api.status_code == 409
+    assert api.json()["code"] == "DELETE_CONFLICT"
 
 
 def test_txdel_web_preview_and_correction_only_delete(
