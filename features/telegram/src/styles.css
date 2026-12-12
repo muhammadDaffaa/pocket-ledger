@@ -296,3 +296,7 @@ button { font: inherit; }
   font-size: .85rem; font-weight: 800; cursor: pointer; line-height: 1;
 }
 .tma-submit:disabled, .tma-secondary:disabled { opacity: .55; cursor: wait; }
+
+/* Collapse: bigger tap target for compact budget rows */
+.tma-budget-row .tma-name-btn { padding: .45rem 0; min-height: 40px; }
+.tma-budget-row .tma-del { min-width: 36px; min-height: 40px; }

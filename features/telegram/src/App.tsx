@@ -14,6 +14,15 @@ const fmtDate = (iso: string) => {
 }
 const periodLabel = (per: { start_date: string; end_date: string; is_current?: boolean }) =>
   `${fmtDate(per.start_date)} → ${fmtDate(per.end_date)} (${per.is_current ? 'active' : 'planning ahead'})`
+function loadUiState<T>(key: string, fallback: T): T {
+  try {
+    const raw = sessionStorage.getItem(`pl-ui-${key}`)
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback
+  } catch { return fallback }
+}
+function saveUiState(key: string, value: unknown) {
+  try { sessionStorage.setItem(`pl-ui-${key}`, JSON.stringify(value)) } catch { /* private mode */ }
+}
 const errText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message ? e.message : fallback
 
@@ -90,17 +99,27 @@ export default function App() {
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [busy, setBusy] = useState('')
-  const [expandedParent, setExpandedParent] = useState<number | null>(null)
+  const [expandedParent, setExpandedParent] = useState<number | null>(() => {
+    try { const v = sessionStorage.getItem('pl-ui-expanded-parent'); return v ? Number(v) : null }
+    catch { return null }
+  })
+  useEffect(() => {
+    try {
+      if (expandedParent === null) sessionStorage.removeItem('pl-ui-expanded-parent')
+      else sessionStorage.setItem('pl-ui-expanded-parent', String(expandedParent))
+    } catch { /* private mode */ }
+  }, [expandedParent])
   const [allocEdit, setAllocEdit] = useState<Record<number, string>>({})
   const [cycleType, setCycleType] = useState('CALENDAR_MONTH')
   const [anchor, setAnchor] = useState('25')
   const [overall, setOverall] = useState('')
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
-  const [openCards, setOpenCards] = useState<Record<string, boolean>>({
-    accounts: true, liabilities: true, monthly: false, goals: true, recent: true, cycle: false,
-  })
+  const [openCards, setOpenCards] = useState<Record<string, boolean>>(() =>
+    loadUiState('cards', {
+      accounts: true, liabilities: true, monthly: false, goals: false, recent: true, cycle: false,
+    }))
   const toggleCard = (k: string) =>
-    setOpenCards((s) => ({ ...s, [k]: !s[k] }))
+    setOpenCards((s) => { const next = { ...s, [k]: !s[k] }; saveUiState('cards', next); return next })
 
   useEffect(() => {
     const webApp = getTelegramWebApp()
@@ -145,7 +164,14 @@ export default function App() {
         if (d.budget_config.payday_anchor) setAnchor(String(d.budget_config.payday_anchor)) }
       const sel = selectedBudget(d)
       if (sel) { setSelectedPeriodId(sel.period.id ?? null)
-        setOverall(String(sel.period.overall_limit || '')) }
+        setOverall(String(sel.period.overall_limit || ''))
+        // Restore the expanded category's edit panel after a session reload.
+        const openParent = sel.parents.find((b) => b.id === expandedParent)
+        if (openParent) {
+          setCeilingEdit({ id: openParent.id, value: openParent.ceiling ? String(openParent.ceiling) : '' })
+          setAllocEdit(Object.fromEntries(
+            (openParent.children ?? []).map((c) => [c.id, c.allocated ? String(c.allocated) : ''])))
+        } }
     })
       .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m); toast.error(`Failed to load Pocket Ledger: ${m}. Check your connection and reopen the Mini App.`) })
   }
@@ -417,7 +443,7 @@ export default function App() {
                         </select></label>
                     </div>
                   )}
-                  <p className="tma-muted tma-hint">Tap a category to edit its ceiling + subcategory allocations for this period.</p>
+                  <p className="tma-muted tma-hint">Tap ▸ a category to expand it and edit its ceiling + subcategory allocations for this period. One category open at a time.</p>
                   {selectedBudget(data)!.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
                     const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
@@ -439,12 +465,12 @@ export default function App() {
                           <button className="tma-del" aria-label={`Delete category ${b.name}`}
                             onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
                         </div>
-                        {b.ceiling > 0 && (
+                        {expandedParent === b.id && b.ceiling > 0 && (
                           <div className="tma-bar">
                             <div className={over ? 'over' : ''} style={{ width: `${pct}%` }} />
                           </div>
                         )}
-                        {(b.children?.length ?? 0) > 0 && (
+                        {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
                           <p className="tma-muted tma-hint">
                             🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
                             {b.ceiling > 0 && <> · unallocated{' '}
