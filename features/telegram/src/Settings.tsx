@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, type FormData, type MiniAppSummary } from './api'
+import { useToast } from './toast'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -23,6 +24,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   liabilities: MiniAppSummary['position']['liability_accounts']
   onDone: () => void
 }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({
     accounts: true, categories: true, addCat: false, addAcc: false, addGoal: false,
   })
@@ -45,38 +48,57 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   const [goalAccount, setGoalAccount] = useState(accounts[0]?.account_id ?? 0)
   const [goalTarget, setGoalTarget] = useState('')
   const [goalDate, setGoalDate] = useState('')
-  const [msg, setMsg] = useState('')
 
   async function addCategory() {
+    if (busy) return
+    if (!catName.trim()) { toast.error('Failed: category name is empty. Type a name first. Nothing was saved.'); return }
+    const parentName = expenseParents.find((c) => c.id === catParent)?.name
+    setBusy('cat')
     try {
       await post(initData, '/api/miniapp/categories', {
-        name: catName, tx_type: catType,
+        name: catName.trim(), tx_type: catType,
         parent_category_id: catType === 'EXPENSE' && catParent ? catParent : null,
       })
-      setMsg(`✅ Category ${catName} added`); setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed') }
+      toast.success(`Category ${catName.trim()} added (${catType === 'INCOME' ? 'income' : 'expense'}${parentName ? `, subcategory of ${parentName}` : ''}).`)
+      setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
+    } catch (e) {
+      toast.error(`Failed to add category ${catName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
+    } finally { setBusy('') }
   }
   async function addAccount() {
+    if (busy) return
+    if (!accName.trim()) { toast.error('Failed: account name is empty. Type a name first. Nothing was saved.'); return }
+    const opening = Number(accBalance.replace(/\D/g, '')) || 0
+    setBusy('acc')
     try {
       await post(initData, '/api/miniapp/accounts', {
-        name: accName, kind: accKind, subtype: accSubtype,
-        opening_balance: Number(accBalance.replace(/\D/g, '')) || 0,
+        name: accName.trim(), kind: accKind, subtype: accSubtype,
+        opening_balance: opening,
       })
-      setMsg(`✅ Account ${accName} added`); setAccName(''); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed') }
+      toast.success(`Account ${accName.trim()} added (${accKind === 'LIABILITY' ? 'liability' : 'asset'}, ${accSubtype.replaceAll('_', ' ')}, ${accKind === 'LIABILITY' ? 'owed' : 'opening balance'} ${idr(opening)}).`)
+      setAccName(''); setAccBalance('0'); onDone()
+    } catch (e) {
+      toast.error(`Failed to add account ${accName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
+    } finally { setBusy('') }
   }
   async function addGoal() {
+    if (busy) return
     const target = Number(goalTarget.replace(/\D/g, '')) || 0
-    if (!goalName.trim()) { setMsg('Enter a goal name first'); return }
-    if (!goalAccount) { setMsg('Pick an account for the goal'); return }
-    if (!target) { setMsg('Enter a target amount first'); return }
+    if (!goalName.trim()) { toast.error('Failed: enter a goal name first. Nothing was saved.'); return }
+    if (!goalAccount) { toast.error('Failed: pick an account for the goal. Nothing was saved.'); return }
+    if (!target) { toast.error('Failed: enter a target amount above Rp0. Nothing was saved.'); return }
+    const accName2 = accounts.find((a) => a.account_id === goalAccount)?.name
+    setBusy('goal')
     try {
       await createSavingsGoal(initData, {
         name: goalName.trim(), account_id: goalAccount,
         target_amount: target, target_date: goalDate || null,
       })
-      setMsg(`🎯 Goal ${goalName.trim()} added`); setGoalName(''); setGoalTarget(''); setGoalDate(''); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed') }
+      toast.success(`Savings goal ${goalName.trim()} added: target ${idr(target)}${accName2 ? ` linked to ${accName2} (now reserved)` : ''}${goalDate ? ` by ${goalDate}` : ''}.`)
+      setGoalName(''); setGoalTarget(''); setGoalDate(''); onDone()
+    } catch (e) {
+      toast.error(`Failed to add savings goal ${goalName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
+    } finally { setBusy('') }
   }
 
   const visibleCats = allCats.filter((c) => c.active !== false)
@@ -85,20 +107,32 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   const activeAccounts = accounts.filter((a) => a.active !== false)
 
   async function removeAccount(id: number, name: string) {
+    if (busy) return
     if (!confirm(`Delete account "${name}"?\n\nIf it has no history: permanently deleted. If it has transactions/goals: deactivated (hidden), history stays safe.`)) return
+    setBusy(`delacc-${id}`)
     try {
       const r = await deleteAccount(initData, id)
-      setMsg(r.deleted ? `🗑️ Account ${name} deleted` : `🙈 Account ${name} deactivated (has history)`)
+      toast.success(r.deleted
+        ? `Account ${name} deleted.`
+        : `Account ${name} deactivated (it has history, so it is hidden instead of deleted).`)
       onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed to delete account') }
+    } catch (e) {
+      toast.error(`Failed to delete account ${name}: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally { setBusy('') }
   }
   async function removeCat(id: number, name: string) {
+    if (busy) return
     if (!confirm(`Delete category "${name}"?\n\nIf never used: permanently deleted. If it has history: deactivated, history stays safe.`)) return
+    setBusy(`delcat-${id}`)
     try {
       const r = await deleteCategory(initData, id)
-      setMsg(r.deleted ? `🗑️ Category ${name} deleted` : `🙈 Category ${name} deactivated (has history)`)
+      toast.success(r.deleted
+        ? `Category ${name} deleted.`
+        : `Category ${name} deactivated (it has history, so it is hidden instead of deleted).`)
       setCatRefresh((n) => n + 1); onDone()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Failed to delete category') }
+    } catch (e) {
+      toast.error(`Failed to delete category ${name}: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally { setBusy('') }
   }
   const head = (k: string, title: string, badge?: string) => (
     <button type="button" className="tma-collapse-head" onClick={() => toggle(k)} aria-expanded={open[k]}>
@@ -175,7 +209,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
             <option value={0}>— main category —</option>
             {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></label>)}
-      <button className="tma-submit" onClick={addCategory}>➕ Add Category</button>
+      <button className="tma-submit" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : '➕ Add Category'}</button>
       </>)}
       {head('addAcc', '➕ New Account')}
       {open.addAcc && (<>
@@ -202,7 +236,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         </select></label>
       <label>{accKind === 'LIABILITY' ? 'Amount owed (Rp)' : 'Opening balance (Rp)'}
         <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
-      <button className="tma-submit" onClick={addAccount}>➕ Add Account</button>
+      <button className="tma-submit" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : '➕ Add Account'}</button>
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
       {open.addGoal && (<>
@@ -217,9 +251,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         <input inputMode="numeric" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value.replace(/\D/g, ''))} placeholder="10000000" /></label>
       <label>Target date (optional)
         <input type="date" value={goalDate} onChange={(e) => setGoalDate(e.target.value)} /></label>
-      <button className="tma-submit" onClick={addGoal}>🎯 Add Savings Goal</button>
+      <button className="tma-submit" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : '🎯 Add Savings Goal'}</button>
       </>)}
-      {msg && <p className="tma-muted">{msg}</p>}
       </div>
     </div>
   )

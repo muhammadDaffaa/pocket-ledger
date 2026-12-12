@@ -126,16 +126,20 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) {
+                const message = payload.message || payload.detail?.message || "Delete could not be completed.";
                 const error = linkedDeleteDialog.querySelector("[data-linked-delete-error]");
-                error.textContent = payload.message || payload.detail?.message || "Delete could not be completed.";
+                error.textContent = message;
                 error.hidden = false;
+                window.plToast?.("error", `Failed to delete: ${message}`);
                 return;
             }
+            window.plFlashNext?.("success", "Transaction deleted (including its linked balance correction).");
             window.location.assign("/transactions");
         } catch (error) {
             const errorField = linkedDeleteDialog.querySelector("[data-linked-delete-error]");
             errorField.textContent = "Delete could not be completed. Please try again.";
             errorField.hidden = false;
+            window.plToast?.("error", "Failed to delete: could not reach the server. Nothing was deleted — please try again.");
         }
     }
 

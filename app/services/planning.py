@@ -46,7 +46,10 @@ def update_parent_spending_plan(
         raise BudgetValidationError("Category plan amounts cannot be negative")
     if sum(child_amounts.values()) > parent_ceiling:
         raise BudgetValidationError(
-            "Subcategory allocations cannot exceed the Category Budget Ceiling"
+            "Subcategory allocations total "
+            f"Rp{sum(child_amounts.values()):,} cannot exceed the Category "
+            f"Budget Ceiling Rp{parent_ceiling:,}. Lower the allocations or "
+            "raise the ceiling. Nothing was saved."
         )
 
     with session_factory.begin() as db:

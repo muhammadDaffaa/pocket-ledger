@@ -3,9 +3,19 @@ import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransacti
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
+import { useToast } from './toast'
 
 const idr = (n: number) =>
   (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
+const fmtDate = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(d.getTime()) ? iso
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+const periodLabel = (per: { start_date: string; end_date: string; is_current?: boolean }) =>
+  `${fmtDate(per.start_date)} → ${fmtDate(per.end_date)} (${per.is_current ? 'active' : 'planning ahead'})`
+const errText = (e: unknown, fallback: string) =>
+  e instanceof Error && e.message ? e.message : fallback
 
 type Tab = 'home' | 'transactions' | 'budget' | 'settings'
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -72,20 +82,20 @@ function MonthlyChart({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
 }
 
 export default function App() {
+  const toast = useToast()
   const [data, setData] = useState<MiniAppSummary | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState<Tab>('home')
   const [edit, setEdit] = useState<{ id: number; initial: EditInitial } | null>(null)
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
-  const [ceilingMsg, setCeilingMsg] = useState('')
+  const [busy, setBusy] = useState('')
   const [expandedParent, setExpandedParent] = useState<number | null>(null)
   const [allocEdit, setAllocEdit] = useState<Record<number, string>>({})
   const [cycleType, setCycleType] = useState('CALENDAR_MONTH')
   const [anchor, setAnchor] = useState('25')
   const [overall, setOverall] = useState('')
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
-  const [cycleMsg, setCycleMsg] = useState('')
   const [openCards, setOpenCards] = useState<Record<string, boolean>>({
     accounts: true, liabilities: true, monthly: false, goals: true, recent: true, cycle: false,
   })
@@ -126,7 +136,7 @@ export default function App() {
   function pickPeriod(b: BudgetHealth) {
     setSelectedPeriodId(b.period.id ?? null)
     setOverall(String(b.period.overall_limit || ''))
-    setExpandedParent(null); setCeilingEdit(null); setCeilingMsg('')
+    setExpandedParent(null); setCeilingEdit(null)
   }
 
   function load(id: string) {
@@ -137,21 +147,24 @@ export default function App() {
       if (sel) { setSelectedPeriodId(sel.period.id ?? null)
         setOverall(String(sel.period.overall_limit || '')) }
     })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Pocket Ledger unavailable'))
+      .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m); toast.error(`Failed to load Pocket Ledger: ${m}. Check your connection and reopen the Mini App.`) })
   }
 
-  async function saveCeiling() {
-    if (!ceilingEdit) return
+  async function saveCeiling(name: string) {
+    if (!ceilingEdit || busy) return
     const ceiling = Number(ceilingEdit.value.replace(/\D/g, '')) || 0
+    const per = selectedBudget(data)?.period
+    setBusy('ceiling')
     try {
-      await setBudgetCeiling(initData, ceilingEdit.id, ceiling,
-        selectedBudget(data)?.period.id ?? null)
-      setCeilingMsg(ceiling > 0 ? `✅ Ceiling ${idr(ceiling)} saved` : '✅ Ceiling removed')
-      setCeilingEdit(null)
+      await setBudgetCeiling(initData, ceilingEdit.id, ceiling, per?.id ?? null)
+      toast.success(ceiling > 0
+        ? `Ceiling ${name} ${idr(ceiling)} saved${per ? ` for period ${periodLabel(per)}` : ''}.`
+        : `Ceiling ${name} removed${per ? ` for period ${periodLabel(per)}` : ''} — no budget limit for this category now.`)
+      setCeilingEdit(null); setExpandedParent(null)
       load(initData)
     } catch (e) {
-      setCeilingMsg(e instanceof Error ? e.message : 'Failed to save ceiling')
-    }
+      toast.error(`Failed to save ceiling ${name}: ${errText(e, 'unknown error')} Your input is kept — fix it and tap Save Ceiling again.`)
+    } finally { setBusy('') }
   }
 
   function toggleParent(b: NonNullable<MiniAppSummary['budget']>['parents'][number]) {
@@ -163,29 +176,44 @@ export default function App() {
   }
 
   async function removeCategory(id: number, name: string) {
+    if (busy) return
     if (!confirm(`Delete category "${name}"?\n\nIf never used: permanently deleted. If it has transactions/budget/subcategories: deactivated (hidden), history stays safe.`)) return
+    setBusy(`delcat-${id}`)
     try {
       const r = await deleteCategory(initData, id)
-      setCeilingMsg(r.deleted ? `🗑️ Category ${name} deleted` : `🙈 Category ${name} deactivated (has history)`)
+      toast.success(r.deleted
+        ? `Category ${name} deleted.`
+        : `Category ${name} deactivated (it has history, so it is hidden instead of deleted).`)
       setExpandedParent(null); setCeilingEdit(null)
       load(initData)
     } catch (e) {
-      setCeilingMsg(e instanceof Error ? e.message : 'Failed to delete category')
-    }
+      toast.error(`Failed to delete category ${name}: ${errText(e, 'unknown error')}`)
+    } finally { setBusy('') }
   }
 
-  async function saveAllocations(parentId: number) {
+  async function saveAllocations(parentId: number, name: string, ceiling: number) {
+    if (busy) return
     const allocations = Object.fromEntries(
       Object.entries(allocEdit).map(([k, v]) =>
         [Number(k), Number(String(v).replace(/\D/g, '')) || 0]))
+    const total = Object.values(allocations).reduce((a, v) => a + v, 0)
+    const per = selectedBudget(data)?.period
+    if (ceiling > 0 && total > ceiling) {
+      toast.error(`Failed: allocations total ${idr(total)} exceeds ${name} ceiling ${idr(ceiling)}. Lower the allocations or raise and save the ceiling first. Nothing was saved; your input is kept.`)
+      return
+    }
+    if (ceiling <= 0 && total > 0) {
+      toast.error(`Failed: ${name} has no ceiling yet, so subcategory allocations (${idr(total)}) cannot be saved. Set and save a ceiling first. Nothing was saved; your input is kept.`)
+      return
+    }
+    setBusy('alloc')
     try {
-      await setBudgetAllocations(initData, parentId, allocations,
-        selectedBudget(data)?.period.id ?? null)
-      setCeilingMsg('✅ Subcategory allocations saved')
+      await setBudgetAllocations(initData, parentId, allocations, per?.id ?? null)
+      toast.success(`Subcategory allocations for ${name} saved: total ${idr(total)} of ${idr(ceiling)} ceiling${per ? ` for period ${periodLabel(per)}` : ''}.`)
       load(initData)
     } catch (e) {
-      setCeilingMsg(e instanceof Error ? e.message : 'Failed to save allocations')
-    }
+      toast.error(`Failed to save subcategory allocations for ${name}: ${errText(e, 'unknown error')} Nothing was saved; your input is kept.`)
+    } finally { setBusy('') }
   }
 
   const liabilities = (data?.position.liability_accounts ?? []).filter((l) => l.active !== false)
@@ -325,10 +353,17 @@ export default function App() {
                             setTab('transactions')
                           }}>✏️</button>
                         <button className="tma-del" aria-label={`Delete ${tx.id}`}
-                          onClick={() => {
-                            if (confirm(`Delete transaction #${tx.id}?`))
-                              deleteTransaction(initData, tx.id).then(() => load(initData))
-                                .catch((e) => setError(String(e)))
+                          disabled={busy === `deltx-${tx.id}`}
+                          onClick={async () => {
+                            if (busy || !confirm(`Delete transaction #${tx.id} (${tx.description ?? tx.tx_type}, ${idr(Math.abs(delta))})?`)) return
+                            setBusy(`deltx-${tx.id}`)
+                            try {
+                              await deleteTransaction(initData, tx.id)
+                              toast.success(`Transaction #${tx.id} (${tx.description ?? tx.tx_type}, ${idr(Math.abs(delta))}) deleted.`)
+                              load(initData)
+                            } catch (e) {
+                              toast.error(`Failed to delete transaction #${tx.id}: ${errText(e, 'unknown error')}`)
+                            } finally { setBusy('') }
                           }}>🗑️</button>
                       </span>
                     </div>
@@ -418,11 +453,14 @@ export default function App() {
                           </p>)}
                         {expandedParent === b.id && ceilingEdit?.id === b.id && (
                           <div className="tma-ceiling-edit">
+                            <p className="tma-muted tma-hint">💡 Ceiling = maximum budget for {b.name} in period{' '}
+                              <strong>{selectedBudget(data) ? periodLabel(selectedBudget(data)!.period) : ''}</strong>.
+                              Subcategory allocations below share this ceiling.</p>
                             <label>Ceiling {b.name} (Rp, 0 = remove)
                               <input inputMode="numeric" value={ceilingEdit.value}
                                 onChange={(e) => setCeilingEdit({ id: b.id, value: e.target.value.replace(/\D/g, '') })}
                                 placeholder="500000" /></label>
-                            <button className="tma-submit" onClick={saveCeiling}>💾 Save Ceiling</button>
+                            <button className="tma-submit" disabled={busy === 'ceiling'} onClick={() => saveCeiling(b.name)}>{busy === 'ceiling' ? 'Saving…' : '💾 Save Ceiling'}</button>
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
                             ) : (<>
@@ -439,15 +477,15 @@ export default function App() {
                                       ...a, [c.id]: e.target.value.replace(/\D/g, '') }))}
                                     placeholder="0" /></label>
                               ))}
-                              <button className="tma-submit" onClick={() => saveAllocations(b.id)}>
-                                💾 Save Subcategory Allocations</button>
+                              <button className="tma-submit" disabled={busy === 'alloc'}
+                                onClick={() => saveAllocations(b.id, b.name, b.ceiling)}>
+                                {busy === 'alloc' ? 'Saving…' : '💾 Save Subcategory Allocations'}</button>
                             </>)}
                           </div>
                         )}
                       </div>
                     )
                   })}
-                  {ceilingMsg && <p className="tma-muted">{ceilingMsg}</p>}
                 </div>
               ) : (
                 <div className="tma-card"><p className="tma-muted tma-hint">No active budget period yet.</p></div>
@@ -528,37 +566,54 @@ export default function App() {
                     <input inputMode="numeric" value={overall}
                       onChange={(e) => setOverall(e.target.value.replace(/\D/g, '').slice(0, 12))}
                       placeholder="5000000" /></label>
-                  <button className="tma-submit" onClick={async () => {
+                  <button className="tma-submit" disabled={busy === 'config'} onClick={async () => {
+                    if (busy) return
+                    const per = selectedBudget(data)?.period
+                    const limit = Number(overall) || 0
+                    if (cycleType === 'PAYDAY' && !(Number(anchor) >= 1 && Number(anchor) <= 28)) {
+                      toast.error('Failed: payday date must be between 1 and 28. Fix the date and tap Save Budget Config again. Nothing was saved.')
+                      return
+                    }
+                    setBusy('config')
                     try { await setBudgetConfig(initData, cycleType,
                         cycleType === 'PAYDAY' ? Number(anchor) : null)
-                      await setOverallLimit(initData, Number(overall) || 0,
-                        selectedBudget(data)?.period.id ?? null)
-                      setCycleMsg('✅ Budget config saved — cycle applies from the next period'); load(initData)
-                    } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
-                  }}>💾 Save Budget Config</button>
+                      await setOverallLimit(initData, limit, per?.id ?? null)
+                      toast.success(`Budget config saved: ${cycleType === 'PAYDAY' ? `payday on day ${anchor}` : 'calendar month'} cycle (applies from the next period), overall limit ${limit > 0 ? idr(limit) : 'none'}${per ? ` for period ${periodLabel(per)}` : ''}.`)
+                      load(initData)
+                    } catch (e) {
+                      toast.error(`Failed to save budget config: ${errText(e, 'unknown error')} Your input is kept — fix it and try again.`)
+                    } finally { setBusy('') }
+                  }}>{busy === 'config' ? 'Saving…' : '💾 Save Budget Config'}</button>
                   {selectedBudget(data) && (
                     <button className="tma-secondary" onClick={() => setOverall(String(
                       selectedBudget(data)!.parents.reduce((a, b) => a + (b.ceiling || 0), 0)))}>
                       🧮 Auto-fill = total category ceilings
                     </button>)}
                   {!data.budget && (
-                    <button className="tma-submit" onClick={async () => {
+                    <button className="tma-submit" disabled={busy === 'period'} onClick={async () => {
+                      if (busy) return
+                      setBusy('period')
                       try { await createBudgetPeriod(initData, 'current')
-                        setCycleMsg('✅ Active period created'); load(initData)
-                      } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
-                    }}>➕ Create Active Period</button>)}
+                        toast.success('Active budget period created. You can now set category ceilings for it.')
+                        load(initData)
+                      } catch (e) { toast.error(`Failed to create active period: ${errText(e, 'unknown error')}`) }
+                      finally { setBusy('') }
+                    }}>{busy === 'period' ? 'Saving…' : '➕ Create Active Period'}</button>)}
                   {data.budget && (() => {
                     const periods = data.budget_periods ?? []
                     const curIdx = periods.findIndex((bp) => bp.is_current)
                     const aheadCount = curIdx >= 0 ? periods.length - curIdx - 1 : 0
                     const atMax = aheadCount >= 3
                     return (<>
-                      <button className="tma-secondary" disabled={atMax} onClick={async () => {
-                        if (!confirm('Create the next cycle? Category ceilings will be copied from the previous period.')) return
+                      <button className="tma-secondary" disabled={atMax || busy === 'period'} onClick={async () => {
+                        if (busy || !confirm('Create the next cycle? Category ceilings will be copied from the previous period.')) return
+                        setBusy('period')
                         try { await createBudgetPeriod(initData, 'next')
-                          setCycleMsg('✅ Next cycle created'); load(initData)
-                        } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed') }
-                      }}>⏭️ Create Next Cycle (copy ceilings)</button>
+                          toast.success('Next budget period created with ceilings copied. Pick it in the Budget period dropdown above to edit its ceilings.')
+                          load(initData)
+                        } catch (e) { toast.error(`Failed to create next period: ${errText(e, 'unknown error')}`) }
+                        finally { setBusy('') }
+                      }}>{busy === 'period' ? 'Saving…' : '⏭️ Create Next Cycle (copy ceilings)'}</button>
                       <p className="tma-muted tma-hint">{atMax
                         ? 'You can plan at most 3 periods ahead.'
                         : `Planning ahead: ${aheadCount} of 3 periods created.`}</p>
@@ -578,15 +633,17 @@ export default function App() {
                           : <button type="button" className="tma-del"
                               aria-label={`Delete budget period ${bp.start_date}`}
                               onClick={async () => {
-                                if (!confirm(`Delete budget period ${bp.start_date} → ${bp.end_date}?\n\nIts ceilings/allocations go too. Periods with transactions are rejected.`)) return
+                                if (busy || !confirm(`Delete budget period ${bp.start_date} → ${bp.end_date}?\n\nIts ceilings/allocations go too. Periods with transactions are rejected.`)) return
+                                setBusy(`delperiod-${bp.id}`)
                                 try { await deleteBudgetPeriod(initData, bp.id)
-                                  setCycleMsg('🗑️ Budget period deleted'); load(initData)
-                                } catch (e) { setCycleMsg(e instanceof Error ? e.message : 'Failed to delete period') }
+                                  toast.success(`Budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)} deleted, including its ceilings and allocations.`)
+                                  load(initData)
+                                } catch (e) { toast.error(`Failed to delete budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)}: ${errText(e, 'unknown error')}`) }
+                                finally { setBusy('') }
                               }}>🗑️</button>}
                       </div>
                     ))}
                   </>)}
-                  {cycleMsg && <p className="tma-muted">{cycleMsg}</p>}
                 </div>
               </Collapsible>
               {goalsCard}

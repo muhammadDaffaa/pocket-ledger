@@ -1614,3 +1614,61 @@ def test_uix03_settings_hierarchy_and_delete_confirmation(web_client, ledger):
     assert "Subcategories remain grouped" in page.text
     assert 'id="settings-delete-dialog"' in page.text
     assert 'data-settings-delete' in page.text
+
+def test_flash_cookie_and_toast_assets_on_budgeting_page(web_client):
+    page = web_client.get("/budgeting")
+    assert page.status_code == 200
+    assert "/static/toast.css" in page.text
+    assert "/static/toast.js" in page.text
+
+
+def test_success_redirect_sets_flash_cookie(web_client, ledger):
+    response = web_client.post(
+        "/settings/categories",
+        data={"name": "ToastCat", "tx_type": "EXPENSE"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/settings"
+    cookie = response.headers.get("set-cookie", "")
+    assert "pl_flash=" in cookie
+    assert "ToastCat" in cookie
+
+
+
+def test_spending_plan_over_allocation_error_is_clear(
+    web_client, ledger, session_factory
+):
+    child = create_category(
+        name="ToastChild",
+        tx_type=CategoryType.EXPENSE,
+        parent_category_id=ledger["food"],
+        session_factory=session_factory,
+    )
+    rejected = web_client.post(
+        f"/budgeting/periods/{ledger['period']}/spending-plan",
+        data={
+            "parent_category_id": str(ledger["food"]),
+            "category_amount": "100000",
+            "child_category_id": [str(child)],
+            "child_amount": ["150000"],
+        },
+        follow_redirects=False,
+    )
+    assert rejected.status_code == 422
+    assert "cannot exceed" in rejected.text
+    assert "Nothing was saved" in rejected.text
+    saved = web_client.post(
+        f"/budgeting/periods/{ledger['period']}/spending-plan",
+        data={
+            "parent_category_id": str(ledger["food"]),
+            "category_amount": "200000",
+            "child_category_id": [str(child)],
+            "child_amount": ["150000"],
+        },
+        follow_redirects=False,
+    )
+    assert saved.status_code == 303
+    cookie = saved.headers.get("set-cookie", "")
+    assert "pl_flash=" in cookie
+    assert "Food" in cookie

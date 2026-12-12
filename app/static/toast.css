@@ -1,0 +1,15 @@
+/* Toast popup notifications (web UI): success auto-dismisses, error stays */
+.pl-toast-stack{position:fixed;z-index:9999;top:14px;left:50%;transform:translateX(-50%);
+  width:min(560px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.pl-toast{pointer-events:auto;display:flex;align-items:flex-start;gap:10px;padding:14px 14px 14px 16px;
+  border-radius:14px;font-size:15px;font-weight:700;line-height:1.4;color:#fff;
+  box-shadow:0 14px 34px rgb(0 0 0/.38);animation:pl-toast-in .22s ease}
+@keyframes pl-toast-in{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.pl-toast-success{background:linear-gradient(135deg,#1e7a46,#14532d);border:2px solid #4ade80}
+.pl-toast-error{background:linear-gradient(135deg,#b91c1c,#7f1d1d);border:2px solid #f87171}
+.pl-toast-info{background:linear-gradient(135deg,#174e43,#0d342d);border:2px solid #d4ef71}
+.pl-toast-icon{font-size:18px;flex:none}
+.pl-toast-msg{flex:1;min-width:0;overflow-wrap:anywhere}
+.pl-toast-close{flex:none;background:rgb(255 255 255/.18);color:#fff;border:none;border-radius:999px;
+  width:28px;height:28px;font-size:13px;font-weight:800;cursor:pointer;line-height:1}
+button.pl-saving{opacity:.6;cursor:wait}

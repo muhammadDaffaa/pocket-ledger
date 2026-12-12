@@ -1,7 +1,9 @@
 from datetime import date
 from html import escape
+import json
 from pathlib import Path
 import re
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -11,8 +13,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.dependencies import get_session_factory
 from app.models.domain import (
+    Account,
     AccountKind,
     BudgetCycleType,
+    BudgetPeriod,
+    Category,
     CategoryType,
     SavingsGoal,
     TransactionType,
@@ -109,6 +114,44 @@ def format_idr(amount: int) -> str:
 
 
 templates.env.filters["idr"] = format_idr
+
+
+def _set_flash(response, message: str, kind: str = "success"):
+    """Queue a toast popup for the next page load (consumed by toast.js)."""
+    response.set_cookie(
+        "pl_flash",
+        quote(json.dumps({"kind": kind, "message": message})),
+        max_age=60,
+        path="/",
+        samesite="lax",
+    )
+    return response
+
+
+def _flash_redirect(url: str, message: str):
+    return _set_flash(RedirectResponse(url=url, status_code=303), message)
+
+
+def _entity_name(session_factory, model, entity_id) -> str | None:
+    try:
+        with session_factory() as db:
+            row = db.get(model, entity_id)
+            return getattr(row, "name", None) if row is not None else None
+    except Exception:
+        return None
+
+
+def _period_label(session_factory, budget_period_id) -> str:
+    try:
+        with session_factory() as db:
+            period = db.get(BudgetPeriod, budget_period_id)
+            if period is not None:
+                return (
+                    f"{period.start_date:%d %b %Y} → {period.end_date:%d %b %Y}"
+                )
+    except Exception:
+        pass
+    return f"period #{budget_period_id}"
 
 
 def _cycle_context_for_date(
@@ -663,9 +706,20 @@ async def save_transaction(
             status_code=422,
         )
 
+    label = {
+        TransactionType.EXPENSE.value: "Expense",
+        TransactionType.INCOME.value: "Income",
+        TransactionType.TRANSFER.value: "Transfer",
+        "LIABILITY_REPAYMENT": "Liability repayment",
+        "LIABILITY_DISBURSEMENT": "Liability disbursement",
+    }.get(str(tx_type), "Transaction")
+    message = f"{label} saved for {tx_date:%d %b %Y}. See it in History below."
     if request.headers.get("HX-Request") == "true":
-        return Response(status_code=204, headers={"HX-Redirect": "/transactions"})
-    return RedirectResponse(url="/transactions", status_code=303)
+        return _set_flash(
+            Response(status_code=204, headers={"HX-Redirect": "/transactions"}),
+            message,
+        )
+    return _flash_redirect("/transactions", message)
 
 
 @router.post("/transactions/{transaction_id}/delete")
@@ -747,7 +801,9 @@ async def remove_transaction(
             status_code=200,
             content={"deleted": True, "mode": raw_mode},
         )
-    return RedirectResponse(url="/transactions", status_code=303)
+    return _flash_redirect(
+        "/transactions", f"Transaction #{transaction_id} deleted."
+    )
 
 
 @router.get("/transactions/{transaction_id}/delete-preview")
@@ -1062,7 +1118,10 @@ def create_current_budget_period(
     ensure_initial_budget_period(
         reference_date=date.today(), session_factory=session_factory
     )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    return _flash_redirect(
+        "/budgeting",
+        "Active budget period is ready. Set category ceilings below.",
+    )
 
 
 @router.post("/budgeting/periods/{previous_period_id}/next")
@@ -1085,8 +1144,10 @@ async def add_next_budget_period(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(
-        url=f"/budgeting?edit_period={next_period_id}", status_code=303
+    return _flash_redirect(
+        f"/budgeting?edit_period={next_period_id}",
+        f"Next budget period created ({_period_label(session_factory, next_period_id)}). "
+        "Review its ceilings and allocations below.",
     )
 
 
@@ -1112,7 +1173,15 @@ async def save_budget_config(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    cycle_label = (
+        f"payday on day {anchor}"
+        if cycle_type is BudgetCycleType.PAYDAY
+        else "calendar month"
+    )
+    return _flash_redirect(
+        "/budgeting",
+        f"Budget cycle saved: {cycle_label}. It applies from the next period.",
+    )
 
 
 @router.post("/budgeting/periods/{budget_period_id}/delete")
@@ -1121,6 +1190,7 @@ async def remove_budget_period(
     request: Request,
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ):
+    period_label = _period_label(session_factory, budget_period_id)
     try:
         delete_budget_period(budget_period_id, session_factory=session_factory)
     except BudgetValidationError as exc:
@@ -1130,7 +1200,11 @@ async def remove_budget_period(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    return _flash_redirect(
+        "/budgeting",
+        f"Budget period {period_label} deleted, "
+        "including its ceilings and allocations.",
+    )
 
 
 @router.post("/budgeting/periods/{budget_period_id}/spending-plan")
@@ -1150,6 +1224,25 @@ async def save_spending_plan(
             parsed_child_ids = [int(child_id) for child_id in child_ids]
             if len(parsed_child_ids) != len(set(parsed_child_ids)):
                 raise ValueError("Duplicate Subcategory in Spending Plan")
+            parent_ceiling_value = parse_idr_integer(
+                    str(
+                        form.get("parent_ceiling")
+                        or form.get("category_amount")
+                        or "0"
+                    ),
+                    field_name="Budget Ceiling",
+                )
+            child_amount_values = {
+                    child_id: parse_idr_integer(
+                        amount,
+                        field_name="Subcategory Allocation",
+                    )
+                    for child_id, amount in zip(
+                        parsed_child_ids,
+                        child_amounts,
+                        strict=True,
+                    )
+                }
             update_parent_spending_plan(
                 budget_period_id,
                 int(selected_parent_id),
@@ -1184,9 +1277,15 @@ async def save_spending_plan(
                 edit_section="spending",
                 parent_category_id=int(selected_parent_id),
             )
-        return RedirectResponse(
-            url=f"/budgeting?view_period_id={budget_period_id}",
-            status_code=303,
+        parent_name = (
+            _entity_name(session_factory, Category, int(selected_parent_id))
+            or f"category #{selected_parent_id}"
+        )
+        return _flash_redirect(
+            f"/budgeting?view_period_id={budget_period_id}",
+            f"Ceiling {parent_name} {format_idr(parent_ceiling_value)} saved for period "
+            f"{_period_label(session_factory, budget_period_id)}; subcategory allocations "
+            f"total {format_idr(sum(child_amount_values.values()))}.",
         )
 
     category_ids = form.getlist("category_id")
@@ -1216,8 +1315,11 @@ async def save_spending_plan(
             edit_period=budget_period_id,
             edit_section="spending",
         )
-    return RedirectResponse(
-        url=f"/budgeting?view_period_id={budget_period_id}", status_code=303
+    return _flash_redirect(
+        f"/budgeting?view_period_id={budget_period_id}",
+        f"Spending plan saved for period {_period_label(session_factory, budget_period_id)}: "
+        f"{len(category_amounts)} category ceilings, total "
+        f"{format_idr(sum(category_amounts.values()))}.",
     )
 
 
@@ -1254,8 +1356,10 @@ async def save_savings_plan(
             edit_period=budget_period_id,
             edit_section="savings",
         )
-    return RedirectResponse(
-        url=f"/budgeting?view_period_id={budget_period_id}", status_code=303
+    return _flash_redirect(
+        f"/budgeting?view_period_id={budget_period_id}",
+        f"Savings plan saved for period {_period_label(session_factory, budget_period_id)}: "
+        f"total planned {format_idr(sum(goal_amounts.values()))}.",
     )
 
 
@@ -1281,7 +1385,11 @@ async def add_savings_goal(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    return _flash_redirect(
+        "/budgeting",
+        f"Savings goal {str(form.get('name') or '').strip()} added: target "
+        f"{format_idr(_form_integer(form, 'target_amount'))}.",
+    )
 
 
 @router.post("/budgeting/goals/{goal_id}/edit")
@@ -1309,7 +1417,11 @@ async def edit_savings_goal(
             status_code=422,
             edit_goal_id=goal_id,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    return _flash_redirect(
+        "/budgeting",
+        f"Savings goal {str(form.get('name') or '').strip()} saved: target "
+        f"{format_idr(_form_required_integer(form, 'target_amount'))}.",
+    )
 
 
 @router.post("/budgeting/goals/{goal_id}/edit")
@@ -1337,7 +1449,11 @@ async def edit_savings_goal(
             status_code=422,
             edit_goal_id=goal_id,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    return _flash_redirect(
+        "/budgeting",
+        f"Savings goal {str(form.get('name') or '').strip()} saved: target "
+        f"{format_idr(_form_required_integer(form, 'target_amount'))}.",
+    )
 
 
 @router.post("/budgeting/goals/{goal_id}/allocation")
@@ -1363,8 +1479,12 @@ async def save_goal_allocation(
             status_code=422,
             edit_period=budget_period_id,
         )
-    return RedirectResponse(
-        url=f"/budgeting?edit_period={budget_period_id}", status_code=303
+    goal_name = _entity_name(session_factory, SavingsGoal, goal_id) or f"goal #{goal_id}"
+    return _flash_redirect(
+        f"/budgeting?edit_period={budget_period_id}",
+        f"Allocation for {goal_name} saved: "
+        f"{format_idr(_form_integer(form, 'planned_amount'))} for period "
+        f"{_period_label(session_factory, budget_period_id)}.",
     )
 
 
@@ -1401,8 +1521,10 @@ async def save_savings_plan(
             edit_period=budget_period_id,
             edit_section="savings",
         )
-    return RedirectResponse(
-        url=f"/budgeting?view_period={budget_period_id}", status_code=303
+    return _flash_redirect(
+        f"/budgeting?view_period={budget_period_id}",
+        f"Savings plan saved for period {_period_label(session_factory, budget_period_id)}: "
+        f"total planned {format_idr(sum(goal_amounts.values()))}.",
     )
 
 
@@ -1426,7 +1548,12 @@ async def save_goal_active(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    goal_name = _entity_name(session_factory, SavingsGoal, goal_id) or f"goal #{goal_id}"
+    is_active = str(form.get("active", "false")).lower() == "true"
+    return _flash_redirect(
+        "/budgeting",
+        f"Savings goal {goal_name} {'activated' if is_active else 'deactivated'}.",
+    )
 
 
 @router.post("/budgeting/goals/{goal_id}/delete")
@@ -1435,6 +1562,7 @@ async def remove_savings_goal(
     request: Request,
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ):
+    goal_name = _entity_name(session_factory, SavingsGoal, goal_id) or f"goal #{goal_id}"
     try:
         delete_savings_goal(goal_id, session_factory=session_factory)
     except SettingsValidationError as exc:
@@ -1444,7 +1572,7 @@ async def remove_savings_goal(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/budgeting", status_code=303)
+    return _flash_redirect("/budgeting", f"Savings goal {goal_name} deleted.")
 
 
 def _settings_context(
@@ -1512,7 +1640,11 @@ async def add_category(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    return _flash_redirect(
+        "/settings",
+        f"Category {str(form.get('name') or '').strip()} added "
+        f"({str(form.get('tx_type') or '').lower()}).",
+    )
 
 
 @router.post("/settings/categories/batch")
@@ -1522,7 +1654,8 @@ async def add_category_batch(
 ):
     form = await request.form()
     try:
-        create_categories(_form_category_batch(form), session_factory=session_factory)
+        batch = _form_category_batch(form)
+        create_categories(batch, session_factory=session_factory)
     except (SettingsValidationError, ValueError) as exc:
         return _settings_context(
             request=request,
@@ -1530,7 +1663,9 @@ async def add_category_batch(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    return _flash_redirect(
+        "/settings", f"{len(batch)} categories added."
+    )
 
 
 @router.post("/settings/categories/{category_id}/delete")
@@ -1539,6 +1674,10 @@ async def remove_category(
     request: Request,
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ):
+    category_name = (
+        _entity_name(session_factory, Category, category_id)
+        or f"category #{category_id}"
+    )
     try:
         delete_category(category_id, session_factory=session_factory)
     except SettingsValidationError as exc:
@@ -1548,7 +1687,10 @@ async def remove_category(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    return _flash_redirect(
+        "/settings",
+        f"Category {category_name} deleted or deactivated (history stays safe).",
+    )
 
 
 @router.post("/settings/accounts")
@@ -1574,7 +1716,12 @@ async def add_account(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    return _flash_redirect(
+        "/settings",
+        f"Account {str(form.get('name') or '').strip()} added "
+        f"({str(form.get('kind') or '').lower()}, opening "
+        f"{format_idr(_form_integer(form, 'opening_balance'))}).",
+    )
 
 
 @router.post("/settings/accounts/batch")
@@ -1584,7 +1731,8 @@ async def add_account_batch(
 ):
     form = await request.form()
     try:
-        create_accounts(_form_account_batch(form), session_factory=session_factory)
+        batch = _form_account_batch(form)
+        create_accounts(batch, session_factory=session_factory)
     except (SettingsValidationError, ValueError) as exc:
         return _settings_context(
             request=request,
@@ -1592,7 +1740,7 @@ async def add_account_batch(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    return _flash_redirect("/settings", f"{len(batch)} accounts added.")
 
 
 @router.post("/settings/accounts/{account_id}/delete")
@@ -1601,6 +1749,10 @@ async def remove_account(
     request: Request,
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ):
+    account_name = (
+        _entity_name(session_factory, Account, account_id)
+        or f"account #{account_id}"
+    )
     try:
         delete_account(account_id, session_factory=session_factory)
     except SettingsValidationError as exc:
@@ -1610,7 +1762,10 @@ async def remove_account(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    return _flash_redirect(
+        "/settings",
+        f"Account {account_name} deleted or deactivated (history stays safe).",
+    )
 
 
 @router.post("/settings/accounts/{account_id}")
@@ -1631,11 +1786,22 @@ async def save_account_settings(
             session_factory=session_factory,
         )
     except (SettingsValidationError, ValueError) as exc:
-        return HTMLResponse(
-            f'<p class="status-message status-error" role="alert">{escape(str(exc))}</p>',
+        return _settings_context(
+            request=request,
+            session_factory=session_factory,
+            error_message=f"Failed: {exc} Nothing was saved; your input is kept.",
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    account_name = (
+        _entity_name(session_factory, Account, account_id)
+        or f"account #{account_id}"
+    )
+    is_active = str(form.get("active", "false")).lower() == "true"
+    return _flash_redirect(
+        "/settings",
+        f"Account {account_name} settings saved "
+        f"({'active' if is_active else 'inactive'}).",
+    )
 
 
 @router.post("/settings/accounts/{account_id}/opening")
@@ -1659,7 +1825,15 @@ async def save_account_opening(
             error_message=str(exc),
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    account_name = (
+        _entity_name(session_factory, Account, account_id)
+        or f"account #{account_id}"
+    )
+    return _flash_redirect(
+        "/settings",
+        f"Opening balance for {account_name} saved: "
+        f"{format_idr(_form_required_integer(form, 'opening_balance'))}.",
+    )
 
 
 @router.post("/settings/categories/{category_id}")
@@ -1686,8 +1860,17 @@ async def save_category_settings(
                 session_factory=session_factory,
             )
     except (SettingsValidationError, ValueError) as exc:
-        return HTMLResponse(
-            f'<p class="status-message status-error" role="alert">{escape(str(exc))}</p>',
+        return _settings_context(
+            request=request,
+            session_factory=session_factory,
+            error_message=f"Failed: {exc} Nothing was saved; your input is kept.",
             status_code=422,
         )
-    return RedirectResponse(url="/settings", status_code=303)
+    category_name = (
+        str(form.get("name") or "").strip()
+        or _entity_name(session_factory, Category, category_id)
+        or f"category #{category_id}"
+    )
+    return _flash_redirect(
+        "/settings", f"Category {category_name} settings saved."
+    )
