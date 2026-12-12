@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createTransaction, getFormData, type FormData, type MiniAppSummary } from './api'
+import { useToast } from './toast'
 
 export type EditInitial = {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER'; amount: number
@@ -37,6 +38,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   initial?: EditInitial
   onSaved?: (newId: number) => Promise<void>
 }) {
+  const toast = useToast()
   const [form, setForm] = useState<FormData | null>(null)
   const [type, setType] = useState<TxType>(initial?.type ?? 'EXPENSE')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
@@ -47,7 +49,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [desc, setDesc] = useState(initial?.description ?? '')
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
+  const [loadMsg, setLoadMsg] = useState('')
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [periodId, setPeriodId] = useState<number | null>(null)
   const [periodManual, setPeriodManual] = useState(false)
@@ -55,7 +57,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const keyRef = useRef(newKey())
   const editing = Boolean(initial)
 
-  useEffect(() => { getFormData(initData).then(setForm).catch((e) => setMsg(String(e))) }, [initData])
+  useEffect(() => { getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Reopen the Mini App and try again.`) }) }, [initData]) // eslint-disable-line
   const rawCats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)
   const catLabel = (c: (typeof rawCats)[number]) => {
     if (!c.parent_category_id) return c.name
@@ -105,24 +107,25 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   }
 
   function validate(item: QueueItem | null): string {
-    if (!item) return 'Enter an amount first'
+    if (!item) return 'Enter an amount first, then save again. Nothing was saved.'
     if (item.amount > 999_999_999_999) return 'Amount too large — max Rp999,999,999,999'
-    if (!item.accountId) return 'Pick an account first'
+    if (!item.accountId) return 'Pick an account first. Nothing was saved.'
     if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
-      return 'Transfer must go to a different account'
+      return 'Transfer must go to a different account. Pick a different destination account. Nothing was saved.'
     if (item.type === 'LIABILITY_REPAYMENT' && !item.toAccountId)
-      return 'Pick the liability to repay'
+      return 'Pick the liability to repay first. Nothing was saved.'
     if (item.type !== 'TRANSFER' && item.type !== 'LIABILITY_REPAYMENT' && !item.categoryId)
-      return 'Pick a category first'
+      return 'Pick a category first. Nothing was saved.'
     return ''
   }
 
   function addToQueue() {
     const item = draftItem()
     const err = validate(item)
-    if (err || !item) { setMsg(err); return }
+    if (err || !item) { toast.error(err); return }
     setQueue((q) => [...q, item])
-    setAmount(''); setDesc(''); setMsg(''); setResults([])
+    setAmount(''); setDesc(''); setResults([])
+    toast.info(`Added to queue: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}. Tap Save all to record it.`)
   }
 
   function editQueueItem(it: QueueItem) {
@@ -133,7 +136,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     else if (it.toAccountId) setToAccount(it.toAccountId)
     if (it.categoryId) setCategory(it.categoryId)
     setDesc(it.description); setDate(it.date)
-    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } setMsg('✏️ Item pulled back to the form — edit it, then Add to queue again')
+    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } toast.info('Item pulled back to the form — edit it, then tap Add to queue again.')
   }
 
   const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
@@ -179,23 +182,23 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   async function submitSingle() {
     const item = draftItem()
     const err = validate(item)
-    if (err || !item) { setMsg(err); return }
-    setBusy(true); setMsg(''); setResults([])
+    if (err || !item) { toast.error(err); return }
+    setBusy(true); setResults([])
     try {
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
-      setMsg(`✅ Saved #${r.id}`)
+      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}.`)
       keyRef.current = newKey()
       setAmount(''); setDesc('')
       onDone()
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Failed to save')
+      toast.error(`Failed to save ${chip(item.type)} ${idr(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept — fix it and tap Save again.`)
     } finally { setBusy(false) }
   }
 
   async function saveAll() {
     if (!queue.length) return
-    setBusy(true); setMsg(''); setResults([])
+    setBusy(true); setResults([])
     const done: string[] = []
     const failed: QueueItem[] = []
     for (const it of queue) {
@@ -210,10 +213,15 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     setQueue(failed)
     setResults(done)
     setBusy(false)
+    if (failed.length === 0) {
+      toast.success(`All ${done.length} queued transaction${done.length === 1 ? '' : 's'} saved. Details are listed below.`)
+    } else {
+      toast.error(`${failed.length} of ${done.length} queued transactions FAILED and stayed in the queue — see the ❌ lines below for the reason, fix them, then tap Save all again. The ✅ ones are already saved, do not re-enter them.`)
+    }
     onDone()
   }
 
-  if (!form) return <div className="tma-state">{msg || 'Loading form…'}</div>
+  if (!form) return <div className="tma-state">{loadMsg || 'Loading form…'}</div>
   if (!form.writes_enabled) return <div className="tma-state">Writes disabled</div>
 
   const balanceAfter = balance + impact.total
@@ -278,7 +286,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         <div className="tma-queue">
           <h3>🧺 Queue ({queue.length})</h3>
           <button className="tma-secondary" disabled={busy}
-            onClick={() => { if (confirm(`Cancel all ${queue.length} queued items?`)) { setQueue([]); setResults([]); setMsg('Queue cancelled — nothing was saved.') } }}>
+            onClick={() => { if (confirm(`Cancel all ${queue.length} queued items?`)) { setQueue([]); setResults([]); toast.info('Queue cancelled — nothing was saved.') } }}>
             🗑️ Cancel queue
           </button>
           {queue.map((it) => (
@@ -293,7 +301,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <button className="tma-del" aria-label="Edit queue item" title="Edit"
                   onClick={() => editQueueItem(it)}>✏️</button>{' '}
                 <button className="tma-del" aria-label="Remove from queue"
-                  onClick={() => setQueue((q) => q.filter((x) => x.localId !== it.localId))}>✖️</button></span>
+                  onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idr(it.amount)}. It was not saved.`) }}>✖️</button></span>
             </div>
           ))}
         </div>
@@ -374,7 +382,6 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         )}
       </div>
       {results.map((r, i) => <p className="tma-muted" key={i}>{r}</p>)}
-      {msg && <p className="tma-muted">{msg}</p>}
     </div>
   )
 }
