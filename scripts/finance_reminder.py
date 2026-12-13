@@ -238,88 +238,78 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
 
 
 def build_message(snapshot: dict, prefix: str = "") -> str:
+    """Styling v2 (Alex, 13 Dec 2026): eye-candy, compact, satu baris satu fakta."""
     today: date = snapshot["today"]
     period = snapshot["period"]
     lines: list[str] = []
     if prefix:
         lines.append(prefix)
-    lines.append("🔔 <b>Reminder Pocket Ledger</b>")
+    lines.append("🔔 <b>Pocket Ledger</b> · reminder harian")
     if snapshot["tx_today"]:
-        lines.append(
-            f"Bro, hari ini sudah ada {snapshot['tx_today']} transaksi tercatat. "
-            "Masih ada yang belum dicatat?"
-        )
+        lines.append(f"✅ Hari ini sudah <b>{snapshot['tx_today']} transaksi</b> tercatat")
+        lines.append("Masih ada yang belum dicatat, bro?")
     else:
-        lines.append("Bro, ada transaksi hari ini yang belum dicatat?")
+        lines.append("📝 Ada transaksi hari ini yang belum dicatat?")
     last = snapshot["last_tx_date"]
     last_text = format_date_id(last) if last else "belum pernah"
-    lines.append(
-        f"📅 {_WEEKDAYS_ID[today.weekday()]}, {format_date_id(today)}"
-        f" • transaksi terakhir: {last_text}"
-    )
+    lines.append(f"📅 {_WEEKDAYS_ID[today.weekday()]}, {format_date_id(today)}")
+    lines.append(f"🧾 Transaksi terakhir: {last_text}")
     lines.append("")
-    lines.append("<b>Snapshot</b>")
-    lines.append(f"💵 Available: <b>{format_rupiah(snapshot['available_balance'])}</b>")
-    lines.append(
-        f"🏦 Aset {format_rupiah(snapshot['total_assets'])}"
-        f" • Liabilitas {format_rupiah(snapshot['total_liabilities'])}"
-    )
-    lines.append(f"📈 Net worth: <b>{format_rupiah(snapshot['net_worth'])}</b>")
+    lines.append("💰 <b>Snapshot</b>")
+    lines.append(f"💵 Available <b>{format_rupiah(snapshot['available_balance'])}</b>")
+    lines.append(f"🏦 Aset <b>{format_rupiah(snapshot['total_assets'])}</b>")
+    lines.append(f"💳 Liabilitas <b>{format_rupiah(snapshot['total_liabilities'])}</b>")
+    nw_icon = "📈" if snapshot["net_worth"] >= 0 else "📉"
+    lines.append(f"{nw_icon} Net worth <b>{format_rupiah(snapshot['net_worth'])}</b>")
     lines.append("")
-    lines.append("<b>Cash flow tercatat</b>")
+    lines.append("🔄 <b>Cash flow</b>")
     lines.append(
-        f"Hari ini: masuk {format_rupiah(snapshot['income_today'])}"
-        f" • keluar {format_rupiah(snapshot['expense_today'])}"
+        f"Hari ini · masuk <b>{format_rupiah(snapshot['income_today'])}</b>"
+        f" · keluar <b>{format_rupiah(snapshot['expense_today'])}</b>"
     )
     if period is not None:
         lines.append(
-            f"Period aktif {format_date_id(period['start'])}–{format_date_id(period['end'])}:"
-            f" masuk {format_rupiah(period['income'])}"
-            f" • keluar {format_rupiah(period['expense'])}"
+            f"Period {format_date_id(period['start'])}–{format_date_id(period['end'])}"
+        )
+        lines.append(
+            f"masuk <b>{format_rupiah(period['income'])}</b>"
+            f" · keluar <b>{format_rupiah(period['expense'])}</b>"
         )
         lines.append("")
-        lines.append("<b>Budget period aktif</b>")
+        lines.append("🎯 <b>Budget period aktif</b>")
         if period["ceiling_total"] > 0:
             remaining = period["ceiling_total"] - period["actual"]
+            pct = round(period["actual"] / period["ceiling_total"] * 100)
             lines.append(
-                f"Actual {format_rupiah(period['actual'])}"
-                f" / ceiling {format_rupiah(period['ceiling_total'])}"
-                f" • sisa {format_rupiah(remaining)}"
+                f"Terpakai <b>{format_rupiah(period['actual'])}</b>"
+                f" / {format_rupiah(period['ceiling_total'])} ({pct}%)"
             )
+            lines.append(f"Sisa ceiling <b>{format_rupiah(remaining)}</b>")
         else:
-            lines.append(
-                f"Actual {format_rupiah(period['actual'])} • ceiling belum diisi"
-            )
+            lines.append(f"Terpakai <b>{format_rupiah(period['actual'])}</b> · ceiling belum diisi")
         if period["overall_limit"] > 0:
             remaining_overall = period["overall_limit"] - period["actual"]
             lines.append(
-                f"Overall limit {format_rupiah(period['overall_limit'])}"
-                f" • sisa {format_rupiah(remaining_overall)}"
+                f"Overall {format_rupiah(period['overall_limit'])}"
+                f" · sisa <b>{format_rupiah(remaining_overall)}</b>"
             )
         else:
-            lines.append("Overall limit belum diisi (no limit)")
+            lines.append("Overall limit belum diisi")
     else:
-        lines.append("Period budget aktif: tidak ada yang mencakup hari ini.")
+        lines.append("🎯 Period budget aktif: tidak ada")
     if snapshot["total_assets"] == 0 and snapshot["tx_total"] == 0:
         lines.append("")
-        lines.append(
-            "⚠️ Snapshot ini belum lengkap: isi saldo awal akun aset + "
-            "transaksi pertama biar angkanya bermakna."
-        )
+        lines.append("<blockquote>⚠️ Setup belum lengkap — isi saldo awal akun aset + transaksi pertama biar angkanya bermakna.</blockquote>")
     anchor = snapshot["payday_anchor"]
     if anchor is not None and today.day == anchor:
         lines.append("")
-        lines.append(
-            "🎉 Hari payday: cek overall + ceiling period baru, dan "
-            "evaluasi period lama jebol di mana."
-        )
+        lines.append("🎉 <b>Hari payday</b> — cek overall + ceiling period baru")
     lines.append("")
-    lines.append("Buka Mini App Pocket Ledger buat catat sekarang ya bro.")
+    lines.append("👉 Buka Mini App buat catat sekarang ya bro")
     message = "\n".join(lines)
     if len(message) > MAX_MESSAGE_LENGTH:
         raise ReminderError("reminder message exceeds Telegram length limit")
     return message
-
 
 def send_telegram(
     text: str,
