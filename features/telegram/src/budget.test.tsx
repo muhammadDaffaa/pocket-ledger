@@ -236,8 +236,9 @@ describe('categories affordance + budget drafts', () => {
       .toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /▸ Food/ }))
-    expect(await screen.findByLabelText(/Ceiling Food/)).toHaveValue('750000')
-    expect(screen.getByDisplayValue('300000')).toBeInTheDocument()
+    expect(await screen.findByLabelText(/Ceiling Food/)).toHaveValue('300000')
+    expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
+    expect(screen.getAllByDisplayValue('300000')).toHaveLength(2)
     expect(screen.getByText(/Draft for Food restored/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Budget Cycle/ }))
@@ -280,7 +281,7 @@ describe('categories affordance + budget drafts', () => {
   })
 })
 
-describe("bottom-up ceiling (blank ceiling = subcategory total)", () => {
+describe("auto ceiling (filled subcategories lock ceiling to their total)", () => {
   const emptySummary = () => summaryWith([{
     period: { id: 1, start_date: "2026-12-25", end_date: "2027-01-24",
       overall_limit: 6500000, is_current: false },
@@ -305,7 +306,8 @@ describe("bottom-up ceiling (blank ceiling = subcategory total)", () => {
       { target: { value: "400000" } })
     expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
     expect(screen.getAllByText(/Rp400\.000/).length).toBeGreaterThan(0)
-    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("")
+    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("400000")
+    expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
 
     fireEvent.click(screen.getByRole("button",
       { name: /Save Ceiling \+ Allocations/ }))
@@ -313,11 +315,11 @@ describe("bottom-up ceiling (blank ceiling = subcategory total)", () => {
       /Ceiling Food Rp400\.000 set from subcategory allocations/))
       .toBeInTheDocument()
     expect(calls).toHaveLength(1)
-    expect(calls[0].body.ceiling).toBe(0)
+    expect(calls[0].body.ceiling).toBe(400000)
     expect(calls[0].body.allocations).toEqual({ "11": 400000 })
   })
 
-  it("manual ceiling below total offers one-tap use-subcategory-total", async () => {
+  it("filling a subcategory locks the manual ceiling to the total; clearing unlocks it", async () => {
     stubTelegram()
     vi.stubGlobal("fetch", vi.fn(async () => jsonOk(emptySummary())))
     render(<ToastProvider><App /></ToastProvider>)
@@ -327,12 +329,13 @@ describe("bottom-up ceiling (blank ceiling = subcategory total)", () => {
       { target: { value: "100000" } })
     fireEvent.change(screen.getByPlaceholderText("0"),
       { target: { value: "400000" } })
-    const useTotal = await screen.findByRole("button",
-      { name: /Use subcategory total as ceiling \(Rp400\.000\)/ })
-    fireEvent.click(useTotal)
+    expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("400000")
-    expect(screen.queryByRole("button",
-      { name: /Use subcategory total as ceiling/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
+    fireEvent.change(screen.getByPlaceholderText("0"),
+      { target: { value: "" } })
+    expect(screen.getByLabelText(/Ceiling Food/)).not.toBeDisabled()
+    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("100000")
   })
 
   it("restored draft with blank ceiling shows the auto helper", async () => {
@@ -343,8 +346,8 @@ describe("bottom-up ceiling (blank ceiling = subcategory total)", () => {
     await openBudgetTab()
     fireEvent.click(await screen.findByRole("button", { name: /▸ Food/ }))
     expect(await screen.findByText(/Draft for Food restored/)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("")
-    expect(screen.getByDisplayValue("300000")).toBeInTheDocument()
+    expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("300000")
+    expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
     expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
     expect(screen.getAllByText(/Rp300\.000/).length).toBeGreaterThan(0)
   })

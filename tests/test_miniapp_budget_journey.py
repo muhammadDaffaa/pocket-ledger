@@ -129,35 +129,72 @@ def test_budget_plan_one_atomic_save(session_factory, ledger, _miniapp_writes):
         ),
         session_factory=session_factory,
     )
-    assert result["ceiling"] == 500_000
+    # Auto ceiling: filled subcategory locks ceiling to its total,
+    # the manual 500_000 buffer is normalized away.
+    assert result["ceiling"] == 200_000
+    assert result["ceiling_auto"] is True
     assert result["allocated"] == 200_000
-    assert result["unallocated"] == 300_000
+    assert result["unallocated"] == 0
     with session_factory() as db:
         limit = db.get(BudgetCategoryLimit, (ledger["period"], ledger["food"]))
         alloc = db.get(BudgetChildAllocation, (ledger["period"], child_id))
-        assert limit.amount_limit == 500_000
+        assert limit.amount_limit == 200_000
         assert alloc.planned_amount == 200_000
 
 
-def test_budget_plan_rejects_allocations_over_ceiling_atomically(
+def test_budget_plan_manual_ceiling_normalized_to_subcategory_total(
     session_factory, ledger, _miniapp_writes
 ):
+    """Auto ceiling: a manual ceiling sent with filled subcategories
+    (smaller or larger) never disagrees with their total in storage."""
     child_id = _food_with_child(session_factory, ledger)
+    result = miniapp.miniapp_set_budget_plan(
+        miniapp.MiniAppBudgetPlan(
+            category_id=ledger["food"],
+            ceiling=100_000,
+            allocations={str(child_id): 200_000},
+            budget_period_id=ledger["period"],
+        ),
+        session_factory=session_factory,
+    )
+    assert result["ceiling"] == 200_000
+    assert result["ceiling_auto"] is True
+    assert result["unallocated"] == 0
+    with session_factory() as db:
+        assert db.get(
+            BudgetCategoryLimit, (ledger["period"], ledger["food"])
+        ).amount_limit == 200_000
+        assert db.get(
+            BudgetChildAllocation, (ledger["period"], child_id)
+        ).planned_amount == 200_000
+    # Legacy ceiling endpoint refuses a manual ceiling while filled.
     with pytest.raises(HTTPException) as exc:
-        miniapp.miniapp_set_budget_plan(
-            miniapp.MiniAppBudgetPlan(
-                category_id=ledger["food"],
-                ceiling=100_000,
-                allocations={str(child_id): 200_000},
+        miniapp.miniapp_set_budget_ceiling(
+            miniapp.MiniAppBudgetCeiling(
+                category_id=ledger["food"], ceiling=500_000,
                 budget_period_id=ledger["period"],
             ),
             session_factory=session_factory,
         )
     assert exc.value.status_code == 422
-    assert "nothing was saved" in exc.value.detail
-    with session_factory() as db:
-        assert db.get(BudgetCategoryLimit, (ledger["period"], ledger["food"])) is None
-        assert db.get(BudgetChildAllocation, (ledger["period"], child_id)) is None
+    assert "auto" in exc.value.detail
+    # Clearing every subcategory unlocks a manual ceiling again.
+    miniapp.miniapp_set_budget_plan(
+        miniapp.MiniAppBudgetPlan(
+            category_id=ledger["food"], ceiling=0,
+            allocations={str(child_id): 0},
+            budget_period_id=ledger["period"],
+        ),
+        session_factory=session_factory,
+    )
+    manual = miniapp.miniapp_set_budget_ceiling(
+        miniapp.MiniAppBudgetCeiling(
+            category_id=ledger["food"], ceiling=500_000,
+            budget_period_id=ledger["period"],
+        ),
+        session_factory=session_factory,
+    )
+    assert manual["ceiling"] == 500_000
 
 
 def test_budget_plan_blank_ceiling_becomes_subcategory_total(
@@ -256,21 +293,22 @@ def test_budget_allocations_legacy_endpoint_bottom_up(
     assert result["ceiling"] == 75_000
     assert result["ceiling_auto"] is True
     assert result["unallocated"] == 0
-    # An existing manual ceiling is not raised silently by allocations.
-    with pytest.raises(HTTPException) as exc:
-        miniapp.miniapp_set_budget_allocations(
-            miniapp.MiniAppBudgetAllocations(
-                category_id=ledger["food"],
-                allocations={str(child_id): 90_000},
-                budget_period_id=ledger["period"],
-            ),
-            session_factory=session_factory,
-        )
-    assert exc.value.status_code == 422
+    # Raising allocations moves the auto ceiling with them.
+    raised = miniapp.miniapp_set_budget_allocations(
+        miniapp.MiniAppBudgetAllocations(
+            category_id=ledger["food"],
+            allocations={str(child_id): 90_000},
+            budget_period_id=ledger["period"],
+        ),
+        session_factory=session_factory,
+    )
+    assert raised["ceiling"] == 90_000
+    assert raised["ceiling_auto"] is True
+    assert raised["unallocated"] == 0
     with session_factory() as db:
         assert db.get(
             BudgetCategoryLimit, (ledger["period"], ledger["food"])
-        ).amount_limit == 75_000
+        ).amount_limit == 90_000
 
 
 def test_budget_vs_actual_after_expense_in_active_period(
@@ -295,7 +333,7 @@ def test_budget_vs_actual_after_expense_in_active_period(
     )
     health = get_budget_health(ledger["period"], session_factory=session_factory)
     food = next(p for p in health["parents"] if p["id"] == ledger["food"])
-    assert food["ceiling"] == 500_000
+    assert food["ceiling"] == 200_000
     assert food["actual"] == 125_000
-    assert food["remaining"] == 375_000
-    assert food["utilization"] == 25.0
+    assert food["remaining"] == 75_000
+    assert food["utilization"] == 62.5

@@ -125,22 +125,33 @@ def test_parent_plan_save_is_complete_atomic_and_missing_row_is_zero(
 
     plan = get_spending_plan(ledger["period"], session_factory=session_factory)
     food = next(item for item in plan["categories"] if item["id"] == ledger["food"])
-    assert food["planned"] == 1_500_000
+    assert food["planned"] == 500_000
+    assert food["ceiling_auto"] is True
     assert food["allocated"] == 500_000
-    assert food["unallocated"] == 1_000_000
+    assert food["unallocated"] == 0
     assert {child["name"]: child["planned"] for child in food["children"]} == {
         "Pampers": 0,
         "Susu": 500_000,
     }
 
-    with pytest.raises(BudgetValidationError, match="cannot exceed"):
-        update_parent_spending_plan(
-            ledger["period"],
-            ledger["food"],
-            parent_ceiling=100,
-            child_amounts={susu: 80, pampers: 30},
-            session_factory=session_factory,
-        )
+    # Manual ceiling below/above the total normalizes to the total.
+    update_parent_spending_plan(
+        ledger["period"],
+        ledger["food"],
+        parent_ceiling=100,
+        child_amounts={susu: 80, pampers: 30},
+        session_factory=session_factory,
+    )
+    plan = get_spending_plan(ledger["period"], session_factory=session_factory)
+    food = next(item for item in plan["categories"] if item["id"] == ledger["food"])
+    assert food["planned"] == 110
+    update_parent_spending_plan(
+        ledger["period"],
+        ledger["food"],
+        parent_ceiling=500_000,
+        child_amounts={susu: 500_000, pampers: 0},
+        session_factory=session_factory,
+    )
 
     with pytest.raises(BudgetValidationError, match="every active Subcategory"):
         update_parent_spending_plan(
@@ -308,7 +319,10 @@ def test_copy_previous_copies_only_valid_planned_hierarchy(
     copied_food = next(
         item for item in copied["categories"] if item["id"] == ledger["food"]
     )
-    assert source_food["planned"] == copied_food["planned"] == 1_000
+    # Auto ceiling: source total 800 (600 active + 200 inactive
+    # allocation), copied plan keeps only the active 600.
+    assert source_food["planned"] == 800
+    assert copied_food["planned"] == 600
     assert source_food["actual_spent"] == 300
     assert copied_food["actual_spent"] == 0
     assert copied_food["allocated"] == 600

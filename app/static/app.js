@@ -377,9 +377,20 @@ document.addEventListener("DOMContentLoaded", () => {
             );
             const allocated = parentPlanForm.querySelector("[data-parent-allocated]");
             const unallocated = parentPlanForm.querySelector("[data-parent-unallocated]");
-            // Bottom-up: ceiling 0 means the ceiling is the
-            // subcategory total, so nothing is unallocated.
-            const effectiveCeiling = ceiling > 0 ? ceiling : childTotal;
+            // Auto ceiling: filled subcategories lock the ceiling to
+            // their total; it unlocks only when every subcategory is 0.
+            const ceilingVisible = parentPlanForm.querySelector("[data-ceiling-input]");
+            const ceilingHidden = parentPlanForm.querySelector("[name='category_amount']");
+            const autoNote = parentPlanForm.querySelector("[data-ceiling-auto-note]");
+            const effectiveCeiling = childTotal > 0 ? childTotal : ceiling;
+            if (ceilingVisible) {
+                ceilingVisible.readOnly = childTotal > 0;
+                if (childTotal > 0) ceilingVisible.value = String(childTotal);
+            }
+            if (ceilingHidden && childTotal > 0) ceilingHidden.value = String(childTotal);
+            if (autoNote) autoNote.textContent = childTotal > 0
+                ? "(auto = total of subcategories, locked)"
+                : "(manual — locks to the subcategory total once subcategories are filled)";
             if (allocated) allocated.textContent = money(childTotal);
             if (unallocated) unallocated.textContent = money(effectiveCeiling - childTotal);
         };

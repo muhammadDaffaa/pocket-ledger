@@ -1255,12 +1255,11 @@ async def save_spending_plan(
                         strict=True,
                     )
                 }
-            # Bottom-up, same semantics as the Mini App: a blank/0
-            # ceiling with subcategory allocations stores the
-            # allocation total as the ceiling. A manual ceiling below
-            # the total is still rejected by the service.
+            # Auto ceiling, same semantics as the Mini App: filled
+            # subcategories make the ceiling exactly their total;
+            # a manual ceiling only applies when all are 0.
             allocated_total = sum(child_amount_values.values())
-            ceiling_auto = parent_ceiling_value <= 0 and allocated_total > 0
+            ceiling_auto = allocated_total > 0
             effective_ceiling = (
                 allocated_total if ceiling_auto else parent_ceiling_value
             )
