@@ -626,11 +626,12 @@ def miniapp_set_budget_ceiling(
         ).all()) if child_ids else {}
     child_amounts = {cid: existing.get(cid, 0) for cid in child_ids}
     allocated = sum(child_amounts.values())
-    if allocated > payload.ceiling:
+    if allocated > 0 and payload.ceiling != allocated:
         raise HTTPException(
             422,
-            f"Ceiling is smaller than existing subcategory allocations "
-            f"(Rp{allocated:,}). Raise the ceiling or adjust the allocations first."
+            f"Ceiling is auto (Rp{allocated:,}, the subcategory total) "
+            "while subcategories are filled. Set every subcategory to 0 "
+            "first to type a manual ceiling. Nothing was saved."
             .replace(",", "."))
     try:
         update_parent_spending_plan(
@@ -698,16 +699,11 @@ def miniapp_set_budget_allocations(
     child_amounts = {cid: requested.get(cid, existing.get(cid, 0))
                      for cid in child_ids}
     total = sum(child_amounts.values())
-    # Bottom-up: allocations with no ceiling yet define the ceiling.
-    # An existing manual ceiling is never raised silently here.
-    ceiling_auto = ceiling <= 0 and total > 0
+    # Auto ceiling (Alex, 14 Dec 2026): filled subcategories define
+    # the ceiling exactly; clearing them all keeps the stored value
+    # as the now-editable manual ceiling.
+    ceiling_auto = total > 0
     effective_ceiling = total if ceiling_auto else ceiling
-    if total > effective_ceiling:
-        raise HTTPException(
-            422,
-            f"Total subcategory allocations Rp{total:,} exceed the ceiling of "
-            f"{parent.name} Rp{ceiling:,} — raise the ceiling or "
-            f"lower the allocations.".replace(",", "."))
     try:
         update_parent_spending_plan(
             period_id, payload.category_id,
@@ -741,8 +737,10 @@ def miniapp_set_budget_plan(
     is; validation errors name the amounts so the UI toast can tell the
     user exactly what to fix. The legacy /budget-ceiling and
     /budget-allocations endpoints stay for backward compatibility.
-    Bottom-up: ceiling 0 with allocations > 0 stores the allocation
-    total as the ceiling (ceiling_auto in the response).
+    Auto ceiling (Alex, 14 Dec 2026): allocations > 0 make the
+    ceiling exactly their total (ceiling_auto in the response, no
+    unallocated buffer); a manual ceiling only applies while every
+    subcategory allocation is 0.
     """
     _authorize(x_telegram_init_data)
     _require_writes()
@@ -781,19 +779,11 @@ def miniapp_set_budget_plan(
     child_amounts = {cid: requested.get(cid, existing.get(cid, 0))
                      for cid in child_ids}
     total = sum(child_amounts.values())
-    # Bottom-up budgeting: a blank/0 ceiling with subcategory
-    # allocations means the ceiling IS the allocation total, saved
-    # atomically with them. A manual ceiling above the total keeps
-    # the remainder unallocated; a manual ceiling below the total is
-    # still rejected (never raised silently).
-    ceiling_auto = payload.ceiling <= 0 and total > 0
+    # Auto ceiling: filled subcategories define the ceiling exactly,
+    # saved atomically with them; any manual ceiling sent alongside
+    # is normalized to the total. Manual ceiling only when total 0.
+    ceiling_auto = total > 0
     effective_ceiling = total if ceiling_auto else payload.ceiling
-    if total > effective_ceiling:
-        raise HTTPException(
-            422,
-            f"Allocations total Rp{total:,} exceeds {parent.name} ceiling "
-            f"Rp{payload.ceiling:,}. Lower the allocations or raise the "
-            "ceiling — nothing was saved.".replace(",", "."))
     try:
         update_parent_spending_plan(
             period_id, payload.category_id,

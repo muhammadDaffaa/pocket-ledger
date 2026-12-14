@@ -623,12 +623,15 @@ def test_budget_health_ceiling_allocated_actual_unallocated_remaining(session_fa
     )
     result = get_budget_health(ledger["period"], session_factory=session_factory)
     row = next(item for item in result["parents"] if item["id"] == parent_id)
-    assert (row["ceiling"], row["allocated"], row["actual"]) == (1_000, 600, 700)
-    assert row["unallocated"] == 400
-    assert row["remaining"] == 300
-    assert row["utilization"] == 70
-    assert row["health_status"] == "HEALTHY"
-    assert row["allocation_status"] == "UNDER_ALLOCATED"
+    # Auto ceiling: stored manual 1_000 with 600 allocated displays
+    # and behaves as ceiling 600, no unallocated buffer.
+    assert (row["ceiling"], row["allocated"], row["actual"]) == (600, 600, 700)
+    assert row["ceiling_auto"] is True
+    assert row["unallocated"] == 0
+    assert row["remaining"] == -100
+    assert row["utilization"] == round(700 * 100 / 600, 2)
+    assert row["health_status"] == "OVER_BUDGET"
+    assert row["allocation_status"] == "FULLY_ALLOCATED"
 
 
 def test_budget_health_statuses_at_80_100_and_over(session_factory, ledger):
@@ -692,9 +695,11 @@ def test_budget_health_over_allocated_and_under_allocated(session_factory, ledge
         item for item in get_budget_health(ledger["period"], session_factory=session_factory)["parents"]
         if item["id"] == parent_id
     )
+    # Allocations above the stored manual ceiling become the ceiling.
+    assert row["ceiling"] == 1_200
     assert row["allocated"] == 1_200
-    assert row["unallocated"] == -200
-    assert row["allocation_status"] == "OVER_ALLOCATED"
+    assert row["unallocated"] == 0
+    assert row["allocation_status"] == "FULLY_ALLOCATED"
 
 
 def test_budget_health_mixed_parent_and_child_actual_no_double_count(session_factory, ledger):

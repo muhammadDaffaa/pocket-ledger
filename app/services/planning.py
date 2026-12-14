@@ -34,6 +34,14 @@ from app.services.settings import SettingsValidationError
 MAX_ADVISORY_PROJECTION_CYCLES = 1200
 
 
+def effective_ceiling(stored_ceiling: int, allocated_total: int) -> int:
+    """Ceiling rule (Alex, 14 Dec 2026): any subcategory allocation
+    > 0 makes the ceiling exactly the subcategory total (auto,
+    non-editable, no unallocated buffer). A manual ceiling only
+    exists while every subcategory allocation is 0."""
+    return allocated_total if allocated_total > 0 else stored_ceiling
+
+
 def update_parent_spending_plan(
     budget_period_id: int,
     parent_category_id: int,
@@ -44,13 +52,11 @@ def update_parent_spending_plan(
 ) -> None:
     if parent_ceiling < 0 or any(amount < 0 for amount in child_amounts.values()):
         raise BudgetValidationError("Category plan amounts cannot be negative")
-    if sum(child_amounts.values()) > parent_ceiling:
-        raise BudgetValidationError(
-            "Subcategory allocations total "
-            f"Rp{sum(child_amounts.values()):,} cannot exceed the Category "
-            f"Budget Ceiling Rp{parent_ceiling:,}. Lower the allocations or "
-            "raise the ceiling. Nothing was saved."
-        )
+    # Auto ceiling: allocations define the ceiling; a manual value
+    # sent alongside them is normalized to their total so the two
+    # numbers can never disagree in storage.
+    parent_ceiling = effective_ceiling(
+        parent_ceiling, sum(child_amounts.values()))
 
     with session_factory.begin() as db:
         period = (
@@ -169,9 +175,25 @@ def update_spending_plan(
             )
         ).all()
         limits_by_category = {limit.category_id: limit for limit in existing_limits}
+        # Auto ceiling: a category with filled subcategories keeps
+        # ceiling = subcategory total whatever bulk amount arrives.
+        allocated_by_parent: dict[int, int] = {}
+        for child, planned in db.execute(
+            select(Category.parent_category_id,
+                   BudgetChildAllocation.planned_amount)
+            .join(Category,
+                  Category.id == BudgetChildAllocation.child_category_id)
+            .where(BudgetChildAllocation.budget_period_id
+                   == budget_period_id)
+        ).all():
+            if child is not None:
+                allocated_by_parent[child] = (
+                    allocated_by_parent.get(child, 0) + planned)
         for category_id in active_ids:
             limit = limits_by_category.get(category_id)
-            amount = category_amounts.get(category_id, 0)
+            amount = effective_ceiling(
+                category_amounts.get(category_id, 0),
+                allocated_by_parent.get(category_id, 0))
             if amount == 0 and limit is not None:
                 db.delete(limit)
             elif amount > 0 and limit is None:
@@ -247,11 +269,12 @@ def get_budget_health(
                 )
             ) or 0
 
-            ceiling = ceilings.get(parent.id, 0)
             allocated = sum(
                 allocations.get(child.id, 0)
                 for child in children
             )
+            ceiling = effective_ceiling(
+                ceilings.get(parent.id, 0), allocated)
             unallocated = ceiling - allocated
             remaining = ceiling - actual
 
@@ -280,6 +303,7 @@ def get_budget_health(
                 "id": parent.id,
                 "name": parent.name,
                 "ceiling": ceiling,
+                "ceiling_auto": allocated > 0,
                 "allocated": allocated,
                 "unallocated": unallocated,
                 "actual": actual,
@@ -396,7 +420,9 @@ def get_spending_plan(
             parent_actual = parent_only_actual + sum(
                 child["actual_spent"] for child in children
             )
-            ceiling = amounts_by_category.get(category.id, 0)
+            allocated_total = sum(child["planned"] for child in children)
+            ceiling = effective_ceiling(
+                amounts_by_category.get(category.id, 0), allocated_total)
             plan_categories.append({
                 "id": category.id,
                 "name": category.name,
@@ -405,9 +431,9 @@ def get_spending_plan(
                     (category.name, category.tx_type.value), ""
                 ),
                 "planned": ceiling,
-                "allocated": sum(child["planned"] for child in children),
-                "unallocated": ceiling
-                - sum(child["planned"] for child in children),
+                "ceiling_auto": allocated_total > 0,
+                "allocated": allocated_total,
+                "unallocated": ceiling - allocated_total,
                 "parent_only_actual": parent_only_actual,
                 "actual_spent": parent_actual,
                 "remaining": ceiling - parent_actual,
@@ -462,16 +488,37 @@ def get_period_history_summaries(
     if not period_ids:
         return {}
     with session_factory() as db:
-        planned_spending = dict(
-            db.execute(
-                select(
-                    BudgetCategoryLimit.budget_period_id,
-                    func.coalesce(func.sum(BudgetCategoryLimit.amount_limit), 0),
-                )
-                .where(BudgetCategoryLimit.budget_period_id.in_(period_ids))
-                .group_by(BudgetCategoryLimit.budget_period_id)
-            ).all()
-        )
+        # Effective ceilings: subcategory total wins when filled.
+        stored_limits = db.execute(
+            select(BudgetCategoryLimit.budget_period_id,
+                   BudgetCategoryLimit.category_id,
+                   BudgetCategoryLimit.amount_limit)
+            .where(BudgetCategoryLimit.budget_period_id.in_(period_ids))
+        ).all()
+        allocated_rows = db.execute(
+            select(BudgetChildAllocation.budget_period_id,
+                   Category.parent_category_id,
+                   func.coalesce(
+                       func.sum(BudgetChildAllocation.planned_amount), 0))
+            .join(Category,
+                  Category.id == BudgetChildAllocation.child_category_id)
+            .where(BudgetChildAllocation.budget_period_id.in_(period_ids))
+            .group_by(BudgetChildAllocation.budget_period_id,
+                      Category.parent_category_id)
+        ).all()
+        allocated_map = {(pid, parent): total
+                         for pid, parent, total in allocated_rows}
+        planned_spending: dict[int, int] = {}
+        seen_categories = set()
+        for pid, category_id, amount_limit in stored_limits:
+            planned_spending[pid] = planned_spending.get(pid, 0) + (
+                effective_ceiling(
+                    amount_limit,
+                    allocated_map.get((pid, category_id), 0)))
+            seen_categories.add((pid, category_id))
+        for (pid, parent), total in allocated_map.items():
+            if total > 0 and (pid, parent) not in seen_categories:
+                planned_spending[pid] = planned_spending.get(pid, 0) + total
         actual_spending = dict(
             db.execute(
                 select(
@@ -673,12 +720,21 @@ def create_next_budget_period(
                     SavingsGoalAllocation.budget_period_id == latest_period.id
                 )
             ).all()
+            copied_allocated: dict[int, int] = {}
+            for child_alloc in prior_child_allocations:
+                parent_id = child_categories[
+                    child_alloc.child_category_id].parent_category_id
+                copied_allocated[parent_id] = (
+                    copied_allocated.get(parent_id, 0)
+                    + child_alloc.planned_amount)
             db.add_all(
                 [
                     BudgetCategoryLimit(
                         budget_period_id=period.id,
                         category_id=allocation.category_id,
-                        amount_limit=allocation.amount_limit,
+                        amount_limit=effective_ceiling(
+                            allocation.amount_limit,
+                            copied_allocated.get(allocation.category_id, 0)),
                     )
                     for allocation in prior_limits
                 ]

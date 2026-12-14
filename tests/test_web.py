@@ -1386,7 +1386,9 @@ def test_h05_budgeting_overview_opens_one_atomic_parent_editor(
     assert "Susu" in page.text and "Pampers" in page.text
     assert "Allocated" in page.text and "Unallocated" in page.text
 
-    rejected = web_client.post(
+    # Auto ceiling: manual 100000 with 110000 allocated normalizes
+    # to the subcategory total instead of rejecting.
+    normalized = web_client.post(
         f"/budgeting/periods/{ledger['period']}/spending-plan",
         data={
             "parent_category_id": str(ledger["food"]),
@@ -1396,11 +1398,21 @@ def test_h05_budgeting_overview_opens_one_atomic_parent_editor(
         },
         follow_redirects=False,
     )
-    assert rejected.status_code == 422
-    assert "cannot exceed" in rejected.text
+    assert normalized.status_code == 303
     with session_factory() as db:
-        assert db.get(BudgetCategoryLimit, (ledger["period"], ledger["food"])) is None
-        assert db.scalar(select(func.count()).select_from(BudgetChildAllocation)) == 0
+        assert db.get(
+            BudgetCategoryLimit, (ledger["period"], ledger["food"])
+        ).amount_limit == 110_000
+    locked_page = web_client.get(
+        "/budgeting",
+        params={
+            "edit_period": ledger["period"],
+            "edit_section": "spending",
+            "parent_category_id": ledger["food"],
+        },
+    )
+    assert "auto = total of subcategories, locked" in locked_page.text
+    assert "readonly" in locked_page.text
 
     saved = web_client.post(
         f"/budgeting/periods/{ledger['period']}/spending-plan",
@@ -1417,7 +1429,7 @@ def test_h05_budgeting_overview_opens_one_atomic_parent_editor(
         assert db.get(
             BudgetCategoryLimit,
             (ledger["period"], ledger["food"]),
-        ).amount_limit == 1_500_000
+        ).amount_limit == 1_200_000
         assert db.get(
             BudgetChildAllocation,
             (ledger["period"], susu),
@@ -1749,7 +1761,7 @@ def test_success_redirect_sets_flash_cookie(web_client, ledger):
 
 
 
-def test_spending_plan_over_allocation_error_is_clear(
+def test_spending_plan_manual_ceiling_normalizes_to_subcategory_total(
     web_client, ledger, session_factory
 ):
     child = create_category(
@@ -1758,7 +1770,7 @@ def test_spending_plan_over_allocation_error_is_clear(
         parent_category_id=ledger["food"],
         session_factory=session_factory,
     )
-    rejected = web_client.post(
+    saved = web_client.post(
         f"/budgeting/periods/{ledger['period']}/spending-plan",
         data={
             "parent_category_id": str(ledger["food"]),
@@ -1768,20 +1780,11 @@ def test_spending_plan_over_allocation_error_is_clear(
         },
         follow_redirects=False,
     )
-    assert rejected.status_code == 422
-    assert "cannot exceed" in rejected.text
-    assert "Nothing was saved" in rejected.text
-    saved = web_client.post(
-        f"/budgeting/periods/{ledger['period']}/spending-plan",
-        data={
-            "parent_category_id": str(ledger["food"]),
-            "category_amount": "200000",
-            "child_category_id": [str(child)],
-            "child_amount": ["150000"],
-        },
-        follow_redirects=False,
-    )
     assert saved.status_code == 303
+    with session_factory() as db:
+        assert db.get(
+            BudgetCategoryLimit, (ledger["period"], ledger["food"])
+        ).amount_limit == 150_000
     cookie = saved.headers.get("set-cookie", "")
     assert "pl_flash=" in cookie
     assert "Food" in cookie

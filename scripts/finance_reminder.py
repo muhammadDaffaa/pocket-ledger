@@ -183,10 +183,31 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
         start = date.fromisoformat(start_raw)
         end = date.fromisoformat(end_raw)
         income_period, expense_period = cash_flow(start, end)
+        # Effective ceiling per category: subcategory total wins
+        # when filled (auto ceiling), else the manual limit. Older
+        # DBs without the allocations table fall back to manual.
+        has_allocations = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='budget_child_allocations'").fetchone()
         ceiling_total = _scalar(
             conn,
-            "SELECT COALESCE(SUM(amount_limit), 0) FROM budget_category_limits "
-            "WHERE budget_period_id = ?",
+            "SELECT COALESCE(SUM(CASE WHEN alloc.total > 0 "
+            "THEN alloc.total ELSE lim.amount_limit END), 0) "
+            "FROM budget_category_limits lim "
+            "LEFT JOIN ("
+            "  SELECT c.parent_category_id AS pid, "
+            "         SUM(a.planned_amount) AS total "
+            "  FROM budget_child_allocations a "
+            "  JOIN categories c ON c.id = a.child_category_id "
+            "  WHERE a.budget_period_id = ? "
+            "  GROUP BY c.parent_category_id"
+            ") alloc ON alloc.pid = lim.category_id "
+            "WHERE lim.budget_period_id = ?",
+            (period_id, period_id),
+        ) if has_allocations else _scalar(
+            conn,
+            "SELECT COALESCE(SUM(amount_limit), 0) "
+            "FROM budget_category_limits WHERE budget_period_id = ?",
             (period_id,),
         )
         # Budget actual follows the Mini App definition: expense items on

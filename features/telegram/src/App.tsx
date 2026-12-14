@@ -373,17 +373,14 @@ export default function App() {
         [c.id, Number(String(allocEdit[c.id] ?? '').replace(/\D/g, '')) || 0]))
     const total = Object.values(allocations).reduce((a, v) => a + v, 0)
     const per = selectedBudget(data)?.period
-    // Bottom-up: blank ceiling + subcategory allocations means the
-    // ceiling is the allocation total (backend does the same).
-    const ceilingAuto = ceiling <= 0 && total > 0
+    // Auto ceiling: filled subcategories lock the ceiling to their
+    // total; a manual ceiling only applies when every subcategory
+    // is 0 (backend enforces the same rule).
+    const ceilingAuto = total > 0
     const effectiveCeiling = ceilingAuto ? total : ceiling
-    if (total > effectiveCeiling) {
-      toast.error(`Failed: allocations total ${idr(total)} exceeds ${b.name} ceiling ${idr(ceiling)}. Lower the allocations, raise the ceiling, or tap "Use subcategory total as ceiling" below. Nothing was saved; your input is kept.`)
-      return
-    }
     setBusy('plan')
     try {
-      const r = await setBudgetPlan(initData, b.id, ceiling, allocations, per?.id ?? null)
+      const r = await setBudgetPlan(initData, b.id, effectiveCeiling, allocations, per?.id ?? null)
       clearPlanDraft(envOf(data), periodDraftKey(per), b.id)
       setPlanDraftNotice('')
       const savedCeiling = typeof r?.ceiling === 'number' ? r.ceiling : effectiveCeiling
@@ -746,9 +743,6 @@ export default function App() {
                       ? (b.children ?? []).reduce((a, c) =>
                           a + (Number(String(allocEdit[c.id] ?? '').replace(/\D/g, '')) || 0), 0)
                       : 0
-                    const editCeiling = expandedParent === b.id && ceilingEdit?.id === b.id
-                      ? (Number(ceilingEdit.value.replace(/\D/g, '')) || 0)
-                      : 0
                     return (
                       <div key={b.id} className="tma-grid-block">
                         <div className="tma-budget-row">
@@ -789,14 +783,15 @@ export default function App() {
                         {expandedParent === b.id && ceilingEdit?.id === b.id && (
                           <div className="tma-ceiling-edit">
                             <p className="tma-muted tma-hint">💡 Ceiling = maximum budget for {b.name} in period{' '}
-                              <strong>{periodLabel(sel.period)}</strong>. Two ways: type a ceiling
-                              manually, or leave it blank and fill only the subcategories —
-                              the ceiling is then set from their total. One Save button saves both.</p>
+                              <strong>{periodLabel(sel.period)}</strong>. Fill subcategories and the
+                              ceiling locks to their total automatically. A manual ceiling can
+                              only be typed while every subcategory is 0. One Save button saves both.</p>
                             {planDraftNotice && (
                               <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {planDraftNotice}</p>
                             )}
-                            <label>Ceiling {b.name} (Rp, blank = subcategory total)
-                              <input inputMode="numeric" value={ceilingEdit.value}
+                            <label>Ceiling {b.name} (Rp{editAllocTotal > 0 ? ', auto = subcategory total, locked' : ', manual'})
+                              <input inputMode="numeric" disabled={editAllocTotal > 0}
+                                value={editAllocTotal > 0 ? String(editAllocTotal) : ceilingEdit.value}
                                 onChange={(e) => {
                                   const value = e.target.value.replace(/\D/g, '')
                                   setCeilingEdit({ id: b.id, value })
@@ -804,28 +799,13 @@ export default function App() {
                                   setPlanDraftNotice('Unsaved draft kept on this device — tap Save Ceiling + Allocations to apply it.')
                                 }}
                                 placeholder={editAllocTotal > 0 ? `auto ${editAllocTotal}` : '500000'} /></label>
-                            {editCeiling <= 0 && editAllocTotal > 0 && (
-                              <p className="tma-hint" aria-live="polite">🧮 Ceiling auto = <strong>{idr(editAllocTotal)}</strong> (total of subcategories) — leave the ceiling blank to use this, or type a larger ceiling for buffer.</p>
+                            {editAllocTotal > 0 && (
+                              <p className="tma-hint" aria-live="polite">🧮 Ceiling auto = <strong>{idr(editAllocTotal)}</strong> (total of subcategories, locked) — set every subcategory to 0 to type a manual ceiling.</p>
                             )}
-                            {editCeiling > editAllocTotal && editAllocTotal > 0 && (
-                              <p className="tma-muted tma-hint" aria-live="polite">🧮 Subcategories total {idr(editAllocTotal)} · unallocated buffer {idr(editCeiling - editAllocTotal)}.</p>
-                            )}
-                            {editCeiling > 0 && editCeiling < editAllocTotal && (<>
-                              <p className="tma-hint tma-neg" aria-live="polite">⚠️ Subcategories total {idr(editAllocTotal)}, above the ceiling {idr(editCeiling)}. Lower the allocations, raise the ceiling, or use the subcategory total:</p>
-                              <button type="button" className="tma-secondary"
-                                onClick={() => {
-                                  const value = String(editAllocTotal)
-                                  setCeilingEdit({ id: b.id, value })
-                                  savePlanDraft(envOf(data), categoriesKey, b.id, value, allocEdit)
-                                  setPlanDraftNotice('Unsaved draft kept on this device — tap Save Ceiling + Allocations to apply it.')
-                                }}>
-                                Use subcategory total as ceiling ({idr(editAllocTotal)})
-                              </button>
-                            </>)}
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
                             ) : (<>
-                              <p className="tma-muted tma-hint">Allocation per subcategory (leave the ceiling blank to set it from this total{editAllocTotal > 0 ? <> — now <strong>{idr(editAllocTotal)}</strong></> : ''}):</p>
+                              <p className="tma-muted tma-hint">Allocation per subcategory (the ceiling follows this total{editAllocTotal > 0 ? <> — now <strong>{idr(editAllocTotal)}</strong></> : ''}):</p>
                               {b.children!.map((c) => (
                                 <label key={c.id}>
                                   <span className="tma-sub-label-row">↳ {c.name}
