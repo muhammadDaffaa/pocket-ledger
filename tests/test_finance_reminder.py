@@ -150,16 +150,17 @@ def test_message_numbers_and_hero_available_definition(tmp_path):
     assert snap["period"]["actual"] == 125000
 
     message = reminder.build_message(snap)
-    assert "ada transaksi hari ini yang belum dicatat?" in message
-    assert "Available: <b>Rp2.875.000</b>" in message
-    assert "Aset Rp8.175.000" in message
-    assert "Liabilitas Rp115.560.000" in message
-    assert "Net worth: <b>-Rp107.385.000</b>" in message
-    assert "Hari ini: masuk Rp0 • keluar Rp0" in message
-    assert "masuk Rp1.000.000 • keluar Rp125.000" in message
-    assert "Actual Rp125.000 / ceiling Rp4.500.000 • sisa Rp4.375.000" in message
-    assert "Overall limit Rp6.500.000 • sisa Rp6.375.000" in message
-    assert "transaksi terakhir: 11 Des 2026" in message
+    assert "Ada transaksi hari ini yang belum dicatat?" in message
+    assert "Available <b>Rp2.875.000</b>" in message
+    assert "Aset <b>Rp8.175.000</b>" in message
+    assert "Liabilitas <b>Rp115.560.000</b>" in message
+    assert "Net worth <b>-Rp107.385.000</b>" in message
+    assert "Hari ini · masuk <b>Rp0</b> · keluar <b>Rp0</b>" in message
+    assert "masuk <b>Rp1.000.000</b> · keluar <b>Rp125.000</b>" in message
+    assert "Terpakai <b>Rp125.000</b> / Rp4.500.000" in message
+    assert "Sisa ceiling <b>Rp4.375.000</b>" in message
+    assert "Overall Rp6.500.000 · sisa <b>Rp6.375.000</b>" in message
+    assert "Transaksi terakhir: 11 Des 2026" in message
     assert "belum lengkap" not in message
     assert "payday" not in message.lower()
     assert len(message) < 4096
@@ -179,10 +180,10 @@ def test_setup_incomplete_and_no_period_lines(tmp_path):
     conn.close()
 
     message = reminder.build_message(snapshot_for(db))
-    assert "Snapshot ini belum lengkap" in message
+    assert "Setup belum lengkap" in message
     assert "isi saldo awal akun aset + transaksi pertama" in message
-    assert "transaksi terakhir: belum pernah" in message
-    assert "Period budget aktif: tidak ada yang mencakup hari ini." in message
+    assert "Transaksi terakhir: belum pernah" in message
+    assert "Period budget aktif: tidak ada" in message
 
 
 def test_payday_line_on_anchor_day(tmp_path):
@@ -193,8 +194,7 @@ def test_payday_line_on_anchor_day(tmp_path):
 
     payday = date(2026, 12, 25)
     message = reminder.build_message(snapshot_for(db, payday))
-    assert "Hari payday: cek overall + ceiling period baru" in message
-    assert "evaluasi period lama" in message
+    assert "Hari payday</b> — cek overall + ceiling period baru" in message
 
 
 def test_asset_valuation_overrides_balance(tmp_path):
@@ -224,7 +224,7 @@ def test_dry_run_prints_message_and_sends_nothing(tmp_path):
             ["--db", str(db), "--today", TODAY.isoformat(), "--dry-run"]
         )
     assert code == 0
-    assert "Reminder Pocket Ledger" in out.getvalue()
+    assert "Pocket Ledger</b> · reminder harian" in out.getvalue()
     assert "[dry-run]" in out.getvalue()
 
 
