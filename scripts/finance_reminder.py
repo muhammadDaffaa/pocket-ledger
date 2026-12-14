@@ -79,8 +79,8 @@ def parse_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-def load_telegram_config(env_file: Path) -> tuple[str, str]:
-    """Return (bot token, first allowed user id) without printing them."""
+def load_telegram_config(env_file: Path) -> tuple[str, list[str]]:
+    """Return (bot token, all allowed user ids) without printing them."""
     values = parse_env_file(env_file)
     token = (values.get("TELEGRAM_BOT_TOKEN") or "").strip()
     raw_ids = values.get("TELEGRAM_ALLOWED_USER_IDS") or ""
@@ -89,7 +89,7 @@ def load_telegram_config(env_file: Path) -> tuple[str, str]:
         raise ReminderError("TELEGRAM_BOT_TOKEN missing in bot env file")
     if not allowed:
         raise ReminderError("TELEGRAM_ALLOWED_USER_IDS missing/invalid in bot env file")
-    return token, allowed[0]
+    return token, list(dict.fromkeys(allowed))
 
 
 def _scalar(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> int:
@@ -367,6 +367,23 @@ def send_telegram(
     return result
 
 
+def send_telegram_to_all(text: str, *, token: str, chat_ids: list[str], html: bool) -> int:
+    """Send to every allowlisted recipient; fail only after trying all."""
+    failures: list[str] = []
+    sent = 0
+    for chat_id in chat_ids:
+        try:
+            send_telegram(text, token=token, chat_id=chat_id, html=html)
+            sent += 1
+        except ReminderError as exc:
+            failures.append(str(exc))
+    if failures:
+        raise ReminderError(
+            f"sent to {sent}/{len(chat_ids)} recipients; failures: " + "; ".join(failures)
+        )
+    return sent
+
+
 def _sanitize(text: str, token: str, chat_id: str) -> str:
     if token:
         text = text.replace(token, "<redacted>")
@@ -415,9 +432,9 @@ def main(argv: list[str] | None = None, stdin_text: str | None = None) -> int:
                 print(text)
                 print(f"[dry-run] would send {len(text)} chars, nothing sent")
                 return 0
-            token, chat_id = load_telegram_config(_resolve_env_file(args.env_file))
-            send_telegram(text, token=token, chat_id=chat_id, html=args.html)
-            print("sent: ok")
+            token, chat_ids = load_telegram_config(_resolve_env_file(args.env_file))
+            sent = send_telegram_to_all(text, token=token, chat_ids=chat_ids, html=args.html)
+            print(f"sent: ok ({sent} recipients)")
             return 0
 
         today = (
@@ -442,9 +459,9 @@ def main(argv: list[str] | None = None, stdin_text: str | None = None) -> int:
             print(message)
             print(f"[dry-run] would send {len(message)} chars, nothing sent")
             return 0
-        token, chat_id = load_telegram_config(_resolve_env_file(args.env_file))
-        send_telegram(message, token=token, chat_id=chat_id, html=True)
-        print("sent: ok")
+        token, chat_ids = load_telegram_config(_resolve_env_file(args.env_file))
+        sent = send_telegram_to_all(message, token=token, chat_ids=chat_ids, html=True)
+        print(f"sent: ok ({sent} recipients)")
         return 0
     except ReminderError as exc:
         print(f"finance_reminder error: {exc}", file=sys.stderr)

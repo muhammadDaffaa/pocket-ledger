@@ -257,9 +257,9 @@ def test_env_config_parsing(tmp_path):
         'TELEGRAM_BOT_TOKEN="secret-token"\n'
         'TELEGRAM_ALLOWED_USER_IDS="111,222"\n'
     )
-    token, chat_id = reminder.load_telegram_config(env_file)
+    token, chat_ids = reminder.load_telegram_config(env_file)
     assert token == "secret-token"
-    assert chat_id == "111"  # first allowed id = private chat target
+    assert chat_ids == ["111", "222"]  # every allowlisted id gets the reminder
 
 
 def test_missing_db_is_nonzero(tmp_path):
