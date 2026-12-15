@@ -179,9 +179,9 @@ describe('RecurringCard', () => {
     expect((picker as HTMLSelectElement).value).toBe('2026-12')
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(String(fetchMock.mock.calls[0][0]))
+    expect(String((fetchMock.mock.calls as unknown[][])[0][0]))
       .toContain('recurring-calendar?view=calendar')
-    expect(String(fetchMock.mock.calls[0][0]))
+    expect(String((fetchMock.mock.calls as unknown[][])[0][0]))
       .toContain('month=2027-01')
     await waitFor(() => expect(
       screen.getAllByText('January 2027').length).toBeGreaterThan(1))
@@ -219,7 +219,7 @@ describe('RecurringCard', () => {
     fireEvent.click(screen.getByRole('button',
       { name: /Delete transaction Token PLN/ }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(String(fetchMock.mock.calls[0][0]))
+    expect(String((fetchMock.mock.calls as unknown[][])[0][0]))
       .toContain('/api/miniapp/transactions/7')
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(screen.getByRole('button',

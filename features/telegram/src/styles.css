@@ -593,3 +593,48 @@ button:disabled { opacity: .7; }
   font: inherit; color: inherit; cursor: pointer; }
 .tma-danger { color: #e5484d; }
 .tma-recent-list { margin-top: 16px; }
+
+/* Settings simplification (16 Dec 2026): clean category rows,
+   suggestion editing behind tap -> bottom sheet. */
+.tma-cat-open {
+  background: none; border: none; padding: .35rem 0; margin: -.35rem 0;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  min-height: 44px; display: flex; align-items: center; gap: 4px;
+}
+.tma-cat-chevron { color: var(--tma-muted); font-weight: 800; flex: none; }
+.tma-suggestion-line {
+  color: var(--tma-muted); font-size: .8125rem; line-height: 1.4;
+  padding: 0 0 .4rem 2px; overflow-wrap: anywhere;
+}
+.tma-suggestion-sub { padding-left: 20px; }
+.tma-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 90;
+  background: rgb(10 20 17 / .5);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.tma-sheet {
+  width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto;
+  background: var(--card); color: var(--tma-text);
+  border-radius: 22px 22px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 10px;
+  animation: tma-sheet-in .22s ease;
+}
+@keyframes tma-sheet-in { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+.tma-sheet-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.tma-sheet-head strong { min-width: 0; overflow-wrap: anywhere; }
+.tma-sheet-head .tma-del { min-width: 44px; min-height: 44px; color: var(--tma-muted); }
+.tma-sheet-accounts { display: flex; flex-direction: column; }
+.tma-check-row {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 48px; padding: .4rem 0;
+  border-bottom: 1px solid var(--border); cursor: pointer;
+}
+.tma-check-row:last-child { border-bottom: none; }
+.tma-check-row input { width: 22px; height: 22px; flex: none; accent-color: var(--forest, #174e43); }
+.tma-check-row .tma-name { flex: 1; }
+.tma-sheet-cancel {
+  width: 100%; padding: .7rem; border: none; background: none;
+  color: var(--tma-muted); font-weight: 700; cursor: pointer; min-height: 44px;
+}
