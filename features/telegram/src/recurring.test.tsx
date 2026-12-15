@@ -91,10 +91,10 @@ describe('RecurringCard', () => {
     fireEvent.click(screen.getByLabelText(/20 Dec: PLN/))
     expect(screen.getByText(/Token PLN/)).toBeInTheDocument()
     expect(screen.getByText(/actual/)).toBeInTheDocument()
-    expect(screen.getByText(/scheduled obligation/)).toBeInTheDocument()
+    expect(screen.getByText(/· scheduled/)).toBeInTheDocument()
     // Empty date shows a clear empty state.
     fireEvent.click(screen.getByLabelText('16 Dec'))
-    expect(screen.getByText(/No transactions or scheduled/))
+    expect(screen.getByText(/Nothing on this date/))
       .toBeInTheDocument()
   })
 
@@ -134,7 +134,7 @@ describe('RecurringCard', () => {
     expect(await screen.findByTestId('toast-error'))
       .toHaveTextContent(/Failed to save recurring obligation/)
     fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'PLN' } })
-    fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '500000' } })
+    fireEvent.change(screen.getByLabelText(/Monthly amount/), { target: { value: '500000' } })
     fireEvent.change(screen.getByLabelText(/Due day/), { target: { value: '20' } })
     fireEvent.click(screen.getByRole(
       'button', { name: /Save recurring obligation/ }))

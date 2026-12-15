@@ -76,9 +76,9 @@ describe('budget tab from a future-only state', () => {
 
     // Budget vs actual summary is always visible.
     expect(await screen.findByText(/Overall limit/)).toBeInTheDocument()
-    expect(screen.getByText(/Total category ceilings \(1\/2 filled\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Category ceilings \(1\/2\)/)).toBeInTheDocument()
     expect(screen.getByText(/Actual spent/)).toBeInTheDocument()
-    expect(screen.getByText(/Remaining of overall limit/)).toBeInTheDocument()
+    expect(screen.getByText(/^Remaining$/)).toBeInTheDocument()
     expect(screen.getAllByText(/planning ahead/i).length).toBeGreaterThan(0)
 
     // Both unblock buttons are at the top with exact dates + count.
@@ -239,11 +239,11 @@ describe('categories affordance + budget drafts', () => {
     expect(await screen.findByLabelText(/Ceiling Food/)).toHaveValue('300000')
     expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
     expect(screen.getAllByDisplayValue('300000')).toHaveLength(2)
-    expect(screen.getByText(/Draft for Food restored/)).toBeInTheDocument()
+    expect(screen.getByText(/Draft Food restored/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Budget Cycle/ }))
     expect(await screen.findByLabelText(/Overall limit for/)).toHaveValue('9000000')
-    expect(screen.getByText(/Draft overall limit restored/)).toBeInTheDocument()
+    expect(screen.getByText(/Draft restored — tap Save Budget Config/)).toBeInTheDocument()
   })
 
   it('typing saves a draft; successful save clears it (plan + overall)', async () => {
@@ -304,7 +304,7 @@ describe("auto ceiling (filled subcategories lock ceiling to their total)", () =
     fireEvent.click(await screen.findByRole("button", { name: /▸ Food/ }))
     fireEvent.change(await screen.findByPlaceholderText("0"),
       { target: { value: "400000" } })
-    expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
+    expect(await screen.findByText(/Ceiling = subcategory total/)).toBeInTheDocument()
     expect(screen.getAllByText(/Rp400\.000/).length).toBeGreaterThan(0)
     expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("400000")
     expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
@@ -329,7 +329,7 @@ describe("auto ceiling (filled subcategories lock ceiling to their total)", () =
       { target: { value: "100000" } })
     fireEvent.change(screen.getByPlaceholderText("0"),
       { target: { value: "400000" } })
-    expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
+    expect(await screen.findByText(/Ceiling = subcategory total/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("400000")
     expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
     fireEvent.change(screen.getByPlaceholderText("0"),
@@ -345,10 +345,10 @@ describe("auto ceiling (filled subcategories lock ceiling to their total)", () =
     render(<ToastProvider><App /></ToastProvider>)
     await openBudgetTab()
     fireEvent.click(await screen.findByRole("button", { name: /▸ Food/ }))
-    expect(await screen.findByText(/Draft for Food restored/)).toBeInTheDocument()
+    expect(await screen.findByText(/Draft Food restored/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Ceiling Food/)).toHaveValue("300000")
     expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
-    expect(await screen.findByText(/Ceiling auto =/)).toBeInTheDocument()
+    expect(await screen.findByText(/Ceiling = subcategory total/)).toBeInTheDocument()
     expect(screen.getAllByText(/Rp300\.000/).length).toBeGreaterThan(0)
   })
 })

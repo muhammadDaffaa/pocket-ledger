@@ -154,8 +154,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
     <div className="tma-settings">
       <div className="tma-card">
         {head('accounts', '🏦 My Accounts', `${activeAccounts.length} asset · ${liabilities.length} liability`)}
-        {!open.accounts && <p className="tma-muted tma-hint">▸ Tap to expand — {activeAccounts.length} asset, {liabilities.length} liability account{activeAccounts.length + liabilities.length === 1 ? '' : 's'}.</p>}
-        {open.accounts && (<div className="tma-collapse-body">
+                {open.accounts && (<div className="tma-collapse-body">
           {activeAccounts.map((a) => (
             <div className="tma-recent-row" key={a.account_id}>
               <span className="tma-name">🏦 {a.name}
@@ -182,8 +181,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
 
       <div className="tma-card">
         {head('categories', '🏷️ My Categories', `${roots.length} parent · ${visibleCats.length - roots.length} sub`)}
-        {!open.categories && <p className="tma-muted tma-hint">▸ Tap to expand — {roots.length} parent categories, {visibleCats.length - roots.length} subcategories.</p>}
-        {open.categories && (<div className="tma-collapse-body">
+                {open.categories && (<div className="tma-collapse-body">
           {roots.map((c) => (<div key={c.id}>
             <div className="tma-recent-row">
               <span className="tma-name">{c.tx_type === 'INCOME' ? '🟢' : '🔴'} {c.name}</span>
@@ -214,7 +212,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
           <option value="EXPENSE">🔴 Expense</option><option value="INCOME">🟢 Income</option>
         </select></label>
       {catType === 'EXPENSE' && (
-        <label>Parent category (optional, for a subcategory)
+        <label>Parent (optional)
           <select value={catParent} onChange={(e) => setCatParent(Number(e.target.value))}>
             <option value={0}>— main category —</option>
             {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -230,8 +228,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
           setAccKind(e.target.value)
           setAccSubtype(e.target.value === 'LIABILITY' ? 'CREDIT_CARD' : 'CASH')
         }}>
-          <option value="ASSET">🏦 Asset (your money)</option>
-          <option value="LIABILITY">💳 Liability (your debt)</option>
+          <option value="ASSET">🏦 Asset</option>
+          <option value="LIABILITY">💳 Liability</option>
         </select></label>
       <label>Subtype
         <select value={accSubtype} onChange={(e) => setAccSubtype(e.target.value)}>
@@ -250,7 +248,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
       {open.addGoal && (<>
-      <p className="tma-muted tma-hint">The linked account becomes reserved for this goal, so your available balance drops by that account's balance.</p>
+      <p className="tma-muted tma-hint">🔒 Linked account becomes reserved.</p>
       <label>Goal name
         <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Emergency fund" /></label>
       <label>Linked account

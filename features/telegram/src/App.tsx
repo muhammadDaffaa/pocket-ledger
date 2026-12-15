@@ -115,7 +115,7 @@ function MonthlyChart({ monthly, view }: {
         {view === 'cashflow'
           ? '🟢 Income · 🔴 Expense · 🟡 Surplus dot'
           : '🟢 Assets · 🟠 Liabilities · 🟡 Net worth dot (🔴 when negative)'}
-        {' '}— tap a month for exact values{monthly.some((m) => m.is_partial) ? '; * = month to date' : ''}.
+        {monthly.some((m) => m.is_partial) ? ' · * month to date' : ''}
       </p>
       {sel && (
         <p className="tma-hint" aria-live="polite">
@@ -160,8 +160,7 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
           onClick={() => pick('cashflow')}>Cash flow</button>
       </div>
       {empty ? (
-        <p className="tma-muted tma-hint">📭 No income, expense, assets, or liabilities recorded yet.
-          This chart fills in after you add accounts and record transactions.</p>
+        <p className="tma-muted tma-hint">📭 No data yet.</p>
       ) : (<>
         <MonthlyChart monthly={monthly} view={view} />
         {last && (
@@ -169,9 +168,8 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
             Net worth {nwChange >= 0 ? 'up' : 'down'} <strong className={nwChange < 0 ? 'tma-neg' : 'tma-pos'}>
               {idr(Math.abs(nwChange))}</strong> over 6 months
             {last.debt_to_asset_ratio != null
-              ? <> · liabilities are <strong>{(last.debt_to_asset_ratio * 100).toFixed(0)}%</strong> of assets now</>
-              : <> · no assets recorded yet, so no debt-to-asset ratio</>}
-            . Surplus and net-worth change can differ (opening balances, corrections, repayments).
+              ? <> · debt-to-asset <strong>{(last.debt_to_asset_ratio * 100).toFixed(0)}%</strong></>
+              : null}
           </p>
         )}
       </>)}
@@ -282,7 +280,7 @@ export default function App() {
     if (draft && draft.value !== String(b.period.overall_limit || '')) {
       setOverall(draft.value)
       setOverallDraftNotice(
-        'Draft overall limit restored — not saved yet. Tap Save Budget Config to apply it.')
+        '📝 Draft restored — tap Save Budget Config.')
     } else {
       setOverall(String(b.period.overall_limit || ''))
       setOverallDraftNotice('')
@@ -305,7 +303,7 @@ export default function App() {
       toast.info(
         `Draft restored for ${differing.length} ` +
         `${differing.length === 1 ? 'category' : 'categories'} in this period — ` +
-        'numbers are filled in below but not saved yet. Tap Save on each category to apply.')
+        'not saved yet — tap Save per category.')
     }
   }
 
@@ -352,8 +350,7 @@ export default function App() {
               draft ? (draft.allocations[String(c.id)] ?? '')
                 : (c.allocated ? String(c.allocated) : '')])))
           if (draft) setPlanDraftNotice(
-            `Draft for ${openParent.name} restored — not saved yet. ` +
-            'Tap Save Ceiling + Allocations to apply it.')
+            `📝 Draft ${openParent.name} restored — tap Save.`)
         } }
     })
       .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m);
@@ -442,7 +439,7 @@ export default function App() {
       || (b.children ?? []).some(
         (c) => (draft.allocations[String(c.id)] ?? '') !== String(c.allocated || '')))
     setPlanDraftNotice(differs
-      ? `Draft for ${b.name} restored — not saved yet. Tap Save Ceiling + Allocations to apply it.`
+      ? `📝 Draft ${b.name} restored — tap Save.`
       : '')
   }
 
@@ -506,7 +503,7 @@ export default function App() {
                 <p className="tma-hero-line">
                   🧭 Net worth <strong>{idr(data.position.tracked_net_worth)}</strong>
                   {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
-                    ? <span className="tma-hero-warn"> · ⚠️ debt &gt; assets — focus on paying it off!</span>
+                    ? <span className="tma-hero-warn"> · ⚠️ debt &gt; assets</span>
                     : data.position.tracked_net_worth < 0
                       ? <span className="tma-hero-warn"> · ⚠️ an asset account is negative</span>
                     : data.position.tracked_liabilities > 0
@@ -514,9 +511,9 @@ export default function App() {
                       : ' · debt-free 🎉'}
                 </p>
                 {data.position.asset_accounts.some((a) => a.reserved) && (
-                  <p className="tma-hero-sub">🔒 reserved {idr(data.position.asset_accounts
+                  <p className="tma-hero-sub">🔒 {idr(data.position.asset_accounts
                     .filter((a) => a.reserved)
-                    .reduce((sum, a) => sum + a.balance_as_of, 0))} not counted in available</p>)}
+                    .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
               </div>
 
               {data.recurring && (
@@ -551,7 +548,7 @@ export default function App() {
                 onToggle={() => toggleCard('liabilities')}
                 badge={data.position.tracked_liabilities > 0 ? idr(data.position.tracked_liabilities) : 'clear 🎉'}>
                 {liabilities.length === 0
-                  ? <p className="tma-muted tma-hint">No liabilities — all clear. Add one in Settings if you have a credit card or loan.</p>
+                  ? <p className="tma-muted tma-hint">No liabilities 🎉</p>
                   : liabilities.map((l) => (
                     <div className="tma-grid-row" key={l.account_id}>
                       <span className="tma-name">💳 {l.name}
@@ -630,16 +627,16 @@ export default function App() {
                     </div>
                   )}
                   {!sel.period.is_current && (
-                    <p className="tma-muted tma-hint">⏭️ Planning ahead — this period has not started yet, so actual spending stays Rp0 until it becomes active and expenses are recorded in it.</p>
+                    <p className="tma-muted tma-hint">⏭️ Not started yet.</p>
                   )}
                   <div className="tma-budget-summary" aria-label="Budget versus actual summary">
                     <div className="tma-row"><span>Overall limit</span>
                       <strong className="tma-amt">{overallLimit > 0 ? idr(overallLimit) : 'not set'}</strong></div>
-                    <div className="tma-row"><span>Total category ceilings ({filled}/{sel.parents.length} filled)</span>
+                    <div className="tma-row"><span>Category ceilings ({filled}/{sel.parents.length})</span>
                       <strong className="tma-amt">{idr(totalCeiling)}</strong></div>
                     <div className="tma-row"><span>Actual spent</span>
                       <strong className="tma-amt">{idr(actualTotal)}</strong></div>
-                    <div className="tma-row"><span>Remaining{overallLimit > 0 ? ' of overall limit' : ' of total ceilings'}</span>
+                    <div className="tma-row"><span>Remaining</span>
                       <strong className={`tma-amt ${remaining < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(remaining)}</strong></div>
                     {basis > 0 && (
                       <div className="tma-bar" role="progressbar" aria-valuenow={Math.round(usedPct)}
@@ -651,12 +648,12 @@ export default function App() {
                     <p className="tma-muted tma-hint">
                       {basis > 0
                         ? `${usedPct.toFixed(0)}% used · `
-                        : 'Set an overall limit or category ceilings to track usage · '}
+                        : 'No limit set · '}
                       {overallLimit > 0
                         ? (unallocated >= 0
-                          ? <>unallocated <strong className="tma-pos">{idr(unallocated)}</strong> of the overall limit</>
-                          : <>⚠️ over-allocated <strong className="tma-neg">{idr(-unallocated)}</strong> over the overall limit</>)
-                        : 'overall limit not set yet (Budget Cycle below)'}
+                          ? <>unallocated <strong className="tma-pos">{idr(unallocated)}</strong></>
+                          : <>⚠️ over-allocated <strong className="tma-neg">{idr(-unallocated)}</strong></>)
+                        : 'overall limit not set'}
                     </p>
                   </div>
                   {planning && !planning.has_active && planning.active_start_date && (
@@ -671,7 +668,7 @@ export default function App() {
                       {busy === 'period' ? 'Saving…' : `⏭️ Create next payday cycle ${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date ?? '')} (copy ceilings) · planning ${planning.future_count}/${planning.max_future}`}
                     </button>
                   ) : planning && planning.future_count >= planning.max_future ? (
-                    <p className="tma-muted tma-hint">Planning ahead: {planning.future_count}/{planning.max_future} periods created — maximum reached.</p>
+                    <p className="tma-muted tma-hint">Planning {planning.future_count}/{planning.max_future} — max.</p>
                   ) : null}
                   <button type="button" className="tma-submit tma-ceiling-cta"
                     aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
@@ -681,11 +678,6 @@ export default function App() {
                         ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
                     }}>
                     ✏️ {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
-                    <span className="tma-ceiling-cta-sub">
-                      {categoriesOpen
-                        ? 'Categories are open below — tap a category to type its numbers'
-                        : 'Tap to open the category list and type each number'}
-                    </span>
                   </button>
                   <button type="button" id="budget-categories-head"
                     className="tma-collapse-head tma-budget-categories-head"
@@ -694,12 +686,8 @@ export default function App() {
                     <span className="tma-card-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
                     <span className="tma-collapse-action">{categoriesOpen ? 'Tap to close ▾' : 'Tap to open ▸'}</span>
                   </button>
-                  {!categoriesOpen && (
-                    <p className="tma-muted tma-hint">Tap “{filled === 0 ? 'Set' : 'Edit'} category ceilings” above to open the list and type ceiling + subcategory allocations for this period.</p>
-                  )}
                   {categoriesOpen && (<div id="budget-categories-list">
-                  <p className="tma-muted tma-hint">Tap ▸ a category to expand it. Ceiling + subcategory allocations save together with one button. One category open at a time.</p>
-                  {sel.parents.map((b) => {
+                                    {sel.parents.map((b) => {
                     const over = b.ceiling > 0 && b.actual > b.ceiling
                     const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
                     const left = b.ceiling - b.actual
@@ -746,10 +734,6 @@ export default function App() {
                           </p>)}
                         {expandedParent === b.id && ceilingEdit?.id === b.id && (
                           <div className="tma-ceiling-edit">
-                            <p className="tma-muted tma-hint">💡 Ceiling = maximum budget for {b.name} in period{' '}
-                              <strong>{periodLabel(sel.period)}</strong>. Fill subcategories and the
-                              ceiling locks to their total automatically. A manual ceiling can
-                              only be typed while every subcategory is 0. One Save button saves both.</p>
                             {planDraftNotice && (
                               <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {planDraftNotice}</p>
                             )}
@@ -760,16 +744,16 @@ export default function App() {
                                   const value = e.target.value.replace(/\D/g, '')
                                   setCeilingEdit({ id: b.id, value })
                                   savePlanDraft(envOf(data), categoriesKey, b.id, value, allocEdit)
-                                  setPlanDraftNotice('Unsaved draft kept on this device — tap Save Ceiling + Allocations to apply it.')
+                                  setPlanDraftNotice('📝 Unsaved draft — tap Save.')
                                 }}
                                 placeholder={editAllocTotal > 0 ? `auto ${editAllocTotal}` : '500000'} /></label>
                             {editAllocTotal > 0 && (
-                              <p className="tma-hint" aria-live="polite">🧮 Ceiling auto = <strong>{idr(editAllocTotal)}</strong> (total of subcategories, locked) — set every subcategory to 0 to type a manual ceiling.</p>
+                              <p className="tma-hint" aria-live="polite">🔒 Ceiling = subcategory total <strong>{idr(editAllocTotal)}</strong> — zero all for manual.</p>
                             )}
                             {(b.children?.length ?? 0) === 0 ? (
-                              <p className="tma-muted tma-hint">No subcategories yet — add one in ⚙️ Settings, pick parent {b.name}.</p>
+                              <p className="tma-muted tma-hint">No subcategories — add in Settings.</p>
                             ) : (<>
-                              <p className="tma-muted tma-hint">Allocation per subcategory (the ceiling follows this total{editAllocTotal > 0 ? <> — now <strong>{idr(editAllocTotal)}</strong></> : ''}):</p>
+                              <p className="tma-muted tma-hint">Subcategory allocations:</p>
                               {b.children!.map((c) => (
                                 <label key={c.id}>
                                   <span className="tma-sub-label-row">↳ {c.name}
@@ -784,7 +768,7 @@ export default function App() {
                                       setAllocEdit(next)
                                       savePlanDraft(envOf(data), categoriesKey, b.id,
                                         ceilingEdit?.value ?? '', next)
-                                      setPlanDraftNotice('Unsaved draft kept on this device — tap Save Ceiling + Allocations to apply it.')
+                                      setPlanDraftNotice('📝 Unsaved draft — tap Save.')
                                     }}
                                     placeholder="0" /></label>
                               ))}
@@ -802,7 +786,7 @@ export default function App() {
                 )
               })() : (
                 <div className="tma-card">
-                  <p className="tma-muted tma-hint">No budget period yet. Create the first period, then set its overall limit and category ceilings.</p>
+                  <p className="tma-muted tma-hint">No budget period yet.</p>
                   <button className="tma-submit" disabled={busy === 'period'}
                     onClick={() => createPeriod('current')}>
                     {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
@@ -815,7 +799,7 @@ export default function App() {
                   ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
                   : 'none yet'}{selectedBudget(data) && !selectedBudget(data)!.period.is_current
                   && <> · ⏭️ Planning {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}</>}
-                  {' '}· tap to set cycle, overall limit & periods</>}>
+                  </>}>
                 <div className="tma-row"><span>Active period</span>
                   <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'}</strong></div>
                 <div className="tma-row"><span>Cycle type</span>
@@ -825,7 +809,7 @@ export default function App() {
                     : 'not set'}</strong></div>
                 {planningBudgets(data).length > 1 && (
                   <div className="tma-form">
-                    <label>Planning period (ceiling, allocations & overall limit below apply to this period)
+                    <label>Planning period
                       <select value={selectedBudget(data)?.period.id ?? ''}
                         onChange={(e) => {
                           const b = planningBudgets(data).find(
@@ -861,7 +845,7 @@ export default function App() {
                       {limit > 0
                         ? unalloc >= 0
                           ? <> · unallocated <strong className="tma-pos">{idr(unalloc)}</strong></>
-                          : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong> over the overall limit</>
+                          : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong></>
                         : ' · overall limit not set'}
                     </p>
                   })()}
@@ -875,13 +859,13 @@ export default function App() {
                         <div className="tma-stack" title={`Allocated ${idr(allocated)} of ${idr(limit)}`}>
                           <div className={allocated > limit ? 'over' : ''} style={{ width: `${pct}%` }} />
                         </div>
-                        <p className="tma-muted tma-hint">Allocated {pct.toFixed(0)}% of overall limit · unallocated {idr(Math.max(0, limit - allocated))}</p>
+                        <p className="tma-muted tma-hint">Allocated {pct.toFixed(0)}% · unallocated {idr(Math.max(0, limit - allocated))}</p>
                       </div>
                     )
                   })()}
                   <label>Overall limit for {selectedBudget(data)
                       ? `${selectedBudget(data)!.period.start_date} → ${selectedBudget(data)!.period.end_date}`
-                      : 'this period'} (Rp, 0 = no limit)
+                      : 'this period'} (Rp, 0 = none)
                     <input inputMode="numeric" value={overall}
                       onChange={(e) => {
                         const value = e.target.value.replace(/\D/g, '').slice(0, 12)
@@ -890,7 +874,7 @@ export default function App() {
                         if (selNow) {
                           saveOverallDraft(envOf(data), periodDraftKey(selNow.period), value)
                           setOverallDraftNotice(
-                            'Unsaved draft kept on this device — tap Save Budget Config to apply it.')
+                            '📝 Unsaved draft — tap Save Budget Config.')
                         }
                       }}
                       placeholder="5000000" /></label>
@@ -926,13 +910,12 @@ export default function App() {
                       setOverall(value)
                       saveOverallDraft(envOf(data), periodDraftKey(selNow.period), value)
                       setOverallDraftNotice(
-                        'Unsaved draft kept on this device — tap Save Budget Config to apply it.')
+                        '📝 Unsaved draft — tap Save Budget Config.')
                     }}>
                       🧮 Auto-fill = total category ceilings
                     </button>)}
-                  <p className="tma-muted tma-hint">Create the active period or the next payday cycle from the buttons at the top of the Budget card above.</p>
-                  {(data.budget_periods?.length ?? 0) > 0 && (<>
-                    <p className="tma-muted tma-hint">📅 Budget periods:</p>
+                                    {(data.budget_periods?.length ?? 0) > 0 && (<>
+                    <p className="tma-muted tma-hint">📅 Periods</p>
                     {data.budget_periods!.map((bp) => (
                       <div className="tma-grid-row" key={bp.id}>
                         <span className="tma-name">{bp.start_date} → {bp.end_date}
