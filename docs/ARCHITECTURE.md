@@ -255,6 +255,8 @@ erDiagram
     categories ||--o{ transaction_items : "classifies"
     categories ||--o{ budget_category_limits : "ceiling"
     categories ||--o{ budget_child_allocations : "allocation"
+    categories ||--o{ category_account_links : "allocation fills from"
+    accounts ||--o{ category_account_links : "linked to"
     budget_configs ||--o{ budget_periods : "generates"
     budget_periods ||--o{ budget_category_limits : "has"
     budget_periods ||--o{ budget_child_allocations : "has"
@@ -280,10 +282,15 @@ erDiagram
     categories {
         int id PK
         string name
-        enum tx_type "EXPENSE or INCOME"
+        enum tx_type "EXPENSE, INCOME or ALLOCATION"
         int parent_category_id FK "nullable, subcategory"
         enum expense_classification
         bool active
+    }
+    category_account_links {
+        int id PK
+        int category_id FK "ALLOCATION category"
+        int account_id FK "saving asset or liability"
     }
     budget_configs {
         int id PK
