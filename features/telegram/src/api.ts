@@ -79,6 +79,7 @@ export type MiniAppSummary = {
              tracked_net_worth?: number; available_balance?: number
              debt_to_asset_ratio?: number | null
              net_worth_change?: number | null }[]
+  recurring?: RecurringCalendar
   recent: {
     id: number; tx_type: string; tx_date: string; description: string | null
     category_id: number | null
@@ -204,5 +205,41 @@ export async function deleteBudgetPeriod(initData: string, id: number):
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
   if (!r.ok) throw await miniAppError(r, 'Delete budget period failed')
+  return r.json() as Promise<{ deleted: boolean }>
+}
+
+export type RecurringCalendar = {
+  period_start: string
+  period_end: string
+  today: string
+  total_period: number
+  total_remaining: number
+  remaining_count: number
+  items: RecurringItem[]
+  remaining_items: RecurringItem[]
+  days: { date: string; day: number; is_today: boolean; is_past: boolean
+          total: number
+          items: { id: number; name: string; amount: number }[] }[]
+}
+export type RecurringItem = {
+  id: number; name: string; amount: number; due_day: number
+  category_id: number | null; category_name: string | null
+  occurrences: { date: string; status: 'past' | 'today' | 'upcoming' }[]
+  next_due: string | null
+}
+
+export function createRecurringObligation(initData: string, body: {
+  name: string; amount: number; due_day: number
+  category_id: number | null
+}) {
+  return postMiniApp(initData, '/api/miniapp/recurring-obligations', body)
+}
+
+export async function deleteRecurringObligation(
+    initData: string, id: number): Promise<{ deleted: boolean }> {
+  const r = await fetch(`/api/miniapp/recurring-obligations/${id}`, {
+    method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw await miniAppError(r, 'Delete recurring obligation failed')
   return r.json() as Promise<{ deleted: boolean }>
 }
