@@ -328,6 +328,30 @@ def dashboard_page(
     )
 
 
+def _allocation_category_options(session_factory) -> list[dict]:
+    categories = list_categories(
+        tx_type=CategoryType.ALLOCATION,
+        session_factory=session_factory,
+    )
+    names = {c["id"]: c["name"] for c in categories}
+    # Parent may be an Expense root (Car Installment under
+    # Transport), so resolve labels against all categories.
+    all_names = {
+        c["id"]: c["name"]
+        for c in list_categories(session_factory=session_factory)
+    }
+    options = []
+    for category in categories:
+        parent_id = category["parent_category_id"]
+        label = (
+            f"{all_names[parent_id]} / {category['name']}"
+            if parent_id in all_names
+            else category["name"]
+        )
+        options.append({**category, "label": label})
+    return sorted(options, key=lambda c: c["label"])
+
+
 def _transaction_form_context(
     *,
     request: Request,
@@ -361,6 +385,11 @@ def _transaction_form_context(
             "income_categories": list_categories(
                 tx_type=CategoryType.INCOME,
                 session_factory=session_factory,
+            ),
+            # Allocation picker options (transfer / repayment
+            # only): every Allocation category incl. subcategories.
+            "allocation_categories": _allocation_category_options(
+                session_factory
             ),
             "periods": periods,
             "selected_period_id": selected_period_id,
@@ -556,8 +585,11 @@ def _form_transfer_batch(form) -> list[TransferEntryInput]:
         "amount": form.getlist("batch_transfer_amount"),
         "description": form.getlist("batch_transfer_description"),
     }
+    allocation_ids = form.getlist("batch_transfer_allocation_category_id")
     row_count = len(fields["amount"])
     if row_count == 0 or any(len(values) != row_count for values in fields.values()):
+        raise ValueError("Complete every Transfer row")
+    if allocation_ids and len(allocation_ids) != row_count:
         raise ValueError("Complete every Transfer row")
     try:
         return [
@@ -566,6 +598,11 @@ def _form_transfer_batch(form) -> list[TransferEntryInput]:
                 destination_account_id=int(fields["destination_account_id"][index] or 0),
                 amount=int(fields["amount"][index] or 0),
                 description=fields["description"][index] or None,
+                allocation_category_id=(
+                    int(allocation_ids[index])
+                    if allocation_ids and allocation_ids[index]
+                    else None
+                ),
             )
             for index in range(row_count)
         ]
@@ -700,6 +737,10 @@ async def save_transaction(
                     destination_account_id=_form_integer(form, "destination_account_id"),
                     amount=_form_integer(form, "transfer_amount"),
                     description=str(form.get("transfer_description") or "") or None,
+                    allocation_category_id=(
+                        _form_integer(form, "transfer_allocation_category_id")
+                        or None
+                    ),
                     session_factory=session_factory,
                 )
         elif tx_type == "LIABILITY_REPAYMENT":
@@ -709,6 +750,12 @@ async def save_transaction(
                 liability_account_id=_form_integer(form, "liability_repayment_liability_id"),
                 amount=_form_integer(form, "liability_repayment_amount"),
                 description=str(form.get("liability_repayment_description") or "") or None,
+                allocation_category_id=(
+                    _form_integer(
+                        form, "liability_repayment_allocation_category_id"
+                    )
+                    or None
+                ),
                 session_factory=session_factory,
             )
         elif tx_type == "LIABILITY_DISBURSEMENT":
@@ -1872,7 +1919,12 @@ async def link_category_account_web(
             error_message=f"Failed: {exc} Nothing was saved.",
             status_code=422,
         )
-    return _flash_redirect("/settings", "Account linked to allocation category.")
+    return _flash_redirect(
+        "/settings",
+        "Default suggestion saved: movements to that account will "
+        "pre-select this allocation category (changeable per "
+        "transaction).",
+    )
 
 
 @router.post(
@@ -1892,10 +1944,12 @@ async def unlink_category_account_web(
         return _settings_context(
             request=request,
             session_factory=session_factory,
-            error_message="Failed: that account is not linked to this category.",
+            error_message="Failed: that account has no default suggestion for this category.",
             status_code=422,
         )
-    return _flash_redirect("/settings", "Account unlinked from allocation category.")
+    return _flash_redirect(
+        "/settings", "Default suggestion removed. Tagged movements keep their allocation."
+    )
 
 
 @router.post("/settings/categories/{category_id}")

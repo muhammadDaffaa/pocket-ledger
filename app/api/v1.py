@@ -109,6 +109,8 @@ class AccountResponse(BaseModel):
     opening_date: date
     active: bool
     is_emergency_eligible: bool
+    suggested_allocation_category_id: int | None = None
+    suggested_allocation_category_ids: list[int] = []
 
 
 class ActiveStateRequest(BaseModel):
@@ -176,6 +178,7 @@ class CategoryResponse(BaseModel):
     active: bool
     parent_category_id: int | None
     expense_classification: str
+    suggested_accounts: list[dict] = []
     linked_accounts: list[dict] = []
 
 
@@ -205,6 +208,7 @@ class TransactionEditPayload(BaseModel):
     amount: int | None = None
     asset_account_id: int | None = None
     liability_account_id: int | None = None
+    allocation_category_id: int | None = None
     destination_asset_account_id: int | None = None
 
 
@@ -246,6 +250,7 @@ class BatchOperationPayload(BaseModel):
     description: str | None = None
     asset_account_id: int | None = None
     liability_account_id: int | None = None
+    allocation_category_id: int | None = None
 
 
 class TransactionBatchPayload(BaseModel):
@@ -427,7 +432,7 @@ def api_v1_unlink_category_account(
     ):
         raise HTTPException(
             status_code=404,
-            detail="That account is not linked to this category",
+            detail="That account has no default suggestion for this category",
         )
     return {"unlinked": True, "category_id": category_id,
             "account_id": account_id}
@@ -717,6 +722,14 @@ def api_v1_edit_transaction(
         raise HTTPException(status_code=404, detail="Transaction does not exist")
 
     mode = payload.mode or existing["tx_type"]
+    if payload.allocation_category_id is not None and mode not in (
+        "TRANSFER", "LIABILITY_REPAYMENT"
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Only transfers and liability repayments can "
+                   "carry an allocation tag",
+        )
     if mode == "EXPENSE":
         if payload.budget_period_id is None or payload.items is None or payload.payments is None:
             raise HTTPException(status_code=422, detail="Expense edit requires budget_period_id, items, and payments")
@@ -757,6 +770,7 @@ def api_v1_edit_transaction(
             liability_account_id=payload.liability_account_id,
             amount=payload.amount,
             description=payload.description,
+            allocation_category_id=payload.allocation_category_id,
             expected_edit_token=payload.expected_edit_token,
             session_factory=session_factory,
         )
@@ -787,6 +801,7 @@ def api_v1_edit_transaction(
             destination_account_id=destination,
             amount=payload.amount,
             description=payload.description,
+            allocation_category_id=payload.allocation_category_id,
             expected_edit_token=payload.expected_edit_token,
             session_factory=session_factory,
         )
@@ -852,6 +867,7 @@ def api_v1_create_transfer(
         destination_account_id=payload.destination_account_id,
         amount=payload.amount,
         description=payload.description,
+        allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
         )
     except IdempotencyConflictError as exc:
@@ -870,6 +886,7 @@ def api_v1_create_liability_repayment(
         liability_account_id=payload.liability_account_id,
         amount=payload.amount,
         description=payload.description,
+        allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
     )
     return {"id": transaction_id}
@@ -886,6 +903,7 @@ def api_v1_create_liability_disbursement(
         destination_asset_account_id=payload.destination_asset_account_id,
         amount=payload.amount,
         description=payload.description,
+        allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
     )
     return {"id": transaction_id}
@@ -912,6 +930,7 @@ def api_v1_create_transaction_batch(
             description=operation.description,
             asset_account_id=operation.asset_account_id,
             liability_account_id=operation.liability_account_id,
+            allocation_category_id=operation.allocation_category_id,
         )
         for operation in payload.operations
     ]

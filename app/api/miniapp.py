@@ -321,6 +321,8 @@ class MiniAppTransaction(BaseModel):
     account_id: int
     to_account_id: int | None = None
     category_id: int | None = None
+    # Allocation intent tag: TRANSFER / LIABILITY_REPAYMENT only.
+    allocation_category_id: int | None = None
     description: str | None = None
     tx_date: date | None = None
     budget_period_id: int | None = None
@@ -406,6 +408,12 @@ def miniapp_create_transaction(
         raise HTTPException(
             422, f"Backdating is limited to 2 months — earliest {min_date.isoformat()}")
     desc = (payload.description or "").strip() or None
+    if payload.allocation_category_id is not None and payload.tx_type not in (
+        "TRANSFER", "LIABILITY_REPAYMENT"
+    ):
+        raise HTTPException(
+            422, "Only transfers and liability repayments can "
+                 "carry an allocation tag")
     try:
         if payload.tx_type == "LIABILITY_REPAYMENT":
             if not payload.to_account_id or payload.to_account_id == payload.account_id:
@@ -415,6 +423,7 @@ def miniapp_create_transaction(
                 asset_account_id=payload.account_id,
                 liability_account_id=payload.to_account_id,
                 amount=payload.amount, description=desc,
+                allocation_category_id=payload.allocation_category_id,
                 session_factory=session_factory)
         elif payload.tx_type == "TRANSFER":
             if not payload.to_account_id or payload.to_account_id == payload.account_id:
@@ -424,6 +433,7 @@ def miniapp_create_transaction(
                 source_account_id=payload.account_id,
                 destination_account_id=payload.to_account_id,
                 amount=payload.amount, description=desc,
+                allocation_category_id=payload.allocation_category_id,
                 session_factory=session_factory)
         elif payload.tx_type == "INCOME":
             if not payload.category_id:
@@ -607,8 +617,9 @@ def miniapp_link_category_account(
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    """Link an Allocation category to a saving/liability account so
-    transfers/repayments fill its budget actual."""
+    """Set a default suggestion: transfers/repayments whose
+    destination is this account pre-select this Allocation
+    category. Not binding; the tag on the transaction decides."""
     _authorize(x_telegram_init_data)
     _require_writes()
     from app.services.allocation import link_category_account
@@ -637,7 +648,8 @@ def miniapp_unlink_category_account(
     removed = unlink_category_account(
         category_id, account_id, session_factory=session_factory)
     if not removed:
-        raise HTTPException(404, "That account is not linked to this category")
+        raise HTTPException(
+            404, "That account has no default suggestion for this category")
     return {"unlinked": True, "category_id": category_id,
             "account_id": account_id}
 

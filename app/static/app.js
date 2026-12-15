@@ -658,6 +658,23 @@ document.addEventListener("DOMContentLoaded", () => {
         if (event.target === actualDateInput || event.target.matches("[data-transfer-destination]")) {
             refreshCycleContext();
         }
+        // Allocation default suggestion: choosing a destination
+        // pre-selects its suggested allocation category. The user
+        // can still change or clear the picker before saving.
+        if (event.target.matches("[data-transfer-destination]")) {
+            const row = event.target.closest("[data-transfer-row]");
+            const picker = row?.querySelector("[data-allocation-picker]");
+            const suggested = event.target.selectedOptions[0]
+                ?.dataset.suggestedAllocation;
+            if (picker) picker.value = suggested || "";
+        }
+        if (event.target.matches("[data-liability-picker]")) {
+            const panel = event.target.closest("[data-mode-panel]");
+            const picker = panel?.querySelector("[data-allocation-picker]");
+            const suggested = event.target.selectedOptions[0]
+                ?.dataset.suggestedAllocation;
+            if (picker) picker.value = suggested || "";
+        }
     });
     updateMode(modeInput.value);
 });

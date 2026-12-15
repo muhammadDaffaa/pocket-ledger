@@ -38,6 +38,9 @@ class TransferPayload(BaseModel):
     destination_account_id: int
     amount: int
     description: str | None = None
+    # Optional ALLOCATION intent tag; destination account does
+    # not decide the budget actual.
+    allocation_category_id: int | None = None
 
 
 class LiabilityDisbursementPayload(BaseModel):
@@ -46,6 +49,9 @@ class LiabilityDisbursementPayload(BaseModel):
     destination_asset_account_id: int
     amount: int
     description: str | None = None
+    # Accepted only so it can be rejected explicitly: new debt
+    # never carries allocation intent.
+    allocation_category_id: int | None = None
 
 
 class LiabilityRepaymentPayload(BaseModel):
@@ -54,6 +60,7 @@ class LiabilityRepaymentPayload(BaseModel):
     liability_account_id: int
     amount: int
     description: str | None = None
+    allocation_category_id: int | None = None
 
 
 class BalanceCorrectionPayload(BaseModel):

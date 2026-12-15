@@ -102,6 +102,7 @@ def post_transfer(
         destination_account_id=payload.destination_account_id,
         amount=payload.amount,
         description=payload.description,
+        allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
     )
     return {"transaction_id": transaction_id}
@@ -118,6 +119,7 @@ def post_liability_disbursement(
         destination_asset_account_id=payload.destination_asset_account_id,
         amount=payload.amount,
         description=payload.description,
+        allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
     )
     return {"transaction_id": transaction_id}
@@ -134,6 +136,7 @@ def post_liability_repayment(
         liability_account_id=payload.liability_account_id,
         amount=payload.amount,
         description=payload.description,
+        allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
     )
     return {"transaction_id": transaction_id}
