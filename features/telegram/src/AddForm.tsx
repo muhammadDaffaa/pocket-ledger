@@ -3,8 +3,10 @@ import { createTransaction, getFormData, type FormData, type MiniAppSummary } fr
 import { useToast } from './toast'
 
 export type EditInitial = {
-  type: 'EXPENSE' | 'INCOME' | 'TRANSFER'; amount: number
+  type: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
+  amount: number
   accountId: number; toAccountId?: number; categoryId?: number
+  allocationCategoryId?: number | null
   description?: string; date?: string
 }
 
@@ -14,6 +16,7 @@ type QueueItem = {
   accountId: number; accountName: string
   toAccountId: number | null; toAccountName: string | null
   categoryId: number | null; categoryName: string | null
+  allocationCategoryId: number | null; allocationName: string | null
   parentCategoryId: number | null
   budgetPeriodId: number | null; budgetPeriodLabel: string | null
   description: string; date: string; key: string
@@ -44,7 +47,19 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [account, setAccount] = useState(initial?.accountId ?? accounts[0]?.account_id ?? 0)
   const [toAccount, setToAccount] = useState(initial?.toAccountId ?? accounts[1]?.account_id ?? 0)
-  const [liability, setLiability] = useState(liabilities[0]?.account_id ?? 0)
+  const [liability, setLiability] = useState(
+    initial?.type === 'LIABILITY_REPAYMENT' && initial.toAccountId
+      ? initial.toAccountId
+      : liabilities[0]?.account_id ?? 0)
+  // Allocation intent tag (transfer / repayment only). The
+  // destination account's default suggestion pre-selects it;
+  // the user can change or clear it before saving. Editing an
+  // existing transaction starts from its stored tag, untouched
+  // by suggestions.
+  const [allocation, setAllocation] = useState<number | null>(
+    initial?.allocationCategoryId ?? null)
+  const [allocationTouched, setAllocationTouched] = useState(
+    Boolean(initial))
   const [category, setCategory] = useState(initial?.categoryId ?? 0)
   const [desc, setDesc] = useState(initial?.description ?? '')
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
@@ -67,6 +82,29 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const cats = [...rawCats].sort((a, b) =>
     catLabel(a).localeCompare(catLabel(b)) || a.id - b.id)
   useEffect(() => { if (cats.length && !cats.some((c) => c.id === category)) setCategory(cats[0].id) }, [type, form]) // eslint-disable-line
+
+  // Allocation picker: ONLY allocation-type categories incl.
+  // subcategories (e.g. Transport › Car Installment). Expense
+  // form never lists them (cats above filter by tx_type).
+  const allCats = (form?.categories ?? []).filter((c) => c.active !== false)
+  const allocLabel = (c: (typeof allCats)[number]) => {
+    if (!c.parent_category_id) return c.name
+    const parent = allCats.find((x) => x.id === c.parent_category_id)
+    return parent ? `${parent.name} › ${c.name}` : c.name
+  }
+  const allocCats = allCats
+    .filter((c) => c.tx_type === 'ALLOCATION')
+    .sort((a, b) => allocLabel(a).localeCompare(allocLabel(b)) || a.id - b.id)
+  const destinationId = type === 'TRANSFER' ? toAccount
+    : type === 'LIABILITY_REPAYMENT' ? liability : null
+  const suggestedAllocationId = destinationId === null ? null
+    : (allocCats.find((c) =>
+        (c.suggested_accounts ?? c.linked_accounts ?? [])
+          .some((a) => a.id === destinationId))?.id ?? null)
+  useEffect(() => {
+    if (!allocationTouched) setAllocation(suggestedAllocationId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestedAllocationId, allocationTouched, form])
 
   const periods = form?.budget_periods ?? []
   const periodLabel = (id: number | null) => {
@@ -98,6 +136,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         ? (to?.name ?? null) : null,
       categoryId: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : category,
       categoryName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') ? null : (cat ? catLabel(cat) : null),
+      allocationCategoryId: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
+        ? allocation : null,
+      allocationName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
+        ? (allocCats.find((c) => c.id === allocation)
+            ? allocLabel(allocCats.find((c) => c.id === allocation)!)
+            : null)
+        : null,
       parentCategoryId: type === 'EXPENSE'
         ? (cat?.parent_category_id ?? cat?.id ?? null) : null,
       budgetPeriodId: type === 'EXPENSE' ? periodId : null,
@@ -125,6 +170,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     if (err || !item) { toast.error(err); return }
     setQueue((q) => [...q, item])
     setAmount(''); setDesc(''); setResults([])
+    setAllocationTouched(false)
     toast.info(`Added to queue: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}. Tap Save all to record it.`)
   }
 
@@ -135,6 +181,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     if (it.toAccountId && it.type === 'LIABILITY_REPAYMENT') setLiability(it.toAccountId)
     else if (it.toAccountId) setToAccount(it.toAccountId)
     if (it.categoryId) setCategory(it.categoryId)
+    setAllocation(it.allocationCategoryId)
+    setAllocationTouched(true)
     setDesc(it.description); setDate(it.date)
     if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } toast.info('Item pulled back to the form — edit it, then tap Add to queue again.')
   }
@@ -165,14 +213,34 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           perAccount.set(it.toAccountId, (perAccount.get(it.toAccountId) ?? 0) + it.amount)
       }
     }
-    return { perAccount, perLiability, perBudget, total }
+    const perAllocation = new Map<string, number>()
+    for (const it of impactItems) {
+      if (it.allocationCategoryId && it.allocationName) {
+        // Mirror backend sign rule: tagged withdrawal out of a
+        // suggestion account un-fills.
+        const sourceSuggests = allocCats.some((c) =>
+          c.id === it.allocationCategoryId
+          && (c.suggested_accounts ?? c.linked_accounts ?? [])
+            .some((a) => a.id === it.accountId))
+        const destSuggests = allocCats.some((c) =>
+          c.id === it.allocationCategoryId
+          && (c.suggested_accounts ?? c.linked_accounts ?? [])
+            .some((a) => a.id === it.toAccountId))
+        const signedAmount = sourceSuggests && !destSuggests
+          ? -it.amount : it.amount
+        perAllocation.set(it.allocationName,
+          (perAllocation.get(it.allocationName) ?? 0) + signedAmount)
+      }
+    }
+    return { perAccount, perLiability, perBudget, perAllocation, total }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue, amount, type, account, toAccount, category, desc, date, form, periodId])
+  }, [queue, amount, type, account, toAccount, liability, category, allocation, desc, date, form, periodId])
 
   async function postItem(it: QueueItem) {
     return createTransaction(initData, {
       tx_type: it.type, amount: it.amount, account_id: it.accountId,
       to_account_id: it.toAccountId, category_id: it.categoryId,
+      allocation_category_id: it.allocationCategoryId,
       description: it.description || null, tx_date: it.date,
       budget_period_id: it.budgetPeriodId,
       idempotency_key: it.key,
@@ -187,7 +255,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     try {
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
-      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}.`)
+      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}.`)
       keyRef.current = newKey()
       setAmount(''); setDesc('')
       onDone()
@@ -244,12 +312,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         </select></label>
       {type === 'TRANSFER' ? (
         <label>To account
-          <select value={toAccount} onChange={(e) => setToAccount(Number(e.target.value))}>
+          <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false) }}>
             {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : type === 'LIABILITY_REPAYMENT' ? (
         <label>Liability
-          <select value={liability} onChange={(e) => setLiability(Number(e.target.value))}>
+          <select value={liability} onChange={(e) => { setLiability(Number(e.target.value)); setAllocationTouched(false) }}>
             {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
@@ -257,6 +325,25 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           <select value={category} onChange={(e) => setCategory(Number(e.target.value))}>
             {cats.map((c) => <option key={c.id} value={c.id}>{catLabel(c)}</option>)}
           </select></label>
+      )}
+      {(type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') && (
+        <label>🟣 Allocation (optional)
+          <select aria-label="Allocation" value={allocation ?? ''}
+            onChange={(e) => {
+              setAllocation(e.target.value ? Number(e.target.value) : null)
+              setAllocationTouched(true)
+            }}>
+            <option value="">— none —</option>
+            {allocCats.map((c) => (
+              <option key={c.id} value={c.id}>{allocLabel(c)}</option>
+            ))}
+          </select>
+          <small className="tma-muted">
+            {allocation !== null && allocation === suggestedAllocationId
+              ? '💡 Default suggestion for this destination — change or clear it freely.'
+              : 'Tagging fills that allocation budget. Not spending.'}
+          </small>
+        </label>
       )}
       <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
@@ -294,7 +381,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 {it.description || it.categoryName || it.toAccountName || ''}
                 <br /><small className="tma-muted">{it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
-                  {it.categoryName ? ` · ${it.categoryName}` : ''} · {it.date}
+                  {it.categoryName ? ` · ${it.categoryName}` : ''}
+                  {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''} · {it.date}
                   {it.budgetPeriodLabel ? ` · 📊 ${it.budgetPeriodLabel}` : ''}</small></span>
               <span><strong>{idr(it.amount)}</strong>{' '}
                 <button className="tma-del" aria-label="Edit queue item" title="Edit"
@@ -362,6 +450,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               </div>
             )
           })}
+          {[...impact.perAllocation.entries()].map(([name, delta]) => (
+            <div className="tma-row" key={name}>
+              <span>🟣 Allocation · {name}</span>
+              <strong>{signed(delta)}</strong>
+            </div>
+          ))}
           {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
             <p className="tma-muted">📊 Other periods excluded.</p>
           )}
