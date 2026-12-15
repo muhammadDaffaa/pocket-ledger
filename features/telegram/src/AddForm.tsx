@@ -44,7 +44,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const toast = useToast()
   const [form, setForm] = useState<FormData | null>(null)
   const [type, setType] = useState<TxType>(initial?.type ?? 'EXPENSE')
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
+  const [amount, setAmount] = useState(initial?.amount ? String(initial.amount) : '')
   const [account, setAccount] = useState(initial?.accountId ?? accounts[0]?.account_id ?? 0)
   const [toAccount, setToAccount] = useState(initial?.toAccountId ?? accounts[1]?.account_id ?? 0)
   const [liability, setLiability] = useState(
@@ -59,7 +59,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [allocation, setAllocation] = useState<number | null>(
     initial?.allocationCategoryId ?? null)
   const [allocationTouched, setAllocationTouched] = useState(
-    Boolean(initial))
+    Boolean(initial?.amount))
   const [category, setCategory] = useState(initial?.categoryId ?? 0)
   const [desc, setDesc] = useState(initial?.description ?? '')
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
@@ -70,7 +70,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [periodManual, setPeriodManual] = useState(false)
   const [results, setResults] = useState<string[]>([])
   const keyRef = useRef(newKey())
-  const editing = Boolean(initial)
+  const editing = Boolean(initial?.amount)
 
   useEffect(() => { getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Reopen the Mini App and try again.`) }) }, [initData]) // eslint-disable-line
   const rawCats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)

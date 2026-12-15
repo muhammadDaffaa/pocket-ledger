@@ -197,4 +197,32 @@ describe('RecurringCard', () => {
       screen.getAllByText('December 2026').length).toBeGreaterThan(1))
     expect(screen.getByText('still due this month')).toBeInTheDocument()
   })
+  it('calendar date panel: tap transaction edits, trash deletes', async () => {
+    const onEdit = vi.fn(); const onDone = vi.fn()
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    const fetchMock = vi.fn(async () => ({
+      ok: true, json: async () => ({ deleted: 7 }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ToastProvider>
+      <RecurringCard recurring={payload} initData="x" onDone={onDone}
+        onAddTransaction={noop} onEditTransaction={onEdit}
+        onAddOnDate={noop} />
+    </ToastProvider>)
+    const expandBtn = screen.queryByRole('button', { name: /Show calendar/ })
+    if (expandBtn) fireEvent.click(expandBtn)
+    fireEvent.click(screen.getByLabelText(/20 Dec: PLN/))
+    fireEvent.click(screen.getByRole('button',
+      { name: /Edit transaction Token PLN/ }))
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7 }), '2026-12-20')
+    fireEvent.click(screen.getByRole('button',
+      { name: /Delete transaction Token PLN/ }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(String(fetchMock.mock.calls[0][0]))
+      .toContain('/api/miniapp/transactions/7')
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(screen.getByRole('button',
+      { name: /Add transaction on 20 Dec/ })).toBeInTheDocument()
+  })
 })

@@ -248,15 +248,18 @@ export type RecurringCalendar = {
   days: { date: string; day: number; is_today: boolean; is_past: boolean
           total: number
           items: { id: number; name: string; amount: number }[]
-          transactions?: { id: number; tx_type: string
-            description: string; amount: number
-            category_name: string | null }[] }[]
+          transactions?: CalendarTx[] }[]
   views?: { calendar: RecurringCalendar; payday: RecurringCalendar }
   view?: 'calendar' | 'payday'
   month?: string
   offset?: number
   is_current?: boolean
 }
+export type CalendarTx = { id: number; tx_type: string
+  description: string; raw_description?: string; amount: number
+  category_id?: number | null; category_name: string | null
+  allocation_category_id?: number | null
+  movements?: { account_id: number; balance_delta: number }[] }
 export type RecurringItem = {
   id: number; name: string; amount: number; due_day: number
   category_id: number | null; category_name: string | null

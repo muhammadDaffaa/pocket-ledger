@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary } from './api'
 import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft, savePlanDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
@@ -205,6 +205,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [tab, setTab] = useState<Tab>('home')
   const [edit, setEdit] = useState<{ id: number; initial: EditInitial } | null>(null)
+  const [addDate, setAddDate] = useState<string | null>(null)
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [busy, setBusy] = useState('')
@@ -461,6 +462,43 @@ export default function App() {
 
 
   const liabilities = (data?.position.liability_accounts ?? []).filter((l) => l.active !== false)
+  // Full CRUD from calendar (Alex 15 Dec 2026): tap a transaction in
+  // the calendar date panel (or Recent list) -> edit form prefilled;
+  // delete with confirmation. Edit saves as create-new + delete-old
+  // via AddForm onSaved, so balances/allocation actuals recompute.
+  const openEditTx = (tx: CalendarTx, date: string) => {
+    const moves = tx.movements ?? []
+    const out = moves.find((m) => m.balance_delta < 0)
+    const into = moves.find((m) => m.balance_delta > 0)
+    const liabilityIds = new Set(liabilities.map((l) => l.account_id))
+    const type: EditInitial['type'] =
+      tx.tx_type === 'TRANSFER' && into && liabilityIds.has(into.account_id)
+        ? 'LIABILITY_REPAYMENT'
+        : tx.tx_type === 'INCOME' ? 'INCOME'
+        : tx.tx_type === 'TRANSFER' ? 'TRANSFER' : 'EXPENSE'
+    setAddDate(null)
+    setEdit({ id: tx.id, initial: {
+      type, amount: Math.abs(tx.amount),
+      accountId: (type === 'INCOME' ? into : out)?.account_id
+        ?? data?.position.asset_accounts[0]?.account_id ?? 0,
+      toAccountId: into?.account_id,
+      categoryId: tx.category_id ?? undefined,
+      allocationCategoryId: tx.allocation_category_id ?? null,
+      description: tx.raw_description ?? tx.description ?? '',
+      date,
+    } })
+    setTab('transactions')
+  }
+  const removeTx = async (id: number, label: string, amount: number) => {
+    if (!confirm(`Delete transaction "${label}" (${idr(Math.abs(amount))})?\n\nBalances and allocation actuals will revert.`)) return
+    try {
+      await deleteTransaction(initData, id)
+      toast.success(`Transaction ${label} ${idr(Math.abs(amount))} deleted. Balances reverted.`)
+      setEdit(null); load(initData)
+    } catch (e) {
+      toast.error(`Failed to delete transaction ${label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
+    }
+  }
 
   const goalsCard = data && data.goals.length > 0 && (
     <Collapsible title="🎯 Savings Goals" open={openCards.goals} onToggle={() => toggleCard('goals')}>
@@ -555,7 +593,11 @@ export default function App() {
                 <RecurringCard recurring={data.recurring}
                   initData={initData} onDone={() => load(initData)}
                   onAddTransaction={() => {
-                    setEdit(null); setTab('transactions')
+                    setEdit(null); setAddDate(null); setTab('transactions')
+                  }}
+                  onEditTransaction={openEditTx}
+                  onAddOnDate={(d) => {
+                    setEdit(null); setAddDate(d); setTab('transactions')
                   }} />
               )}
 
@@ -606,19 +648,67 @@ export default function App() {
             {tab === 'transactions' && (
               <div className="tma-card">
                 <h2 className="tma-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
-                <AddForm key={edit ? `edit-${edit.id}` : 'add'} initData={initData}
+                <AddForm key={edit ? `edit-${edit.id}` : `add-${addDate ?? 'today'}`} initData={initData}
                   accounts={data.position.asset_accounts}
                   liabilities={liabilities}
                   balance={data.position.available_balance}
                   netWorth={data.position.tracked_net_worth}
                   budgetParents={data.budget?.parents ?? []}
-                  initial={edit?.initial}
+                  initial={edit?.initial ?? (addDate ? {
+                    type: 'EXPENSE', amount: 0,
+                    accountId: data.position.asset_accounts[0]?.account_id ?? 0,
+                    date: addDate,
+                  } : undefined)}
                   onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null); setTab('home') } : undefined}
                   onDone={() => load(initData)} />
-                {edit && (
+                {edit && (<>
                   <button className="tma-secondary" onClick={() => { setEdit(null); setTab('home') }}>
                     ✖️ Cancel edit
                   </button>
+                  <button className="tma-secondary tma-danger"
+                    onClick={() => removeTx(edit.id,
+                      edit.initial.description || `Transaction #${edit.id}`,
+                      edit.initial.amount)}>
+                    🗑️ Delete transaction
+                  </button>
+                </>)}
+                {!edit && data.recent.length > 0 && (
+                  <div className="tma-recent-list">
+                    <h3>Recent transactions</h3>
+                    {data.recent.map((tx) => {
+                      const amt = tx.tx_type === 'TRANSFER'
+                        ? Math.max(0, ...tx.movements.map((m) => Math.abs(m.balance_delta)))
+                        : tx.movements.reduce((a, m) => a + m.balance_delta, 0)
+                      const label = tx.description || tx.tx_type
+                      return (
+                        <div className="tma-grid-row" key={tx.id}>
+                          <button type="button" className="tma-name tma-tx-open"
+                            aria-label={`Edit transaction ${label}`}
+                            onClick={() => openEditTx({
+                              id: tx.id, tx_type: tx.tx_type,
+                              description: label,
+                              raw_description: tx.description ?? '',
+                              amount: amt, category_id: tx.category_id,
+                              category_name: null,
+                              allocation_category_id:
+                                tx.allocation_category_id ?? null,
+                              movements: tx.movements,
+                            }, tx.tx_date)}>
+                            {tx.tx_type === 'INCOME' ? '🟢'
+                              : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
+                            {label}
+                            <small className="tma-muted"> · {fmtDate(tx.tx_date)} · tap to edit</small>
+                          </button>
+                          <span className="tma-actions">
+                            <strong className={`tma-amt ${amt < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(amt)}</strong>
+                            <button type="button" className="tma-del"
+                              aria-label={`Delete transaction ${label}`}
+                              onClick={() => removeTx(tx.id, label, amt)}>🗑️</button>
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
                 )}
               </div>
             )}
