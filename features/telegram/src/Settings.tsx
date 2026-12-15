@@ -54,7 +54,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
     ? allCats.filter((c) => (c.tx_type === 'EXPENSE' || c.tx_type === 'ALLOCATION')
         && !c.parent_category_id && c.active !== false)
     : expenseParents
-  const [linkPick, setLinkPick] = useState<Record<number, number>>({})
+  const [editing, setEditing] = useState<FormData['categories'][number] | null>(null)
+  const [draft, setDraft] = useState<number[]>([])
   const [accName, setAccName] = useState('')
   const [accKind, setAccKind] = useState('ASSET')
   const [accSubtype, setAccSubtype] = useState('CASH')
@@ -154,56 +155,75 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       .map((a) => ({ id: a.account_id, name: a.name, kind: 'ASSET' })),
     ...liabilities.map((l) => ({ id: l.account_id, name: l.name, kind: 'LIABILITY' })),
   ]
-  async function linkAccount(catId: number, catName: string) {
-    const accountId = linkPick[catId] || allAccounts[0]?.id
-    if (!accountId || busy) return
-    const accName = allAccounts.find((a) => a.id === accountId)?.name
-    setBusy(`link-${catId}`)
+  const suggested = (c: FormData['categories'][number]) =>
+    (c.suggested_accounts ?? c.linked_accounts) ?? []
+  function openEditor(c: FormData['categories'][number]) {
+    setEditing(c)
+    setDraft(suggested(c).map((a) => a.id))
+  }
+  async function saveSuggestion() {
+    if (!editing || busy) return
+    const cat = editing
+    const original = suggested(cat).map((a) => a.id)
+    const added = draft.filter((id) => !original.includes(id))
+    const removed = original.filter((id) => !draft.includes(id))
+    if (!added.length && !removed.length) {
+      toast.success(`Suggestion unchanged for ${cat.name}.`)
+      setEditing(null)
+      return
+    }
+    setBusy('suggestion')
     try {
-      await linkCategoryAccount(initData, catId, accountId)
-      toast.success(`Default suggestion saved: movements to ${accName} will pre-select ${catName}. You can change or clear it per transaction.`)
+      for (const id of added) await linkCategoryAccount(initData, cat.id, id)
+      for (const id of removed) await unlinkCategoryAccount(initData, cat.id, id)
+      const names = draft
+        .map((id) => allAccounts.find((a) => a.id === id)?.name)
+        .filter(Boolean).join(', ')
+      toast.success(names
+        ? `💡 Suggestion saved for ${cat.name}: ${names}.`
+        : `💡 Suggestion cleared for ${cat.name}.`)
+      setEditing(null)
       setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
-      toast.error(`Failed to save default suggestion ${accName} → ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
+      toast.error(`Failed to save suggestion for ${cat.name}: ${e instanceof Error ? e.message : 'unknown error'}`)
+      // Re-sync the sheet with whatever actually saved, keep the draft.
+      try {
+        const fresh = await getFormData(initData)
+        setAllCats(fresh.categories)
+        const fc = fresh.categories.find((c) => c.id === cat.id)
+        if (fc) setEditing(fc)
+      } catch { /* list refresh on next open */ }
+      setCatRefresh((n) => n + 1)
     } finally { setBusy('') }
   }
-  async function unlinkAccount(catId: number, catName: string,
-                               accountId: number, accName: string) {
-    if (busy) return
-    setBusy(`link-${catId}`)
-    try {
-      await unlinkCategoryAccount(initData, catId, accountId)
-      toast.success(`Default suggestion removed: ${accName} no longer pre-selects ${catName}. Tagged movements keep their allocation.`)
-      setCatRefresh((n) => n + 1); onDone()
-    } catch (e) {
-      toast.error(`Failed to remove default suggestion ${accName} → ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
-    } finally { setBusy('') }
-  }
-  const linkRow = (c: FormData['categories'][number]) => (
-    c.tx_type === 'ALLOCATION' && (
-      <div className="tma-sub-row">
-        <span className="tma-muted">💡 default suggestion: {((c.suggested_accounts ?? c.linked_accounts) ?? []).length
-          ? (c.suggested_accounts ?? c.linked_accounts)!.map((l) => (
-            <span key={l.id}>{l.name}{' '}
-              <button type="button" className="tma-del"
-                aria-label={`Remove default suggestion ${l.name} for ${c.name}`}
-                onClick={() => unlinkAccount(c.id, c.name, l.id, l.name)}>✖️</button>{' '}
-            </span>))
-          : 'none'}</span>
-        <span>
-          <select aria-label={`Default suggestion account for ${c.name}`}
-            value={linkPick[c.id] ?? allAccounts[0]?.id ?? ''}
-            onChange={(e) => setLinkPick((p) => ({ ...p, [c.id]: Number(e.target.value) }))}>
-            {allAccounts.map((a) => (
-              <option key={a.id} value={a.id}>{a.name} ({a.kind === 'LIABILITY' ? 'liability' : 'asset'})</option>))}
-          </select>
-          <button type="button" className="tma-del"
-            aria-label={`Set default suggestion account for ${c.name}`}
-            disabled={busy === `link-${c.id}`}
-            onClick={() => linkAccount(c.id, c.name)}>💡 Set suggestion</button>
-        </span>
+  const suggestionLine = (c: FormData['categories'][number], sub: boolean) => (
+    c.tx_type === 'ALLOCATION' && suggested(c).length > 0 && (
+      <div className={`tma-suggestion-line${sub ? ' tma-suggestion-sub' : ''}`}>
+        💡 {suggested(c).map((a) => a.name).join(', ')}
       </div>
     )
+  )
+  const catRow = (c: FormData['categories'][number], sub: boolean) => (
+    <div key={c.id}>
+      <div className={`tma-recent-row${sub ? ' tma-sub-row' : ''}`}>
+        {c.tx_type === 'ALLOCATION' ? (
+          <button type="button" className="tma-name tma-cat-open"
+            aria-label={`Edit suggestion for ${c.name}`}
+            onClick={() => openEditor(c)}>
+            {sub ? '↳ 🟣 ' : '🟣 '}{c.name} <span className="tma-cat-chevron" aria-hidden="true">›</span>
+          </button>
+        ) : (
+          <span className="tma-name">{sub ? '↳ ' : c.tx_type === 'INCOME' ? '🟢 ' : '🔴 '}{c.name}</span>
+        )}
+        <span className="tma-muted">{sub
+          ? (c.tx_type === 'ALLOCATION' ? 'Allocation sub' : 'Sub')
+          : (c.tx_type === 'INCOME' ? 'Income' : c.tx_type === 'ALLOCATION' ? 'Allocation' : 'Expense')}</span>
+        <button type="button" className="tma-del"
+          aria-label={`Delete ${sub ? 'subcategory' : 'category'} ${c.name}`}
+          onClick={() => removeCat(c.id, c.name)}>🗑️</button>
+      </div>
+      {suggestionLine(c, sub)}
+    </div>
   )
   const head = (k: string, title: string, badge?: string) => (
     <button type="button" className="tma-collapse-head" onClick={() => toggle(k)} aria-expanded={open[k]}>
@@ -246,22 +266,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         {head('categories', '🏷️ My Categories', `${roots.length} parent · ${visibleCats.length - roots.length} sub`)}
                 {open.categories && (<div className="tma-collapse-body">
           {roots.map((c) => (<div key={c.id}>
-            <div className="tma-recent-row">
-              <span className="tma-name">{c.tx_type === 'INCOME' ? '🟢' : c.tx_type === 'ALLOCATION' ? '🟣' : '🔴'} {c.name}</span>
-              <span className="tma-muted">{c.tx_type === 'INCOME' ? 'Income' : c.tx_type === 'ALLOCATION' ? 'Allocation' : 'Expense'}</span>
-              <button type="button" className="tma-del" aria-label={`Delete category ${c.name}`}
-                onClick={() => removeCat(c.id, c.name)}>🗑️</button>
-            </div>
-            {linkRow(c)}
-            {childrenOf(c.id).map((ch) => (<div key={ch.id}>
-              <div className="tma-recent-row tma-sub-row">
-                <span className="tma-name">↳ {ch.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{ch.name}</span>
-                <span className="tma-muted">{ch.tx_type === 'ALLOCATION' ? 'Allocation sub' : 'Sub'}</span>
-                <button type="button" className="tma-del" aria-label={`Delete subcategory ${ch.name}`}
-                  onClick={() => removeCat(ch.id, ch.name)}>🗑️</button>
-              </div>
-              {linkRow(ch)}
-            </div>))}
+            {catRow(c, false)}
+            {childrenOf(c.id).map((ch) => catRow(ch, true))}
           </div>))}
           {visibleCats.length === 0 && <p className="tma-muted tma-hint">No categories yet.</p>}
         </div>)}
@@ -284,7 +290,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
             {parentOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
           </select></label>)}
       {catType === 'ALLOCATION' && (
-        <p className="tma-muted tma-hint">🟣 Tag transfers/repayments with this allocation to fill its budget — not spending. Optionally set a default-suggestion account after adding.</p>)}
+        <p className="tma-muted tma-hint">🟣 Fills budget, not spending. Tap it later to set a 💡 suggestion.</p>)}
       <button className="tma-submit" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : '➕ Add Category'}</button>
       </>)}
       {head('addAcc', '➕ New Account')}
@@ -330,6 +336,40 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       <button className="tma-submit" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : '🎯 Add Savings Goal'}</button>
       </>)}
       </div>
+
+      {editing && (
+        <div className="tma-sheet-backdrop" onClick={() => !busy && setEditing(null)}>
+          <div className="tma-sheet" role="dialog" aria-modal="true"
+            aria-label={`Suggestion for ${editing.name}`}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="tma-sheet-head">
+              <strong>🟣 {editing.name}</strong>
+              <button type="button" className="tma-del" aria-label="Close"
+                onClick={() => setEditing(null)}>✕</button>
+            </div>
+            <p className="tma-muted tma-hint">💡 Default suggestion — pre-selects this allocation. Optional.</p>
+            <div className="tma-sheet-accounts">
+              {allAccounts.map((a) => (
+                <label key={a.id} className="tma-check-row">
+                  <input type="checkbox" checked={draft.includes(a.id)}
+                    onChange={(e) => setDraft((d) => e.target.checked
+                      ? [...d, a.id] : d.filter((id) => id !== a.id))} />
+                  <span className="tma-name">{a.name}</span>
+                  <small className="tma-muted">{a.kind === 'LIABILITY' ? 'liability' : 'asset'}</small>
+                </label>
+              ))}
+              {allAccounts.length === 0 &&
+                <p className="tma-muted tma-hint">No accounts yet.</p>}
+            </div>
+            <button type="button" className="tma-submit"
+              disabled={busy === 'suggestion'} onClick={saveSuggestion}>
+              {busy === 'suggestion' ? 'Saving…' : 'Save suggestion'}</button>
+            <button type="button" className="tma-sheet-cancel"
+              disabled={busy === 'suggestion'}
+              onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

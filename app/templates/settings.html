@@ -256,6 +256,9 @@
             <span class="table-secondary">{{ category.tx_type|title }}{% if category.parent_category_id %} · Subcategory of
                 {% for parent in categories %}{% if parent.id == category.parent_category_id %}{{ parent.name }}{% endif %}{% endfor %}
                 {% endif %}</span>
+            {% if category.tx_type == 'ALLOCATION' and category.suggested_accounts %}
+            <span class="table-secondary">💡 {{ category.suggested_accounts|map(attribute='name')|join(', ') }}</span>
+            {% endif %}
             <details class="category-hierarchy-editor">
                 <summary>Edit Category</summary>
                 <form method="post" action="/settings/categories/{{ category.id }}" data-category-editor>
@@ -284,21 +287,21 @@
                 </form>
                 {% if category.tx_type == 'ALLOCATION' %}
                 <div class="allocation-links">
-                    <span class="table-secondary">Default suggestion accounts (movements to them pre-select this allocation; changeable/clearable per transaction — not binding):</span>
+                    <span class="table-secondary">💡 Default suggestion — pre-selects this allocation. Optional.</span>
                     {% for linked in category.suggested_accounts %}
                     <form method="post" class="inline-form"
                         action="/settings/categories/{{ category.id }}/account-links/{{ linked.id }}/delete">
                         <span>{{ linked.name }}</span>
-                        <button class="button button-secondary" type="submit">Remove suggestion</button>
+                        <button class="button button-secondary" type="submit">Remove</button>
                     </form>
-                    {% else %}<span class="table-secondary">none yet</span>{% endfor %}
+                    {% else %}<span class="table-secondary">none</span>{% endfor %}
                     <form method="post" action="/settings/categories/{{ category.id }}/account-links">
                         <select name="account_id" required>
                             {% for account in accounts %}{% if account.active %}
                             <option value="{{ account.id }}">{{ account.name }} ({{ account.kind|title }})</option>
                             {% endif %}{% endfor %}
                         </select>
-                        <button class="button button-secondary" type="submit">Set default suggestion</button>
+                        <button class="button button-secondary" type="submit">Set suggestion</button>
                     </form>
                 </div>
                 {% endif %}
