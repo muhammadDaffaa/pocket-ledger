@@ -515,6 +515,9 @@ def test_migration_converts_and_links_by_name(tmp_path):
         CREATE TABLE transactions (id INTEGER PRIMARY KEY,
             tx_type VARCHAR(20), tx_date DATE, counterparty VARCHAR(150),
             description VARCHAR(500), budget_period_id INTEGER);
+        CREATE TABLE account_movements (id INTEGER PRIMARY KEY,
+            transaction_id INTEGER NOT NULL REFERENCES transactions(id),
+            account_id INTEGER, role VARCHAR(20), balance_delta INTEGER);
         INSERT INTO accounts VALUES
             (1,'BCA','ASSET','SAVINGS',0,0,0,'2026-11-01',1),
             (2,'Car Debt','LIABILITY','LOAN',0,0,0,'2026-11-01',1),
@@ -529,6 +532,7 @@ def test_migration_converts_and_links_by_name(tmp_path):
             (39,'Annual Tax','EXPENSE',1,38,'UNCLASSIFIED');
         INSERT INTO transactions VALUES
             (1,'TRANSFER','2026-12-01',NULL,'old saving transfer',NULL);
+        INSERT INTO account_movements VALUES (1,1,1,'SOURCE',-1000);
         """
     )
     conn.commit()

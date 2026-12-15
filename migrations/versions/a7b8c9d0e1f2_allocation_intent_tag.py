@@ -16,6 +16,12 @@ Data changes: NONE. Existing movements are not backfilled with
 invented tags (actuals start from newly tagged movements), and
 ``category_account_links`` rows are kept as-is but repurposed as
 default suggestions only (form pre-select, changeable/clearable).
+
+Plain ADD COLUMN (no table rebuild): child tables reference
+``transactions`` with FK enforcement on, so a batch rebuild's
+DROP TABLE fails. The tag pair check constraint exists in the
+ORM model for fresh databases; on migrated databases the same
+invariant is enforced by the transaction service layer.
 """
 from typing import Sequence, Union
 
@@ -29,27 +35,17 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("transactions") as batch_op:
-        batch_op.add_column(
-            sa.Column("allocation_category_id", sa.Integer(), nullable=True)
-        )
-        batch_op.add_column(
-            sa.Column("allocation_amount", sa.Integer(), nullable=True)
-        )
-        batch_op.create_foreign_key(
-            "fk_transaction_allocation_category",
-            "categories",
-            ["allocation_category_id"],
-            ["id"],
-        )
-        batch_op.create_check_constraint(
-            "ck_transaction_allocation_tag",
-            "(allocation_category_id IS NULL AND "
-            "allocation_amount IS NULL) OR "
-            "(allocation_category_id IS NOT NULL AND "
-            "allocation_amount IS NOT NULL AND "
-            "allocation_amount != 0 AND tx_type = 'TRANSFER')",
-        )
+    # Raw SQL: SQLAlchemy add_column with a ForeignKey would try
+    # ALTER ADD CONSTRAINT, which SQLite does not support; the
+    # inline REFERENCES clause is the supported form.
+    op.execute(
+        "ALTER TABLE transactions ADD COLUMN "
+        "allocation_category_id INTEGER REFERENCES categories(id)"
+    )
+    op.add_column(
+        "transactions",
+        sa.Column("allocation_amount", sa.Integer(), nullable=True),
+    )
     op.create_index(
         "ix_transaction_allocation_category",
         "transactions",
@@ -61,12 +57,5 @@ def downgrade() -> None:
     op.drop_index(
         "ix_transaction_allocation_category", table_name="transactions"
     )
-    with op.batch_alter_table("transactions") as batch_op:
-        batch_op.drop_constraint(
-            "ck_transaction_allocation_tag", type_="check"
-        )
-        batch_op.drop_constraint(
-            "fk_transaction_allocation_category", type_="foreignkey"
-        )
-        batch_op.drop_column("allocation_amount")
-        batch_op.drop_column("allocation_category_id")
+    op.drop_column("transactions", "allocation_amount")
+    op.drop_column("transactions", "allocation_category_id")
