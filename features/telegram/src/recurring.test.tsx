@@ -17,6 +17,10 @@ const days = Array.from({ length: 30 }, (_, i) => {
     date: iso, day: d.getDate(),
     is_today: iso === '2026-12-15', is_past: iso < '2026-12-15',
     total: iso === '2026-12-20' ? 500_000 : iso === '2026-12-15' ? 60_000 : 0,
+    transactions: iso === '2026-12-20'
+      ? [{ id: 7, tx_type: 'EXPENSE', description: 'Token PLN',
+           amount: -500_000, category_name: 'Core Living' }]
+      : [],
     items: iso === '2026-12-20'
       ? [{ id: 1, name: 'PLN', amount: 500_000 }]
       : iso === '2026-12-15' ? [{ id: 2, name: 'Pulsa', amount: 60_000 }] : [],
@@ -46,6 +50,15 @@ const calendar: RecurringCalendar = {
   days,
 }
 
+const calendarMonth: RecurringCalendar = {
+  ...calendar, period_start: '2026-12-01', period_end: '2026-12-31',
+  total_period: 560_000,
+}
+const payload: RecurringCalendar = {
+  ...calendar, views: { calendar: calendarMonth, payday: calendar },
+}
+const noop = () => {}
+
 describe('RecurringCard', () => {
   it('compact amounts match the reference style', () => {
     expect(compactIdr(16_000)).toBe('16rb')
@@ -55,19 +68,39 @@ describe('RecurringCard', () => {
 
   it('shows remaining total, due cells and remaining schedule', () => {
     render(<ToastProvider>
-      <RecurringCard recurring={calendar} initData="x" onDone={() => {}} />
+      <RecurringCard recurring={payload} initData="x" onDone={noop}
+        onAddTransaction={noop} />
     </ToastProvider>)
+    // Collapsed by default: totals visible, grid hidden until expanded.
+    expect(screen.queryByText('500rb')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole(
+      'button', { name: /Show calendar/ }))
+    // Calendar month is the default view (Alex UAT 15 Dec 2026).
+    expect(screen.getByText('December 2026')).toBeInTheDocument()
     expect(screen.getByText('-Rp560.000')).toBeInTheDocument()
+    expect(screen.getByText('still due this month')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Payday period' }))
     expect(screen.getByText('still due this period')).toBeInTheDocument()
+    expect(screen.getByText(/Period 25 Nov/)).toBeInTheDocument()
     expect(screen.getByText('500rb')).toBeInTheDocument()
     expect(screen.getByText('60rb')).toBeInTheDocument()
     expect(screen.getByText(/2 schedules/)).toBeInTheDocument()
     expect(screen.getByLabelText(/20 Dec: PLN/)).toBeInTheDocument()
+    // Tapping a date shows actual transactions + scheduled, distinct.
+    fireEvent.click(screen.getByLabelText(/20 Dec: PLN/))
+    expect(screen.getByText(/Token PLN/)).toBeInTheDocument()
+    expect(screen.getByText(/actual/)).toBeInTheDocument()
+    expect(screen.getByText(/scheduled obligation/)).toBeInTheDocument()
+    // Empty date shows a clear empty state.
+    fireEvent.click(screen.getByLabelText('16 Dec'))
+    expect(screen.getByText(/No transactions or scheduled/))
+      .toBeInTheDocument()
   })
 
   it('empty state invites adding, invents nothing', () => {
     render(<ToastProvider>
-      <RecurringCard recurring={{ ...calendar, items: [],
+      <RecurringCard onAddTransaction={noop}
+        recurring={{ ...calendarMonth, items: [],
         remaining_items: [], total_period: 0, total_remaining: 0,
         remaining_count: 0,
         days: days.map((d) => ({ ...d, total: 0, items: [] })) }}
@@ -84,10 +117,17 @@ describe('RecurringCard', () => {
       { status: 201, headers: { 'Content-Type': 'application/json' } }))
     vi.stubGlobal('fetch', fetchMock)
     const onDone = vi.fn()
+    const onAddTransaction = vi.fn()
     render(<ToastProvider>
-      <RecurringCard recurring={calendar} initData="x" onDone={onDone} />
+      <RecurringCard recurring={payload} initData="x" onDone={onDone}
+        onAddTransaction={onAddTransaction} />
     </ToastProvider>)
-    fireEvent.click(screen.getByRole('button', { name: /Add/ }))
+    // Header + Add goes straight to add-transaction (Alex UAT).
+    fireEvent.click(screen.getByRole('button', { name: '＋ Add' }))
+    expect(onAddTransaction).toHaveBeenCalledTimes(1)
+    // Obligation form lives on the secondary affordance.
+    fireEvent.click(screen.getByRole(
+      'button', { name: /Add recurring obligation/ }))
     fireEvent.click(await screen.findByRole(
       'button', { name: /Save recurring obligation/ }))
     expect(await screen.findByTestId('toast-error'))

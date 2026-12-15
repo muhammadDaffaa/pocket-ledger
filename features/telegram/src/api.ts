@@ -219,7 +219,11 @@ export type RecurringCalendar = {
   remaining_items: RecurringItem[]
   days: { date: string; day: number; is_today: boolean; is_past: boolean
           total: number
-          items: { id: number; name: string; amount: number }[] }[]
+          items: { id: number; name: string; amount: number }[]
+          transactions?: { id: number; tx_type: string
+            description: string; amount: number
+            category_name: string | null }[] }[]
+  views?: { calendar: RecurringCalendar; payday: RecurringCalendar }
 }
 export type RecurringItem = {
   id: number; name: string; amount: number; due_day: number

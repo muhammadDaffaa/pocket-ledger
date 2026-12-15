@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models.domain import Category, RecurringObligation
+from app.models.domain import Category, RecurringObligation, Transaction
 
 
 class RecurringValidationError(ValueError):
@@ -116,6 +116,31 @@ def recurring_calendar(
                     (o["date"] for o in occurrences
                      if o["status"] != "past"), None),
             })
+        # Actual transactions per date (Alex UAT 15 Dec 2026: tapping
+        # a calendar date shows that date's transactions, distinct
+        # from scheduled obligations).
+        tx_by_date: dict[date, list[dict]] = {}
+        tx_rows = db.scalars(
+            select(Transaction)
+            .where(Transaction.tx_date >= period_start,
+                   Transaction.tx_date <= period_end)
+            .order_by(Transaction.tx_date, Transaction.id)
+        ).all()
+        for tx in tx_rows:
+            deltas = [m.balance_delta for m in tx.movements]
+            if tx.tx_type.value == "TRANSFER":
+                amount = max((abs(d) for d in deltas), default=0)
+            else:
+                amount = sum(deltas)
+            cat_id = tx.items[0].category_id if tx.items else None
+            tx_by_date.setdefault(tx.tx_date, []).append({
+                "id": tx.id,
+                "tx_type": tx.tx_type.value,
+                "description": tx.description or tx.counterparty
+                or tx.tx_type.value.title(),
+                "amount": amount,
+                "category_name": categories.get(cat_id),
+            })
     days = []
     cursor = period_start
     while cursor <= period_end:
@@ -127,6 +152,7 @@ def recurring_calendar(
             "is_past": cursor < today,
             "total": sum(i["amount"] for i in due_items),
             "items": due_items,
+            "transactions": tx_by_date.get(cursor, []),
         })
         cursor += timedelta(days=1)
     remaining_items = [

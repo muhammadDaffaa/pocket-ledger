@@ -114,3 +114,42 @@ def test_endpoints_require_auth_and_writes(session_factory, ledger,
             created["id"], x_telegram_init_data="x",
             session_factory=session_factory)
     assert exc.value.status_code == 404
+
+
+def test_calendar_month_window(session_factory, ledger):
+    # Calendar view (default after Alex UAT): 1-31 Dec 2026; a due-5th
+    # obligation is past by 15 Dec, due-20th still remaining.
+    create_recurring_obligation(
+        name="Internet", amount=350_000, due_day=5, category_id=None,
+        session_factory=session_factory)
+    create_recurring_obligation(
+        name="PLN", amount=500_000, due_day=20, category_id=None,
+        session_factory=session_factory)
+    cal = recurring_calendar(period_start=date(2026, 12, 1),
+                             period_end=date(2026, 12, 31),
+                             today=TODAY, session_factory=session_factory)
+    assert len(cal["days"]) == 31
+    assert cal["total_period"] == 850_000
+    assert cal["total_remaining"] == 500_000
+    assert [i["name"] for i in cal["remaining_items"]] == ["PLN"]
+
+
+def test_calendar_includes_actual_transactions(session_factory, ledger):
+    from datetime import date as _date
+
+    from app.models.domain import Transaction, TransactionType
+
+    with session_factory.begin() as db:
+        db.add(Transaction(tx_type=TransactionType.INCOME,
+                           tx_date=_date(2026, 12, 20),
+                           description="Salary"))
+        db.add(Transaction(tx_type=TransactionType.INCOME,
+                           tx_date=_date(2026, 12, 28),
+                           description="Outside window"))
+    cal = recurring_calendar(period_start=START, period_end=END,
+                             today=TODAY, session_factory=session_factory)
+    by_date = {d["date"]: d["transactions"] for d in cal["days"]
+               if d["transactions"]}
+    assert list(by_date) == ["2026-12-20"]
+    assert by_date["2026-12-20"][0]["description"] == "Salary"
+    assert by_date["2026-12-20"][0]["tx_type"] == "INCOME"

@@ -25,11 +25,32 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
  *  total on top, due dates tinted with compact amounts, remaining
  *  schedule listed below. Data is server-computed; empty state
  *  invites adding the first obligation, nothing is invented. */
-export default function RecurringCard({ recurring, initData, onDone }: {
+export default function RecurringCard({ recurring: payload, initData, onDone,
+  onAddTransaction }: {
   recurring: RecurringCalendar
   initData: string
   onDone: () => void
+  onAddTransaction: () => void
 }) {
+  // Alex UAT 15 Dec 2026: calendar month is the default view,
+  // payday period (25th-24th) stays one tap away.
+  const [view, setView] = useState<'calendar' | 'payday'>('calendar')
+  // Collapsible calendar (Alex UAT 15 Dec 2026): header + totals
+  // always visible, grid + schedule buka-tutup, default collapsed
+  // so Home stays compact; choice persists locally.
+  const [expanded, setExpanded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('pl-recurring-expanded') === '1'
+    } catch { return false }
+  })
+  const toggleExpanded = () => setExpanded((v) => {
+    try {
+      localStorage.setItem('pl-recurring-expanded', v ? '0' : '1')
+    } catch { /* private mode */ }
+    return !v
+  })
+  const recurring = payload.views?.[view] ?? payload
+  const viewLabel = view === 'calendar' ? 'this month' : 'this period'
   const toast = useToast()
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
@@ -39,6 +60,8 @@ export default function RecurringCard({ recurring, initData, onDone }: {
   const [categories, setCategories] = useState<
     { id: number; name: string }[]>([])
   const [busy, setBusy] = useState('')
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const selectedDay = recurring.days.find((d) => d.date === selectedDate)
 
   const firstWeekday = recurring.days.length
     ? new Date(`${recurring.days[0].date}T00:00:00`).getDay() : 0
@@ -72,7 +95,7 @@ export default function RecurringCard({ recurring, initData, onDone }: {
         category_id: categoryId ? Number(categoryId) : null,
       })
       toast.success(`Recurring obligation ${name.trim()} ${idr(amt)} ` +
-        `due every day ${day} saved. It now shows on the period calendar.`)
+        `due every day ${day} saved. It now shows on the calendar.`)
       setName(''); setAmount(''); setDueDay(''); setCategoryId('')
       setShowForm(false)
       onDone()
@@ -104,13 +127,27 @@ export default function RecurringCard({ recurring, initData, onDone }: {
         <div className="tma-recurring-title">
           <h2>Recurring obligations</h2>
           <p className="tma-muted tma-hint">
-            Period {fmtDay(recurring.period_start)} → {fmtDay(recurring.period_end)}
+            {view === 'calendar'
+              ? new Date(`${recurring.period_start}T00:00:00`)
+                  .toLocaleDateString('en-GB',
+                    { month: 'long', year: 'numeric' })
+              : `Period ${fmtDay(recurring.period_start)} → ${fmtDay(recurring.period_end)}`}
           </p>
         </div>
         <button type="button" className="tma-recurring-add"
-          aria-expanded={showForm} onClick={openForm}>
-          {showForm ? 'Close' : '＋ Add'}
+          onClick={onAddTransaction}>
+          ＋ Add
         </button>
+      </div>
+
+      <div className="tma-recurring-toggle" role="group"
+        aria-label="Recurring calendar view">
+        <button type="button" aria-pressed={view === 'calendar'}
+          className={view === 'calendar' ? 'active' : ''}
+          onClick={() => { setView('calendar'); setSelectedDate(null) }}>Calendar month</button>
+        <button type="button" aria-pressed={view === 'payday'}
+          className={view === 'payday' ? 'active' : ''}
+          onClick={() => { setView('payday'); setSelectedDate(null) }}>Payday period</button>
       </div>
 
       <div className="tma-recurring-totals">
@@ -119,14 +156,20 @@ export default function RecurringCard({ recurring, initData, onDone }: {
             {recurring.total_remaining > 0
               ? `-${idr(recurring.total_remaining)}` : idr(0)}
           </strong>
-          <span className="tma-muted">still due this period</span>
+          <span className="tma-muted">still due {viewLabel}</span>
         </div>
         <div className="tma-recurring-total-right">
           <strong>{idr(recurring.total_period)}</strong>
-          <span className="tma-muted">total this period</span>
+          <span className="tma-muted">total {viewLabel}</span>
         </div>
       </div>
 
+      <button type="button" className="tma-recurring-expand"
+        aria-expanded={expanded} onClick={toggleExpanded}>
+        {expanded ? 'Hide calendar ▴' : 'Show calendar ▾'}
+      </button>
+
+      {expanded && (<>
       <div className="tma-cal" role="grid"
         aria-label={`Obligations calendar ${recurring.period_start} to ${recurring.period_end}`}>
         {WEEKDAYS.map((w) => (
@@ -136,11 +179,15 @@ export default function RecurringCard({ recurring, initData, onDone }: {
           <span key={`blank-${i}`} className="tma-cal-blank" aria-hidden="true" />
         ))}
         {recurring.days.map((d) => (
-          <span key={d.date} role="gridcell"
+          <button type="button" key={d.date} role="gridcell"
+            aria-pressed={selectedDate === d.date}
+            onClick={() => setSelectedDate(
+              selectedDate === d.date ? null : d.date)}
             className={'tma-cal-day'
               + (d.total > 0 ? ' due' : '')
               + (d.is_today ? ' today' : '')
-              + (d.is_past ? ' past' : '')}
+              + (d.is_past ? ' past' : '')
+              + (selectedDate === d.date ? ' selected' : '')}
             title={d.items.length
               ? d.items.map((i) => `${i.name} ${idr(i.amount)}`).join(', ')
               : undefined}
@@ -151,26 +198,69 @@ export default function RecurringCard({ recurring, initData, onDone }: {
             {d.total > 0 && (
               <span className="tma-cal-amt">{compactIdr(d.total)}</span>
             )}
-          </span>
+            {(d.transactions?.length ?? 0) > 0 && (
+              <span className="tma-cal-dot" aria-hidden="true" />
+            )}
+          </button>
         ))}
       </div>
 
+      {selectedDay && (
+        <div className="tma-cal-panel">
+          <div className="tma-recurring-subhead">
+            <span>📅 {fmtDay(selectedDay.date)}</span>
+            <button type="button" className="tma-cal-close"
+              aria-label="Close date detail"
+              onClick={() => setSelectedDate(null)}>✖️</button>
+          </div>
+          {(selectedDay.transactions?.length ?? 0) === 0
+            && selectedDay.items.length === 0 && (
+            <p className="tma-muted tma-hint">
+              📭 No transactions or scheduled obligations on this date.
+            </p>
+          )}
+          {(selectedDay.transactions ?? []).map((tx) => (
+            <div className="tma-grid-row" key={`tx-${tx.id}`}>
+              <span className="tma-name">
+                {tx.tx_type === 'INCOME' ? '🟢'
+                  : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
+                {tx.description}
+                <small className="tma-muted"> · actual
+                  {tx.category_name ? ` · ${tx.category_name}` : ''}
+                </small></span>
+              <strong className={`tma-amt ${tx.amount < 0
+                ? 'tma-neg' : 'tma-pos'}`}>{idr(tx.amount)}</strong>
+            </div>
+          ))}
+          {selectedDay.items.map((item) => (
+            <div className="tma-grid-row" key={`due-${item.id}`}>
+              <span className="tma-name">🔁 {item.name}
+                <small className="tma-muted"> · scheduled obligation
+                </small></span>
+              <strong className="tma-amt tma-neg">
+                -{idr(item.amount)}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
       {recurring.items.length === 0 ? (
         <p className="tma-muted tma-hint">
-          📭 No recurring obligations yet. Tap ＋ Add to record bills and
-          subscriptions (PLN, internet, pulsa, installments) with their
-          due day — the calendar then shows what is still due each period.
+          📭 No recurring obligations yet. Use “Add recurring obligation”
+          below to record bills and subscriptions (PLN, internet, pulsa,
+          installments) with their due day — the calendar then shows what
+          is still due.
         </p>
       ) : (<>
         <div className="tma-recurring-subhead">
-          <span>Remaining this period</span>
+          <span>Remaining {viewLabel}</span>
           <span className="tma-muted">
             {recurring.remaining_count} schedule{recurring.remaining_count === 1 ? '' : 's'}
           </span>
         </div>
         {recurring.remaining_items.length === 0 && (
           <p className="tma-muted tma-hint">
-            ✅ Nothing left due this period.
+            ✅ Nothing left due {viewLabel}.
           </p>
         )}
         {recurring.remaining_items.map((item) => (
@@ -192,6 +282,14 @@ export default function RecurringCard({ recurring, initData, onDone }: {
           </div>
         ))}
       </>)}
+
+      </>)}
+
+      <button type="button" className="tma-recurring-add-obligation"
+        aria-expanded={showForm} onClick={openForm}>
+        {showForm ? '✖️ Close obligation form'
+          : '🔁 Add recurring obligation'}
+      </button>
 
       {showForm && (
         <div className="tma-form tma-recurring-form">

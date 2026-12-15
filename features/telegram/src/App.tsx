@@ -521,7 +521,10 @@ export default function App() {
 
               {data.recurring && (
                 <RecurringCard recurring={data.recurring}
-                  initData={initData} onDone={() => load(initData)} />
+                  initData={initData} onDone={() => load(initData)}
+                  onAddTransaction={() => {
+                    setEdit(null); setTab('transactions')
+                  }} />
               )}
 
               <Collapsible title="🏦 My Accounts" open={openCards.accounts}
@@ -565,51 +568,6 @@ export default function App() {
               </Collapsible>
 
               {goalsCard}
-
-              <Collapsible title="🧾 Recent Activity" open={openCards.recent}
-                onToggle={() => toggleCard('recent')} badge={`${data.recent.length}`}>
-                {data.recent.length === 0 && <p className="tma-muted tma-hint">No transactions yet.</p>}
-                {data.recent.map((tx) => {
-                  const delta = tx.tx_type === 'TRANSFER'
-                    ? Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
-                    : tx.movements.reduce((s, m) => s + m.balance_delta, 0)
-                  const icon = tx.tx_type === 'INCOME' ? '🟢' : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'
-                  return (
-                    <div className="tma-recent-row" key={tx.id}>
-                      <span className="tma-name">{icon} #{tx.id} {tx.description ?? tx.tx_type}
-                        <small className="tma-muted"> · {tx.tx_date}</small></span>
-                      <strong className={`tma-amt ${delta < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(delta)}</strong>
-                      <span className="tma-actions">
-                        <button className="tma-del" aria-label={`Edit ${tx.id}`}
-                          onClick={() => {
-                            const amt = Math.max(...tx.movements.map((m) => Math.abs(m.balance_delta)), 0)
-                            setEdit({ id: tx.id, initial: {
-                              type: tx.tx_type as EditInitial['type'], amount: amt,
-                              accountId: tx.movements[0]?.account_id ?? 0,
-                              toAccountId: tx.movements[1]?.account_id,
-                              categoryId: tx.category_id ?? undefined,
-                              description: tx.description ?? '', date: tx.tx_date,
-                            } })
-                            setTab('transactions')
-                          }}>✏️</button>
-                        <button className="tma-del" aria-label={`Delete ${tx.id}`}
-                          disabled={busy === `deltx-${tx.id}`}
-                          onClick={async () => {
-                            if (busy || !confirm(`Delete transaction #${tx.id} (${tx.description ?? tx.tx_type}, ${idr(Math.abs(delta))})?`)) return
-                            setBusy(`deltx-${tx.id}`)
-                            try {
-                              await deleteTransaction(initData, tx.id)
-                              toast.success(`Transaction #${tx.id} (${tx.description ?? tx.tx_type}, ${idr(Math.abs(delta))}) deleted.`)
-                              load(initData)
-                            } catch (e) {
-                              toast.error(`Failed to delete transaction #${tx.id}: ${errText(e, 'unknown error')}`)
-                            } finally { setBusy('') }
-                          }}>🗑️</button>
-                      </span>
-                    </div>
-                  )
-                })}
-              </Collapsible>
             </>)}
 
             {tab === 'transactions' && (

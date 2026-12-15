@@ -527,3 +527,43 @@ button:disabled { opacity: .7; }
   font-size: .8125rem; font-weight: 800; margin: .4rem 0 .2rem;
 }
 .tma-recurring-form { margin-top: .7rem; }
+.tma-recurring-toggle {
+  display: flex; gap: 4px; margin-top: .7rem; padding: 4px;
+  border-radius: 999px; background: var(--sage-soft);
+}
+.tma-recurring-toggle button {
+  flex: 1; border: 0; border-radius: 999px; padding: .45rem .5rem;
+  background: transparent; color: var(--tma-muted);
+  font-weight: 800; font-size: .8125rem; cursor: pointer;
+}
+.tma-recurring-toggle button.active {
+  background: var(--card); color: var(--forest, #174e43);
+  outline: 1px solid var(--border);
+}
+.tma-recurring-add-obligation {
+  display: block; margin: .6rem auto 0; border: 0; background: none;
+  color: var(--forest, #174e43); font-weight: 800;
+  font-size: .8125rem; cursor: pointer; padding: .4rem .6rem;
+}
+.tma-recurring-expand {
+  display: block; width: 100%; margin-top: .2rem; border: 0;
+  background: none; color: var(--forest, #174e43);
+  font-weight: 800; font-size: .8125rem; cursor: pointer;
+  padding: .45rem .6rem; text-align: center;
+}
+.tma-cal-day { border: 0; cursor: pointer; font: inherit; }
+.tma-cal-day.selected {
+  outline: 2px solid var(--forest, #174e43); outline-offset: -2px;
+  opacity: 1;
+}
+.tma-cal-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--forest, #174e43); margin-top: 1px;
+}
+.tma-cal-panel {
+  margin: .2rem 0 .6rem; padding: .55rem .7rem;
+  border-radius: 16px; background: var(--sage-soft);
+}
+.tma-cal-close {
+  border: 0; background: none; cursor: pointer; font-size: .8rem;
+}
