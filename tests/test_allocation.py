@@ -322,3 +322,53 @@ def test_migration_converts_and_links_by_name(tmp_path):
         ("Car Installment", "Car Debt"),
     }
     conn.close()
+
+
+def test_miniapp_allocation_category_link_and_ceiling(
+    session_factory, ledger, monkeypatch
+):
+    import app.api.miniapp as miniapp
+
+    monkeypatch.setattr(miniapp, "_authorize", lambda _data: None)
+    monkeypatch.setattr(miniapp, "_require_writes", lambda: None)
+
+    created = miniapp.miniapp_create_category(
+        miniapp.MiniAppCategory(
+            name="Financial Allocation", tx_type="ALLOCATION"),
+        x_telegram_init_data="",
+        session_factory=session_factory,
+    )
+    fin = created["id"]
+    linked = miniapp.miniapp_link_category_account(
+        fin,
+        miniapp.MiniAppCategoryLink(account_id=ledger["reserved"]),
+        x_telegram_init_data="",
+        session_factory=session_factory,
+    )
+    assert linked["category_id"] == fin
+
+    plan = miniapp.miniapp_set_budget_plan(
+        miniapp.MiniAppBudgetPlan(
+            category_id=fin, ceiling=2_000, allocations={},
+            budget_period_id=ledger["period"]),
+        x_telegram_init_data="",
+        session_factory=session_factory,
+    )
+    assert plan["ceiling"] == 2_000
+
+    create_transfer(
+        tx_date=TX_DATE, source_account_id=ledger["bank"],
+        destination_account_id=ledger["reserved"], amount=1_500,
+        session_factory=session_factory,
+    )
+    health = get_budget_health(ledger["period"],
+                               session_factory=session_factory)
+    parent = _parent(health, fin)
+    assert (parent["ceiling"], parent["actual"]) == (2_000, 1_500)
+
+    unlinked = miniapp.miniapp_unlink_category_account(
+        fin, ledger["reserved"],
+        x_telegram_init_data="",
+        session_factory=session_factory,
+    )
+    assert unlinked["unlinked"] is True
