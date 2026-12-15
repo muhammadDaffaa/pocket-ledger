@@ -32,6 +32,11 @@ class TransactionWizard:
     account_id: int | None = None
     destination_account_id: int | None = None
     category_id: int | None = None
+    # Allocation intent tag for transfers (optional). The
+    # destination's default suggestion is marked in the picker;
+    # choosing "— none —" clears it.
+    allocation_category_id: int | None = None
+    allocation_name: str | None = None
     description: str | None = None
     created_at: float = field(default_factory=time.monotonic)
     items: list[WizardItem] = field(default_factory=list)
@@ -128,4 +133,31 @@ def wizard_category_keyboard(categories: list[dict]) -> InlineKeyboardMarkup:
     ]
     rows.append([InlineKeyboardButton("⬅️ Back", callback_data="wizard:edit")])
     rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
+    return InlineKeyboardMarkup(rows)
+
+
+def wizard_allocation_keyboard(
+    categories: list[dict], destination_account_id: int | None,
+) -> InlineKeyboardMarkup:
+    """Optional allocation intent picker for transfers. The
+    destination account's default suggestion is marked ⭐ and
+    listed first; it is never forced."""
+    def suggested(row: dict) -> bool:
+        accounts = row.get("suggested_accounts") or row.get(
+            "linked_accounts") or []
+        return any(a.get("id") == destination_account_id
+                   for a in accounts if isinstance(a, dict))
+
+    ordered = sorted(categories, key=lambda r: (not suggested(r),
+                                                str(r["name"])))
+    rows = [[InlineKeyboardButton(
+        "— none —", callback_data="wizard:allocation:0")]]
+    for row in ordered:
+        mark = "⭐ " if suggested(row) else "🟣 "
+        rows.append([InlineKeyboardButton(
+            f"{mark}{row['name']}",
+            callback_data=f"wizard:allocation:{row['id']}",
+        )])
+    rows.append([InlineKeyboardButton("❌ Cancel",
+                                      callback_data="wizard:cancel")])
     return InlineKeyboardMarkup(rows)

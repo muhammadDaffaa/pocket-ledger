@@ -284,12 +284,12 @@
                 </form>
                 {% if category.tx_type == 'ALLOCATION' %}
                 <div class="allocation-links">
-                    <span class="table-secondary">Linked accounts (transfers/repayments fill this budget):</span>
-                    {% for linked in category.linked_accounts %}
+                    <span class="table-secondary">Default suggestion accounts (movements to them pre-select this allocation; changeable/clearable per transaction — not binding):</span>
+                    {% for linked in category.suggested_accounts %}
                     <form method="post" class="inline-form"
                         action="/settings/categories/{{ category.id }}/account-links/{{ linked.id }}/delete">
                         <span>{{ linked.name }}</span>
-                        <button class="button button-secondary" type="submit">Unlink</button>
+                        <button class="button button-secondary" type="submit">Remove suggestion</button>
                     </form>
                     {% else %}<span class="table-secondary">none yet</span>{% endfor %}
                     <form method="post" action="/settings/categories/{{ category.id }}/account-links">
@@ -298,7 +298,7 @@
                             <option value="{{ account.id }}">{{ account.name }} ({{ account.kind|title }})</option>
                             {% endif %}{% endfor %}
                         </select>
-                        <button class="button button-secondary" type="submit">Link account</button>
+                        <button class="button button-secondary" type="submit">Set default suggestion</button>
                     </form>
                 </div>
                 {% endif %}

@@ -28,6 +28,7 @@ from features.telegram.wizard import (
     parse_positive_amount,
     validate_split,
     wizard_account_keyboard,
+    wizard_allocation_keyboard,
     wizard_destination_account_keyboard,
     wizard_category_keyboard,
     wizard_review_keyboard,
@@ -346,6 +347,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"Account ID: {wizard.account_id}\n"
                 f"Destination ID: {wizard.destination_account_id or '-'}\n"
                 f"Category ID: {wizard.category_id}\n"
+                f"Allocation: {wizard.allocation_name or '— none —'}\n"
                 f"Description: {wizard.description or '-'}"
             )
             await update.message.reply_text(
@@ -547,6 +549,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         destination_account_id=wizard.destination_account_id,
                         amount=wizard.amount,
                         description=wizard.description or "TGB-07 synthetic transfer",
+                        allocation_category_id=wizard.allocation_category_id,
                     )
                 await query.answer("Transaction submitted.")
                 await query.edit_message_text(
@@ -639,14 +642,57 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     await query.edit_message_text("Source and destination must be different.")
                     return
                 wizard.destination_account_id = destination_id
-                wizard.state = "description"
+                wizard.state = "allocation"
+                categories = await get_categories("ALLOCATION")
                 await query.answer("Destination selected.")
+                if not categories:
+                    wizard.state = "description"
+                    await query.edit_message_text(
+                        "Enter a description, or send '-' for none.",
+                        reply_markup=context_inline_keyboard(),
+                    )
+                    return
+                await query.edit_message_text(
+                    "🟣 Allocation (optional intent — fills that "
+                    "allocation budget, not spending). "
+                    "⭐ = default suggestion for this destination.",
+                    reply_markup=wizard_allocation_keyboard(
+                        categories, destination_id),
+                )
+            except Exception:
+                await query.answer("Invalid destination.")
+            return
+        if action[0] == "allocation" and len(action) > 1:
+            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+            sessions = context.bot_data.setdefault("wizard_sessions", {})
+            wizard = sessions.get(user_id)
+            if wizard is None or wizard.expired():
+                await query.answer("⚠️ Wizard expired.", show_alert=True)
+                await query.edit_message_text("Wizard session expired.")
+                return
+            try:
+                allocation_id = int(action[1])
+                if allocation_id:
+                    categories = await get_categories("ALLOCATION")
+                    chosen = next(
+                        (c for c in categories
+                         if c.get("id") == allocation_id), None)
+                    if chosen is None:
+                        await query.answer("Invalid allocation.")
+                        return
+                    wizard.allocation_category_id = allocation_id
+                    wizard.allocation_name = str(chosen["name"])
+                else:
+                    wizard.allocation_category_id = None
+                    wizard.allocation_name = None
+                wizard.state = "description"
+                await query.answer("Allocation selected.")
                 await query.edit_message_text(
                     "Enter a description, or send '-' for none.",
                     reply_markup=context_inline_keyboard(),
                 )
             except Exception:
-                await query.answer("Invalid destination.")
+                await query.answer("Invalid allocation.")
             return
         if action[0] == "category" and len(action) > 1:
             user_id = getattr(getattr(update, "effective_user", None), "id", 0)

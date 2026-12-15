@@ -167,7 +167,7 @@
             <div class="form-section-title">
                 <div>
                     <h2>Transfer entries</h2>
-                    <p>Each row records a separate Transfer transaction.</p>
+                    <p>Each row records a separate Transfer transaction. Allocation tag is optional intent — it fills that allocation budget, never spending.</p>
                 </div>
                 <button class="button button-secondary" type="button" data-add-transfer><span
                         aria-hidden="true">＋</span> Add transfer</button>
@@ -189,12 +189,18 @@
                     <div class="field"><label>To account</label><select name="batch_transfer_destination_account_id"
                             required data-transfer-destination>
                             <option value="">Choose destination</option>{% for account in accounts %}<option
-                                value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+                                value="{{ account.id }}"
+                                data-suggested-allocation="{{ account.suggested_allocation_category_id or '' }}">{{ account.name }}</option>{% endfor %}
                         </select></div>
                     <div class="field"><label>Amount</label><input name="batch_transfer_amount" type="number" min="1"
                             step="1" required data-batch-amount inputmode="numeric" placeholder="0"></div>
                     <div class="field"><label>Description</label><input name="batch_transfer_description"
                             maxlength="500" placeholder="Optional detail"></div>
+                    <div class="field"><label>Allocation (optional)</label><select
+                            name="batch_transfer_allocation_category_id" data-allocation-picker>
+                            <option value="">— none —</option>{% for category in allocation_categories %}<option
+                                value="{{ category.id }}">{{ category.label }}</option>{% endfor %}
+                        </select></div>
                     <button class="icon-button" type="button" data-remove-row
                         aria-label="Remove Transfer row">×</button>
                     <section class="savings-transfer-context hidden" data-savings-transfer-context>
@@ -213,7 +219,7 @@
             <div class="form-section-title">
                 <div>
                     <h2>Liability repayment</h2>
-                    <p>Record principal repayment. This is not an Expense.</p>
+                    <p>Record principal repayment. This is not an Expense. Allocation tag is optional intent.</p>
                 </div>
             </div>
             <div class="form-grid">
@@ -226,10 +232,19 @@
                     </select>
                 </label>
                 <label class="field span-4">Liability
-                    <select name="liability_repayment_liability_id" required>
+                    <select name="liability_repayment_liability_id" required data-liability-picker>
                         <option value="">Choose liability</option>
                         {% for account in accounts if account.kind == 'LIABILITY' %}
-                        <option value="{{ account.id }}">{{ account.name }}</option>
+                        <option value="{{ account.id }}"
+                            data-suggested-allocation="{{ account.suggested_allocation_category_id or '' }}">{{ account.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="field span-4">Allocation (optional)
+                    <select name="liability_repayment_allocation_category_id" data-allocation-picker>
+                        <option value="">— none —</option>
+                        {% for category in allocation_categories %}
+                        <option value="{{ category.id }}">{{ category.label }}</option>
                         {% endfor %}
                     </select>
                 </label>
@@ -324,13 +339,19 @@
         <div class="field"><label>To account</label><select name="batch_transfer_destination_account_id" required
                 data-transfer-destination>
                 <option value="">Choose destination</option>{% for account in accounts %}<option
-                    value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
+                    value="{{ account.id }}"
+                    data-suggested-allocation="{{ account.suggested_allocation_category_id or '' }}">{{ account.name }}</option>{% endfor %}
             </select></div>
         <div class="field"><label>Amount</label><input name="batch_transfer_amount" type="number" min="1" step="1"
                 required data-batch-amount inputmode="numeric" placeholder="0"></div>
         <div class="field"><label>Description</label><input name="batch_transfer_description" maxlength="500"
                 placeholder="Optional detail"></div>
-        <button class="icon-button" type="button" data-remove-row aria-label="Remove Transfer row">×</button>
+        <div class="field"><label>Allocation (optional)</label><select
+                            name="batch_transfer_allocation_category_id" data-allocation-picker>
+                            <option value="">— none —</option>{% for category in allocation_categories %}<option
+                                value="{{ category.id }}">{{ category.label }}</option>{% endfor %}
+                        </select></div>
+                    <button class="icon-button" type="button" data-remove-row aria-label="Remove Transfer row">×</button>
         <section class="savings-transfer-context hidden" data-savings-transfer-context>
             <strong>Savings Plan Context</strong>
             <span>Goal: <b data-savings-goal-name></b></span>
