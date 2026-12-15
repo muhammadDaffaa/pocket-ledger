@@ -56,7 +56,7 @@ describe('monthly assets vs liabilities', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Monthly \(6 months\)/ }))
     expect(await screen.findByRole('tab', { name: 'Assets vs Liabilities' }))
       .toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText(/liabilities are/)).toBeInTheDocument()
+    expect(screen.getAllByText(/debt-to-asset/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/debt-to-asset 48%/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Net worth/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('tab', { name: 'Cash flow' }))
@@ -73,7 +73,7 @@ describe('monthly assets vs liabilities', () => {
       debt_to_asset_ratio: null, net_worth_change: 0,
     })))
     fireEvent.click(await screen.findByRole('button', { name: /Monthly \(6 months\)/ }))
-    expect(await screen.findByText(/No income, expense, assets, or liabilities recorded yet/))
+    expect(await screen.findByText(/No data yet/))
       .toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Assets versus liabilities/ }))
       .not.toBeInTheDocument()

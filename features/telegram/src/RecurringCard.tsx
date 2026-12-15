@@ -319,7 +319,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           {(selectedDay.transactions?.length ?? 0) === 0
             && selectedDay.items.length === 0 && (
             <p className="tma-muted tma-hint">
-              📭 No transactions or scheduled obligations on this date.
+              📭 Nothing on this date.
             </p>
           )}
           {(selectedDay.transactions ?? []).map((tx) => (
@@ -338,7 +338,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           {selectedDay.items.map((item) => (
             <div className="tma-grid-row" key={`due-${item.id}`}>
               <span className="tma-name">🔁 {item.name}
-                <small className="tma-muted"> · scheduled obligation
+                <small className="tma-muted"> · scheduled
                 </small></span>
               <strong className="tma-amt tma-neg">
                 -{idr(item.amount)}</strong>
@@ -348,12 +348,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       )}
 
       {recurring.items.length === 0 ? (
-        <p className="tma-muted tma-hint">
-          📭 No recurring obligations yet. Use “Add recurring obligation”
-          below to record bills and subscriptions (PLN, internet, pulsa,
-          installments) with their due day — the calendar then shows what
-          is still due.
-        </p>
+        <p className="tma-muted tma-hint">📭 No recurring obligations yet.</p>
       ) : (<>
         <div className="tma-recurring-subhead">
           <span>{isCurrentWindow ? 'Remaining' : 'Scheduled'} {viewLabel}</span>
@@ -399,11 +394,11 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           <label>Name
             <input value={name} onChange={(e) => setName(e.target.value)}
               placeholder="PLN / Internet / Pulsa" maxLength={100} /></label>
-          <label>Amount per month (Rp)
+          <label>Monthly amount (Rp)
             <input inputMode="numeric" value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
               placeholder="500000" /></label>
-          <label>Due day of month (1-31)
+          <label>Due day (1-31)
             <input inputMode="numeric" value={dueDay}
               onChange={(e) => setDueDay(
                 e.target.value.replace(/\D/g, '').slice(0, 2))}

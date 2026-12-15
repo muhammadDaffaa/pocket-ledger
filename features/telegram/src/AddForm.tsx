@@ -238,7 +238,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idr(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
-      <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account (asset)' : 'Account'}
+      <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
         </select></label>
@@ -248,7 +248,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : type === 'LIABILITY_REPAYMENT' ? (
-        <label>Liability to repay
+        <label>Liability
           <select value={liability} onChange={(e) => setLiability(Number(e.target.value))}>
             {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
@@ -260,8 +260,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       )}
       <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
-        onChange={(e) => setDate(e.target.value)} />
-        <small className="tma-muted">Up to 2 months back; lands in the budget period matching the date.</small></label>
+        onChange={(e) => setDate(e.target.value)} /></label>
       {type === 'EXPENSE' && periods.length > 0 && (
         <label>Budget Period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
@@ -270,8 +269,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             ))}
           </select>
           <small className="tma-muted">{periodManual
-            ? 'Picked manually — the date must fall inside this period.'
-            : 'Auto-follows the date; you can override it manually.'}</small>
+            ? 'Date must be in this period.'
+            : 'Auto from date.'}</small>
         </label>
       )}
       <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="beli kopi" /></label>
@@ -340,7 +339,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           {impact.perLiability.size > 0 && netWorth !== undefined && (
             <div className="tma-row">
               <span>🧭 Net worth</span>
-              <span>{idr(netWorth)} → <strong>{idr(netWorth)}</strong> (unchanged — assets & debt drop together)</span>
+              <span>{idr(netWorth)} → <strong>{idr(netWorth)}</strong> (unchanged)</span>
             </div>
           )}
           {[...impact.perBudget.entries()].map(([parentId, add]) => {
@@ -364,7 +363,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             )
           })}
           {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
-            <p className="tma-muted">📊 Expenses in other periods don't count toward the active budget in this preview.</p>
+            <p className="tma-muted">📊 Other periods excluded.</p>
           )}
           {balanceAfter < 0 && <p className="tma-warn">⚠️ Total balance goes negative — sure?</p>}
         </div>
