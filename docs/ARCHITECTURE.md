@@ -255,8 +255,9 @@ erDiagram
     categories ||--o{ transaction_items : "classifies"
     categories ||--o{ budget_category_limits : "ceiling"
     categories ||--o{ budget_child_allocations : "allocation"
-    categories ||--o{ category_account_links : "allocation fills from"
-    accounts ||--o{ category_account_links : "linked to"
+    categories ||--o{ category_account_links : "default suggestion for"
+    accounts ||--o{ category_account_links : "suggests allocation"
+    categories ||--o{ transactions : "allocation intent tag"
     budget_configs ||--o{ budget_periods : "generates"
     budget_periods ||--o{ budget_category_limits : "has"
     budget_periods ||--o{ budget_child_allocations : "has"
@@ -289,8 +290,8 @@ erDiagram
     }
     category_account_links {
         int id PK
-        int category_id FK "ALLOCATION category"
-        int account_id FK "saving asset or liability"
+        int category_id FK "ALLOCATION category, default suggestion only"
+        int account_id FK "destination account that pre-selects it"
     }
     budget_configs {
         int id PK
@@ -335,6 +336,8 @@ erDiagram
         string counterparty
         string description
         int budget_period_id FK "nullable"
+        int allocation_category_id FK "nullable, ALLOCATION intent tag"
+        int allocation_amount "nullable, signed snapshot"
     }
     transaction_items {
         int id PK
@@ -388,6 +391,29 @@ erDiagram
 
 Schema changes go through Alembic (`migrations/versions/`); the app
 never auto-creates tables in production.
+
+## 🟣 Allocation intent tags
+
+Allocation categories budget money movement that is not spending
+(saving, car installment principal). Intent is chosen at
+transaction time: a transfer or liability payment may carry one
+optional ALLOCATION category tag
+(`transactions.allocation_category_id`) with a signed amount
+snapshotted at save time (`allocation_amount`). The period actual
+is the sum of tagged movements in that window — the destination
+account is irrelevant, untagged movements fill nothing, and a
+subcategory tag rolls up to its parent. A tagged withdrawal out
+of an account whose default suggestion is the chosen category
+counts negative (un-fills); liability disbursement, expense, and
+income can never be tagged, so allocation stays out of expense
+reports and net worth is unchanged by the movement itself.
+
+`category_account_links` is only a default-suggestion mapping:
+when the destination account has a suggestion, the form
+pre-selects that category and the user can change or clear it
+before saving. Changing a suggestion never rewrites tagged
+actuals, and existing movements are never backfilled with
+invented tags.
 
 ## 📡 Mini App API catalog
 
