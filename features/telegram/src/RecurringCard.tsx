@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   createRecurringObligation, deleteRecurringObligation, getFormData,
-  type RecurringCalendar,
+  getRecurringCalendar, type RecurringCalendar,
 } from './api'
 import { useToast } from './toast'
 
@@ -19,6 +19,15 @@ const fmtDay = (iso: string) => {
     : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** YYYY-MM shifted by n months. */
+export const shiftMonth = (ym: string, n: number) => {
+  const [y, m] = ym.split('-').map(Number)
+  const abs = y * 12 + m - 1 + n
+  return `${Math.floor(abs / 12)}-${String(abs % 12 + 1).padStart(2, '0')}`
+}
+const monthLabel = (ym: string) =>
+  new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB',
+    { month: 'long', year: 'numeric' })
 
 /** Recurring obligations calendar over the budget period (25th-24th),
  *  inspired by the reference UI Alex shared 15 Dec 2026: remaining
@@ -49,9 +58,54 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     } catch { /* private mode */ }
     return !v
   })
-  const recurring = payload.views?.[view] ?? payload
-  const viewLabel = view === 'calendar' ? 'this month' : 'this period'
+  // Selectable months (Alex 15 Dec 2026): calendar view navigates by
+  // month (chevrons + chronological picker), payday view by period
+  // offset. Non-current windows are fetched read-only from the API;
+  // the summary payload covers the current window with no fetch.
+  const currentMonth = (payload.views?.calendar ?? payload)
+    .period_start.slice(0, 7)
+  const [calMonth, setCalMonth] = useState(currentMonth)
+  const [paydayOffset, setPaydayOffset] = useState(0)
+  const [navData, setNavData] = useState<
+    Partial<Record<'calendar' | 'payday', RecurringCalendar>>>({})
+  const [navBusy, setNavBusy] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const toastRef = useRef<ReturnType<typeof useToast> | null>(null)
+  const isCurrentWindow = view === 'calendar'
+    ? calMonth === currentMonth : paydayOffset === 0
+  const recurring = isCurrentWindow
+    ? (payload.views?.[view] ?? payload)
+    : (navData[view] ?? payload.views?.[view] ?? payload)
+  const viewLabel = isCurrentWindow
+    ? (view === 'calendar' ? 'this month' : 'this period')
+    : view === 'calendar' ? `in ${monthLabel(calMonth)}`
+    : 'in selected period'
+  const monthOptions = Array.from({ length: 25 }, (_, i) =>
+    shiftMonth(currentMonth, i - 12))
+
+  useEffect(() => {
+    if (isCurrentWindow) return
+    let cancelled = false
+    setNavBusy(true)
+    getRecurringCalendar(initData, view,
+      view === 'calendar' ? calMonth : undefined,
+      view === 'payday' ? paydayOffset : 0)
+      .then((data) => {
+        if (!cancelled) setNavData((d) => ({ ...d, [view]: data }))
+      })
+      .catch((e) => {
+        if (!cancelled) toastRef.current?.error(
+          `Failed to load ${view === 'calendar'
+            ? monthLabel(calMonth) : 'selected period'}: ` +
+          `${e instanceof Error ? e.message : 'unknown error'}. ` +
+          'Showing the previous window instead.')
+      })
+      .finally(() => { if (!cancelled) setNavBusy(false) })
+    return () => { cancelled = true }
+  }, [view, calMonth, paydayOffset, isCurrentWindow, initData,
+      refreshKey])
   const toast = useToast()
+  toastRef.current = toast
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
@@ -98,6 +152,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         `due every day ${day} saved. It now shows on the calendar.`)
       setName(''); setAmount(''); setDueDay(''); setCategoryId('')
       setShowForm(false)
+      setRefreshKey((k) => k + 1)
       onDone()
     } catch (e) {
       toast.error(`Failed to save recurring obligation ${name.trim()}: ` +
@@ -113,6 +168,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     try {
       await deleteRecurringObligation(initData, id)
       toast.success(`Recurring obligation ${label} deleted.`)
+      setRefreshKey((k) => k + 1)
       onDone()
     } catch (e) {
       toast.error(`Failed to delete recurring obligation ${label}: ` +
@@ -148,6 +204,53 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         <button type="button" aria-pressed={view === 'payday'}
           className={view === 'payday' ? 'active' : ''}
           onClick={() => { setView('payday'); setSelectedDate(null) }}>Payday period</button>
+      </div>
+
+      <div className="tma-recurring-nav">
+        <button type="button" aria-label={view === 'calendar'
+            ? 'Previous month' : 'Previous period'}
+          disabled={navBusy}
+          onClick={() => {
+            setSelectedDate(null)
+            if (view === 'calendar') {
+              setCalMonth((m) => shiftMonth(m, -1))
+            } else setPaydayOffset((o) => Math.max(-24, o - 1))
+          }}>‹</button>
+        {view === 'calendar' ? (
+          <select aria-label="Select calendar month" value={calMonth}
+            disabled={navBusy}
+            onChange={(e) => {
+              setSelectedDate(null); setCalMonth(e.target.value)
+            }}>
+            {monthOptions.map((ym) => (
+              <option key={ym} value={ym}>{monthLabel(ym)}</option>
+            ))}
+          </select>
+        ) : (
+          <span className="tma-recurring-nav-label">
+            {paydayOffset === 0 ? 'Current period'
+              : paydayOffset > 0 ? `+${paydayOffset} period(s) ahead`
+              : `${paydayOffset} period(s) back`}
+          </span>
+        )}
+        <button type="button" aria-label={view === 'calendar'
+            ? 'Next month' : 'Next period'}
+          disabled={navBusy}
+          onClick={() => {
+            setSelectedDate(null)
+            if (view === 'calendar') {
+              setCalMonth((m) => shiftMonth(m, 1))
+            } else setPaydayOffset((o) => Math.min(24, o + 1))
+          }}>›</button>
+        {!isCurrentWindow && (
+          <button type="button" className="tma-recurring-nav-reset"
+            disabled={navBusy}
+            onClick={() => {
+              setSelectedDate(null)
+              setCalMonth(currentMonth); setPaydayOffset(0)
+            }}>Today</button>
+        )}
+        {navBusy && <span className="tma-muted tma-hint">Loading…</span>}
       </div>
 
       <div className="tma-recurring-totals">
@@ -253,7 +356,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         </p>
       ) : (<>
         <div className="tma-recurring-subhead">
-          <span>Remaining {viewLabel}</span>
+          <span>{isCurrentWindow ? 'Remaining' : 'Scheduled'} {viewLabel}</span>
           <span className="tma-muted">
             {recurring.remaining_count} schedule{recurring.remaining_count === 1 ? '' : 's'}
           </span>

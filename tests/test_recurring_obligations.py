@@ -153,3 +153,51 @@ def test_calendar_includes_actual_transactions(session_factory, ledger):
     assert list(by_date) == ["2026-12-20"]
     assert by_date["2026-12-20"][0]["description"] == "Salary"
     assert by_date["2026-12-20"][0]["tx_type"] == "INCOME"
+
+
+def test_recurring_calendar_endpoint_month_selection(
+        session_factory, ledger, monkeypatch):
+    # Alex 15 Dec 2026: selectable calendar months + payday offsets.
+    monkeypatch.setattr(miniapp, "_authorize", lambda _d: {"id": 1})
+    create_recurring_obligation(
+        name="PLN", amount=500_000, due_day=20, category_id=None,
+        session_factory=session_factory)
+    jan = miniapp.miniapp_recurring_calendar(
+        view="calendar", month="2027-01", offset=0,
+        x_telegram_init_data="x", session_factory=session_factory)
+    assert jan["view"] == "calendar" and jan["month"] == "2027-01"
+    assert jan["period_start"] == "2027-01-01"
+    assert jan["period_end"] == "2027-01-31"
+    assert len(jan["days"]) == 31
+    assert jan["total_period"] == 500_000
+    assert jan["is_current"] is False
+    due = {d["date"]: d["total"] for d in jan["days"] if d["total"]}
+    assert due == {"2027-01-20": 500_000}
+    # Offset shifts from the given month.
+    feb = miniapp.miniapp_recurring_calendar(
+        view="calendar", month="2027-01", offset=1,
+        x_telegram_init_data="x", session_factory=session_factory)
+    assert feb["period_start"] == "2027-02-01"
+    assert feb["period_end"] == "2027-02-28"
+    # Payday offset moves one 25th-24th cycle ahead of the current one
+    # (anchor falls back to 25 with no payday config in the fixture).
+    nxt = miniapp.miniapp_recurring_calendar(
+        view="payday", month="", offset=1,
+        x_telegram_init_data="x", session_factory=session_factory)
+    cur = miniapp.miniapp_recurring_calendar(
+        view="payday", month="", offset=0,
+        x_telegram_init_data="x", session_factory=session_factory)
+    assert cur["is_current"] is True and nxt["is_current"] is False
+    assert nxt["period_start"] > cur["period_end"]
+    # Validation.
+    for kwargs in ({"view": "weekly"}, {"view": "calendar",
+                    "month": "2027-13"}, {"view": "calendar",
+                    "month": "Jan 2027"}, {"view": "calendar",
+                    "month": "1999-01"}, {"view": "payday",
+                    "month": "2027-01"}, {"view": "calendar",
+                    "offset": 25}):
+        with pytest.raises(HTTPException) as exc:
+            miniapp.miniapp_recurring_calendar(
+                x_telegram_init_data="x",
+                session_factory=session_factory, **kwargs)
+        assert exc.value.status_code == 422

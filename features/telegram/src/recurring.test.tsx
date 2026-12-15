@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import RecurringCard, { compactIdr } from './RecurringCard'
+import RecurringCard, { compactIdr, shiftMonth } from './RecurringCard'
 import { ToastProvider } from './toast'
 import type { RecurringCalendar } from './api'
 
@@ -76,7 +76,8 @@ describe('RecurringCard', () => {
     fireEvent.click(screen.getByRole(
       'button', { name: /Show calendar/ }))
     // Calendar month is the default view (Alex UAT 15 Dec 2026).
-    expect(screen.getByText('December 2026')).toBeInTheDocument()
+    expect(screen.getAllByText('December 2026').length)
+      .toBeGreaterThan(1)
     expect(screen.getByText('-Rp560.000')).toBeInTheDocument()
     expect(screen.getByText('still due this month')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Payday period' }))
@@ -143,5 +144,57 @@ describe('RecurringCard', () => {
     const post = fetchMock.mock.calls.find(
       ([url]) => String(url).includes('recurring-obligations'))
     expect(post).toBeTruthy()
+  })
+
+  it('month navigation fetches the selected month window', async () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect(shiftMonth('2027-01', -1)).toBe('2026-12')
+    const jan: RecurringCalendar = {
+      ...calendarMonth, period_start: '2027-01-01',
+      period_end: '2027-01-31', total_period: 500_000,
+      total_remaining: 500_000, remaining_count: 1,
+      days: Array.from({ length: 31 }, (_, i) => ({
+        date: `2027-01-${String(i + 1).padStart(2, '0')}`, day: i + 1,
+        is_today: false, is_past: false,
+        total: i === 19 ? 500_000 : 0, transactions: [],
+        items: i === 19 ? [{ id: 1, name: 'PLN', amount: 500_000 }] : [],
+      })),
+      remaining_items: [{
+        id: 1, name: 'PLN', amount: 500_000, due_day: 20,
+        category_id: null, category_name: null,
+        occurrences: [{ date: '2027-01-20', status: 'upcoming' as const }],
+        next_due: '2027-01-20',
+      }],
+    }
+    const fetchMock = vi.fn(async (url: string) => new Response(
+      JSON.stringify(jan),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ToastProvider>
+      <RecurringCard recurring={payload} initData="x" onDone={noop}
+        onAddTransaction={noop} />
+    </ToastProvider>)
+    // Chronological picker defaults to the current month.
+    const picker = screen.getByLabelText('Select calendar month')
+    expect((picker as HTMLSelectElement).value).toBe('2026-12')
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(String(fetchMock.mock.calls[0][0]))
+      .toContain('recurring-calendar?view=calendar')
+    expect(String(fetchMock.mock.calls[0][0]))
+      .toContain('month=2027-01')
+    await waitFor(() => expect(
+      screen.getAllByText('January 2027').length).toBeGreaterThan(1))
+    expect(screen.getByText(/still due in January 2027/))
+      .toBeInTheDocument()
+    const expandBtn = screen.queryByRole(
+      'button', { name: /Show calendar/ })
+    if (expandBtn) fireEvent.click(expandBtn)
+    expect(screen.getByLabelText(/20 Jan: PLN/)).toBeInTheDocument()
+    // Today resets to the current month without another fetch need.
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    await waitFor(() => expect(
+      screen.getAllByText('December 2026').length).toBeGreaterThan(1))
+    expect(screen.getByText('still due this month')).toBeInTheDocument()
   })
 })

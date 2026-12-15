@@ -540,6 +540,26 @@ button:disabled { opacity: .7; }
   background: var(--card); color: var(--forest, #174e43);
   outline: 1px solid var(--border);
 }
+.tma-recurring-nav {
+  display: flex; align-items: center; gap: 6px; margin-top: .6rem;
+}
+.tma-recurring-nav > button {
+  border: 1px solid var(--border); background: var(--card);
+  color: var(--forest, #174e43); border-radius: 999px;
+  min-width: 2.2rem; padding: .35rem .6rem; font-weight: 800;
+  font-size: 1rem; cursor: pointer;
+}
+.tma-recurring-nav select {
+  flex: 1; min-width: 0; border: 1px solid var(--border);
+  background: var(--card); color: inherit; border-radius: 999px;
+  padding: .45rem .7rem; font-weight: 800; font-size: .875rem;
+}
+.tma-recurring-nav-label {
+  flex: 1; text-align: center; font-weight: 800; font-size: .875rem;
+}
+.tma-recurring-nav .tma-recurring-nav-reset {
+  font-size: .8125rem; color: var(--forest, #174e43);
+}
 .tma-recurring-add-obligation {
   display: block; margin: .6rem auto 0; border: 0; background: none;
   color: var(--forest, #174e43); font-weight: 800;

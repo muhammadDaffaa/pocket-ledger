@@ -229,6 +229,68 @@ def miniapp_summary(
     }
 
 
+@router.get("/recurring-calendar")
+def miniapp_recurring_calendar(
+    view: str = "calendar",
+    month: str = "",
+    offset: int = 0,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """One recurring-obligations calendar window (Alex 15 Dec 2026:
+    selectable calendar months). Read-only; same initData auth as
+    summary. view=calendar&month=YYYY-MM picks a calendar month;
+    view=payday&offset=N shifts the payday period by N cycles."""
+    _authorize(x_telegram_init_data)
+    if view not in ("calendar", "payday"):
+        raise HTTPException(422, "view must be calendar or payday")
+    if not -24 <= offset <= 24:
+        raise HTTPException(422, "offset must be between -24 and 24")
+    today = date.today()
+    from app.services.recurring import recurring_calendar as _recurring
+    if view == "calendar":
+        if month:
+            parts = month.split("-")
+            if (len(parts) != 2 or len(parts[0]) != 4
+                    or len(parts[1]) != 2
+                    or not parts[0].isdigit() or not parts[1].isdigit()
+                    or not 2000 <= int(parts[0]) <= 2100
+                    or not 1 <= int(parts[1]) <= 12):
+                raise HTTPException(422, "month must be YYYY-MM")
+            base = int(parts[0]) * 12 + int(parts[1]) - 1
+        else:
+            base = today.year * 12 + today.month - 1
+        absolute = base + offset
+        year, mon = absolute // 12, absolute % 12 + 1
+        start = date(year, mon, 1)
+        end = date(year, mon, monthrange(year, mon)[1])
+        selected = f"{year:04d}-{mon:02d}"
+    else:
+        if month:
+            raise HTTPException(422, "month only applies to calendar view")
+        from app.models.domain import BudgetConfig as _BC
+        from app.services.budgets import budget_period_dates as _bp_dates
+        from app.models.domain import BudgetCycleType as _BCT
+        with session_factory() as _db:
+            _cfg = _db.get(_BC, 1)
+        anchor = (_cfg.payday_anchor if _cfg is not None
+                  and _cfg.cycle_type is _BCT.PAYDAY
+                  and _cfg.payday_anchor else 25)
+        absolute = today.year * 12 + today.month - 1 + offset
+        year, mon = absolute // 12, absolute % 12 + 1
+        reference = date(year, mon,
+                         min(today.day, monthrange(year, mon)[1]))
+        start, end = _bp_dates(cycle_type=_BCT.PAYDAY,
+                               payday_anchor=anchor,
+                               reference_date=reference)
+        selected = f"{start.year:04d}-{start.month:02d}"
+    payload = _recurring(period_start=start, period_end=end, today=today,
+                         session_factory=session_factory)
+    return {**payload, "view": view, "month": selected,
+            "offset": offset,
+            "is_current": start <= today <= end}
+
+
 def _enrich_budget_children(budget: dict, period_id: int, session_factory) -> None:
     """Attach subcategory rows (allocation + actual) to each budget parent."""
     from sqlalchemy import func, select
