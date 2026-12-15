@@ -4,6 +4,7 @@ import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, perio
 import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
+import RecurringCard from './RecurringCard'
 import { useToast } from './toast'
 
 const idr = (n: number) =>
@@ -30,8 +31,8 @@ const errText = (e: unknown, fallback: string) =>
 type Tab = 'home' | 'transactions' | 'budget' | 'settings'
 const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: 'home', icon: '🏠', label: 'Home' },
-  { id: 'transactions', icon: '➕', label: 'Transactions' },
   { id: 'budget', icon: '📊', label: 'Budget' },
+  { id: 'transactions', icon: '🧾', label: 'Transactions' },
   { id: 'settings', icon: '⚙️', label: 'Settings' },
 ]
 
@@ -517,6 +518,11 @@ export default function App() {
                     .filter((a) => a.reserved)
                     .reduce((sum, a) => sum + a.balance_as_of, 0))} not counted in available</p>)}
               </div>
+
+              {data.recurring && (
+                <RecurringCard recurring={data.recurring}
+                  initData={initData} onDone={() => load(initData)} />
+              )}
 
               <Collapsible title="🏦 My Accounts" open={openCards.accounts}
                 onToggle={() => toggleCard('accounts')}
@@ -1007,7 +1013,21 @@ export default function App() {
       </section>
 
       <nav className="tma-tabbar" aria-label="Main">
-        {TABS.map((t) => (
+        {TABS.slice(0, 2).map((t) => (
+          <button key={t.id} className={tab === t.id ? 'on' : ''}
+            aria-current={tab === t.id ? 'page' : undefined}
+            onClick={() => setTab(t.id)}>
+            <span className="tma-tab-icon">{t.icon}</span>
+            <span>{t.label}</span>
+          </button>
+        ))}
+        <button type="button" className="tma-tab-add"
+          aria-label="Add transaction"
+          onClick={() => { setEdit(null); setTab('transactions') }}>
+          <span className="tma-tab-add-plus" aria-hidden="true">＋</span>
+          <span>Add</span>
+        </button>
+        {TABS.slice(2).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''}
             aria-current={tab === t.id ? 'page' : undefined}
             onClick={() => setTab(t.id)}>
