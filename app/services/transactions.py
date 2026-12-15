@@ -32,6 +32,29 @@ class TransactionValidationError(ValueError):
     pass
 
 
+def _resolve_allocation_tag(db, *, allocation_category_id,
+                            source_account_id, destination_account_id,
+                            amount):
+    """Validate an allocation intent tag (see
+    app.services.allocation for the sign rule) and return
+    (category_id, signed_amount); (None, None) when untagged."""
+    from app.services.allocation import (
+        AllocationTagError,
+        resolve_allocation_tag,
+    )
+
+    try:
+        return resolve_allocation_tag(
+            db,
+            allocation_category_id=allocation_category_id,
+            source_account_id=source_account_id,
+            destination_account_id=destination_account_id,
+            amount=amount,
+        )
+    except AllocationTagError as exc:
+        raise TransactionValidationError(str(exc)) from exc
+
+
 class TransactionEditConflictError(TransactionValidationError):
     pass
 
@@ -165,6 +188,7 @@ class TransferEntryInput:
     destination_account_id: int
     amount: int
     description: str | None = None
+    allocation_category_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -183,6 +207,7 @@ class BatchOperation:
     description: str | None = None
     asset_account_id: int | None = None
     liability_account_id: int | None = None
+    allocation_category_id: int | None = None
 
 
 def _record_audit_event(
@@ -594,6 +619,7 @@ def _create_transfer_impl(
     destination_account_id: int,
     amount: int,
     description: str | None = None,
+    allocation_category_id: int | None = None,
     idempotency_key: str | None = None,
     payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -610,12 +636,21 @@ def _create_transfer_impl(
         destination = accounts[destination_account_id]
         if source.kind is not AccountKind.ASSET:
             raise TransactionValidationError("Transfer source must be an asset account")
+        tag_category_id, tag_amount = _resolve_allocation_tag(
+            db,
+            allocation_category_id=allocation_category_id,
+            source_account_id=source_account_id,
+            destination_account_id=destination_account_id,
+            amount=amount,
+        )
 
         transaction = Transaction(
             tx_type=TransactionType.TRANSFER,
             tx_date=tx_date,
             budget_period_id=None,
             description=description,
+            allocation_category_id=tag_category_id,
+            allocation_amount=tag_amount,
         )
         db.add(transaction)
         db.flush()
@@ -688,8 +723,13 @@ def create_liability_disbursement(
     destination_asset_account_id: int,
     amount: int,
     description: str | None = None,
+    allocation_category_id: int | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
+    if allocation_category_id is not None:
+        raise TransactionValidationError(
+            "Liability disbursement cannot carry an allocation tag"
+        )
     if amount <= 0:
         raise TransactionValidationError("Disbursement amount must be positive")
     if liability_account_id == destination_asset_account_id:
@@ -747,6 +787,7 @@ def _create_liability_repayment_impl(
     liability_account_id: int,
     amount: int,
     description: str | None = None,
+    allocation_category_id: int | None = None,
     idempotency_key: str | None = None,
     payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -784,12 +825,21 @@ def _create_liability_repayment_impl(
             raise TransactionValidationError(
                 "Repayment amount cannot exceed current liability outstanding"
             )
+        tag_category_id, tag_amount = _resolve_allocation_tag(
+            db,
+            allocation_category_id=allocation_category_id,
+            source_account_id=asset_account_id,
+            destination_account_id=liability_account_id,
+            amount=amount,
+        )
 
         transaction = Transaction(
             tx_type=TransactionType.TRANSFER,
             tx_date=tx_date,
             budget_period_id=None,
             description=description,
+            allocation_category_id=tag_category_id,
+            allocation_amount=tag_amount,
         )
         db.add(transaction)
         db.flush()
@@ -810,7 +860,12 @@ def _create_liability_repayment_impl(
             ]
         )
         transaction_id = transaction.id
-        _record_audit_event(db, operation="LIABILITY_REPAYMENT_CREATED", transaction_id=transaction_id)
+        _record_audit_event(
+            db, operation="LIABILITY_REPAYMENT_CREATED",
+            transaction_id=transaction_id,
+            payload={"allocation_category_id": tag_category_id,
+                     "allocation_amount": tag_amount},
+        )
         if _idem_record is not None:
             _idem_record.transaction_id = transaction_id
     return transaction_id
@@ -897,14 +952,26 @@ def create_transfer_batch(
         )
         if any(accounts[entry.source_account_id].kind is not AccountKind.ASSET for entry in entries):
             raise TransactionValidationError("Transfer source must be an asset account")
+        tags = [
+            _resolve_allocation_tag(
+                db,
+                allocation_category_id=entry.allocation_category_id,
+                source_account_id=entry.source_account_id,
+                destination_account_id=entry.destination_account_id,
+                amount=entry.amount,
+            )
+            for entry in entries
+        ]
 
         transaction_ids = []
-        for entry in entries:
+        for entry, (tag_category_id, tag_amount) in zip(entries, tags):
             transaction = Transaction(
                 tx_type=TransactionType.TRANSFER,
                 tx_date=tx_date,
                 budget_period_id=None,
                 description=entry.description,
+                allocation_category_id=tag_category_id,
+                allocation_amount=tag_amount,
             )
             db.add(transaction)
             db.flush()
@@ -1046,6 +1113,14 @@ def create_transaction_batch(
         prepared = []
         for operation in operations:
             kind = operation.operation_type.upper()
+            if (
+                operation.allocation_category_id is not None
+                and kind not in ("TRANSFER", "LIABILITY_REPAYMENT")
+            ):
+                raise TransactionValidationError(
+                    "Only transfers and liability repayments can "
+                    "carry an allocation tag"
+                )
             if kind == "EXPENSE":
                 if operation.budget_period_id is None:
                     raise TransactionValidationError("Expense batch operation requires a budget period")
@@ -1165,11 +1240,22 @@ def create_transaction_batch(
                     balance_delta=operation.received_amount,
                 ))
             elif kind == "TRANSFER":
+                tag_category_id, tag_amount = _resolve_allocation_tag(
+                    db,
+                    allocation_category_id=operation.allocation_category_id,
+                    source_account_id=operation.source_account_id,
+                    destination_account_id=(
+                        operation.destination_transfer_account_id
+                    ),
+                    amount=operation.amount,
+                )
                 transaction = Transaction(
                     tx_type=TransactionType.TRANSFER,
                     tx_date=operation.tx_date,
                     budget_period_id=None,
                     description=operation.description,
+                    allocation_category_id=tag_category_id,
+                    allocation_amount=tag_amount,
                 )
                 db.add(transaction)
                 db.flush()
@@ -1191,11 +1277,20 @@ def create_transaction_batch(
                     ),
                 ])
             elif kind == "LIABILITY_REPAYMENT":
+                tag_category_id, tag_amount = _resolve_allocation_tag(
+                    db,
+                    allocation_category_id=operation.allocation_category_id,
+                    source_account_id=operation.asset_account_id,
+                    destination_account_id=operation.liability_account_id,
+                    amount=operation.amount,
+                )
                 transaction = Transaction(
                     tx_type=TransactionType.TRANSFER,
                     tx_date=operation.tx_date,
                     budget_period_id=None,
                     description=operation.description,
+                    allocation_category_id=tag_category_id,
+                    allocation_amount=tag_amount,
                 )
                 db.add(transaction)
                 db.flush()
@@ -1233,6 +1328,8 @@ def _transaction_edit_state(transaction: Transaction) -> dict:
         "counterparty": transaction.counterparty,
         "description": transaction.description,
         "budget_period_id": transaction.budget_period_id,
+        "allocation_category_id": transaction.allocation_category_id,
+        "allocation_amount": transaction.allocation_amount,
         "items": sorted(
             [
                 {
@@ -1436,6 +1533,7 @@ def update_transfer_transaction(
     destination_account_id: int,
     amount: int,
     description: str | None = None,
+    allocation_category_id: int | None = None,
     expected_edit_token: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
@@ -1453,10 +1551,19 @@ def update_transfer_transaction(
         destination = accounts[destination_account_id]
         if source.kind is not AccountKind.ASSET:
             raise TransactionValidationError("Transfer source must be an asset account")
+        tag_category_id, tag_amount = _resolve_allocation_tag(
+            db,
+            allocation_category_id=allocation_category_id,
+            source_account_id=source_account_id,
+            destination_account_id=destination_account_id,
+            amount=amount,
+        )
 
         transaction.tx_date = tx_date
         transaction.budget_period_id = None
         transaction.description = description
+        transaction.allocation_category_id = tag_category_id
+        transaction.allocation_amount = tag_amount
         db.execute(delete(TransactionItem).where(TransactionItem.transaction_id == transaction_id))
         db.execute(delete(AccountMovement).where(AccountMovement.transaction_id == transaction_id))
         db.flush()
@@ -1500,6 +1607,7 @@ def update_liability_repayment_transaction(
     liability_account_id: int,
     amount: int,
     description: str | None = None,
+    allocation_category_id: int | None = None,
     expected_edit_token: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
@@ -1529,9 +1637,18 @@ def update_liability_repayment_transaction(
             raise TransactionValidationError(
                 "Repayment amount cannot exceed current liability outstanding"
             )
+        tag_category_id, tag_amount = _resolve_allocation_tag(
+            db,
+            allocation_category_id=allocation_category_id,
+            source_account_id=asset_account_id,
+            destination_account_id=liability_account_id,
+            amount=amount,
+        )
 
         transaction.tx_date = tx_date
         transaction.description = description
+        transaction.allocation_category_id = tag_category_id
+        transaction.allocation_amount = tag_amount
         db.execute(delete(AccountMovement).where(AccountMovement.transaction_id == transaction_id))
         db.flush()
         db.add_all([
@@ -1560,6 +1677,7 @@ def update_liability_disbursement_transaction(
     destination_asset_account_id: int,
     amount: int,
     description: str | None = None,
+    allocation_category_id: int | None = None,
     expected_edit_token: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
@@ -1577,9 +1695,15 @@ def update_liability_disbursement_transaction(
             raise TransactionValidationError("Liability account does not exist or is inactive")
         if destination is None or destination.kind is not AccountKind.ASSET or not destination.active:
             raise TransactionValidationError("Destination Asset does not exist or is inactive")
+        if allocation_category_id is not None:
+            raise TransactionValidationError(
+                "Liability disbursement cannot carry an allocation tag"
+            )
 
         transaction.tx_date = tx_date
         transaction.description = description
+        transaction.allocation_category_id = None
+        transaction.allocation_amount = None
         db.execute(delete(AccountMovement).where(AccountMovement.transaction_id == transaction_id))
         db.flush()
         db.add_all([

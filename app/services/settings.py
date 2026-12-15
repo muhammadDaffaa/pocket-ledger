@@ -19,6 +19,7 @@ from app.models.domain import (
     CategoryType,
     BudgetChildAllocation,
     SavingsGoal,
+    Transaction,
     TransactionItem,
 )
 from app.services.budgets import BudgetValidationError, budget_period_dates
@@ -303,7 +304,13 @@ def update_category(
                     .where(BudgetChildAllocation.child_category_id == category.id)
                     .limit(1)
                 ) is not None
-                if has_items or has_budget_limits or has_child_allocations:
+                has_allocation_tags = db.scalar(
+                    select(Transaction.id)
+                    .where(Transaction.allocation_category_id == category.id)
+                    .limit(1)
+                ) is not None
+                if (has_items or has_budget_limits
+                        or has_child_allocations or has_allocation_tags):
                     raise SettingsValidationError(
                         "Category hierarchy/type cannot change after transaction or budget history exists"
                     )
@@ -322,7 +329,15 @@ def update_category(
                 .limit(1)
             ) is not None:
                 raise SettingsValidationError(
-                    "Category has linked accounts; unlink them before changing its type from Allocation"
+                    "Category has default-suggestion accounts; remove them before changing its type from Allocation"
+                )
+            if tx_type is not CategoryType.ALLOCATION and db.scalar(
+                select(Transaction.id)
+                .where(Transaction.allocation_category_id == category.id)
+                .limit(1)
+            ) is not None:
+                raise SettingsValidationError(
+                    "Category has tagged allocation movements; its type cannot change from Allocation"
                 )
             if parent_category_id is not None:
                 parent = db.get(Category, parent_category_id)
@@ -378,7 +393,12 @@ def delete_category(
             .where(CategoryAccountLink.category_id == category_id)
             .limit(1)
         )
-        if has_transaction_items or has_budget_limits or has_children or has_child_allocations or has_account_links:
+        has_allocation_tags = db.scalar(
+            select(Transaction.id)
+            .where(Transaction.allocation_category_id == category_id)
+            .limit(1)
+        )
+        if has_transaction_items or has_budget_limits or has_children or has_child_allocations or has_account_links or has_allocation_tags:
             raise SettingsValidationError(
                 "Category is referenced; deactivate it instead of deleting it"
             )
