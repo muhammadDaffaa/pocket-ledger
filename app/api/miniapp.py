@@ -197,8 +197,17 @@ def miniapp_summary(
         _win_start = date(today.year, today.month, 1)
         _win_end = date(today.year, today.month,
                         monthrange(today.year, today.month)[1])
-    recurring = _recurring(period_start=_win_start, period_end=_win_end,
+    _payday = _recurring(period_start=_win_start, period_end=_win_end,
+                         today=today, session_factory=session_factory)
+    # Calendar-month view (Alex UAT 15 Dec 2026: default view);
+    # payday view keeps the 25th-24th period window above.
+    _cal_start = date(today.year, today.month, 1)
+    _cal_end = date(today.year, today.month,
+                    monthrange(today.year, today.month)[1])
+    _calendar = _recurring(period_start=_cal_start, period_end=_cal_end,
                            today=today, session_factory=session_factory)
+    recurring = {**_payday,
+                 "views": {"calendar": _calendar, "payday": _payday}}
     return {
         "recurring": recurring,
         "environment": _environment(),
