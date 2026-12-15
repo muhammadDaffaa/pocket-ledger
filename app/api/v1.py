@@ -176,6 +176,11 @@ class CategoryResponse(BaseModel):
     active: bool
     parent_category_id: int | None
     expense_classification: str
+    linked_accounts: list[dict] = []
+
+
+class CategoryLinkRequest(BaseModel):
+    account_id: int
 
 
 class TransactionEditPayload(BaseModel):
@@ -384,6 +389,48 @@ def api_v1_create_category(
         session_factory=session_factory,
     )
     return {"id": category_id}
+
+
+@router.post(
+    "/categories/{category_id}/account-links",
+    tags=["Categories"],
+    status_code=201,
+)
+def api_v1_link_category_account(
+    category_id: int,
+    payload: CategoryLinkRequest,
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    from app.services.allocation import link_category_account
+
+    link_id = link_category_account(
+        category_id, payload.account_id, session_factory=session_factory
+    )
+    return {"id": link_id, "category_id": category_id,
+            "account_id": payload.account_id}
+
+
+@router.delete(
+    "/categories/{category_id}/account-links/{account_id}",
+    tags=["Categories"],
+    status_code=200,
+)
+def api_v1_unlink_category_account(
+    category_id: int,
+    account_id: int,
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    from app.services.allocation import unlink_category_account
+
+    if not unlink_category_account(
+        category_id, account_id, session_factory=session_factory
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="That account is not linked to this category",
+        )
+    return {"unlinked": True, "category_id": category_id,
+            "account_id": account_id}
 
 
 @router.patch("/categories/{category_id}/active", tags=["Categories"], status_code=200)

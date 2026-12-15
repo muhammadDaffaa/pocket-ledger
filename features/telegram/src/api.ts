@@ -38,14 +38,21 @@ export async function miniAppError(
   return new Error(d.detail ?? `${fallback}: ${response.status}`)
 }
 
+export type LinkedAccount = { id: number; name: string; kind: string;
+                              active?: boolean }
+
 export type BudgetHealth = {
   period: { id?: number; start_date: string; end_date: string;
             overall_limit: number; is_current?: boolean }
-  parents: { id: number; name: string; ceiling: number; actual: number;
+  parents: { id: number; name: string; tx_type?: string; ceiling: number;
+             actual: number; expense_actual?: number;
+             allocation_actual?: number;
+             linked_accounts?: LinkedAccount[]
              remaining: number; utilization: number | null
              allocated?: number; unallocated?: number
-             children?: { id: number; name: string; allocated: number;
-                          actual: number }[] }[]
+             children?: { id: number; name: string; tx_type?: string;
+                          allocated: number; actual: number;
+                          linked_accounts?: LinkedAccount[] }[] }[]
 }
 
 export type MiniAppSummary = {
@@ -97,7 +104,7 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
 
 export type FormData = {
   environment?: 'production' | 'test'
-  categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean }[]
+  categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean; linked_accounts?: LinkedAccount[] }[]
   budget_period_id: number | null
   budget_periods?: { id: number; start_date: string; end_date: string; overall_limit: number; is_current: boolean }[]
   writes_enabled: boolean
@@ -179,6 +186,22 @@ export function setBudgetAllocations(initData: string, categoryId: number,
                                      budgetPeriodId?: number | null) {
   return postMiniApp(initData, '/api/miniapp/budget-allocations',
     { category_id: categoryId, allocations, budget_period_id: budgetPeriodId ?? null })
+}
+
+export function linkCategoryAccount(initData: string, categoryId: number,
+                                    accountId: number) {
+  return postMiniApp(initData,
+    `/api/miniapp/categories/${categoryId}/account-links`,
+    { account_id: accountId })
+}
+
+export async function unlinkCategoryAccount(initData: string,
+    categoryId: number, accountId: number): Promise<{ unlinked: boolean }> {
+  const r = await fetch(
+    `/api/miniapp/categories/${categoryId}/account-links/${accountId}`,
+    { method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData } })
+  if (!r.ok) throw await miniAppError(r, 'Unlink account failed')
+  return r.json() as Promise<{ unlinked: boolean }>
 }
 
 export async function deleteCategory(initData: string, id: number):

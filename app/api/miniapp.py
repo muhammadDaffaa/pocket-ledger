@@ -292,43 +292,10 @@ def miniapp_recurring_calendar(
 
 
 def _enrich_budget_children(budget: dict, period_id: int, session_factory) -> None:
-    """Attach subcategory rows (allocation + actual) to each budget parent."""
-    from sqlalchemy import func, select
-
-    from app.models.domain import (
-        BudgetChildAllocation, Category, CategoryType, Transaction,
-        TransactionItem, TransactionType,
-    )
-    with session_factory() as db:
-        allocations = dict(db.execute(
-            select(BudgetChildAllocation.child_category_id,
-                   BudgetChildAllocation.planned_amount)
-            .where(BudgetChildAllocation.budget_period_id == period_id)
-        ).all())
-        actuals = dict(db.execute(
-            select(TransactionItem.category_id,
-                   func.coalesce(func.sum(TransactionItem.amount), 0))
-            .join(Transaction, Transaction.id == TransactionItem.transaction_id)
-            .where(Transaction.tx_type == TransactionType.EXPENSE,
-                   Transaction.budget_period_id == period_id)
-            .group_by(TransactionItem.category_id)
-        ).all())
-        for parent in budget.get("parents", []):
-            children = db.scalars(
-                select(Category).where(
-                    Category.parent_category_id == parent["id"],
-                    Category.tx_type == CategoryType.EXPENSE,
-                    Category.active.is_(True),
-                ).order_by(Category.name, Category.id)
-            ).all()
-            parent["children"] = [
-                {"id": c.id, "name": c.name,
-                 "allocated": allocations.get(c.id, 0),
-                 "actual": int(actuals.get(c.id, 0) or 0)}
-                for c in children
-            ]
-
-
+    """Children now come from get_budget_health (Expense + Allocation
+    subcategories with split actuals and linked accounts); kept as a
+    no-op so summary call sites stay unchanged."""
+    return
 import os
 from typing import Literal
 
@@ -560,7 +527,7 @@ from app.services.settings import (
 
 class MiniAppCategory(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    tx_type: Literal["EXPENSE", "INCOME"]
+    tx_type: Literal["EXPENSE", "INCOME", "ALLOCATION"]
     parent_category_id: int | None = None
 
 
@@ -627,6 +594,52 @@ def miniapp_delete_category(
                 Category.parent_category_id == category_id)).all():
             child.active = False
     return {"deleted": False, "deactivated": True}
+
+
+class MiniAppCategoryLink(BaseModel):
+    account_id: int
+
+
+@router.post("/categories/{category_id}/account-links", status_code=201)
+def miniapp_link_category_account(
+    category_id: int,
+    payload: MiniAppCategoryLink,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Link an Allocation category to a saving/liability account so
+    transfers/repayments fill its budget actual."""
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.allocation import link_category_account
+
+    try:
+        link_id = link_category_account(
+            category_id, payload.account_id,
+            session_factory=session_factory)
+    except SettingsValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": link_id, "category_id": category_id,
+            "account_id": payload.account_id}
+
+
+@router.delete("/categories/{category_id}/account-links/{account_id}")
+def miniapp_unlink_category_account(
+    category_id: int,
+    account_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.allocation import unlink_category_account
+
+    removed = unlink_category_account(
+        category_id, account_id, session_factory=session_factory)
+    if not removed:
+        raise HTTPException(404, "That account is not linked to this category")
+    return {"unlinked": True, "category_id": category_id,
+            "account_id": account_id}
 
 
 @router.post("/accounts", status_code=201)
@@ -708,7 +721,7 @@ def miniapp_set_budget_ceiling(
             select(Category.id).where(
                 Category.parent_category_id == payload.category_id,
                 Category.active.is_(True),
-                Category.tx_type == CategoryType.EXPENSE,
+                Category.tx_type.in_((CategoryType.EXPENSE, CategoryType.ALLOCATION)),
             )
         ).all()
         existing = dict(db.execute(
@@ -757,13 +770,13 @@ def miniapp_set_budget_allocations(
         parent = db.get(Category, payload.category_id)
         if (parent is None or not parent.active
                 or parent.parent_category_id is not None
-                or parent.tx_type != CategoryType.EXPENSE):
-            raise HTTPException(422, "That expense parent category is not valid.")
+                or parent.tx_type not in (CategoryType.EXPENSE, CategoryType.ALLOCATION)):
+            raise HTTPException(422, "That budget parent category is not valid.")
         child_ids = db.scalars(
             select(Category.id).where(
                 Category.parent_category_id == payload.category_id,
                 Category.active.is_(True),
-                Category.tx_type == CategoryType.EXPENSE,
+                Category.tx_type.in_((CategoryType.EXPENSE, CategoryType.ALLOCATION)),
             )
         ).all()
         existing = dict(db.execute(
@@ -844,13 +857,13 @@ def miniapp_set_budget_plan(
         parent = db.get(_Category, payload.category_id)
         if (parent is None or not parent.active
                 or parent.parent_category_id is not None
-                or parent.tx_type != _CategoryType.EXPENSE):
-            raise HTTPException(422, "That expense parent category is not valid.")
+                or parent.tx_type not in (_CategoryType.EXPENSE, _CategoryType.ALLOCATION)):
+            raise HTTPException(422, "That budget parent category is not valid.")
         child_ids = db.scalars(
             select(_Category.id).where(
                 _Category.parent_category_id == payload.category_id,
                 _Category.active.is_(True),
-                _Category.tx_type == _CategoryType.EXPENSE,
+                _Category.tx_type.in_((_CategoryType.EXPENSE, _CategoryType.ALLOCATION)),
             )
         ).all()
         existing = dict(db.execute(

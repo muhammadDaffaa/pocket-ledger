@@ -9,10 +9,14 @@ DEFAULT_CATEGORIES = (
     ("Health", "EXPENSE", "Doctor, Medicine, Vitamin"),
     (
         "Financial Allocation",
-        "EXPENSE",
-        "Finance-related allocation expense only. Transfers to Reserved Assets are not expenses.",
+        "ALLOCATION",
+        "Saving allocation. Transfers into linked saving accounts fill this budget; not an expense.",
     ),
-    ("Future / Sinking Fund", "EXPENSE", "Annual Tax, Vehicle Maintenance"),
+    (
+        "Future / Sinking Fund",
+        "ALLOCATION",
+        "Annual Tax, Vehicle Maintenance. Link a saving account so transfers fill this budget.",
+    ),
     ("Baby Needs", "EXPENSE", "Diapers, Milk, Vaccine"),
     ("Charity", "EXPENSE", "Donation, Infaq, Sodaqoh, Parents"),
 )

@@ -396,8 +396,10 @@ def test_period_history_retains_spending_and_savings_after_deactivation(session_
     assert (category["planned"], category["actual_spent"], category["remaining"]) == (500, 100, 400)
     assert history == {
         "planned_spending": 500,
+        "planned_allocation": 0,
         "planned_saving": 400,
         "total_planned": 900,
+        "actual_allocation": 0,
         "actual_saving": 250,
     }
     assert (current["planned_spending"], current["planned_saving"], current["total_planned"]) == (0, 0, 0)

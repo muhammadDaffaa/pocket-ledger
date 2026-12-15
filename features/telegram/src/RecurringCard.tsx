@@ -126,7 +126,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       try {
         const fd = await getFormData(initData)
         setCategories(fd.categories
-          .filter((c) => c.tx_type === 'EXPENSE' && c.active !== false)
+          .filter((c) => (c.tx_type === 'EXPENSE' || c.tx_type === 'ALLOCATION') && c.active !== false)
           .map((c) => ({ id: c.id, name: c.name })))
       } catch { /* category stays optional */ }
     }

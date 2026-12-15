@@ -29,7 +29,15 @@ from app.services.budgets import (
     budget_period_dates,
     next_budget_period_dates,
 )
+from app.services.allocation import allocation_actuals, linked_accounts_by_category
 from app.services.settings import SettingsValidationError
+
+# Categories that participate in ceilings / budget-vs-actual.
+# Expense actuals come from expense items; Allocation actuals come
+# from transfers into linked saving accounts and repayments of
+# linked liabilities (see app.services.allocation). Allocation is
+# excluded from expense totals everywhere.
+BUDGET_CATEGORY_TYPES = (CategoryType.EXPENSE, CategoryType.ALLOCATION)
 
 MAX_ADVISORY_PROJECTION_CYCLES = 1200
 
@@ -73,18 +81,18 @@ def update_parent_spending_plan(
         if (
             parent is None
             or not parent.active
-            or parent.tx_type is not CategoryType.EXPENSE
+            or parent.tx_type not in BUDGET_CATEGORY_TYPES
             or parent.parent_category_id is not None
         ):
             raise BudgetValidationError(
-                "Budget ceilings require an active root Expense Category"
+                "Budget ceilings require an active root Expense or Allocation Category"
             )
 
         children = db.scalars(
             select(Category).where(
                 Category.parent_category_id == parent_category_id,
                 Category.active.is_(True),
-                Category.tx_type == CategoryType.EXPENSE,
+                Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
             )
         ).all()
         active_child_ids = {child.id for child in children}
@@ -157,16 +165,18 @@ def update_spending_plan(
 
         active_categories = db.scalars(
             select(Category).where(
-                Category.tx_type == CategoryType.EXPENSE,
+                Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
                 Category.active.is_(True),
             )
         ).all()
         active_ids = {category.id for category in active_categories}
         if not set(category_amounts) <= active_ids:
-            raise BudgetValidationError("Spending plans accept active expense categories only")
+            raise BudgetValidationError(
+                "Spending plans accept active Expense or Allocation categories only"
+            )
         if require_complete and set(category_amounts) != active_ids:
             raise BudgetValidationError(
-                "Submit a planned amount for every active Expense category"
+                "Submit a planned amount for every active Expense or Allocation category"
             )
 
         existing_limits = db.scalars(
@@ -224,7 +234,7 @@ def get_budget_health(
 
         roots = db.scalars(
             select(Category).where(
-                Category.tx_type == CategoryType.EXPENSE,
+                Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
                 Category.parent_category_id.is_(None),
                 Category.active.is_(True),
             ).order_by(Category.name, Category.id)
@@ -242,32 +252,50 @@ def get_budget_health(
                 .where(BudgetChildAllocation.budget_period_id == budget_period_id)
             ).all()
         )
+        # Expense actuals per category (items) and Allocation actuals
+        # per category (linked-account transfers/repayments in the
+        # period window). Kept separate so expense totals never
+        # include allocation, while budget progress includes both.
+        expense_actuals = dict(
+            db.execute(
+                select(
+                    TransactionItem.category_id,
+                    func.coalesce(func.sum(TransactionItem.amount), 0),
+                )
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(
+                    Transaction.tx_type == TransactionType.EXPENSE,
+                    Transaction.budget_period_id == budget_period_id,
+                )
+                .group_by(TransactionItem.category_id)
+            ).all()
+        )
+        alloc_actuals = allocation_actuals(
+            db, start_date=period.start_date, end_date=period.end_date
+        )
+        links = linked_accounts_by_category(db)
 
         parents = []
         for parent in roots:
             children = db.scalars(
                 select(Category).where(
-                    Category.tx_type == CategoryType.EXPENSE,
+                    Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
                     Category.parent_category_id == parent.id,
                     Category.active.is_(True),
                 ).order_by(Category.name, Category.id)
             ).all()
-            child_ids = [child.id for child in children]
 
-            actual = db.scalar(
-                select(func.coalesce(func.sum(TransactionItem.amount), 0))
-                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
-                .join(Category, Category.id == TransactionItem.category_id)
-                .where(
-                    Transaction.tx_type == TransactionType.EXPENSE,
-                    Transaction.budget_period_id == budget_period_id,
-                    (
-                        Category.id == parent.id
-                        if not child_ids
-                        else (Category.id == parent.id) | (Category.id.in_(child_ids))
-                    ),
-                )
-            ) or 0
+            expense_actual = int(expense_actuals.get(parent.id, 0) or 0) + sum(
+                int(expense_actuals.get(child.id, 0) or 0)
+                for child in children
+                if child.tx_type is CategoryType.EXPENSE
+            )
+            allocation_actual = alloc_actuals.get(parent.id, 0) + sum(
+                alloc_actuals.get(child.id, 0)
+                for child in children
+                if child.tx_type is CategoryType.ALLOCATION
+            )
+            actual = expense_actual + allocation_actual
 
             allocated = sum(
                 allocations.get(child.id, 0)
@@ -302,16 +330,35 @@ def get_budget_health(
             parents.append({
                 "id": parent.id,
                 "name": parent.name,
+                "tx_type": parent.tx_type.value,
                 "ceiling": ceiling,
                 "ceiling_auto": allocated > 0,
                 "allocated": allocated,
                 "unallocated": unallocated,
                 "actual": actual,
+                "expense_actual": expense_actual,
+                "allocation_actual": allocation_actual,
+                "linked_accounts": links.get(parent.id, []),
                 "remaining": remaining,
                 "utilization": utilization,
                 "width_percent": width_percent,
                 "health_status": health_status,
                 "allocation_status": allocation_status,
+                "children": [
+                    {
+                        "id": child.id,
+                        "name": child.name,
+                        "tx_type": child.tx_type.value,
+                        "allocated": allocations.get(child.id, 0),
+                        "actual": (
+                            alloc_actuals.get(child.id, 0)
+                            if child.tx_type is CategoryType.ALLOCATION
+                            else int(expense_actuals.get(child.id, 0) or 0)
+                        ),
+                        "linked_accounts": links.get(child.id, []),
+                    }
+                    for child in children
+                ],
             })
 
     return {
@@ -332,7 +379,7 @@ def get_spending_plan(
         if period is None:
             raise BudgetValidationError("Budget period does not exist")
         statement = select(Category).where(
-            Category.tx_type == CategoryType.EXPENSE,
+            Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
             Category.parent_category_id.is_(None),
         )
         if not include_inactive_categories:
@@ -363,9 +410,13 @@ def get_spending_plan(
         child_categories = db.scalars(
             select(Category).where(
                 Category.parent_category_id.is_not(None),
-                Category.tx_type == CategoryType.EXPENSE,
+                Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
             ).order_by(Category.parent_category_id, Category.name)
         ).all()
+        alloc_actuals = allocation_actuals(
+            db, start_date=period.start_date, end_date=period.end_date
+        )
+        links = linked_accounts_by_category(db)
         child_allocations = dict(
             db.execute(
                 select(
@@ -399,33 +450,55 @@ def get_spending_plan(
                         child.active
                         or child.id in child_allocations
                         or actual_by_category.get(child.id, 0) != 0
+                        or alloc_actuals.get(child.id, 0) != 0
                     )
                 ]
             else:
                 eligible_children = children_by_parent.get(category.id, [])
             for child in eligible_children:
-                child_actual = actual_by_category.get(child.id, 0)
+                child_actual = (
+                    alloc_actuals.get(child.id, 0)
+                    if child.tx_type is CategoryType.ALLOCATION
+                    else actual_by_category.get(child.id, 0)
+                )
                 child_planned = child_allocations.get(child.id, 0)
                 children.append(
                     {
                         "id": child.id,
                         "name": child.name,
+                        "tx_type": child.tx_type.value,
                         "active": child.active,
                         "planned": child_planned,
                         "actual_spent": child_actual,
                         "remaining": child_planned - child_actual,
+                        "linked_accounts": links.get(child.id, []),
                     }
                 )
-            parent_only_actual = actual_by_category.get(category.id, 0)
-            parent_actual = parent_only_actual + sum(
-                child["actual_spent"] for child in children
-            )
+            if category.tx_type is CategoryType.ALLOCATION:
+                parent_only_actual = alloc_actuals.get(category.id, 0)
+                expense_actual = 0
+                allocation_actual = parent_only_actual + sum(
+                    child["actual_spent"] for child in children
+                    if child["tx_type"] == CategoryType.ALLOCATION.value
+                )
+            else:
+                parent_only_actual = actual_by_category.get(category.id, 0)
+                expense_actual = parent_only_actual + sum(
+                    child["actual_spent"] for child in children
+                    if child["tx_type"] == CategoryType.EXPENSE.value
+                )
+                allocation_actual = sum(
+                    child["actual_spent"] for child in children
+                    if child["tx_type"] == CategoryType.ALLOCATION.value
+                )
+            parent_actual = expense_actual + allocation_actual
             allocated_total = sum(child["planned"] for child in children)
             ceiling = effective_ceiling(
                 amounts_by_category.get(category.id, 0), allocated_total)
             plan_categories.append({
                 "id": category.id,
                 "name": category.name,
+                "tx_type": category.tx_type.value,
                 "active": category.active,
                 "guidance": CATEGORY_GUIDANCE.get(
                     (category.name, category.tx_type.value), ""
@@ -436,16 +509,38 @@ def get_spending_plan(
                 "unallocated": ceiling - allocated_total,
                 "parent_only_actual": parent_only_actual,
                 "actual_spent": parent_actual,
+                "expense_actual": expense_actual,
+                "allocation_actual": allocation_actual,
+                "linked_accounts": links.get(category.id, []),
                 "remaining": ceiling - parent_actual,
                 "children": children,
             })
-        planned_spending = sum(item["planned"] for item in plan_categories)
+        # Planned split: Allocation root ceilings plus Allocation
+        # subcategory plans under Expense roots (e.g. Car Installment
+        # under Transport) are planned allocation, never spending.
+        planned_allocation = sum(
+            item["planned"] for item in plan_categories
+            if item["tx_type"] == CategoryType.ALLOCATION.value
+        ) + sum(
+            child["planned"]
+            for item in plan_categories
+            if item["tx_type"] == CategoryType.EXPENSE.value
+            for child in item["children"]
+            if child["tx_type"] == CategoryType.ALLOCATION.value
+        )
+        planned_spending = sum(
+            item["planned"] for item in plan_categories
+        ) - planned_allocation
         return {
             "period_id": period.id,
             "start_date": period.start_date,
             "end_date": period.end_date,
             "planned_spending": planned_spending,
+            "planned_allocation": planned_allocation,
             "actual_spending": actual_spending,
+            "actual_allocation": sum(
+                item["allocation_actual"] for item in plan_categories
+            ),
             "categories": plan_categories,
         }
 
@@ -472,10 +567,13 @@ def get_planning_summary(
     planned_saving = sum(goal["planned_this_cycle"] for goal in active_goals)
     actual_saving = sum(goal["actual_this_cycle"] for goal in active_goals)
     planned_spending = spending_plan["planned_spending"]
+    planned_allocation = spending_plan.get("planned_allocation", 0)
     return {
         "planned_spending": planned_spending,
+        "planned_allocation": planned_allocation,
         "planned_saving": planned_saving,
-        "total_planned": planned_spending + planned_saving,
+        "total_planned": planned_spending + planned_allocation + planned_saving,
+        "actual_allocation": spending_plan.get("actual_allocation", 0),
         "actual_saving": actual_saving,
     }
 
@@ -498,27 +596,62 @@ def get_period_history_summaries(
         allocated_rows = db.execute(
             select(BudgetChildAllocation.budget_period_id,
                    Category.parent_category_id,
+                   Category.tx_type,
                    func.coalesce(
                        func.sum(BudgetChildAllocation.planned_amount), 0))
             .join(Category,
                   Category.id == BudgetChildAllocation.child_category_id)
             .where(BudgetChildAllocation.budget_period_id.in_(period_ids))
             .group_by(BudgetChildAllocation.budget_period_id,
-                      Category.parent_category_id)
+                      Category.parent_category_id, Category.tx_type)
         ).all()
-        allocated_map = {(pid, parent): total
-                         for pid, parent, total in allocated_rows}
+        allocated_map: dict[tuple[int, int], int] = {}
+        allocated_alloc_child: dict[tuple[int, int], int] = {}
+        for pid, parent, child_type, total in allocated_rows:
+            if parent is None:
+                continue
+            allocated_map[(pid, parent)] = (
+                allocated_map.get((pid, parent), 0) + total)
+            if child_type is CategoryType.ALLOCATION:
+                allocated_alloc_child[(pid, parent)] = (
+                    allocated_alloc_child.get((pid, parent), 0) + total)
+        category_types = dict(
+            db.execute(select(Category.id, Category.tx_type)).all()
+        )
         planned_spending: dict[int, int] = {}
+        planned_allocation: dict[int, int] = {}
+
+        def _add_planned(pid, category_id, ceiling):
+            alloc_child = allocated_alloc_child.get((pid, category_id), 0)
+            if category_types.get(category_id) is CategoryType.ALLOCATION:
+                planned_allocation[pid] = (
+                    planned_allocation.get(pid, 0) + ceiling)
+            else:
+                planned_allocation[pid] = (
+                    planned_allocation.get(pid, 0) + alloc_child)
+                planned_spending[pid] = (
+                    planned_spending.get(pid, 0) + ceiling - alloc_child)
+
         seen_categories = set()
         for pid, category_id, amount_limit in stored_limits:
-            planned_spending[pid] = planned_spending.get(pid, 0) + (
-                effective_ceiling(
-                    amount_limit,
-                    allocated_map.get((pid, category_id), 0)))
+            _add_planned(pid, category_id, effective_ceiling(
+                amount_limit, allocated_map.get((pid, category_id), 0)))
             seen_categories.add((pid, category_id))
         for (pid, parent), total in allocated_map.items():
             if total > 0 and (pid, parent) not in seen_categories:
-                planned_spending[pid] = planned_spending.get(pid, 0) + total
+                _add_planned(pid, parent, total)
+        periods_by_id = {
+            period.id: period
+            for period in db.scalars(
+                select(BudgetPeriod).where(BudgetPeriod.id.in_(period_ids))
+            ).all()
+        }
+        actual_allocation = {
+            pid: sum(allocation_actuals(
+                db, start_date=period.start_date,
+                end_date=period.end_date).values())
+            for pid, period in periods_by_id.items()
+        }
         actual_spending = dict(
             db.execute(
                 select(
@@ -571,13 +704,16 @@ def get_period_history_summaries(
     summaries = {}
     for period_id in period_ids:
         spending = planned_spending.get(period_id, 0)
+        allocation = planned_allocation.get(period_id, 0)
         saving = planned_saving.get(period_id, 0)
         summaries[period_id] = {
             "planned_spending": spending,
+            "planned_allocation": allocation,
             "actual_spending": actual_spending.get(period_id, 0),
+            "actual_allocation": actual_allocation.get(period_id, 0),
             "planned_saving": saving,
             "actual_saving": actual_saving.get(period_id, 0),
-            "total_planned": spending + saving,
+            "total_planned": spending + allocation + saving,
         }
     return summaries
 
@@ -676,7 +812,7 @@ def create_next_budget_period(
                     BudgetCategoryLimit.amount_limit > 0,
                     Category.parent_category_id.is_(None),
                     Category.active.is_(True),
-                    Category.tx_type == CategoryType.EXPENSE,
+                    Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
                 )
             ).all()
             prior_child_allocations = db.scalars(
@@ -690,7 +826,7 @@ def create_next_budget_period(
                     BudgetChildAllocation.planned_amount > 0,
                     Category.parent_category_id.is_not(None),
                     Category.active.is_(True),
-                    Category.tx_type == CategoryType.EXPENSE,
+                    Category.tx_type.in_(BUDGET_CATEGORY_TYPES),
                 )
             ).all()
             valid_parent_ids = {

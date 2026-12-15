@@ -106,6 +106,7 @@ def settings_inline_keyboard() -> InlineKeyboardMarkup:
          InlineKeyboardButton("📊 Budget", callback_data="settings:budget")],
         [InlineKeyboardButton("➕ Expense Category", callback_data="settings:addcat:EXPENSE"),
          InlineKeyboardButton("➕ Income Category", callback_data="settings:addcat:INCOME")],
+        [InlineKeyboardButton("➕ Allocation Category", callback_data="settings:addcat:ALLOCATION")],
         [InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
          InlineKeyboardButton("🏠 Main Menu", callback_data="action:main")],
     ])
@@ -113,7 +114,7 @@ def settings_inline_keyboard() -> InlineKeyboardMarkup:
 
 def _categories_body(categories) -> str:
     lines = ["⚙️ Categories", DIVIDER]
-    for tx_type, icon in (("EXPENSE", "🔴"), ("INCOME", "🟢")):
+    for tx_type, icon in (("EXPENSE", "🔴"), ("INCOME", "🟢"), ("ALLOCATION", "🟣")):
         rows = [c for c in categories if c.get("tx_type") == tx_type]
         lines.append(f"{icon} {tx_type.title()}")
         lines += [f"   ▸ {c['name']}" for c in rows] or ["   (none)"]
@@ -133,8 +134,9 @@ def _budget_body(payload) -> str:
         ceiling = parent.get("ceiling") or 0
         actual = parent.get("actual") or 0
         if ceiling:
+            badge = " 🟣" if parent.get("tx_type") == "ALLOCATION" else ""
             lines.append(
-                f"▸ {parent.get('name')}: {format_idr(actual)} / "
+                f"▸ {parent.get('name')}{badge}: {format_idr(actual)} / "
                 f"{format_idr(ceiling)}"
             )
         else:
@@ -671,7 +673,8 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         try:
             if parts[1] == "categories":
                 cats = (await get_categories("EXPENSE")
-                        + await get_categories("INCOME"))
+                        + await get_categories("INCOME")
+                        + await get_categories("ALLOCATION"))
                 body = _categories_body(cats)
             elif parts[1] == "budget":
                 body = _budget_body(await get_current_budget())

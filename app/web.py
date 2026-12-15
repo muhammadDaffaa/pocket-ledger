@@ -1017,7 +1017,12 @@ def _budgeting_context(
             session_factory=session_factory,
         )
         if planning_period
-        else {"planned_spending": 0, "planned_saving": 0, "total_planned": 0}
+        else {
+            "planned_spending": 0,
+            "planned_allocation": 0,
+            "planned_saving": 0,
+            "total_planned": 0,
+        }
     )
     savings_goals = list_savings_goals(
         planning_period["id"] if planning_period else None,
@@ -1093,10 +1098,13 @@ def _budgeting_context(
             "active_savings_goal_count": active_savings_goal_count,
             "edit_goal_id": edit_goal_id,
             "savings_assets": savings_assets,
-            "categories": list_categories(
-                tx_type=CategoryType.EXPENSE,
-                session_factory=session_factory,
-            ),
+            "categories": [
+                category
+                for category in list_categories(
+                    session_factory=session_factory
+                )
+                if category["tx_type"] in ("EXPENSE", "ALLOCATION")
+            ],
             "error_message": error_message,
         },
     )
@@ -1841,6 +1849,53 @@ async def save_account_opening(
         f"Opening balance for {account_name} saved: "
         f"{format_idr(_form_required_integer(form, 'opening_balance'))}.",
     )
+
+
+@router.post("/settings/categories/{category_id}/account-links")
+async def link_category_account_web(
+    category_id: int,
+    request: Request,
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+):
+    from app.services.allocation import link_category_account
+
+    form = await request.form()
+    try:
+        account_id = int(str(form.get("account_id") or ""))
+        link_category_account(
+            category_id, account_id, session_factory=session_factory
+        )
+    except (SettingsValidationError, ValueError) as exc:
+        return _settings_context(
+            request=request,
+            session_factory=session_factory,
+            error_message=f"Failed: {exc} Nothing was saved.",
+            status_code=422,
+        )
+    return _flash_redirect("/settings", "Account linked to allocation category.")
+
+
+@router.post(
+    "/settings/categories/{category_id}/account-links/{account_id}/delete"
+)
+async def unlink_category_account_web(
+    category_id: int,
+    account_id: int,
+    request: Request,
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+):
+    from app.services.allocation import unlink_category_account
+
+    if not unlink_category_account(
+        category_id, account_id, session_factory=session_factory
+    ):
+        return _settings_context(
+            request=request,
+            session_factory=session_factory,
+            error_message="Failed: that account is not linked to this category.",
+            status_code=422,
+        )
+    return _flash_redirect("/settings", "Account unlinked from allocation category.")
 
 
 @router.post("/settings/categories/{category_id}")

@@ -212,7 +212,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const parent = row.querySelector("[data-category-parent-select]");
             if (!txType || !parent) return;
             [...parent.options].forEach((option) => {
-                option.hidden = Boolean(option.value) && option.dataset.parentTxType !== txType.value;
+                option.hidden = Boolean(option.value) && !(
+                    txType.value === "ALLOCATION"
+                        ? ["EXPENSE", "ALLOCATION"].includes(option.dataset.parentTxType)
+                        : option.dataset.parentTxType === txType.value
+                );
             });
             if (parent.selectedOptions[0]?.hidden) parent.value = "";
         }
@@ -257,7 +261,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const parent = form.querySelector("[data-category-parent-select]");
         if (!txType || !parent) return;
         [...parent.options].forEach((option) => {
-            option.hidden = Boolean(option.value) && option.dataset.parentTxType !== txType.value;
+            option.hidden = Boolean(option.value) && !(
+                    txType.value === "ALLOCATION"
+                        ? ["EXPENSE", "ALLOCATION"].includes(option.dataset.parentTxType)
+                        : option.dataset.parentTxType === txType.value
+                );
         });
         if (parent.selectedOptions[0]?.hidden) parent.value = "";
     }

@@ -97,6 +97,10 @@
                 <p class="kpi-value">{{ planning_summary.planned_spending|idr }}</p>
             </article>
             <article class="kpi">
+                <div class="kpi-label">Planned Allocation</div>
+                <p class="kpi-value">{{ planning_summary.planned_allocation|default(0)|idr }}</p>
+            </article>
+            <article class="kpi">
                 <div class="kpi-label">Planned Saving</div>
                 <p class="kpi-value">{{ planning_summary.planned_saving|idr }}</p>
             </article>
@@ -111,7 +115,7 @@
     <div class="section-head cycle-section-heading">
         <div>
             <h2 id="spending-plan-title">Spending Plan</h2>
-            <p>Active Expense categories · Actual Spent comes from Expenses assigned to this cycle.</p>
+            <p>Expense + Allocation categories · Allocation actual fills from transfers to linked saving accounts and linked liability repayments, never counted as spending.</p>
         </div>
         {% if planning_period and not edit_spending %}
         <a class="button button-secondary plan-edit-action"
@@ -134,7 +138,7 @@
             </div>
             {% for category in spending_plan.categories %}
             <article class="plan-category-card" data-spending-overview-row{% if selected_parent and selected_parent.id == category.id and edit_spending %} data-selected{% endif %} role="row">
-                <div class="plan-category-name" role="cell"><strong>{{ category.name }}</strong>{% if
+                <div class="plan-category-name" role="cell"><strong>{{ category.name }}</strong>{% if category.tx_type == 'ALLOCATION' %} <span class="badge">Allocation</span>{% endif %}{% if
                     category.guidance %}<span class="table-secondary">{{ category.guidance }}</span>{% endif %}</div>
                 <div class="plan-category-planned" role="cell"><span class="plan-mobile-label">Budget Ceiling</span><strong>{{ category.planned|idr }}</strong></div>
                 <div class="plan-category-actual" role="cell"><span class="plan-mobile-label">Allocated</span><strong>{{ category.allocated|idr }}</strong></div>
@@ -147,7 +151,7 @@
             </article>
             {% endfor %}
         </div>
-        {% else %}<div class="empty-state"><strong>No active Expense categories</strong>Add or activate an Expense category in Settings.</div>{% endif %}
+        {% else %}<div class="empty-state"><strong>No active budget categories</strong>Add or activate an Expense or Allocation category in Settings.</div>{% endif %}
     </section>
     {% if edit_spending and selected_parent %}
     <form id="spending-plan-form" method="post"
@@ -186,7 +190,7 @@
                 {% for child in selected_parent.children %}
                 <div class="child-allocation-row">
                     <input type="hidden" name="child_category_id" value="{{ child.id }}">
-                    <label for="child-amount-{{ child.id }}">{{ child.name }}</label>
+                    <label for="child-amount-{{ child.id }}">{{ child.name }}{% if child.tx_type == 'ALLOCATION' %} <span class="badge">Allocation</span>{% endif %}</label>
                     <div class="money-input"><span aria-hidden="true">Rp</span><input
                         id="child-amount-{{ child.id }}" data-idr-visible data-child-allocation type="text"
                         inputmode="numeric" autocomplete="off" value="{{ child.planned }}" required>
