@@ -38,6 +38,11 @@ class TransactionType(str, Enum):
 class CategoryType(str, Enum):
     EXPENSE = "EXPENSE"
     INCOME = "INCOME"
+    # Budgeted money movement that is not spending: transfers into
+    # linked saving accounts and principal repayment of linked
+    # liabilities fill the allocation budget actual. Never an
+    # expense/income transaction item type.
+    ALLOCATION = "ALLOCATION"
 
 
 class MovementRole(str, Enum):
@@ -82,6 +87,9 @@ class Account(Base):
 
     movements: Mapped[list["AccountMovement"]] = relationship(back_populates="account")
     savings_goals: Mapped[list["SavingsGoal"]] = relationship(back_populates="account")
+    category_links: Mapped[list["CategoryAccountLink"]] = relationship(
+        back_populates="account", passive_deletes="all"
+    )
 
 
 class Category(Base):
@@ -137,6 +145,34 @@ class Category(Base):
         back_populates="child_category",
         passive_deletes="all",
     )
+    account_links: Mapped[list["CategoryAccountLink"]] = relationship(
+        back_populates="category", passive_deletes="all"
+    )
+
+
+class CategoryAccountLink(Base):
+    """Links an ALLOCATION category to the account whose movements
+    fill its budget actual: a saving (asset) account receiving
+    transfers, or a liability account being repaid (principal)."""
+
+    __tablename__ = "category_account_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "category_id", "account_id", name="uq_category_account_link"
+        ),
+        Index("ix_category_account_link_account", "account_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("categories.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
+    )
+
+    category: Mapped["Category"] = relationship(back_populates="account_links")
+    account: Mapped["Account"] = relationship(back_populates="category_links")
 
 
 class BudgetConfig(Base):

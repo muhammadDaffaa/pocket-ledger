@@ -109,13 +109,13 @@
     {% if not budget_health.has_period %}
     <div class="empty-state"><strong>No Budget Cycle yet</strong>Budget health appears after a Budget Period is created.</div>
     {% elif not budget_health.parents %}
-    <div class="empty-state"><strong>No Parent Budget Categories</strong>Add active Parent Expense Categories to see Budget Health.</div>
+    <div class="empty-state"><strong>No Parent Budget Categories</strong>Add active Parent Expense or Allocation Categories to see Budget Health.</div>
     {% else %}
     <div class="budget-health-list">
         {% for parent in budget_health.parents %}
         <article class="budget-health-row budget-health-{{ parent.health_status|lower }} budget-allocation-{{ parent.allocation_status|lower }}">
             <div class="budget-health-heading">
-                <strong>{{ parent.name }}</strong>
+                <strong>{{ parent.name }}</strong>{% if parent.tx_type == 'ALLOCATION' %} <span class="badge">Allocation</span>{% endif %}
                 <div>
                     <span class="budget-health-status">{{ parent.health_status|replace('_', ' ')|title }}</span>
                     <span class="budget-allocation-status">{{ parent.allocation_status|replace('_', ' ')|title }}</span>

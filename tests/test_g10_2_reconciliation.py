@@ -153,6 +153,7 @@ def test_g10_2_planning_lifecycle_reconciliation(session_factory):
             "available_money": kpis.available_money,
             "spending_plan": {
                 "planned_spending": plan["planned_spending"],
+                "planned_allocation": plan["planned_allocation"],
                 "actual_spending": plan["actual_spending"],
                 "categories": {
                     item["name"]: {
@@ -220,6 +221,7 @@ def test_g10_2_planning_lifecycle_reconciliation(session_factory):
             "available_money": available,
             "spending_plan": {
                 "planned_spending": 1_500_000,
+                "planned_allocation": 0,
                 "actual_spending": food_spent + household_spent,
                 "categories": {
                     "Food": {
@@ -236,8 +238,10 @@ def test_g10_2_planning_lifecycle_reconciliation(session_factory):
             },
             "planning_summary": {
                 "planned_spending": 1_500_000,
+                "planned_allocation": 0,
                 "planned_saving": 1_500_000,
                 "total_planned": 3_000_000,
+                "actual_allocation": 0,
                 "actual_saving": sum(
                     goal["actual_this_cycle"] for goal in goals.values()
                 ),
@@ -702,8 +706,10 @@ def test_g10_6_2_complete_flow_through_ui_dashboard_and_planning(session_factory
                 summary = actual["planning_summary"]
                 assert summary == {
                     "planned_spending": 600_000,
+                    "planned_allocation": 0,
                     "planned_saving": 800_000,
                     "total_planned": 1_400_000,
+                    "actual_allocation": 0,
                     "actual_saving": tabungan_actual + dana_actual,
                 }, label
                 tab_goal = actual["goals"]["Tabungan Anak"]
@@ -712,15 +718,19 @@ def test_g10_6_2_complete_flow_through_ui_dashboard_and_planning(session_factory
                 assert (dana_goal["current_saved"], dana_goal["planned_this_cycle"], dana_goal["actual_this_cycle"], dana_goal["remaining_this_cycle"]) == (dana, 300_000, dana_actual, 300_000 - dana_actual), label
                 assert actual["history"][ids["period"]] == {
                     "planned_spending": 600_000,
+                    "planned_allocation": 0,
                     "actual_spending": actual_spending,
                     "planned_saving": 800_000,
+                    "actual_allocation": 0,
                     "actual_saving": tabungan_actual + dana_actual,
                     "total_planned": 1_400_000,
                 }, label
                 assert actual["history"][ids["historical_period"]] == {
                     "planned_spending": 0,
+                    "planned_allocation": 0,
                     "actual_spending": 0,
                     "planned_saving": 0,
+                    "actual_allocation": 0,
                     "actual_saving": 0,
                     "total_planned": 0,
                 }, label
@@ -968,8 +978,10 @@ def test_g10_6_2_complete_flow_through_ui_dashboard_and_planning(session_factory
             assert (edited_categories["Food"]["planned"], edited_categories["Food"]["actual_spent"], edited_categories["Food"]["remaining"]) == (300_000, 400_000, -100_000)
             assert edited["planning_summary"] == {
                 "planned_spending": 400_000,
+                "planned_allocation": 0,
                 "planned_saving": 700_000,
                 "total_planned": 1_100_000,
+                "actual_allocation": 0,
                 "actual_saving": 800_000,
             }
             assert edited["goals"]["Tabungan Anak"]["current_saved"] == 500_000

@@ -198,6 +198,7 @@
                         name="tx_type" required>
                         <option value="EXPENSE">Expense</option>
                         <option value="INCOME">Income</option>
+                        <option value="ALLOCATION">Allocation</option>
                     </select></div>
                 <div class="field"><label data-batch-label="parent_category_id">Parent Category <span
                             class="table-secondary">optional</span></label><select
@@ -223,6 +224,7 @@
                         name="tx_type" required>
                         <option value="EXPENSE">Expense</option>
                         <option value="INCOME">Income</option>
+                        <option value="ALLOCATION">Allocation</option>
                     </select></div>
                 <div class="field"><label data-batch-label="parent_category_id">Parent Category <span
                             class="table-secondary">optional</span></label><select
@@ -266,6 +268,7 @@
                         <select name="tx_type" data-category-tx-type required>
                             <option value="EXPENSE" {% if category.tx_type == 'EXPENSE' %}selected{% endif %}>Expense</option>
                             <option value="INCOME" {% if category.tx_type == 'INCOME' %}selected{% endif %}>Income</option>
+                            <option value="ALLOCATION" {% if category.tx_type == 'ALLOCATION' %}selected{% endif %}>Allocation</option>
                         </select>
                     </div>
                     <div class="field">
@@ -279,6 +282,26 @@
                     </div>
                     <button class="button button-secondary" type="submit">Save Category</button>
                 </form>
+                {% if category.tx_type == 'ALLOCATION' %}
+                <div class="allocation-links">
+                    <span class="table-secondary">Linked accounts (transfers/repayments fill this budget):</span>
+                    {% for linked in category.linked_accounts %}
+                    <form method="post" class="inline-form"
+                        action="/settings/categories/{{ category.id }}/account-links/{{ linked.id }}/delete">
+                        <span>{{ linked.name }}</span>
+                        <button class="button button-secondary" type="submit">Unlink</button>
+                    </form>
+                    {% else %}<span class="table-secondary">none yet</span>{% endfor %}
+                    <form method="post" action="/settings/categories/{{ category.id }}/account-links">
+                        <select name="account_id" required>
+                            {% for account in accounts %}{% if account.active %}
+                            <option value="{{ account.id }}">{{ account.name }} ({{ account.kind|title }})</option>
+                            {% endif %}{% endfor %}
+                        </select>
+                        <button class="button button-secondary" type="submit">Link account</button>
+                    </form>
+                </div>
+                {% endif %}
             </details>
         </div>
         <form class="inline-form category-active-form" method="post" action="/settings/categories/{{ category.id }}">

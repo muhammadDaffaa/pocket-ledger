@@ -15,6 +15,7 @@ from app.models.domain import (
     BudgetCycleType,
     BudgetPeriod,
     Category,
+    CategoryAccountLink,
     CategoryType,
     BudgetChildAllocation,
     SavingsGoal,
@@ -25,6 +26,19 @@ from app.services.budgets import BudgetValidationError, budget_period_dates
 
 class SettingsValidationError(ValueError):
     pass
+
+
+def _valid_parent_type(child_type: CategoryType, parent_type: CategoryType) -> bool:
+    """Expense subcategories sit under Expense roots. Allocation
+    subcategories sit under Allocation roots, or under an Expense
+    root (e.g. Car Installment under Transport) so the installment
+    budgets inside Transport without counting as spending. Income
+    categories never have subcategories."""
+    if child_type is CategoryType.EXPENSE:
+        return parent_type is CategoryType.EXPENSE
+    if child_type is CategoryType.ALLOCATION:
+        return parent_type in (CategoryType.EXPENSE, CategoryType.ALLOCATION)
+    return False
 
 
 @dataclass(frozen=True)
@@ -147,8 +161,8 @@ def create_categories(
             raise SettingsValidationError("Category name is required")
         if not isinstance(row.tx_type, CategoryType):
             raise SettingsValidationError("Category type is invalid")
-        if row.parent_category_id is not None and row.tx_type is not CategoryType.EXPENSE:
-            raise SettingsValidationError("Only Expense categories can have subcategories")
+        if row.parent_category_id is not None and row.tx_type is CategoryType.INCOME:
+            raise SettingsValidationError("Income categories cannot have subcategories")
         key = (name, row.tx_type, row.parent_category_id)
         if key in keys:
             raise SettingsValidationError(
@@ -179,11 +193,11 @@ def create_categories(
                 if (
                     parent is None
                     or parent.parent_category_id is not None
-                    or parent.tx_type is not tx_type
+                    or not _valid_parent_type(tx_type, parent.tx_type)
                     or not parent.active
                 ):
                     raise SettingsValidationError(
-                        "Subcategories require an active matching root Expense Category"
+                        "Subcategories require an active root Expense or Allocation Category"
                     )
 
             existing = db.scalars(
@@ -253,8 +267,8 @@ def update_category(
         raise SettingsValidationError("Category name is required")
     if not isinstance(tx_type, CategoryType):
         raise SettingsValidationError("Category type is invalid")
-    if parent_category_id is not None and tx_type is not CategoryType.EXPENSE:
-        raise SettingsValidationError("Only Expense categories can have subcategories")
+    if parent_category_id is not None and tx_type is CategoryType.INCOME:
+        raise SettingsValidationError("Income categories cannot have subcategories")
 
     try:
         with session_factory.begin() as db:
@@ -302,16 +316,24 @@ def update_category(
                     "A Parent Category type cannot change while it has Subcategories"
                 )
 
+            if tx_type is not CategoryType.ALLOCATION and db.scalar(
+                select(CategoryAccountLink.id)
+                .where(CategoryAccountLink.category_id == category.id)
+                .limit(1)
+            ) is not None:
+                raise SettingsValidationError(
+                    "Category has linked accounts; unlink them before changing its type from Allocation"
+                )
             if parent_category_id is not None:
                 parent = db.get(Category, parent_category_id)
                 if (
                     parent is None
                     or parent.parent_category_id is not None
-                    or parent.tx_type is not tx_type
+                    or not _valid_parent_type(tx_type, parent.tx_type)
                     or not parent.active
                 ):
                     raise SettingsValidationError(
-                        "Subcategories require an active matching root Category"
+                        "Subcategories require an active root Expense or Allocation Category"
                     )
 
             category.name = normalized_name
@@ -351,7 +373,12 @@ def delete_category(
             .where(BudgetChildAllocation.child_category_id == category_id)
             .limit(1)
         )
-        if has_transaction_items or has_budget_limits or has_children or has_child_allocations:
+        has_account_links = db.scalar(
+            select(CategoryAccountLink.id)
+            .where(CategoryAccountLink.category_id == category_id)
+            .limit(1)
+        )
+        if has_transaction_items or has_budget_limits or has_children or has_child_allocations or has_account_links:
             raise SettingsValidationError(
                 "Category is referenced; deactivate it instead of deleting it"
             )
@@ -373,7 +400,12 @@ def delete_account(
         has_goals = db.scalar(
             select(SavingsGoal.id).where(SavingsGoal.account_id == account_id).limit(1)
         )
-        if has_movements or has_goals:
+        has_category_links = db.scalar(
+            select(CategoryAccountLink.id)
+            .where(CategoryAccountLink.account_id == account_id)
+            .limit(1)
+        )
+        if has_movements or has_goals or has_category_links:
             raise SettingsValidationError(
                 "Account is referenced by ledger history or a savings goal and cannot be deleted"
             )

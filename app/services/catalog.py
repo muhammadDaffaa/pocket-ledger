@@ -101,6 +101,9 @@ def list_categories(
         if not include_inactive:
             statement = statement.where(Category.active.is_(True))
         categories = db.scalars(statement).all()
+        from app.services.allocation import linked_accounts_by_category
+
+        links = linked_accounts_by_category(db)
         return [
             {
                 "id": category.id,
@@ -112,6 +115,7 @@ def list_categories(
                 "guidance": CATEGORY_GUIDANCE.get(
                     (category.name, category.tx_type.value), ""
                 ),
+                "linked_accounts": links.get(category.id, []),
             }
             for category in categories
         ]

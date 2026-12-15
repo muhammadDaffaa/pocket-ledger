@@ -225,7 +225,7 @@ export default function App() {
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
   const [openCards, setOpenCards] = useState<Record<string, boolean>>(() =>
     loadUiState('cards', {
-      accounts: true, liabilities: true, monthly: false, goals: false, recent: true, cycle: false, budgetCategories: false,
+      accounts: true, liabilities: true, monthly: false, goals: false, allocation: true, recent: true, cycle: false, budgetCategories: false,
     }))
   const toggleCard = (k: string) =>
     setOpenCards((s) => { const next = { ...s, [k]: !s[k] }; saveUiState('cards', next); return next })
@@ -483,6 +483,41 @@ export default function App() {
     </Collapsible>
   )
 
+  const allocationRows = (data?.budget?.parents ?? []).flatMap((b) => [
+    ...(b.tx_type === 'ALLOCATION'
+      ? [{ id: b.id, name: b.name, actual: b.allocation_actual ?? b.actual,
+           planned: b.ceiling }]
+      : []),
+    ...(b.children ?? [])
+      .filter((c) => c.tx_type === 'ALLOCATION')
+      .map((c) => ({ id: c.id, name: `${b.name} / ${c.name}`,
+                     actual: c.actual, planned: c.allocated })),
+  ]).filter((r) => r.planned > 0 || r.actual !== 0)
+  const allocationCard = allocationRows.length > 0 && (
+    <Collapsible title="🟣 Allocation Progress" open={openCards.allocation ?? true}
+      onToggle={() => toggleCard('allocation')}>
+      {allocationRows.map((r) => {
+        const pct = r.planned > 0
+          ? Math.min(100, Math.max(0, (r.actual / r.planned) * 100)) : 0
+        return (
+          <div key={r.id} className="tma-grid-block">
+            <div className="tma-grid-row">
+              <span className="tma-name">🟣 {r.name}</span>
+              <strong className="tma-amt">{idr(r.actual)}
+                {r.planned > 0
+                  ? <span className="tma-muted"> / {idr(r.planned)}</span>
+                  : <span className="tma-muted"> · no budget</span>}</strong>
+            </div>
+            {r.planned > 0 && (
+              <div className="tma-bar tma-bar-goal"><div style={{ width: `${pct}%` }} /></div>
+            )}
+          </div>
+        )
+      })}
+      <p className="tma-muted tma-hint">Transfers to linked saving accounts + linked liability repayments. Not spending.</p>
+    </Collapsible>
+  )
+
   return (
     <main className="tma-shell">
       <header className="tma-header">
@@ -564,6 +599,7 @@ export default function App() {
                 <MonthlyCard monthly={data.monthly} />
               </Collapsible>
 
+              {allocationCard}
               {goalsCard}
             </>)}
 
@@ -593,6 +629,10 @@ export default function App() {
                 const planning = data.budget_planning
                 const totalCeiling = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
                 const actualTotal = sel.parents.reduce((a, b) => a + (b.actual || 0), 0)
+                const expenseActual = sel.parents.reduce(
+                  (a, b) => a + (b.expense_actual ?? (b.tx_type === 'ALLOCATION' ? 0 : b.actual || 0)), 0)
+                const allocationActual = sel.parents.reduce(
+                  (a, b) => a + (b.allocation_actual ?? 0), 0)
                 const filled = sel.parents.filter((b) => b.ceiling > 0).length
                 const overallLimit = sel.period.overall_limit || 0
                 const basis = overallLimit > 0 ? overallLimit : totalCeiling
@@ -634,8 +674,10 @@ export default function App() {
                       <strong className="tma-amt">{overallLimit > 0 ? idr(overallLimit) : 'not set'}</strong></div>
                     <div className="tma-row"><span>Category ceilings ({filled}/{sel.parents.length})</span>
                       <strong className="tma-amt">{idr(totalCeiling)}</strong></div>
-                    <div className="tma-row"><span>Actual spent</span>
-                      <strong className="tma-amt">{idr(actualTotal)}</strong></div>
+                    <div className="tma-row"><span>🔴 Actual spent</span>
+                      <strong className="tma-amt">{idr(expenseActual)}</strong></div>
+                    <div className="tma-row"><span>🟣 Allocation filled</span>
+                      <strong className="tma-amt">{idr(allocationActual)}</strong></div>
                     <div className="tma-row"><span>Remaining</span>
                       <strong className={`tma-amt ${remaining < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(remaining)}</strong></div>
                     {basis > 0 && (
@@ -700,7 +742,7 @@ export default function App() {
                         <div className="tma-budget-row">
                           <button className="tma-name tma-name-btn" aria-expanded={expandedParent === b.id}
                             onClick={() => toggleParent(b)}>
-                            {expandedParent === b.id ? '▾ ' : '▸ '}{b.name}
+                            {expandedParent === b.id ? '▾ ' : '▸ '}{b.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{b.name}
                             {(b.children?.length ?? 0) > 0 &&
                               <small className="tma-muted"> · {b.children!.length} sub</small>}
                           </button>
@@ -723,7 +765,7 @@ export default function App() {
                               : <>{idr(left)} left · {pct.toFixed(0)}% used</>}
                           </p>
                         </>) : b.actual > 0 ? (
-                          <p className="tma-muted tma-hint tma-budget-left">⚠️ spent {idr(b.actual)} with no ceiling set</p>
+                          <p className="tma-muted tma-hint tma-budget-left">⚠️ {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set</p>
                         ) : null}
                         {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
                           <p className="tma-muted tma-hint">
@@ -756,7 +798,7 @@ export default function App() {
                               <p className="tma-muted tma-hint">Subcategory allocations:</p>
                               {b.children!.map((c) => (
                                 <label key={c.id}>
-                                  <span className="tma-sub-label-row">↳ {c.name}
+                                  <span className="tma-sub-label-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
                                     <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
                                       onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
                                     {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}{c.allocated > 0 ? ` of ${idr(c.allocated)}` : ''}</small>}

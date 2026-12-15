@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, miniAppError, type FormData, type MiniAppSummary } from './api'
+import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, linkCategoryAccount, miniAppError, unlinkCategoryAccount, type FormData, type MiniAppSummary } from './api'
 import { useToast } from './toast'
 
 async function post(initData: string, path: string, body: unknown) {
@@ -48,6 +48,13 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   }, [initData, catRefresh])
   const expenseParents = allCats.filter(
     (c) => c.tx_type === 'EXPENSE' && !c.parent_category_id && c.active !== false)
+  // Allocation subcategories may sit under Expense or Allocation
+  // roots (e.g. Car Installment under Transport).
+  const parentOptions = catType === 'ALLOCATION'
+    ? allCats.filter((c) => (c.tx_type === 'EXPENSE' || c.tx_type === 'ALLOCATION')
+        && !c.parent_category_id && c.active !== false)
+    : expenseParents
+  const [linkPick, setLinkPick] = useState<Record<number, number>>({})
   const [accName, setAccName] = useState('')
   const [accKind, setAccKind] = useState('ASSET')
   const [accSubtype, setAccSubtype] = useState('CASH')
@@ -60,14 +67,14 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   async function addCategory() {
     if (busy) return
     if (!catName.trim()) { toast.error('Failed: category name is empty. Type a name first. Nothing was saved.'); return }
-    const parentName = expenseParents.find((c) => c.id === catParent)?.name
+    const parentName = parentOptions.find((c) => c.id === catParent)?.name
     setBusy('cat')
     try {
       await post(initData, '/api/miniapp/categories', {
         name: catName.trim(), tx_type: catType,
-        parent_category_id: catType === 'EXPENSE' && catParent ? catParent : null,
+        parent_category_id: catType !== 'INCOME' && catParent ? catParent : null,
       })
-      toast.success(`Category ${catName.trim()} added (${catType === 'INCOME' ? 'income' : 'expense'}${parentName ? `, subcategory of ${parentName}` : ''}).`)
+      toast.success(`Category ${catName.trim()} added (${catType.toLowerCase()}${parentName ? `, subcategory of ${parentName}` : ''}).`)
       setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
       toast.error(`Failed to add category ${catName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
@@ -142,6 +149,62 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       toast.error(`Failed to delete category ${name}: ${e instanceof Error ? e.message : 'unknown error'}`)
     } finally { setBusy('') }
   }
+  const allAccounts = [
+    ...accounts.filter((a) => a.active !== false)
+      .map((a) => ({ id: a.account_id, name: a.name, kind: 'ASSET' })),
+    ...liabilities.map((l) => ({ id: l.account_id, name: l.name, kind: 'LIABILITY' })),
+  ]
+  async function linkAccount(catId: number, catName: string) {
+    const accountId = linkPick[catId] || allAccounts[0]?.id
+    if (!accountId || busy) return
+    const accName = allAccounts.find((a) => a.id === accountId)?.name
+    setBusy(`link-${catId}`)
+    try {
+      await linkCategoryAccount(initData, catId, accountId)
+      toast.success(`${accName} linked to ${catName}. Transfers/repayments now fill its budget.`)
+      setCatRefresh((n) => n + 1); onDone()
+    } catch (e) {
+      toast.error(`Failed to link ${accName} to ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally { setBusy('') }
+  }
+  async function unlinkAccount(catId: number, catName: string,
+                               accountId: number, accName: string) {
+    if (busy) return
+    setBusy(`link-${catId}`)
+    try {
+      await unlinkCategoryAccount(initData, catId, accountId)
+      toast.success(`${accName} unlinked from ${catName}.`)
+      setCatRefresh((n) => n + 1); onDone()
+    } catch (e) {
+      toast.error(`Failed to unlink ${accName} from ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally { setBusy('') }
+  }
+  const linkRow = (c: FormData['categories'][number]) => (
+    c.tx_type === 'ALLOCATION' && (
+      <div className="tma-sub-row">
+        <span className="tma-muted">🔗 {(c.linked_accounts ?? []).length
+          ? c.linked_accounts!.map((l) => (
+            <span key={l.id}>{l.name}{' '}
+              <button type="button" className="tma-del"
+                aria-label={`Unlink ${l.name} from ${c.name}`}
+                onClick={() => unlinkAccount(c.id, c.name, l.id, l.name)}>✖️</button>{' '}
+            </span>))
+          : 'no linked account'}</span>
+        <span>
+          <select aria-label={`Account to link to ${c.name}`}
+            value={linkPick[c.id] ?? allAccounts[0]?.id ?? ''}
+            onChange={(e) => setLinkPick((p) => ({ ...p, [c.id]: Number(e.target.value) }))}>
+            {allAccounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name} ({a.kind === 'LIABILITY' ? 'liability' : 'asset'})</option>))}
+          </select>
+          <button type="button" className="tma-del"
+            aria-label={`Link account to ${c.name}`}
+            disabled={busy === `link-${c.id}`}
+            onClick={() => linkAccount(c.id, c.name)}>🔗 Link</button>
+        </span>
+      </div>
+    )
+  )
   const head = (k: string, title: string, badge?: string) => (
     <button type="button" className="tma-collapse-head" onClick={() => toggle(k)} aria-expanded={open[k]}>
       <span className="tma-card-title">{title}</span>
@@ -184,19 +247,21 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
                 {open.categories && (<div className="tma-collapse-body">
           {roots.map((c) => (<div key={c.id}>
             <div className="tma-recent-row">
-              <span className="tma-name">{c.tx_type === 'INCOME' ? '🟢' : '🔴'} {c.name}</span>
-              <span className="tma-muted">{c.tx_type === 'INCOME' ? 'Income' : 'Expense'}</span>
+              <span className="tma-name">{c.tx_type === 'INCOME' ? '🟢' : c.tx_type === 'ALLOCATION' ? '🟣' : '🔴'} {c.name}</span>
+              <span className="tma-muted">{c.tx_type === 'INCOME' ? 'Income' : c.tx_type === 'ALLOCATION' ? 'Allocation' : 'Expense'}</span>
               <button type="button" className="tma-del" aria-label={`Delete category ${c.name}`}
                 onClick={() => removeCat(c.id, c.name)}>🗑️</button>
             </div>
-            {childrenOf(c.id).map((ch) => (
-              <div className="tma-recent-row tma-sub-row" key={ch.id}>
-                <span className="tma-name">↳ {ch.name}</span>
-                <span className="tma-muted">Sub</span>
+            {linkRow(c)}
+            {childrenOf(c.id).map((ch) => (<div key={ch.id}>
+              <div className="tma-recent-row tma-sub-row">
+                <span className="tma-name">↳ {ch.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{ch.name}</span>
+                <span className="tma-muted">{ch.tx_type === 'ALLOCATION' ? 'Allocation sub' : 'Sub'}</span>
                 <button type="button" className="tma-del" aria-label={`Delete subcategory ${ch.name}`}
                   onClick={() => removeCat(ch.id, ch.name)}>🗑️</button>
               </div>
-            ))}
+              {linkRow(ch)}
+            </div>))}
           </div>))}
           {visibleCats.length === 0 && <p className="tma-muted tma-hint">No categories yet.</p>}
         </div>)}
@@ -210,13 +275,16 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       <label>Type
         <select value={catType} onChange={(e) => { setCatType(e.target.value); setCatParent(0) }}>
           <option value="EXPENSE">🔴 Expense</option><option value="INCOME">🟢 Income</option>
+          <option value="ALLOCATION">🟣 Allocation</option>
         </select></label>
-      {catType === 'EXPENSE' && (
+      {catType !== 'INCOME' && (
         <label>Parent (optional)
           <select value={catParent} onChange={(e) => setCatParent(Number(e.target.value))}>
             <option value={0}>— main category —</option>
-            {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {parentOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
           </select></label>)}
+      {catType === 'ALLOCATION' && (
+        <p className="tma-muted tma-hint">🟣 Link a saving/liability account after adding — transfers/repayments fill its budget, not spending.</p>)}
       <button className="tma-submit" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : '➕ Add Category'}</button>
       </>)}
       {head('addAcc', '➕ New Account')}
