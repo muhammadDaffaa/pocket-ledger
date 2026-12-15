@@ -179,7 +179,28 @@ def miniapp_summary(
         "active_start_date": _active_start,
         "active_end_date": _active_end,
     }
+    # Recurring obligations calendar over the active period window
+    # (payday 25th-24th); falls back to the configured cycle dates
+    # when no period row covers today yet.
+    from app.services.recurring import recurring_calendar as _recurring
+    if periods:
+        _win_start = periods[0]["start_date"]
+        _win_end = periods[0]["end_date"]
+        if isinstance(_win_start, str):
+            _win_start = date.fromisoformat(_win_start)
+            _win_end = date.fromisoformat(_win_end)
+    elif _cfg is not None:
+        _win_start, _win_end = _bp_dates(
+            cycle_type=_cfg.cycle_type,
+            payday_anchor=_cfg.payday_anchor, reference_date=today)
+    else:
+        _win_start = date(today.year, today.month, 1)
+        _win_end = date(today.year, today.month,
+                        monthrange(today.year, today.month)[1])
+    recurring = _recurring(period_start=_win_start, period_end=_win_end,
+                           today=today, session_factory=session_factory)
     return {
+        "recurring": recurring,
         "environment": _environment(),
         "user": {"first_name": user.get("first_name", "")},
         "position": position,
@@ -973,3 +994,52 @@ def miniapp_delete_budget_period(
                 db.delete(row)
         db.delete(period)
     return {"deleted": True, "budget_period_id": period_id}
+
+
+class MiniAppRecurringObligation(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    amount: int = Field(gt=0)
+    due_day: int = Field(ge=1, le=31)
+    category_id: int | None = None
+
+
+@router.post("/recurring-obligations", status_code=201)
+def miniapp_create_recurring_obligation(
+    payload: MiniAppRecurringObligation,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.recurring import (
+        RecurringValidationError,
+        create_recurring_obligation,
+    )
+    try:
+        oid = create_recurring_obligation(
+            name=payload.name, amount=payload.amount,
+            due_day=payload.due_day, category_id=payload.category_id,
+            session_factory=session_factory)
+    except RecurringValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": oid}
+
+
+@router.delete("/recurring-obligations/{obligation_id}")
+def miniapp_delete_recurring_obligation(
+    obligation_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.recurring import (
+        RecurringValidationError,
+        delete_recurring_obligation,
+    )
+    try:
+        delete_recurring_obligation(
+            obligation_id, session_factory=session_factory)
+    except RecurringValidationError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"deleted": True}

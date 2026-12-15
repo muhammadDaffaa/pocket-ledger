@@ -421,3 +421,36 @@ class AuditEvent(Base):
     correlation_id: Mapped[Optional[str]] = mapped_column(String(100))
     reason: Mapped[Optional[str]] = mapped_column(String(500))
     payload: Mapped[Optional[str]] = mapped_column(String(2000))
+
+class RecurringObligation(Base):
+    """Monthly recurring bill/subscription (15 Dec 2026 UI upgrade).
+
+    due_day is the calendar day of month it falls due (clamped to the
+    month's last day when shorter, e.g. 31 -> 28 Feb). The calendar
+    card maps occurrences onto the active budget period (payday
+    25th-24th), not the calendar month. Amount is the expected
+    nominal; paying it is still recorded as a normal transaction.
+    """
+
+    __tablename__ = "recurring_obligations"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_recurring_amount_positive"),
+        CheckConstraint(
+            "due_day >= 1 AND due_day <= 31", name="ck_recurring_due_day_range"
+        ),
+        Index("ix_recurring_obligation_active", "active"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    due_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("categories.id")
+    )
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.current_timestamp(), nullable=False
+    )
+
+    category: Mapped[Optional["Category"]] = relationship()
