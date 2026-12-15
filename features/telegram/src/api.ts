@@ -47,11 +47,13 @@ export type BudgetHealth = {
   parents: { id: number; name: string; tx_type?: string; ceiling: number;
              actual: number; expense_actual?: number;
              allocation_actual?: number;
+             suggested_accounts?: LinkedAccount[]
              linked_accounts?: LinkedAccount[]
              remaining: number; utilization: number | null
              allocated?: number; unallocated?: number
              children?: { id: number; name: string; tx_type?: string;
                           allocated: number; actual: number;
+                          suggested_accounts?: LinkedAccount[]
                           linked_accounts?: LinkedAccount[] }[] }[]
 }
 
@@ -90,6 +92,9 @@ export type MiniAppSummary = {
   recent: {
     id: number; tx_type: string; tx_date: string; description: string | null
     category_id: number | null
+    allocation_category_id?: number | null
+    allocation_amount?: number | null
+    allocation_category?: string | null
     movements: { account_id: number; account: string; balance_delta: number }[]
   }[]
 }
@@ -104,7 +109,7 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
 
 export type FormData = {
   environment?: 'production' | 'test'
-  categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean; linked_accounts?: LinkedAccount[] }[]
+  categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean; suggested_accounts?: LinkedAccount[]; linked_accounts?: LinkedAccount[] }[]
   budget_period_id: number | null
   budget_periods?: { id: number; start_date: string; end_date: string; overall_limit: number; is_current: boolean }[]
   writes_enabled: boolean

@@ -161,10 +161,10 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
     setBusy(`link-${catId}`)
     try {
       await linkCategoryAccount(initData, catId, accountId)
-      toast.success(`${accName} linked to ${catName}. Transfers/repayments now fill its budget.`)
+      toast.success(`Default suggestion saved: movements to ${accName} will pre-select ${catName}. You can change or clear it per transaction.`)
       setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
-      toast.error(`Failed to link ${accName} to ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
+      toast.error(`Failed to save default suggestion ${accName} → ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
     } finally { setBusy('') }
   }
   async function unlinkAccount(catId: number, catName: string,
@@ -173,34 +173,34 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
     setBusy(`link-${catId}`)
     try {
       await unlinkCategoryAccount(initData, catId, accountId)
-      toast.success(`${accName} unlinked from ${catName}.`)
+      toast.success(`Default suggestion removed: ${accName} no longer pre-selects ${catName}. Tagged movements keep their allocation.`)
       setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
-      toast.error(`Failed to unlink ${accName} from ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
+      toast.error(`Failed to remove default suggestion ${accName} → ${catName}: ${e instanceof Error ? e.message : 'unknown error'}`)
     } finally { setBusy('') }
   }
   const linkRow = (c: FormData['categories'][number]) => (
     c.tx_type === 'ALLOCATION' && (
       <div className="tma-sub-row">
-        <span className="tma-muted">🔗 {(c.linked_accounts ?? []).length
-          ? c.linked_accounts!.map((l) => (
+        <span className="tma-muted">💡 default suggestion: {((c.suggested_accounts ?? c.linked_accounts) ?? []).length
+          ? (c.suggested_accounts ?? c.linked_accounts)!.map((l) => (
             <span key={l.id}>{l.name}{' '}
               <button type="button" className="tma-del"
-                aria-label={`Unlink ${l.name} from ${c.name}`}
+                aria-label={`Remove default suggestion ${l.name} for ${c.name}`}
                 onClick={() => unlinkAccount(c.id, c.name, l.id, l.name)}>✖️</button>{' '}
             </span>))
-          : 'no linked account'}</span>
+          : 'none'}</span>
         <span>
-          <select aria-label={`Account to link to ${c.name}`}
+          <select aria-label={`Default suggestion account for ${c.name}`}
             value={linkPick[c.id] ?? allAccounts[0]?.id ?? ''}
             onChange={(e) => setLinkPick((p) => ({ ...p, [c.id]: Number(e.target.value) }))}>
             {allAccounts.map((a) => (
               <option key={a.id} value={a.id}>{a.name} ({a.kind === 'LIABILITY' ? 'liability' : 'asset'})</option>))}
           </select>
           <button type="button" className="tma-del"
-            aria-label={`Link account to ${c.name}`}
+            aria-label={`Set default suggestion account for ${c.name}`}
             disabled={busy === `link-${c.id}`}
-            onClick={() => linkAccount(c.id, c.name)}>🔗 Link</button>
+            onClick={() => linkAccount(c.id, c.name)}>💡 Set suggestion</button>
         </span>
       </div>
     )
@@ -284,7 +284,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
             {parentOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
           </select></label>)}
       {catType === 'ALLOCATION' && (
-        <p className="tma-muted tma-hint">🟣 Link a saving/liability account after adding — transfers/repayments fill its budget, not spending.</p>)}
+        <p className="tma-muted tma-hint">🟣 Tag transfers/repayments with this allocation to fill its budget — not spending. Optionally set a default-suggestion account after adding.</p>)}
       <button className="tma-submit" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : '➕ Add Category'}</button>
       </>)}
       {head('addAcc', '➕ New Account')}

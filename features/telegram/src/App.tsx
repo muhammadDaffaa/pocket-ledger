@@ -514,7 +514,7 @@ export default function App() {
           </div>
         )
       })}
-      <p className="tma-muted tma-hint">Transfers to linked saving accounts + linked liability repayments. Not spending.</p>
+      <p className="tma-muted tma-hint">Filled by transfers/repayments tagged with that allocation. Not spending.</p>
     </Collapsible>
   )
 
