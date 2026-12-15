@@ -224,6 +224,10 @@ export type RecurringCalendar = {
             description: string; amount: number
             category_name: string | null }[] }[]
   views?: { calendar: RecurringCalendar; payday: RecurringCalendar }
+  view?: 'calendar' | 'payday'
+  month?: string
+  offset?: number
+  is_current?: boolean
 }
 export type RecurringItem = {
   id: number; name: string; amount: number; due_day: number
@@ -246,4 +250,21 @@ export async function deleteRecurringObligation(
   })
   if (!r.ok) throw await miniAppError(r, 'Delete recurring obligation failed')
   return r.json() as Promise<{ deleted: boolean }>
+}
+
+
+/** One recurring calendar window for a selected month / payday
+ *  offset (Alex 15 Dec 2026: selectable calendar months). */
+export async function getRecurringCalendar(
+  initData: string, view: 'calendar' | 'payday',
+  month?: string, offset = 0,
+): Promise<RecurringCalendar> {
+  const q = new URLSearchParams({ view, offset: String(offset) })
+  if (view === 'calendar' && month) q.set('month', month)
+  const r = await fetch(`/api/miniapp/recurring-calendar?${q}`, {
+    headers: { Accept: 'application/json',
+               'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw await miniAppError(r, 'Calendar request failed')
+  return r.json() as Promise<RecurringCalendar>
 }
