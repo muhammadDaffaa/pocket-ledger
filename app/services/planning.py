@@ -29,7 +29,7 @@ from app.services.budgets import (
     budget_period_dates,
     next_budget_period_dates,
 )
-from app.services.allocation import allocation_actuals, linked_accounts_by_category
+from app.services.allocation import allocation_actuals, suggested_accounts_by_category
 from app.services.settings import SettingsValidationError
 
 # Categories that participate in ceilings / budget-vs-actual.
@@ -253,9 +253,10 @@ def get_budget_health(
             ).all()
         )
         # Expense actuals per category (items) and Allocation actuals
-        # per category (linked-account transfers/repayments in the
-        # period window). Kept separate so expense totals never
-        # include allocation, while budget progress includes both.
+        # per category (intent-tagged transfers/repayments in the
+        # period window; destination account irrelevant). Kept
+        # separate so expense totals never include allocation,
+        # while budget progress includes both.
         expense_actuals = dict(
             db.execute(
                 select(
@@ -273,7 +274,7 @@ def get_budget_health(
         alloc_actuals = allocation_actuals(
             db, start_date=period.start_date, end_date=period.end_date
         )
-        links = linked_accounts_by_category(db)
+        links = suggested_accounts_by_category(db)
 
         parents = []
         for parent in roots:
@@ -338,6 +339,7 @@ def get_budget_health(
                 "actual": actual,
                 "expense_actual": expense_actual,
                 "allocation_actual": allocation_actual,
+                "suggested_accounts": links.get(parent.id, []),
                 "linked_accounts": links.get(parent.id, []),
                 "remaining": remaining,
                 "utilization": utilization,
@@ -355,6 +357,7 @@ def get_budget_health(
                             if child.tx_type is CategoryType.ALLOCATION
                             else int(expense_actuals.get(child.id, 0) or 0)
                         ),
+                        "suggested_accounts": links.get(child.id, []),
                         "linked_accounts": links.get(child.id, []),
                     }
                     for child in children
@@ -416,7 +419,7 @@ def get_spending_plan(
         alloc_actuals = allocation_actuals(
             db, start_date=period.start_date, end_date=period.end_date
         )
-        links = linked_accounts_by_category(db)
+        links = suggested_accounts_by_category(db)
         child_allocations = dict(
             db.execute(
                 select(
@@ -471,6 +474,7 @@ def get_spending_plan(
                         "planned": child_planned,
                         "actual_spent": child_actual,
                         "remaining": child_planned - child_actual,
+                        "suggested_accounts": links.get(child.id, []),
                         "linked_accounts": links.get(child.id, []),
                     }
                 )
@@ -511,6 +515,7 @@ def get_spending_plan(
                 "actual_spent": parent_actual,
                 "expense_actual": expense_actual,
                 "allocation_actual": allocation_actual,
+                "suggested_accounts": links.get(category.id, []),
                 "linked_accounts": links.get(category.id, []),
                 "remaining": ceiling - parent_actual,
                 "children": children,

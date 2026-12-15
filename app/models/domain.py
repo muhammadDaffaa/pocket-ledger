@@ -38,9 +38,10 @@ class TransactionType(str, Enum):
 class CategoryType(str, Enum):
     EXPENSE = "EXPENSE"
     INCOME = "INCOME"
-    # Budgeted money movement that is not spending: transfers into
-    # linked saving accounts and principal repayment of linked
-    # liabilities fill the allocation budget actual. Never an
+    # Budgeted money movement that is not spending. Intent is
+    # tagged on the transfer / liability payment itself
+    # (Transaction.allocation_category_id); the destination
+    # account does not decide the actual. Never an
     # expense/income transaction item type.
     ALLOCATION = "ALLOCATION"
 
@@ -148,12 +149,18 @@ class Category(Base):
     account_links: Mapped[list["CategoryAccountLink"]] = relationship(
         back_populates="category", passive_deletes="all"
     )
+    allocation_transactions: Mapped[list["Transaction"]] = relationship(
+        back_populates="allocation_category",
+        foreign_keys="Transaction.allocation_category_id",
+    )
 
 
 class CategoryAccountLink(Base):
-    """Links an ALLOCATION category to the account whose movements
-    fill its budget actual: a saving (asset) account receiving
-    transfers, or a liability account being repaid (principal)."""
+    """Default-suggestion mapping (repurposed 15 Dec 2026): when a
+    transfer / liability payment destination is this account, the
+    form pre-selects this ALLOCATION category. It is NOT binding:
+    the user can change or clear the tag before saving, and only
+    the tag stored on the transaction fills the budget actual."""
 
     __tablename__ = "category_account_links"
     __table_args__ = (
@@ -308,8 +315,15 @@ class Transaction(Base):
             "(tx_type != 'EXPENSE' AND budget_period_id IS NULL)",
             name="ck_transaction_budget_assignment",
         ),
+        CheckConstraint(
+            "(allocation_category_id IS NULL AND allocation_amount IS NULL) OR "
+            "(allocation_category_id IS NOT NULL AND allocation_amount IS NOT NULL "
+            "AND allocation_amount != 0 AND tx_type = 'TRANSFER')",
+            name="ck_transaction_allocation_tag",
+        ),
         Index("ix_transaction_date", "tx_date"),
         Index("ix_transaction_budget_period", "budget_period_id"),
+        Index("ix_transaction_allocation_category", "allocation_category_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -318,8 +332,21 @@ class Transaction(Base):
     counterparty: Mapped[Optional[str]] = mapped_column(String(150))
     description: Mapped[Optional[str]] = mapped_column(String(500))
     budget_period_id: Mapped[Optional[int]] = mapped_column(ForeignKey("budget_periods.id"))
+    # Allocation intent tag (15 Dec 2026 redesign): one optional
+    # ALLOCATION category per transfer / liability payment, with
+    # the signed amount snapshotted at save time (+ fills the
+    # allocation budget, - un-fills on a tagged withdrawal from a
+    # suggestion account). Null = untagged, fills nothing.
+    allocation_category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("categories.id")
+    )
+    allocation_amount: Mapped[Optional[int]] = mapped_column(Integer)
 
     budget_period: Mapped[Optional[BudgetPeriod]] = relationship(back_populates="transactions")
+    allocation_category: Mapped[Optional[Category]] = relationship(
+        back_populates="allocation_transactions",
+        foreign_keys=[allocation_category_id],
+    )
     items: Mapped[list["TransactionItem"]] = relationship(back_populates="transaction", cascade="all, delete-orphan")
     movements: Mapped[list["AccountMovement"]] = relationship(back_populates="transaction", cascade="all, delete-orphan")
 

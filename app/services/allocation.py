@@ -1,40 +1,45 @@
-"""ALLOCATION categories: account links + budget actuals.
+"""ALLOCATION categories: intent tags + default suggestions.
 
-An allocation category budgets a money movement that is not
-spending (Alex, 15 Dec 2026):
+Redesign (Alex, 15 Dec 2026): allocation intent is chosen at
+transaction time, not bound to an account. A transfer or liability
+payment may carry one optional ALLOCATION category tag
+(``Transaction.allocation_category_id``) with a signed amount
+snapshotted at save time (``Transaction.allocation_amount``):
 
-- Saving: a monthly budget; transferring into a linked saving
-  account fills the actual. Net worth is unchanged by the transfer
-  and the amount never appears in expense reports/totals.
-- Car installment: principal repayment of the linked liability
-  fills the actual. No interest split is invented; the whole
-  repayment counts as allocation / liability reduction.
-
-Actual for a period (by transaction date, transfers carry no
-budget_period_id):
-
-- Linked ASSET account: net TRANSFER movement into it
-  (destination +, source -), so transferring back out un-fills the
-  allocation and moving between two accounts linked to the same
-  category nets to zero.
-- Linked LIABILITY account: repayments only, i.e. negative
-  TRANSFER deltas counted positive. A disbursement (positive
-  liability delta, new debt) never counts.
-
-Income received straight into a saving account and expenses paid
-from it are not transfers, so they do not fill/un-fill allocation.
+- The tagged amount fills that category's budget actual for the
+  period containing the transaction date, whatever the
+  destination account is. A subcategory tag also rolls up to its
+  parent in budget views (planning layer).
+- Untagged movements fill nothing. Existing movements are never
+  backfilled with invented tags.
+- ``category_account_links`` rows are now only default
+  suggestions: a destination account with a suggestion
+  pre-selects that category in the form; the user can change or
+  clear it before saving. Changing a suggestion later never
+  rewrites already-tagged actuals.
+- Sign / reverse handling, consistent with the previous net
+  movement semantics: normally a tag counts ``+amount``. The one
+  exception is a tagged movement OUT of an account whose
+  suggestion is the chosen category (and whose destination does
+  not suggest the same category): that is a withdrawal / reverse
+  and counts ``-amount``, un-filling the allocation. Reshuffling
+  between two accounts that suggest the same category should be
+  left untagged (it nets to no new allocation).
+- Liability disbursement (new debt) can never be tagged; only
+  transfers and liability repayments carry allocation intent.
+  Allocation is never an expense/income item, so it stays out of
+  expense reports/totals and net worth is unchanged by the
+  movement itself.
 """
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import SessionLocal
 from app.models.domain import (
     Account,
-    AccountKind,
-    AccountMovement,
     Category,
     CategoryAccountLink,
     CategoryType,
@@ -44,19 +49,26 @@ from app.models.domain import (
 from app.services.settings import SettingsValidationError
 
 
+class AllocationTagError(ValueError):
+    """Invalid allocation tag on a movement."""
+
+
 def link_category_account(
     category_id: int,
     account_id: int,
     *,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
+    """Set a default suggestion: movements whose destination is
+    ``account_id`` pre-select ``category_id`` in the form. This
+    does not bind actuals to the account."""
     with session_factory.begin() as db:
         category = db.get(Category, category_id)
         if category is None:
             raise SettingsValidationError("Category does not exist")
         if category.tx_type is not CategoryType.ALLOCATION:
             raise SettingsValidationError(
-                "Only Allocation categories can link accounts"
+                "Only Allocation categories can have default suggestions"
             )
         account = db.get(Account, account_id)
         if account is None or not account.active:
@@ -94,6 +106,8 @@ def unlink_category_account(
     *,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> bool:
+    """Remove a default suggestion. Already-tagged movements keep
+    their tags and actuals."""
     with session_factory.begin() as db:
         link = db.scalar(
             select(CategoryAccountLink).where(
@@ -107,7 +121,14 @@ def unlink_category_account(
         return True
 
 
-def linked_accounts_by_category(db: Session) -> dict[int, list[dict]]:
+# Clearer names for the repurposed suggestion mapping; the old
+# link/unlink names stay as the implementation for compatibility.
+set_allocation_suggestion = link_category_account
+remove_allocation_suggestion = unlink_category_account
+
+
+def suggested_accounts_by_category(db: Session) -> dict[int, list[dict]]:
+    """category_id -> accounts whose destination pre-selects it."""
     rows = db.execute(
         select(CategoryAccountLink.category_id, Account)
         .join(Account, Account.id == CategoryAccountLink.account_id)
@@ -126,39 +147,88 @@ def linked_accounts_by_category(db: Session) -> dict[int, list[dict]]:
     return result
 
 
+# Compatibility alias (pre-redesign name).
+linked_accounts_by_category = suggested_accounts_by_category
+
+
+def suggested_category_ids_by_account(db: Session) -> dict[int, list[int]]:
+    """account_id -> suggested allocation category ids, in a
+    deterministic order (category name, then id). Forms pre-select
+    the first entry; the user can change or clear it."""
+    rows = db.execute(
+        select(CategoryAccountLink.account_id, CategoryAccountLink.category_id)
+        .join(Category, Category.id == CategoryAccountLink.category_id)
+        .where(Category.tx_type == CategoryType.ALLOCATION)
+        .order_by(Category.name, Category.id)
+    ).all()
+    result: dict[int, list[int]] = {}
+    for account_id, category_id in rows:
+        result.setdefault(account_id, []).append(category_id)
+    return result
+
+
+def resolve_allocation_tag(
+    db: Session,
+    *,
+    allocation_category_id: int | None,
+    source_account_id: int,
+    destination_account_id: int,
+    amount: int,
+) -> tuple[int | None, int | None]:
+    """Validate a tag and snapshot its signed amount.
+
+    Returns ``(category_id, signed_amount)`` or ``(None, None)``
+    when untagged. Destination is the receiving account (the
+    liability account for a repayment). See module docstring for
+    the sign rule.
+    """
+    if allocation_category_id is None:
+        return None, None
+    category = db.get(Category, allocation_category_id)
+    if category is None:
+        raise AllocationTagError("Allocation category does not exist")
+    if not category.active:
+        raise AllocationTagError("Allocation category is inactive")
+    if category.tx_type is not CategoryType.ALLOCATION:
+        raise AllocationTagError(
+            "Allocation tag must be an Allocation category"
+        )
+    suggestions = suggested_category_ids_by_account(db)
+    destination_suggests = (
+        allocation_category_id in suggestions.get(destination_account_id, [])
+    )
+    source_suggests = (
+        allocation_category_id in suggestions.get(source_account_id, [])
+    )
+    if source_suggests and not destination_suggests:
+        # Tagged withdrawal / reverse out of the suggested
+        # account un-fills the allocation.
+        return allocation_category_id, -amount
+    return allocation_category_id, amount
+
+
 def allocation_actuals(
     db: Session, *, start_date: date, end_date: date
 ) -> dict[int, int]:
-    """category_id -> allocation actual inside [start_date, end_date]."""
+    """category_id -> tagged allocation actual inside
+    [start_date, end_date] (by transaction date; transfers carry
+    no budget_period_id). Destination account is irrelevant and
+    untagged movements fill nothing."""
     rows = db.execute(
         select(
-            CategoryAccountLink.category_id,
-            Account.kind,
-            AccountMovement.balance_delta,
-        )
-        .join(
-            AccountMovement,
-            AccountMovement.account_id == CategoryAccountLink.account_id,
-        )
-        .join(Account, Account.id == CategoryAccountLink.account_id)
-        .join(
-            Transaction,
-            Transaction.id == AccountMovement.transaction_id,
+            Transaction.allocation_category_id,
+            func.coalesce(func.sum(Transaction.allocation_amount), 0),
         )
         .where(
             Transaction.tx_type == TransactionType.TRANSFER,
+            Transaction.allocation_category_id.is_not(None),
             Transaction.tx_date >= start_date,
             Transaction.tx_date <= end_date,
         )
+        .group_by(Transaction.allocation_category_id)
     ).all()
-    actuals: dict[int, int] = {}
-    for category_id, kind, delta in rows:
-        if kind is AccountKind.ASSET:
-            amount = delta
-        else:
-            # Liability: repayment reduces the balance (delta < 0);
-            # disbursement (delta > 0) is new debt, never allocation.
-            amount = -delta if delta < 0 else 0
-        if amount:
-            actuals[category_id] = actuals.get(category_id, 0) + amount
-    return actuals
+    return {
+        category_id: int(total)
+        for category_id, total in rows
+        if category_id is not None and total
+    }

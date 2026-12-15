@@ -35,6 +35,11 @@ def list_accounts(
         if kind is not None:
             statement = statement.where(Account.kind == kind)
         accounts = db.scalars(statement).all()
+        from app.services.allocation import (
+            suggested_category_ids_by_account,
+        )
+
+        suggestions = suggested_category_ids_by_account(db)
         movement_totals = {}
         movement_counts = {}
         if include_balance and accounts:
@@ -63,6 +68,15 @@ def list_accounts(
                 "opening_balance": account.opening_balance,
                 "opening_date": account.opening_date,
                 "active": account.active,
+                # Default allocation suggestion for movements whose
+                # destination is this account (pre-select only,
+                # never binding). First id is the form default.
+                "suggested_allocation_category_ids": suggestions.get(
+                    account.id, []
+                ),
+                "suggested_allocation_category_id": (
+                    suggestions.get(account.id, [None])[0]
+                ),
                 **(
                     {
                         "current_balance": account.opening_balance
@@ -101,9 +115,9 @@ def list_categories(
         if not include_inactive:
             statement = statement.where(Category.active.is_(True))
         categories = db.scalars(statement).all()
-        from app.services.allocation import linked_accounts_by_category
+        from app.services.allocation import suggested_accounts_by_category
 
-        links = linked_accounts_by_category(db)
+        links = suggested_accounts_by_category(db)
         return [
             {
                 "id": category.id,
@@ -115,6 +129,8 @@ def list_categories(
                 "guidance": CATEGORY_GUIDANCE.get(
                     (category.name, category.tx_type.value), ""
                 ),
+                "suggested_accounts": links.get(category.id, []),
+                # Compatibility alias (pre-redesign field name).
                 "linked_accounts": links.get(category.id, []),
             }
             for category in categories
@@ -251,6 +267,8 @@ def transaction_edit_token(transaction: Transaction) -> str:
         "counterparty": transaction.counterparty,
         "description": transaction.description,
         "budget_period_id": transaction.budget_period_id,
+        "allocation_category_id": transaction.allocation_category_id,
+        "allocation_amount": transaction.allocation_amount,
         "items": sorted(
             [
                 {
@@ -301,6 +319,8 @@ def list_transactions(
                 .selectinload(Category.parent),
                 selectinload(Transaction.movements).selectinload(AccountMovement.account),
                 selectinload(Transaction.budget_period),
+                selectinload(Transaction.allocation_category)
+                .selectinload(Category.parent),
             )
         needs_item_join = search is not None or category_id is not None or classification is not None
         if needs_item_join:
@@ -334,6 +354,7 @@ def list_transactions(
                 or_(
                     TransactionItem.category_id == category_id,
                     Category.parent_category_id == category_id,
+                    Transaction.allocation_category_id == category_id,
                 )
             )
         if classification is not None:
@@ -362,6 +383,19 @@ def list_transactions(
                         "end_date": transaction.budget_period.end_date,
                     }
                     if transaction.budget_period is not None
+                    else None
+                ),
+                "allocation_category_id": (
+                    transaction.allocation_category_id
+                ),
+                "allocation_amount": transaction.allocation_amount,
+                "allocation_category": (
+                    f"{transaction.allocation_category.parent.name} / "
+                    f"{transaction.allocation_category.name}"
+                    if transaction.allocation_category is not None
+                    and transaction.allocation_category.parent is not None
+                    else transaction.allocation_category.name
+                    if transaction.allocation_category is not None
                     else None
                 ),
                 "items": [
