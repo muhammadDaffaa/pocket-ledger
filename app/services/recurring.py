@@ -138,8 +138,15 @@ def recurring_calendar(
                 "tx_type": tx.tx_type.value,
                 "description": tx.description or tx.counterparty
                 or tx.tx_type.value.title(),
+                "raw_description": tx.description or "",
                 "amount": amount,
+                "category_id": cat_id,
                 "category_name": categories.get(cat_id),
+                "allocation_category_id": tx.allocation_category_id,
+                "movements": [
+                    {"account_id": m.account_id,
+                     "balance_delta": m.balance_delta}
+                    for m in tx.movements],
             })
     days = []
     cursor = period_start

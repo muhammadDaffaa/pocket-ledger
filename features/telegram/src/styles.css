@@ -587,3 +587,9 @@ button:disabled { opacity: .7; }
 .tma-cal-close {
   border: 0; background: none; cursor: pointer; font-size: .8rem;
 }
+
+/* Calendar CRUD (Alex 15 Dec 2026): tap transaction to edit. */
+.tma-tx-open { background: none; border: 0; padding: 0; text-align: left;
+  font: inherit; color: inherit; cursor: pointer; }
+.tma-danger { color: #e5484d; }
+.tma-recent-list { margin-top: 16px; }

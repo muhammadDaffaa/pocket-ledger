@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  createRecurringObligation, deleteRecurringObligation, getFormData,
-  getRecurringCalendar, type RecurringCalendar,
+  createRecurringObligation, deleteRecurringObligation, deleteTransaction,
+  getFormData, getRecurringCalendar, type CalendarTx,
+  type RecurringCalendar,
 } from './api'
 import { useToast } from './toast'
 
@@ -35,11 +36,13 @@ const monthLabel = (ym: string) =>
  *  schedule listed below. Data is server-computed; empty state
  *  invites adding the first obligation, nothing is invented. */
 export default function RecurringCard({ recurring: payload, initData, onDone,
-  onAddTransaction }: {
+  onAddTransaction, onEditTransaction, onAddOnDate }: {
   recurring: RecurringCalendar
   initData: string
   onDone: () => void
   onAddTransaction: () => void
+  onEditTransaction?: (tx: CalendarTx, date: string) => void
+  onAddOnDate?: (date: string) => void
 }) {
   // Alex UAT 15 Dec 2026: calendar month is the default view,
   // payday period (25th-24th) stays one tap away.
@@ -173,6 +176,22 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     } catch (e) {
       toast.error(`Failed to delete recurring obligation ${label}: ` +
         `${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally { setBusy('') }
+  }
+
+  async function removeTx(tx: CalendarTx) {
+    if (busy || !confirm(
+      `Delete transaction "${tx.description}" (${idr(Math.abs(tx.amount))})?\n\n` +
+      'Balances and allocation actuals will revert.')) return
+    setBusy(`deltx-${tx.id}`)
+    try {
+      await deleteTransaction(initData, tx.id)
+      toast.success(`Transaction ${tx.description} ${idr(Math.abs(tx.amount))} deleted. Balances reverted.`)
+      setRefreshKey((k) => k + 1)
+      onDone()
+    } catch (e) {
+      toast.error(`Failed to delete transaction ${tx.description}: ` +
+        `${e instanceof Error ? e.message : 'unknown error'}. Nothing was deleted.`)
     } finally { setBusy('') }
   }
 
@@ -324,17 +343,32 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           )}
           {(selectedDay.transactions ?? []).map((tx) => (
             <div className="tma-grid-row" key={`tx-${tx.id}`}>
-              <span className="tma-name">
+              <button type="button" className="tma-name tma-tx-open"
+                aria-label={`Edit transaction ${tx.description}`}
+                onClick={() => onEditTransaction?.(tx, selectedDay.date)}>
                 {tx.tx_type === 'INCOME' ? '🟢'
                   : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
                 {tx.description}
                 <small className="tma-muted"> · actual
                   {tx.category_name ? ` · ${tx.category_name}` : ''}
-                </small></span>
-              <strong className={`tma-amt ${tx.amount < 0
-                ? 'tma-neg' : 'tma-pos'}`}>{idr(tx.amount)}</strong>
+                  {' '}· tap to edit
+                </small></button>
+              <span className="tma-actions">
+                <strong className={`tma-amt ${tx.amount < 0
+                  ? 'tma-neg' : 'tma-pos'}`}>{idr(tx.amount)}</strong>
+                <button type="button" className="tma-del"
+                  aria-label={`Delete transaction ${tx.description}`}
+                  disabled={busy === `deltx-${tx.id}`}
+                  onClick={() => removeTx(tx)}>🗑️</button>
+              </span>
             </div>
           ))}
+          {onAddOnDate && (
+            <button type="button" className="tma-recurring-add-obligation"
+              onClick={() => onAddOnDate(selectedDay.date)}>
+              ＋ Add transaction on {fmtDay(selectedDay.date)}
+            </button>
+          )}
           {selectedDay.items.map((item) => (
             <div className="tma-grid-row" key={`due-${item.id}`}>
               <span className="tma-name">🔁 {item.name}
