@@ -365,6 +365,7 @@ def main_inline_keyboard() -> InlineKeyboardMarkup:
     ]
     rows.append([
         InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
+        InlineKeyboardButton("🔄 Refresh Menu", callback_data="action:refresh"),
     ])
     return InlineKeyboardMarkup(rows)
 
@@ -446,6 +447,40 @@ async def _safe_edit(query, text: str, reply_markup=None) -> bool:
         return True
     except Exception:
         return False
+
+
+# Read-only navigation that must keep working on an expired message,
+# otherwise every button on that message is dead and the only way out
+# is typing /start. These actions never write financial data.
+_RECOVERY_ACTIONS = {"action:main", "action:back", "action:refresh"}
+
+
+async def _send_fresh_main_menu(query) -> bool:
+    """Send a brand-new Main Menu message and retire the expired one.
+
+    Editing the expired message in place is not enough: when it already
+    shows "Main Menu" with the same keyboard, Telegram rejects the edit
+    as not modified, edit_date never moves, and every button stays
+    expired. A new message starts a fresh callback TTL.
+    """
+    message = getattr(query, "message", None)
+    reply_text = getattr(message, "reply_text", None)
+    if reply_text is None:
+        return await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
+    try:
+        await reply_text("🏠 Main Menu", reply_markup=main_inline_keyboard())
+    except Exception:
+        return await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
+    # Fresh menu is out; clear the dead buttons so they cannot be tapped
+    # again by mistake. Failure here is harmless.
+    try:
+        await query.edit_message_text(
+            "⏰ Menu expired — use the fresh menu below.",
+            reply_markup=None,
+        )
+    except Exception:
+        pass
+    return True
 
 
 async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -587,15 +622,17 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         LOG.info("callback outcome=duplicate data_prefix=%s", data.split(":", 1)[0])
         await query.answer("ℹ️ Already processed.", show_alert=True)
         return
-    if _is_stale_callback(query):
+    is_stale = _is_stale_callback(query)
+    if is_stale and data not in _RECOVERY_ACTIONS:
         LOG.info("callback outcome=stale data_prefix=%s", data.split(":", 1)[0])
-        # show_alert: a plain toast is transient and easily missed, and
-        # the Main Menu edit below may be a no-op "not modified".
+        # show_alert: a plain toast is transient and easily missed.
+        # The requested action is not executed, but the same tap still
+        # delivers a fresh menu so the user is never stuck.
         await query.answer(
-            "⏰ This button has expired. Please use the current menu.",
+            "⏰ This button has expired. Fresh menu sent below.",
             show_alert=True,
         )
-        await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
+        await _send_fresh_main_menu(query)
         return
     register_callback(context, f"{query.id}:{data}")
     LOG.info("callback outcome=ok action=%s",
@@ -610,8 +647,18 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=context_inline_keyboard(),
         )
         return
-    if data in ("action:main", "action:back"):
-        await query.answer("Main menu." if data == "action:main" else "Back.")
+    if data in _RECOVERY_ACTIONS:
+        if is_stale:
+            LOG.info("callback outcome=stale-recovery action=%s", data)
+            await query.answer("🔄 Fresh menu sent below.")
+            await _send_fresh_main_menu(query)
+            return
+        answers = {
+            "action:main": "Main menu.",
+            "action:back": "Back.",
+            "action:refresh": "🔄 Menu refreshed.",
+        }
+        await query.answer(answers[data])
         await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
         return
 

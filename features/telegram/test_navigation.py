@@ -81,14 +81,43 @@ def test_stale_callback_expires_safely() -> None:
         query = SimpleNamespace(
             id="q-stale", data="menu:accounts",
             answer=AsyncMock(), edit_message_text=AsyncMock(),
-            message=SimpleNamespace(date=old),
+            message=SimpleNamespace(date=old, reply_text=AsyncMock()),
         )
         await callback(_update(query), _context())
         query.answer.assert_awaited_with(
-            "⏰ This button has expired. Please use the current menu.",
+            "⏰ This button has expired. Fresh menu sent below.",
             show_alert=True,
         )
-        assert query.edit_message_text.await_args.args[0] == "Main Menu"
+        # A brand-new menu message is sent (fresh TTL) and the expired
+        # message loses its dead buttons.
+        query.message.reply_text.assert_awaited_once()
+        fresh = query.message.reply_text.await_args
+        assert fresh.args[0] == "🏠 Main Menu"
+        labels = _buttons(fresh.kwargs["reply_markup"])
+        assert "💰 Check Balance" in labels
+        assert "🏦 Accounts" in labels
+        assert "🔄 Refresh Menu" in labels
+        assert query.edit_message_text.await_args.args[0].startswith("⏰ Menu expired")
+        assert query.edit_message_text.await_args.kwargs["reply_markup"] is None
+
+    asyncio.run(exercise())
+
+
+def test_stale_recovery_buttons_still_work() -> None:
+    async def exercise():
+        old = datetime.now(timezone.utc) - timedelta(hours=5)
+        for action in ("action:main", "action:back", "action:refresh"):
+            query = SimpleNamespace(
+                id=f"q-stale-{action}", data=action,
+                answer=AsyncMock(), edit_message_text=AsyncMock(),
+                message=SimpleNamespace(date=old, reply_text=AsyncMock()),
+            )
+            await callback(_update(query), _context())
+            query.answer.assert_awaited_with("🔄 Fresh menu sent below.")
+            query.message.reply_text.assert_awaited_once()
+            assert "🔄 Refresh Menu" in _buttons(
+                query.message.reply_text.await_args.kwargs["reply_markup"]
+            )
 
     asyncio.run(exercise())
 
@@ -120,7 +149,7 @@ def test_unauthorized_and_group_callbacks_rejected() -> None:
     asyncio.run(exercise())
 
 
-def test_stale_with_not_modified_edit_still_alerts() -> None:
+def test_stale_with_not_modified_edit_still_recovers() -> None:
     async def exercise():
         old = datetime.now(timezone.utc) - timedelta(seconds=CALLBACK_TTL_SECONDS + 600)
         query = SimpleNamespace(
@@ -129,13 +158,14 @@ def test_stale_with_not_modified_edit_still_alerts() -> None:
             edit_message_text=AsyncMock(
                 side_effect=RuntimeError("Message is not modified")
             ),
-            message=SimpleNamespace(date=old, edit_date=None),
+            message=SimpleNamespace(
+                date=old, edit_date=None, reply_text=AsyncMock()
+            ),
         )
         await callback(_update(query), _context())
-        query.answer.assert_awaited_with(
-            "⏰ This button has expired. Please use the current menu.",
-            show_alert=True,
-        )
+        # Even when retiring the old message fails, the fresh menu lands.
+        query.answer.assert_awaited_with("🔄 Fresh menu sent below.")
+        query.message.reply_text.assert_awaited_once()
 
     asyncio.run(exercise())
 
