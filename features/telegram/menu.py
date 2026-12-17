@@ -4,6 +4,7 @@ import logging
 import os
 import time
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Iterable
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
@@ -56,15 +57,177 @@ def _transaction_amount_suffix(row: dict) -> str:
 DIVIDER = "━━━━━━━━━━━━━━━"
 
 
-def _balance_body(position) -> str:
-    if not position:
-        return "💰 Your Balance\n" + DIVIDER + "\nNo financial position returned."
+# Mirror the backend Available definition in app/services/kpis.py:
+# active, non-reserved, liquid subtype. Display grouping only; the
+# authoritative totals still come from the financial-position payload.
+_LIQUID_SUBTYPES = {"CASH", "CHECKING", "E_WALLET", "BANK"}
+_INVESTMENT_SUBTYPES = {
+    "SAVINGS_FUND",
+    "INVESTMENT",
+    "BROKERAGE",
+    "STOCK",
+    "STOCKS",
+    "MUTUAL_FUND",
+    "RDPU",
+}
+
+
+def _decimal_amount(value) -> Decimal | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return amount if amount.is_finite() else None
+
+
+def _active_account_rows(rows) -> list[dict]:
+    if not isinstance(rows, list):
+        return []
+    return [
+        row for row in rows
+        if isinstance(row, dict) and row.get("active", True)
+    ]
+
+
+def _account_subtype(row: dict) -> str:
+    return str(row.get("subtype") or "").upper()
+
+
+def _account_icon(row: dict, group: str) -> str:
+    subtype = _account_subtype(row)
+    name = str(row.get("name") or "").lower()
+    if group == "investment":
+        return "📈"
+    if group == "liabilities":
+        if subtype == "CREDIT_CARD":
+            return "💳"
+        if subtype == "PAYLATER":
+            return "🧾"
+        if "car" in name:
+            return "🚗"
+        return "🔴"
+    if row.get("reserved"):
+        return "🔒"
+    if subtype == "CASH":
+        return "💵"
+    if subtype in {"E_WALLET", "EWALLET"}:
+        return "📱"
+    return "🏦"
+
+
+def _account_balance_line(row: dict, group: str) -> str:
+    name = str(row.get("name") or "Unnamed account")
     return (
-        "💰 Your Balance\n" + DIVIDER + "\n"
-        f"🟢 Available\n   {format_idr(position.get('available_balance'))}\n\n"
-        f"🏦 Tracked net worth\n   {format_idr(position.get('tracked_net_worth'))}\n"
-        + DIVIDER + f"\n{mode_label()}"
+        f"{_account_icon(row, group)} {name} — "
+        f"{format_idr(row.get('balance_as_of'))}"
     )
+
+
+def _rows_subtotal(rows: list[dict]) -> Decimal:
+    return sum(
+        (
+            amount
+            for row in rows
+            if (amount := _decimal_amount(row.get("balance_as_of"))) is not None
+        ),
+        Decimal(0),
+    )
+
+
+def _balance_section(title: str, rows: list[dict], group: str, subtotal) -> list[str]:
+    lines = [f"{title} · {format_idr(subtotal)}"]
+    if rows:
+        ordered = sorted(
+            rows,
+            key=lambda row: (
+                -(_decimal_amount(row.get("balance_as_of")) or Decimal(0)),
+                str(row.get("name") or "").lower(),
+            ),
+        )
+        lines.extend(_account_balance_line(row, group) for row in ordered)
+    else:
+        lines.append("— none —")
+    return lines
+
+
+def _balance_body(position) -> str:
+    if not position or not isinstance(position, dict):
+        return "💰 Your Balance\n" + DIVIDER + "\nNo financial position returned."
+
+    # Older payloads without account detail keep the summary-only body.
+    if "asset_accounts" not in position and "liability_accounts" not in position:
+        return (
+            "💰 Your Balance\n" + DIVIDER + "\n"
+            f"🟢 Available\n   {format_idr(position.get('available_balance'))}\n\n"
+            f"🏦 Tracked net worth\n   {format_idr(position.get('tracked_net_worth'))}\n"
+            + DIVIDER + f"\n{mode_label()}"
+        )
+
+    assets = _active_account_rows(position.get("asset_accounts"))
+    liabilities = _active_account_rows(position.get("liability_accounts"))
+
+    available_rows = [
+        row for row in assets
+        if not row.get("reserved")
+        and _account_subtype(row) in _LIQUID_SUBTYPES
+    ]
+    available_ids = {id(row) for row in available_rows}
+    investment_rows = [
+        row for row in assets
+        if id(row) not in available_ids
+        and _account_subtype(row) in _INVESTMENT_SUBTYPES
+    ]
+    grouped_ids = available_ids | {id(row) for row in investment_rows}
+    saving_rows = [row for row in assets if id(row) not in grouped_ids]
+
+    tracked_assets = _decimal_amount(position.get("tracked_assets"))
+    if tracked_assets is None:
+        tracked_assets = _rows_subtotal(assets)
+    tracked_liabilities = _decimal_amount(position.get("tracked_liabilities"))
+    if tracked_liabilities is None:
+        tracked_liabilities = _rows_subtotal(liabilities)
+    available_balance = _decimal_amount(position.get("available_balance"))
+    if available_balance is None:
+        available_balance = _rows_subtotal(available_rows)
+    tracked_net_worth = _decimal_amount(position.get("tracked_net_worth"))
+    if tracked_net_worth is None:
+        tracked_net_worth = tracked_assets - tracked_liabilities
+
+    lines = ["💰 Your Balance", DIVIDER]
+    lines.extend(_balance_section(
+        "🟢 Available", available_rows, "available", available_balance
+    ))
+    if saving_rows:
+        lines.append("")
+        lines.extend(_balance_section(
+            "🏦 Saving", saving_rows, "saving", _rows_subtotal(saving_rows)
+        ))
+    if investment_rows:
+        lines.append("")
+        lines.extend(_balance_section(
+            "📈 Investment",
+            investment_rows,
+            "investment",
+            _rows_subtotal(investment_rows),
+        ))
+    if liabilities:
+        lines.append("")
+        lines.extend(_balance_section(
+            "🔴 Liabilities",
+            liabilities,
+            "liabilities",
+            _rows_subtotal(liabilities),
+        ))
+    lines.extend([
+        DIVIDER,
+        f"Total assets — {format_idr(tracked_assets)}",
+        f"Net worth — {format_idr(tracked_net_worth)}",
+        DIVIDER,
+        mode_label(),
+    ])
+    return "\n".join(lines)
 
 
 def _monthly_body(bucket) -> str:
