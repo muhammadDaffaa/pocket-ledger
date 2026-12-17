@@ -73,7 +73,8 @@ def _help_text() -> str:
     "📊 Monthly Summary - income, expense, surplus\n"
     "🧾 Recent Activity - latest transactions\n"
     "🏦 Accounts - balances per account\n"
-    "➕ Add Transaction - preview only for now\n\n"
+    "➕ Add Transaction - preview only for now\n"
+    "🔄 Refresh Menu - fresh buttons if the menu expired\n\n"
     f"{mode_label()}"
     )
 
