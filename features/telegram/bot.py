@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import time
+import urllib.request
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -18,9 +21,10 @@ from telegram.ext import (
 )
 from features.telegram.authorization import (
     load_allowed_user_ids,
+    load_allowed_user_ids_ordered,
     reject_if_unauthorized,
 )
-from features.telegram.write_api import mode_label
+from features.telegram.write_api import api_base_url, mode_label, writes_enabled
 from features.telegram.menu import (
     callback,
     main_reply_keyboard,
@@ -29,6 +33,7 @@ from features.telegram.menu import (
 
 
 LOG = logging.getLogger("pocket-ledger.telegram")
+PROCESS_STARTED = time.time()
 
 
 def load_bot_token(env_file: str | Path | None = None) -> str:
@@ -68,7 +73,8 @@ def _help_text() -> str:
     "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
     "⌨️ Commands\n"
     "/start - 🏠 Main menu\n"
-    "/help - ❓ Show this help\n\n"
+    "/help - ❓ Show this help\n"
+    "/internal - 🛠️ Internal bot status (owner only)\n\n"
     "👇 Buttons\n"
     "💰 Check Balance - available balance & net worth\n"
     "📊 Monthly Summary - income, expense, surplus\n"
@@ -106,6 +112,53 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         _help_text(), reply_markup=main_reply_keyboard())
 
 
+
+def _internal_text() -> str:
+    """Internal health for the owner only (Alex, 17 Dec 2026).
+    Read-only; no balances, transactions, tokens, or chat IDs."""
+    up_min = int((time.time() - PROCESS_STARTED) // 60)
+    try:
+        with urllib.request.urlopen(api_base_url() + "/health", timeout=3) as r:
+            health = f"HTTP {r.status}"
+    except Exception:
+        health = "UNREACHABLE"
+    db = Path.home() / "pocket-ledger/production-data/pocket_ledger.db"
+    try:
+        age_min = max(0, int((time.time() - db.stat().st_mtime) // 60))
+        db_age = f"{age_min} min ago"
+    except OSError:
+        db_age = "not found"
+    disk = shutil.disk_usage("/")
+    return (
+        "🛠️ INTERNAL — POCKET LEDGER BOT\n"
+        "━━━━━━━━━━━━━━━\n"
+        "✅ Bot alive · polling running\n"
+        f"⏱️ Process up: {up_min // 60}h {up_min % 60}m\n"
+        f"{mode_label()} · API health: {health}\n"
+        f"✍️ Writes: {'enabled' if writes_enabled() else 'disabled'}\n"
+        f"🗂️ Production DB changed: {db_age}\n"
+        f"💾 Disk free: {disk.free / 1e9:.1f} GB "
+        f"({100 * disk.used / disk.total:.0f}% used)"
+    )
+
+
+async def internal_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    allowed = context.bot_data.get("allowed_user_ids", set())
+    if await reject_if_unauthorized(update, allowed):
+        return
+    if update.message is None:
+        return
+    # Owner only: first allowlisted ID is Alex; other allowlisted
+    # household members never see internal status.
+    ordered = load_allowed_user_ids_ordered()
+    user_id = getattr(getattr(update, "effective_user", None), "id", None)
+    if not ordered or user_id != ordered[0]:
+        await update.message.reply_text("Access denied.")
+        return
+    await update.message.reply_text(
+        _internal_text(), reply_markup=main_reply_keyboard())
+
+
 async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     del context
     chat = getattr(update, "effective_chat", None)
@@ -137,6 +190,7 @@ def build_application(token: str) -> Application:
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("whoami", whoami))
+    application.add_handler(CommandHandler(["internal", "ping"], internal_command))
     application.add_handler(CallbackQueryHandler(callback))
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_text)
