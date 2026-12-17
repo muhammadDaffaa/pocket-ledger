@@ -48,3 +48,14 @@ async def reject_if_unauthorized(update: Update, allowed_user_ids: set[int]) -> 
     if message is not None:
         await message.reply_text(ACCESS_DENIED_TEXT)
     return True
+
+
+def load_allowed_user_ids_ordered(env_file: str | Path | None = None) -> list[int]:
+    """Allowlist in file order; first entry is the owner (Alex)."""
+    path = Path(env_file or os.getenv("POCKET_LEDGER_BOT_ENV_FILE", ".env.telegram.local"))
+    if not path.is_file():
+        return []
+    raw = dotenv_values(path).get("TELEGRAM_ALLOWED_USER_IDS")
+    if not isinstance(raw, str):
+        return []
+    return [int(x.strip()) for x in raw.split(",") if x.strip().isdigit()]

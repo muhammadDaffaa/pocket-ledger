@@ -10,6 +10,7 @@ from features.telegram.bot import (
     _start_text,
     build_application,
     help_command,
+    internal_command,
     load_bot_token,
     configure_logging,
     start,
@@ -137,3 +138,32 @@ def test_start_and_help_describe_reply_keyboard_and_refresh() -> None:
     assert "🔄 Refresh" in _help_text()
     assert "reply keyboard" in _help_text()
     assert "inline" not in _help_text().lower()
+
+
+def test_internal_owner_only(monkeypatch) -> None:
+    import features.telegram.bot as bot_module
+    monkeypatch.setattr(
+        bot_module, "load_allowed_user_ids_ordered", lambda: [111, 222])
+    monkeypatch.setattr(bot_module, "_internal_text", lambda: "INTERNAL OK")
+
+    async def exercise() -> None:
+        context = SimpleNamespace(bot_data={"allowed_user_ids": {111, 222}})
+        owner_msg = SimpleNamespace(reply_text=AsyncMock())
+        owner = SimpleNamespace(
+            message=owner_msg,
+            effective_user=SimpleNamespace(id=111),
+            effective_chat=SimpleNamespace(type="private"),
+        )
+        await internal_command(owner, context)
+        assert owner_msg.reply_text.await_args.args[0] == "INTERNAL OK"
+
+        other_msg = SimpleNamespace(reply_text=AsyncMock())
+        other = SimpleNamespace(
+            message=other_msg,
+            effective_user=SimpleNamespace(id=222),
+            effective_chat=SimpleNamespace(type="private"),
+        )
+        await internal_command(other, context)
+        assert other_msg.reply_text.await_args.args[0] == "Access denied."
+
+    asyncio.run(exercise())
