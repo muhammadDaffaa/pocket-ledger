@@ -1,13 +1,9 @@
 from __future__ import annotations
 
 import logging
-import os
-import time
-from datetime import date, datetime, timezone
+from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Iterable
-
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
+from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from features.telegram.authorization import reject_if_unauthorized
@@ -20,9 +16,11 @@ from features.telegram.read_api import (
     get_financial_position,
     get_history,
     get_monthly_summary,
-    get_transaction,
 )
 from features.telegram.wizard import (
+    BACK_LABEL,
+    CANCEL_LABEL,
+    SKIP_LABEL,
     TransactionWizard,
     WizardItem,
     WizardPayment,
@@ -30,16 +28,15 @@ from features.telegram.wizard import (
     validate_split,
     wizard_account_keyboard,
     wizard_allocation_keyboard,
-    wizard_destination_account_keyboard,
+    wizard_cancel_keyboard,
     wizard_category_keyboard,
-    wizard_review_keyboard,
+    wizard_description_keyboard,
+    wizard_destination_account_keyboard,
     wizard_review_keyboard,
     wizard_type_keyboard,
 )
 from features.telegram.write_api import TestWriteIdempotency, mode_label, writes_enabled
 
-
-CALLBACK_TTL_SECONDS = 10 * 60
 
 LOG = logging.getLogger("pocket-ledger.telegram")
 
@@ -264,18 +261,6 @@ def _accounts_body(accounts) -> str:
     return "🏦 Accounts\n" + DIVIDER + "\n" + "\n".join(lines)
 
 
-def settings_inline_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🏷️ Categories", callback_data="settings:categories"),
-         InlineKeyboardButton("📊 Budget", callback_data="settings:budget")],
-        [InlineKeyboardButton("➕ Expense Category", callback_data="settings:addcat:EXPENSE"),
-         InlineKeyboardButton("➕ Income Category", callback_data="settings:addcat:INCOME")],
-        [InlineKeyboardButton("➕ Allocation Category", callback_data="settings:addcat:ALLOCATION")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
-         InlineKeyboardButton("🏠 Main Menu", callback_data="action:main")],
-    ])
-
-
 def _categories_body(categories) -> str:
     lines = ["⚙️ Categories", DIVIDER]
     for tx_type, icon in (("EXPENSE", "🔴"), ("INCOME", "🟢"), ("ALLOCATION", "🟣")):
@@ -307,181 +292,484 @@ def _budget_body(payload) -> str:
             lines.append(f"▸ {parent.get('name')}: {format_idr(actual)} spent · no ceiling set")
     return "\n".join(lines)
 
-# Centralized menu labels: (plain label, icon, inline callback_data).
-# Reply and inline keyboards render the same icon label; text routing
-# accepts both the icon label and the legacy plain label.
+
+
+# Reply-keyboard-only navigation. The bottom reply keyboard never
+# expires, so there is no inline menu to go stale. Inline keyboards
+# are not generated anymore; legacy inline callbacks from old
+# messages are retired safely in callback() below.
 MENU_ITEMS = (
-    ("Add Transaction", "➕", "menu:add"),
-    ("Check Balance", "💰", "menu:balance"),
-    ("Monthly Summary", "📊", "menu:monthly"),
-    ("Recent Activity", "🧾", "menu:recent"),
-    ("Accounts", "🏦", "menu:accounts"),
-    ("Settings", "⚙️", "menu:settings"),
+    ("Add Transaction", "➕"),
+    ("Check Balance", "💰"),
+    ("Monthly Summary", "📊"),
+    ("Recent Activity", "🧾"),
+    ("Accounts", "🏦"),
+    ("Settings", "⚙️"),
 )
-MAIN_LABELS = tuple(label for label, _icon, _cb in MENU_ITEMS)
+MAIN_LABELS = tuple(label for label, _icon in MENU_ITEMS)
+REFRESH_LABEL = "🔄 Refresh"
+
+SETTINGS_ITEMS = (
+    ("Categories", "🏷️ Categories"),
+    ("Budget", "📊 Budget"),
+    ("Add Expense Category", "➕ Expense Category"),
+    ("Add Income Category", "➕ Income Category"),
+    ("Add Allocation Category", "➕ Allocation Category"),
+    ("Main Menu", "🏠 Main Menu"),
+)
 
 
 def menu_label(plain_label: str) -> str:
-    for label, icon, _cb in MENU_ITEMS:
+    for label, icon in MENU_ITEMS:
         if label == plain_label:
             return f"{icon} {label}"
+    if plain_label == "Refresh":
+        return REFRESH_LABEL
     return plain_label
+
+
+def _strip_leading_symbols(text: str) -> str:
+    stripped = text.lstrip()
+    while stripped and not stripped[0].isalnum():
+        stripped = stripped[1:].lstrip()
+    return stripped
 
 
 def normalize_menu_text(text: str) -> str | None:
     """Map icon or legacy plain menu text to the plain label, else None."""
     cleaned = (text or "").strip()
-    if cleaned in MAIN_LABELS:
+    labels = MAIN_LABELS + ("Refresh",)
+    if cleaned in labels:
         return cleaned
-    for label, icon, _cb in MENU_ITEMS:
+    if cleaned == REFRESH_LABEL:
+        return "Refresh"
+    for label, icon in MENU_ITEMS:
         if cleaned == f"{icon} {label}":
             return label
-    # Tolerate icon variants: strip leading non-alphanumeric symbols.
-    stripped = cleaned.lstrip()
-    while stripped and not stripped[0].isalnum():
-        stripped = stripped[1:].lstrip()
-    return stripped if stripped in MAIN_LABELS else None
+    stripped = _strip_leading_symbols(cleaned)
+    return stripped if stripped in labels else None
 
 
-def _menu_rows(items):
-    return [items[i:i + 2] for i in range(0, len(items), 2)]
+def normalize_settings_text(text: str) -> str | None:
+    cleaned = (text or "").strip()
+    for plain, labelled in SETTINGS_ITEMS:
+        if cleaned in (plain, labelled):
+            return plain
+    stripped = _strip_leading_symbols(cleaned)
+    for plain, _labelled in SETTINGS_ITEMS:
+        if stripped == plain:
+            return plain
+    return None
+
+
+def _reply_keyboard(rows: list[list[str]]) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton(label) for label in row] for row in rows],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        is_persistent=True,
+    )
 
 
 def main_reply_keyboard() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        _menu_rows([menu_label(label) for label in MAIN_LABELS]),
-        resize_keyboard=True,
-        one_time_keyboard=False,
+    labels = [menu_label(label) for label in MAIN_LABELS]
+    rows = [labels[i:i + 2] for i in range(0, len(labels), 2)]
+    rows.append([REFRESH_LABEL])
+    return _reply_keyboard(rows)
+
+
+def settings_reply_keyboard() -> ReplyKeyboardMarkup:
+    labels = [labelled for _plain, labelled in SETTINGS_ITEMS]
+    return _reply_keyboard([labels[i:i + 2] for i in range(0, len(labels), 2)])
+
+
+def _main_menu_body(refreshed: bool = False) -> str:
+    title = "🔄 Menu refreshed" if refreshed else "🏠 Main Menu"
+    return (
+        f"{title}\n{DIVIDER}\n{mode_label()}\n"
+        "👇 Tap a button below."
     )
 
 
-def main_inline_keyboard() -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton(menu_label(label), callback_data=cb)
-            for label, _icon, cb in row
-        ]
-        for row in _menu_rows(list(MENU_ITEMS))
-    ]
-    rows.append([
-        InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
-        InlineKeyboardButton("🔄 Refresh Menu", callback_data="action:refresh"),
-    ])
-    return InlineKeyboardMarkup(rows)
-
-
-def context_inline_keyboard() -> InlineKeyboardMarkup:
-    # Read-only screens: Back/Main Menu only. Cancel is reserved for
-    # active transaction wizards (wizard keyboards keep wizard:cancel).
-    return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
-            InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
-        ],
-    ])
-
-
-def recent_inline_keyboard(items: Iterable[dict]) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(
-            f"#{row['id']} {row.get('description') or row.get('counterparty') or row['tx_type']}{_transaction_amount_suffix(row)}",
-            callback_data=f"tx:{row['id']}",
-        )]
-        for row in items[:8]
-    ]
-    rows.append([
-        InlineKeyboardButton("⬅️ Back", callback_data="action:back"),
-        InlineKeyboardButton("🏠 Main Menu", callback_data="action:main"),
-    ])
-    return InlineKeyboardMarkup(rows)
-
-
-def register_callback(context: ContextTypes.DEFAULT_TYPE, callback_id: str) -> None:
-    callbacks = context.bot_data.setdefault("callbacks", {})
-    callbacks[callback_id] = time.monotonic()
-
-
-def callback_is_expired(context: ContextTypes.DEFAULT_TYPE, callback_id: str) -> bool:
-    callbacks = context.bot_data.setdefault("callbacks", {})
-    created = callbacks.get(callback_id)
-    if created is None:
-        return True
-    return time.monotonic() - created > CALLBACK_TTL_SECONDS
-
-
-def _is_duplicate_callback(context: ContextTypes.DEFAULT_TYPE, query_id: str) -> bool:
-    """True if this exact callback query was already processed."""
-    processed = context.bot_data.setdefault("processed_callbacks", {})
-    now = time.monotonic()
-    for key in [k for k, ts in processed.items() if now - ts > CALLBACK_TTL_SECONDS]:
-        processed.pop(key, None)
-    if query_id in processed:
-        return True
-    processed[query_id] = now
-    return False
-
-
-def _is_stale_callback(query) -> bool:
-    """True if the button message is older than the callback TTL."""
-    message = getattr(query, "message", None)
-    candidates = [
-        value
-        for value in (getattr(message, "date", None), getattr(message, "edit_date", None))
-        if isinstance(value, datetime)
-    ]
-    if not candidates:
-        return False
-    sent_at = max(
-        value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-        for value in candidates
+def _settings_body() -> str:
+    return (
+        "⚙️ Settings\n" + DIVIDER
+        + "\nView categories & budget, or add a category."
     )
-    if sent_at.tzinfo is None:
-        sent_at = sent_at.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - sent_at).total_seconds() > CALLBACK_TTL_SECONDS
 
 
-async def _safe_edit(query, text: str, reply_markup=None) -> bool:
-    """Edit in place; on failure send nothing (no duplicate menus)."""
-    try:
-        await query.edit_message_text(text, reply_markup=reply_markup)
-        return True
-    except Exception:
-        return False
+# ---------------------------------------------------------------- wizard
+
+_TYPE_LABELS = {
+    "💸 Expense": "expense",
+    "Expense": "expense",
+    "💵 Income": "income",
+    "Income": "income",
+    "🔁 Transfer": "transfer",
+    "Transfer": "transfer",
+}
 
 
-# Read-only navigation that must keep working on an expired message,
-# otherwise every button on that message is dead and the only way out
-# is typing /start. These actions never write financial data.
-_RECOVERY_ACTIONS = {"action:main", "action:back", "action:refresh"}
+def _store_choices(wizard: TransactionWizard, built) -> ReplyKeyboardMarkup:
+    keyboard, choices, rows = built
+    wizard.choices = choices
+    wizard.choice_rows = rows
+    return keyboard
 
 
-async def _send_fresh_main_menu(query) -> bool:
-    """Send a brand-new Main Menu message and retire the expired one.
+def _choice_reprompt_keyboard(wizard: TransactionWizard) -> ReplyKeyboardMarkup:
+    if wizard.choice_rows:
+        return _reply_keyboard(wizard.choice_rows)
+    return wizard_cancel_keyboard()
 
-    Editing the expired message in place is not enough: when it already
-    shows "Main Menu" with the same keyboard, Telegram rejects the edit
-    as not modified, edit_date never moves, and every button stays
-    expired. A new message starts a fresh callback TTL.
-    """
-    message = getattr(query, "message", None)
-    reply_text = getattr(message, "reply_text", None)
-    if reply_text is None:
-        return await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
-    try:
-        await reply_text("🏠 Main Menu", reply_markup=main_inline_keyboard())
-    except Exception:
-        return await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
-    # Fresh menu is out; clear the dead buttons so they cannot be tapped
-    # again by mistake. Failure here is harmless.
-    try:
-        await query.edit_message_text(
-            "⏰ Menu expired — use the fresh menu below.",
-            reply_markup=None,
+
+async def _prompt_amount(message, wizard: TransactionWizard, prefix: str = "") -> None:
+    wizard.state = "amount"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    await message.reply_text(
+        f"{prefix}Enter a positive whole-Rupiah amount.",
+        reply_markup=wizard_cancel_keyboard(),
+    )
+
+
+async def _prompt_description(message, wizard: TransactionWizard) -> None:
+    wizard.state = "description"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    await message.reply_text(
+        "Enter a description, or tap Skip for none.",
+        reply_markup=wizard_description_keyboard(),
+    )
+
+
+def _review_body(wizard: TransactionWizard) -> str:
+    return (
+        f"🧾 Review Transaction\n{DIVIDER}\n"
+        f"Type: {(wizard.type or '-').title()}\n"
+        f"Amount: {format_idr(wizard.amount)}\n"
+        f"Account: {wizard.account_name or wizard.account_id or '-'}\n"
+        f"Destination: {wizard.destination_name or wizard.destination_account_id or '-'}\n"
+        f"Category: {wizard.category_name or wizard.category_id or '-'}\n"
+        f"Allocation: {wizard.allocation_name or '— none —'}\n"
+        f"Description: {wizard.description or '-'}"
+    )
+
+
+async def _prompt_review(message, wizard: TransactionWizard) -> None:
+    wizard.state = "review"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    await message.reply_text(
+        _review_body(wizard),
+        reply_markup=wizard_review_keyboard(confirm_enabled=writes_enabled()),
+    )
+
+
+async def _cancel_wizard(message, sessions: dict, user_id) -> None:
+    sessions.pop(user_id, None)
+    await message.reply_text(
+        "Wizard cancelled. No transaction was changed.",
+        reply_markup=main_reply_keyboard(),
+    )
+
+
+async def _submit_wizard(message, context, sessions: dict, user_id,
+                         wizard: TransactionWizard) -> None:
+    if not writes_enabled():
+        await message.reply_text(
+            "Confirmation is preview-only. No transaction was submitted.",
+            reply_markup=wizard_review_keyboard(confirm_enabled=False),
         )
+        return
+    if wizard.confirmed:
+        sessions.pop(user_id, None)
+        await message.reply_text(
+            "This confirmation was already processed.",
+            reply_markup=main_reply_keyboard(),
+        )
+        return
+    incomplete = (
+        wizard.amount is None
+        or wizard.account_id is None
+        or (wizard.type != "transfer" and wizard.category_id is None)
+        or (wizard.type == "transfer" and wizard.destination_account_id is None)
+        or wizard.type is None
+    )
+    if incomplete:
+        await message.reply_text(
+            "Wizard review is incomplete.",
+            reply_markup=wizard_review_keyboard(confirm_enabled=True),
+        )
+        return
+    gate = context.bot_data.setdefault("write_idempotency", TestWriteIdempotency())
+    wizard.confirmed = True
+    confirmation_key = wizard.confirmation_key
+    try:
+        if wizard.type == "expense":
+            validate_split(
+                [WizardItem(category_id=wizard.category_id, amount=wizard.amount)],
+                [WizardPayment(account_id=wizard.account_id, amount=wizard.amount)],
+            )
+            result = await gate.submit_expense(
+                confirmation_key,
+                tx_date=date.today().isoformat(),
+                budget_period_id=wizard.budget_period_id
+                or await get_current_budget_period_id(),
+                item_category_id=wizard.category_id,
+                item_amount=wizard.amount,
+                payment_account_id=wizard.account_id,
+                description=wizard.description or "TGB-06 synthetic expense",
+            )
+        elif wizard.type == "income":
+            result = await gate.submit_income(
+                confirmation_key,
+                tx_date=date.today().isoformat(),
+                destination_account_id=wizard.account_id,
+                received_amount=wizard.amount,
+                item_category_id=wizard.category_id,
+                description=wizard.description or "TGB-06 synthetic income",
+            )
+        else:
+            result = await gate.submit_transfer(
+                confirmation_key,
+                tx_date=date.today().isoformat(),
+                source_account_id=wizard.account_id,
+                destination_account_id=wizard.destination_account_id,
+                amount=wizard.amount,
+                description=wizard.description or "TGB-07 synthetic transfer",
+                allocation_category_id=wizard.allocation_category_id,
+            )
     except Exception:
-        pass
-    return True
+        wizard.confirmed = False
+        await message.reply_text(
+            "⚠️ Submission failed safely. No success was assumed.",
+            reply_markup=wizard_review_keyboard(confirm_enabled=True),
+        )
+        return
+    sessions.pop(user_id, None)
+    await message.reply_text(
+        f"✅ Transaction submitted!\n{DIVIDER}\n"
+        f"Amount: {format_idr(wizard.amount)}\n"
+        f"{'ID' if 'id' in result else 'IDs'}: "
+        f"{result.get('id') or result.get('transaction_ids')}",
+        reply_markup=main_reply_keyboard(),
+    )
 
+
+async def _handle_wizard_text(update, context, sessions: dict, user_id,
+                              wizard: TransactionWizard, text: str) -> None:
+    message = update.message
+    if text in (CANCEL_LABEL, "Cancel"):
+        await _cancel_wizard(message, sessions, user_id)
+        return
+
+    if wizard.state == "type":
+        tx_type = _TYPE_LABELS.get(text)
+        if tx_type is None:
+            await message.reply_text(
+                "Please choose a transaction type with the buttons below.",
+                reply_markup=wizard_type_keyboard(),
+            )
+            return
+        wizard.type = tx_type
+        await _prompt_amount(message, wizard, f"{tx_type.title()} selected. ")
+        return
+
+    if wizard.state == "amount":
+        try:
+            wizard.amount = parse_positive_amount(text)
+        except ValueError as cause:
+            await message.reply_text(
+                str(cause), reply_markup=wizard_cancel_keyboard())
+            return
+        try:
+            accounts = await get_accounts()
+        except Exception:
+            await message.reply_text(
+                "Pocket Ledger API is unavailable. Please try again.",
+                reply_markup=wizard_cancel_keyboard(),
+            )
+            return
+        if not accounts:
+            sessions.pop(user_id, None)
+            await message.reply_text(
+                "No accounts are available.",
+                reply_markup=main_reply_keyboard(),
+            )
+            return
+        wizard.state = "account"
+        prompt = (
+            "Choose a source account." if wizard.type == "transfer"
+            else "Choose an account."
+        )
+        await message.reply_text(
+            prompt,
+            reply_markup=_store_choices(
+                wizard, wizard_account_keyboard(accounts)),
+        )
+        return
+
+    if wizard.state == "account":
+        if text not in wizard.choices:
+            await message.reply_text(
+                "Please choose an account with the buttons below.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        row = wizard.choices[text]
+        wizard.account_id = int(row["id"])
+        wizard.account_name = str(row["name"])
+        if wizard.type == "transfer":
+            try:
+                accounts = await get_accounts()
+            except Exception:
+                await message.reply_text(
+                    "Pocket Ledger API is unavailable. Please try again.",
+                    reply_markup=_choice_reprompt_keyboard(wizard),
+                )
+                return
+            built = wizard_destination_account_keyboard(
+                accounts, wizard.account_id)
+            if not built[1]:
+                sessions.pop(user_id, None)
+                await message.reply_text(
+                    "No destination account is available.",
+                    reply_markup=main_reply_keyboard(),
+                )
+                return
+            wizard.state = "destination"
+            await message.reply_text(
+                "Choose a destination account.",
+                reply_markup=_store_choices(wizard, built),
+            )
+            return
+        try:
+            categories = await get_categories(
+                "EXPENSE" if wizard.type == "expense" else "INCOME")
+        except Exception:
+            await message.reply_text(
+                "Pocket Ledger API is unavailable. Please try again.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        if not categories:
+            sessions.pop(user_id, None)
+            await message.reply_text(
+                "No categories are available.",
+                reply_markup=main_reply_keyboard(),
+            )
+            return
+        wizard.state = "category"
+        await message.reply_text(
+            "Choose a category.",
+            reply_markup=_store_choices(
+                wizard, wizard_category_keyboard(categories)),
+        )
+        return
+
+    if wizard.state == "destination":
+        if text not in wizard.choices:
+            await message.reply_text(
+                "Please choose a destination account with the buttons below.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        row = wizard.choices[text]
+        if int(row["id"]) == wizard.account_id:
+            await message.reply_text(
+                "Source and destination must be different.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        wizard.destination_account_id = int(row["id"])
+        wizard.destination_name = str(row["name"])
+        try:
+            categories = await get_categories("ALLOCATION")
+        except Exception:
+            await message.reply_text(
+                "Pocket Ledger API is unavailable. Please try again.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        if not categories:
+            await _prompt_description(message, wizard)
+            return
+        wizard.state = "allocation"
+        await message.reply_text(
+            "🟣 Allocation (optional intent — fills that allocation "
+            "budget, not spending). ⭐ = default suggestion for this "
+            "destination.",
+            reply_markup=_store_choices(wizard, wizard_allocation_keyboard(
+                categories, wizard.destination_account_id)),
+        )
+        return
+
+    if wizard.state == "allocation":
+        if text not in wizard.choices:
+            await message.reply_text(
+                "Please choose an allocation with the buttons below.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        row = wizard.choices[text]
+        if row is None:
+            wizard.allocation_category_id = None
+            wizard.allocation_name = None
+        else:
+            wizard.allocation_category_id = int(row["id"])
+            wizard.allocation_name = str(row["name"])
+        await _prompt_description(message, wizard)
+        return
+
+    if wizard.state == "category":
+        if text in (BACK_LABEL, "Back"):
+            wizard.category_id = None
+            wizard.category_name = None
+            await _prompt_amount(message, wizard)
+            return
+        if text not in wizard.choices:
+            await message.reply_text(
+                "Please choose a category with the buttons below.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        row = wizard.choices[text]
+        wizard.category_id = int(row["id"])
+        wizard.category_name = str(row["name"])
+        await _prompt_description(message, wizard)
+        return
+
+    if wizard.state == "description":
+        wizard.description = (
+            None if text in (SKIP_LABEL, "Skip") or text.lower() in ("-", "none")
+            else text
+        )
+        await _prompt_review(message, wizard)
+        return
+
+    if wizard.state == "review":
+        if text in ("✏️ Edit", "Edit"):
+            await _prompt_amount(message, wizard)
+            return
+        if text in ("✅ Confirm", "🔒 Confirm (disabled)", "Confirm"):
+            await _submit_wizard(message, context, sessions, user_id, wizard)
+            return
+        await message.reply_text(
+            "Please tap Edit, Confirm, or Cancel below.",
+            reply_markup=wizard_review_keyboard(
+                confirm_enabled=writes_enabled()),
+        )
+        return
+
+    sessions.pop(user_id, None)
+    await message.reply_text(
+        "Wizard session expired. No transaction was changed.",
+        reply_markup=main_reply_keyboard(),
+    )
+
+
+# ------------------------------------------------------------------- menu
 
 async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     allowed = context.bot_data.get("allowed_user_ids", set())
@@ -493,17 +781,34 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = getattr(getattr(update, "effective_user", None), "id", 0)
     sessions = context.bot_data.setdefault("wizard_sessions", {})
     pending = context.bot_data.setdefault("settings_pending", {})
-    if user_id in pending and writes_enabled():
+    raw_text = (update.message.text or "").strip()
+
+    if user_id in pending:
+        if normalize_settings_text(raw_text) == "Main Menu" or raw_text in (
+                CANCEL_LABEL, "Cancel"):
+            pending.pop(user_id, None)
+            await update.message.reply_text(
+                _main_menu_body(), reply_markup=main_reply_keyboard())
+            return
         tx_type = pending.pop(user_id)
-        name = (update.message.text or "").strip()
+        if not writes_enabled():
+            await update.message.reply_text(
+                "⚙️ Settings\n" + DIVIDER + "\n"
+                f"{mode_label()} · writes disabled.\n"
+                "Category creation opens with Production writes.",
+                reply_markup=settings_reply_keyboard(),
+            )
+            return
         try:
             from features.telegram.write_api import create_category
-            await create_category(name=name, tx_type=tx_type)
-            body = f"✅ {tx_type.title()} category added: {name}"
+            await create_category(name=raw_text, tx_type=tx_type)
+            body = f"✅ {tx_type.title()} category added: {raw_text}"
         except Exception:
             body = "⚠️ Could not add category. Please try again."
-        await update.message.reply_text(body, reply_markup=settings_inline_keyboard())
+        await update.message.reply_text(
+            body, reply_markup=settings_reply_keyboard())
         return
+
     wizard = sessions.get(user_id)
     if wizard is not None:
         if wizard.expired():
@@ -513,479 +818,130 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=main_reply_keyboard(),
             )
             return
-        text = (update.message.text or "").strip()
-        if wizard.state == "amount":
-            try:
-                wizard.amount = parse_positive_amount(text)
-                wizard.state = "account"
-                accounts = await get_accounts()
-                if not accounts:
-                    await update.message.reply_text(
-                        "No TEST accounts are available.",
-                        reply_markup=context_inline_keyboard(),
-                    )
-                    return
-                await update.message.reply_text(
-                    "Choose an account.",
-                    reply_markup=wizard_account_keyboard(accounts),
-                )
-            except Exception as cause:
-                await update.message.reply_text(
-                    str(cause),
-                    reply_markup=context_inline_keyboard(),
-                )
-            return
-        if wizard.state == "description":
-            wizard.description = None if text.lower() in ("-", "none") else text
-            wizard.state = "review"
-            review = (
-                f"🧾 Review Transaction\n{DIVIDER}\n"
-                f"Type: {wizard.type.title()}\n"
-                f"Amount: {format_idr(wizard.amount)}\n"
-                f"Account ID: {wizard.account_id}\n"
-                f"Destination ID: {wizard.destination_account_id or '-'}\n"
-                f"Category ID: {wizard.category_id}\n"
-                f"Allocation: {wizard.allocation_name or '— none —'}\n"
-                f"Description: {wizard.description or '-'}"
-            )
+        await _handle_wizard_text(
+            update, context, sessions, user_id, wizard, raw_text)
+        return
+
+    settings_action = normalize_settings_text(raw_text)
+    if settings_action is not None:
+        if settings_action == "Main Menu":
             await update.message.reply_text(
-                review,
-                reply_markup=wizard_review_keyboard(
-                    confirm_enabled=writes_enabled()
-                ),
-            )
+                _main_menu_body(), reply_markup=main_reply_keyboard())
             return
-
-    # Authorization already checked above; normalize icon/legacy text.
-    text = normalize_menu_text(update.message.text or "")
-    if text is None:
-        await update.message.reply_text(
-            "Unknown menu action. Use the main menu.",
-            reply_markup=main_reply_keyboard(),
-        )
-        return
-    try:
-        if text == "Accounts":
-            accounts = await get_accounts()
-            body = _accounts_body(accounts)
-        elif text == "Check Balance":
-            position = await get_financial_position()
-            body = _balance_body(position)
-        elif text == "Recent Activity":
-            history = await get_history()
-            items = history.get("items", [])
-            body = _recent_body(items)
-        elif text == "Monthly Summary":
-            summary = await get_monthly_summary()
-            body = _monthly_body(summary["cash_flow"].get("buckets", [{}])[-1])
-        elif text == "Settings":
-            await update.message.reply_text(
-                "⚙️ Settings\n" + DIVIDER
-                + "\nView categories & budget, or add a category.",
-                reply_markup=settings_inline_keyboard(),
-            )
-            return
-        elif text == "Add Transaction":
-            await update.message.reply_text(
-                "Choose transaction type.",
-                reply_markup=wizard_type_keyboard(),
-            )
-            return
-        else:
-            body = "⚙️ Settings\n" + DIVIDER + "\nTap ⚙️ Settings in the inline menu."
-    except Exception:
-        body = "Pocket Ledger API is unavailable. Please try again."
-
-    await update.message.reply_text(body, reply_markup=context_inline_keyboard())
-
-
-async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    allowed = context.bot_data.get("allowed_user_ids", set())
-    if await reject_if_unauthorized(update, allowed):
-        if update.callback_query is not None:
-            LOG.info("callback outcome=unauthorized")
-            await update.callback_query.answer("🚫 Access denied.", show_alert=True)
-        return
-
-    query = update.callback_query
-    if query is None:
-        return
-
-    data = query.data or ""
-    if not data.startswith(("menu:", "action:", "tx:", "wizard:", "settings:")):
-        LOG.info("callback outcome=invalid")
-        await query.answer("⚠️ Invalid action.", show_alert=True)
-        await query.edit_message_text("Invalid callback. Return to the main menu.")
-        return
-
-    if _is_duplicate_callback(context, str(query.id)):
-        LOG.info("callback outcome=duplicate data_prefix=%s", data.split(":", 1)[0])
-        await query.answer("ℹ️ Already processed.", show_alert=True)
-        return
-    is_stale = _is_stale_callback(query)
-    if is_stale and data not in _RECOVERY_ACTIONS:
-        LOG.info("callback outcome=stale data_prefix=%s", data.split(":", 1)[0])
-        # show_alert: a plain toast is transient and easily missed.
-        # The requested action is not executed, but the same tap still
-        # delivers a fresh menu so the user is never stuck.
-        await query.answer(
-            "⏰ This button has expired. Fresh menu sent below.",
-            show_alert=True,
-        )
-        await _send_fresh_main_menu(query)
-        return
-    register_callback(context, f"{query.id}:{data}")
-    LOG.info("callback outcome=ok action=%s",
-             ":".join(data.split(":")[:2]))
-
-    if data == "action:cancel":
-        # Legacy read-only Cancel buttons on old messages still work.
-        await query.answer("Cancelled.")
-        await _safe_edit(
-            query,
-            "Cancelled. No data was changed.",
-            reply_markup=context_inline_keyboard(),
-        )
-        return
-    if data in _RECOVERY_ACTIONS:
-        if is_stale:
-            LOG.info("callback outcome=stale-recovery action=%s", data)
-            await query.answer("🔄 Fresh menu sent below.")
-            await _send_fresh_main_menu(query)
-            return
-        answers = {
-            "action:main": "Main menu.",
-            "action:back": "Back.",
-            "action:refresh": "🔄 Menu refreshed.",
-        }
-        await query.answer(answers[data])
-        await _safe_edit(query, "Main Menu", reply_markup=main_inline_keyboard())
-        return
-
-    if data.startswith("tx:"):
         try:
-            transaction_id = int(data.split(":", 1)[1])
-            transaction = await get_transaction(transaction_id)
-            if not transaction:
-                body = "Transaction not found."
-            else:
-                body = (
-                    f"#{transaction['id']} {transaction['tx_type']}\n"
-                    f"Date: {transaction['tx_date']}\n"
-                    f"Description: {transaction.get('description') or '-'}\n"
-                    f"Amount:{_transaction_amount_suffix(transaction) or ' Rp-'}"
-                )
-        except Exception:
-            body = "Transaction could not be loaded."
-        await query.answer()
-        await query.edit_message_text(body, reply_markup=context_inline_keyboard())
-        return
-
-    if data.startswith("wizard:"):
-        action = data.split(":", 2)[1:]
-        if action[0] == "cancel":
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            context.bot_data.setdefault("wizard_sessions", {}).pop(user_id, None)
-            await query.answer("Cancelled.")
-            await query.edit_message_text(
-                "Wizard cancelled. No transaction was changed.",
-                reply_markup=main_inline_keyboard(),
-            )
-            return
-        if action[0] == "confirm":
-            if not writes_enabled():
-                await query.answer("⚠️ Writes are disabled.", show_alert=True)
-                await query.edit_message_text(
-                    "Confirmation is preview-only. No transaction was submitted.",
-                    reply_markup=context_inline_keyboard(),
-                )
-                return
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            wizard = sessions.get(user_id)
-            if wizard is None or wizard.expired():
-                await query.answer("⚠️ Wizard expired.", show_alert=True)
-                await query.edit_message_text("Wizard session expired. No transaction was submitted.")
-                return
-            if wizard.confirmed:
-                await query.answer("⚠️ Already confirmed.", show_alert=True)
-                await query.edit_message_text("This confirmation was already processed.")
-                return
-            if wizard.amount is None or wizard.account_id is None:
-                await query.answer("⚠️ Wizard incomplete.", show_alert=True)
-                await query.edit_message_text("Wizard review is incomplete.")
-                return
-            if wizard.type != "transfer" and wizard.category_id is None:
-                await query.answer("⚠️ Wizard incomplete.", show_alert=True)
-                await query.edit_message_text("Wizard review is incomplete.")
-                return
-            if wizard.type == "transfer" and wizard.destination_account_id is None:
-                await query.answer("⚠️ Wizard incomplete.", show_alert=True)
-                await query.edit_message_text("Wizard review is incomplete.")
-                return
-            gate = context.bot_data.setdefault("write_idempotency", TestWriteIdempotency())
-            wizard.confirmed = True
-            confirmation_key = wizard.confirmation_key
-            try:
-                if wizard.type == "expense":
-                    validate_split(
-                        [WizardItem(category_id=wizard.category_id, amount=wizard.amount)],
-                        [WizardPayment(account_id=wizard.account_id, amount=wizard.amount)],
-                    )
-                    result = await gate.submit_expense(
-                        confirmation_key,
-                        tx_date=date.today().isoformat(),
-                        budget_period_id=wizard.budget_period_id
-                        or await get_current_budget_period_id(),
-                        item_category_id=wizard.category_id,
-                        item_amount=wizard.amount,
-                        payment_account_id=wizard.account_id,
-                        description=wizard.description or "TGB-06 synthetic expense",
-                    )
-                elif wizard.type == "income":
-                    result = await gate.submit_income(
-                        confirmation_key,
-                        tx_date=date.today().isoformat(),
-                        destination_account_id=wizard.account_id,
-                        received_amount=wizard.amount,
-                        item_category_id=wizard.category_id,
-                        description=wizard.description or "TGB-06 synthetic income",
-                    )
-                else:
-                    result = await gate.submit_transfer(
-                        confirmation_key,
-                        tx_date=date.today().isoformat(),
-                        source_account_id=wizard.account_id,
-                        destination_account_id=wizard.destination_account_id,
-                        amount=wizard.amount,
-                        description=wizard.description or "TGB-07 synthetic transfer",
-                        allocation_category_id=wizard.allocation_category_id,
-                    )
-                await query.answer("Transaction submitted.")
-                await query.edit_message_text(
-                    f"✅ Transaction submitted!\n{DIVIDER}\nAmount: {format_idr(wizard.amount)}\n"
-                    f"{'ID' if 'id' in result else 'IDs'}: "
-                    f"{result.get('id') or result.get('transaction_ids')}",
-                )
-            except Exception:
-                wizard.confirmed = False
-                await query.answer("⚠️ Submission failed.", show_alert=True)
-                await query.edit_message_text(
-                    "TEST transaction failed safely. No success was assumed.",
-                    reply_markup=context_inline_keyboard(),
-                )
-            return
-        if action[0] == "edit":
-            await query.answer("Edit mode.")
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            wizard = sessions.get(user_id)
-            if wizard is not None:
-                wizard.state = "amount"
-            await query.edit_message_text(
-                "Enter the amount again.",
-                reply_markup=wizard_type_keyboard(),
-            )
-            return
-        if action[0] == "type" and len(action) > 1:
-            transaction_type = action[1]
-            if transaction_type not in ("expense", "income", "transfer"):
-                await query.answer("Invalid transaction type.")
-                await query.edit_message_text("Invalid transaction type.")
-                return
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            sessions[user_id] = TransactionWizard(type=transaction_type)
-            await query.answer("Type selected.")
-            await query.edit_message_text(
-                f"{transaction_type.title()} selected. Enter a positive whole-Rupiah amount.",
-                reply_markup=context_inline_keyboard(),
-            )
-            return
-        if action[0] == "account" and len(action) > 1:
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            wizard = sessions.get(user_id)
-            if wizard is None or wizard.expired():
-                await query.answer("⚠️ Wizard expired.", show_alert=True)
-                await query.edit_message_text("Wizard session expired.")
-                return
-            try:
-                wizard.account_id = int(action[1])
-                if wizard.type == "transfer":
-                    wizard.state = "destination"
-                    accounts = await get_accounts()
-                    await query.answer("Source selected.")
-                    await query.edit_message_text(
-                        "Choose a destination account.",
-                        reply_markup=wizard_destination_account_keyboard(accounts, wizard.account_id),
-                    )
-                    return
-                wizard.state = "category"
-                categories = await get_categories(
-                    "EXPENSE" if wizard.type == "expense" else "INCOME"
-                )
-                if not categories:
-                    await query.answer("No categories.")
-                    await query.edit_message_text("No TEST categories are available.")
-                    return
-                await query.answer("Account selected.")
-                await query.edit_message_text(
-                    "Choose a category.",
-                    reply_markup=wizard_category_keyboard(categories),
-                )
-            except Exception:
-                await query.answer("Invalid account.")
-            return
-        if action[0] == "destination" and len(action) > 1:
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            wizard = sessions.get(user_id)
-            if wizard is None or wizard.expired():
-                await query.answer("⚠️ Wizard expired.", show_alert=True)
-                await query.edit_message_text("Wizard session expired.")
-                return
-            try:
-                destination_id = int(action[1])
-                if wizard.account_id == destination_id:
-                    await query.answer("Same account is invalid.")
-                    await query.edit_message_text("Source and destination must be different.")
-                    return
-                wizard.destination_account_id = destination_id
-                wizard.state = "allocation"
-                categories = await get_categories("ALLOCATION")
-                await query.answer("Destination selected.")
-                if not categories:
-                    wizard.state = "description"
-                    await query.edit_message_text(
-                        "Enter a description, or send '-' for none.",
-                        reply_markup=context_inline_keyboard(),
-                    )
-                    return
-                await query.edit_message_text(
-                    "🟣 Allocation (optional intent — fills that "
-                    "allocation budget, not spending). "
-                    "⭐ = default suggestion for this destination.",
-                    reply_markup=wizard_allocation_keyboard(
-                        categories, destination_id),
-                )
-            except Exception:
-                await query.answer("Invalid destination.")
-            return
-        if action[0] == "allocation" and len(action) > 1:
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            wizard = sessions.get(user_id)
-            if wizard is None or wizard.expired():
-                await query.answer("⚠️ Wizard expired.", show_alert=True)
-                await query.edit_message_text("Wizard session expired.")
-                return
-            try:
-                allocation_id = int(action[1])
-                if allocation_id:
-                    categories = await get_categories("ALLOCATION")
-                    chosen = next(
-                        (c for c in categories
-                         if c.get("id") == allocation_id), None)
-                    if chosen is None:
-                        await query.answer("Invalid allocation.")
-                        return
-                    wizard.allocation_category_id = allocation_id
-                    wizard.allocation_name = str(chosen["name"])
-                else:
-                    wizard.allocation_category_id = None
-                    wizard.allocation_name = None
-                wizard.state = "description"
-                await query.answer("Allocation selected.")
-                await query.edit_message_text(
-                    "Enter a description, or send '-' for none.",
-                    reply_markup=context_inline_keyboard(),
-                )
-            except Exception:
-                await query.answer("Invalid allocation.")
-            return
-        if action[0] == "category" and len(action) > 1:
-            user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-            sessions = context.bot_data.setdefault("wizard_sessions", {})
-            wizard = sessions.get(user_id)
-            if wizard is None or wizard.expired():
-                await query.answer("⚠️ Wizard expired.", show_alert=True)
-                await query.edit_message_text("Wizard session expired.")
-                return
-            try:
-                wizard.category_id = int(action[1])
-                wizard.state = "description"
-                await query.answer("Category selected.")
-                await query.edit_message_text(
-                    "Enter a description, or send '-' for none.",
-                    reply_markup=context_inline_keyboard(),
-                )
-            except Exception:
-                await query.answer("Invalid category.")
-            return
-
-    if data.startswith("settings:"):
-        parts = data.split(":")
-        try:
-            if parts[1] == "categories":
+            if settings_action == "Categories":
                 cats = (await get_categories("EXPENSE")
                         + await get_categories("INCOME")
                         + await get_categories("ALLOCATION"))
                 body = _categories_body(cats)
-            elif parts[1] == "budget":
+            elif settings_action == "Budget":
                 body = _budget_body(await get_current_budget())
-            elif parts[1] == "addcat" and len(parts) > 2:
+            else:
+                tx_type = {
+                    "Add Expense Category": "EXPENSE",
+                    "Add Income Category": "INCOME",
+                    "Add Allocation Category": "ALLOCATION",
+                }[settings_action]
                 if not writes_enabled():
                     body = ("⚙️ Settings\n" + DIVIDER + "\n"
                             f"{mode_label()} · writes disabled.\n"
                             "Category creation opens with Production writes.")
                 else:
-                    user_id = getattr(getattr(update, "effective_user", None), "id", 0)
-                    context.bot_data.setdefault("settings_pending", {})[user_id] = parts[2]
-                    body = f"Send the new {parts[2].title()} category name."
-            else:
-                body = "⚙️ Settings"
+                    pending[user_id] = tx_type
+                    await update.message.reply_text(
+                        f"Send the new {tx_type.title()} category name, "
+                        "or tap Main Menu to cancel.",
+                        reply_markup=_reply_keyboard([["🏠 Main Menu"]]),
+                    )
+                    return
         except Exception:
             body = "Pocket Ledger API is unavailable. Please try again."
-        await query.answer()
-        await query.edit_message_text(body, reply_markup=settings_inline_keyboard())
+        await update.message.reply_text(
+            body, reply_markup=settings_reply_keyboard())
         return
 
-    label = data.split(":", 1)[1].replace("-", " ").title()
-    if data == "menu:add":
-        label = "Add Transaction"
-    keyboard = context_inline_keyboard()
-    if data == "menu:add":
-        await query.answer("Transaction wizard preview.")
-        await query.edit_message_text(
+    text = normalize_menu_text(raw_text)
+    if text is None:
+        await update.message.reply_text(
+            "Unknown menu action. Use the buttons below.",
+            reply_markup=main_reply_keyboard(),
+        )
+        return
+    if text == "Refresh":
+        await update.message.reply_text(
+            _main_menu_body(refreshed=True),
+            reply_markup=main_reply_keyboard(),
+        )
+        return
+    if text == "Settings":
+        await update.message.reply_text(
+            _settings_body(), reply_markup=settings_reply_keyboard())
+        return
+    if text == "Add Transaction":
+        sessions[user_id] = TransactionWizard()
+        await update.message.reply_text(
             "Choose transaction type.",
             reply_markup=wizard_type_keyboard(),
         )
         return
-
     try:
-        if data == "menu:accounts":
-            accounts = await get_accounts()
-            body = _accounts_body(accounts)
-        elif data == "menu:balance":
-            position = await get_financial_position()
-            body = _balance_body(position)
-        elif data == "menu:recent":
+        if text == "Accounts":
+            body = _accounts_body(await get_accounts())
+        elif text == "Check Balance":
+            body = _balance_body(await get_financial_position())
+        elif text == "Recent Activity":
             history = await get_history()
-            items = history.get("items", [])
-            body = _recent_body(items)
-            keyboard = recent_inline_keyboard(items) if items else context_inline_keyboard()
-        elif data == "menu:monthly":
+            body = _recent_body(history.get("items", []))
+        elif text == "Monthly Summary":
             summary = await get_monthly_summary()
-            bucket = summary["cash_flow"].get("buckets", [{}])[-1]
-            body = _monthly_body(bucket)
+            body = _monthly_body(summary["cash_flow"].get("buckets", [{}])[-1])
         else:
-            body = "⚙️ Settings\n" + DIVIDER + "\nView categories & budget, or add a category."
-            keyboard = settings_inline_keyboard()
+            body = "Unknown menu action. Use the buttons below."
     except Exception:
         body = "Pocket Ledger API is unavailable. Please try again."
-    await query.answer()
-    await query.edit_message_text(
-        body,
-        reply_markup=keyboard,
-    )
+    await update.message.reply_text(body, reply_markup=main_reply_keyboard())
+
+
+async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Legacy inline callbacks only.
+
+    Inline keyboards are retired: nothing here executes a financial,
+    wizard, or settings action. Every old inline tap gets the fresh
+    reply keyboard instead, so no message can strand the user.
+    """
+    allowed = context.bot_data.get("allowed_user_ids", set())
+    query = update.callback_query
+    if await reject_if_unauthorized(update, allowed):
+        if query is not None:
+            LOG.info("callback outcome=unauthorized")
+            await query.answer("🚫 Access denied.", show_alert=True)
+        return
+    if query is None:
+        return
+    data = query.data or ""
+    LOG.info("callback outcome=legacy-inline data_prefix=%s",
+             data.split(":", 1)[0])
+    await query.answer(
+        "ℹ️ Inline menu retired. Use the buttons below.", show_alert=True)
+    message = getattr(query, "message", None)
+    reply_text = getattr(message, "reply_text", None)
+    sent = False
+    if reply_text is not None:
+        try:
+            await reply_text(
+                "🏠 Main Menu\n" + DIVIDER + "\n"
+                "Inline buttons are retired — use the reply keyboard below.",
+                reply_markup=main_reply_keyboard(),
+            )
+            sent = True
+        except Exception:
+            sent = False
+    try:
+        await query.edit_message_text(
+            "ℹ️ Inline menu retired — use the buttons below."
+            if sent else
+            "ℹ️ Inline menu retired. Tap 🔄 Refresh below, or send /start.",
+            reply_markup=None,
+        )
+    except Exception:
+        pass

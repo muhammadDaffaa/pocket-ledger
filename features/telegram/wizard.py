@@ -5,10 +5,23 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Literal
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import KeyboardButton, ReplyKeyboardMarkup
 
 
 SESSION_TTL_SECONDS = 15 * 60
+
+CANCEL_LABEL = "❌ Cancel"
+BACK_LABEL = "⬅️ Back"
+SKIP_LABEL = "⏭️ Skip"
+NONE_LABEL = "— none —"
+
+# Labels that must never be shadowed by an account/category name.
+_RESERVED_LABELS = {
+    CANCEL_LABEL, BACK_LABEL, SKIP_LABEL,
+    "Cancel", "Back", "Skip",
+    "💸 Expense", "💵 Income", "🔁 Transfer",
+    "✏️ Edit", "✅ Confirm", "🔒 Confirm (disabled)",
+}
 
 
 @dataclass
@@ -26,12 +39,16 @@ class WizardPayment:
 
 @dataclass
 class TransactionWizard:
-    type: Literal["expense", "income", "transfer"]
-    state: str = "amount"
+    # type is None while the user is still on the type-picker step.
+    type: Literal["expense", "income", "transfer"] | None = None
+    state: str = "type"
     amount: int | None = None
     account_id: int | None = None
+    account_name: str | None = None
     destination_account_id: int | None = None
+    destination_name: str | None = None
     category_id: int | None = None
+    category_name: str | None = None
     # Allocation intent tag for transfers (optional). The
     # destination's default suggestion is marked in the picker;
     # choosing "— none —" clears it.
@@ -46,6 +63,11 @@ class TransactionWizard:
     # Confirm, contains no user or callback identifiers.
     confirmation_key: str = field(default_factory=lambda: uuid.uuid4().hex)
     budget_period_id: int | None = None
+    # Reply-keyboard choice mapping for the current picker step:
+    # exact button label -> source row (or None for "— none —").
+    # Labels are disambiguated with #id only when names collide.
+    choices: dict[str, dict | None] = field(default_factory=dict)
+    choice_rows: list[list[str]] = field(default_factory=list)
 
     def expired(self) -> bool:
         return time.monotonic() - self.created_at > SESSION_TTL_SECONDS
@@ -74,71 +96,102 @@ def validate_split(items: list[WizardItem], payments: list[WizardPayment]) -> No
         raise ValueError("Split payment total must equal the transaction total.")
 
 
-def wizard_type_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("💸 Expense", callback_data="wizard:type:expense"),
-            InlineKeyboardButton("💵 Income", callback_data="wizard:type:income"),
-        ],
-        [InlineKeyboardButton("🔁 Transfer", callback_data="wizard:type:transfer")],
-        [InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")],
-    ])
-
-
-def wizard_review_keyboard(confirm_enabled: bool = False) -> InlineKeyboardMarkup:
-    confirm_button = (
-        InlineKeyboardButton("✅ Confirm", callback_data="wizard:confirm")
-        if confirm_enabled
-        else InlineKeyboardButton("🔒 Confirm (disabled)", callback_data="wizard:confirm")
+def _reply_keyboard(rows: list[list[str]]) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton(label) for label in row] for row in rows],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+        is_persistent=True,
     )
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✏️ Edit", callback_data="wizard:edit")],
-        [confirm_button],
-        [InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")],
+
+
+def wizard_cancel_keyboard() -> ReplyKeyboardMarkup:
+    return _reply_keyboard([[CANCEL_LABEL]])
+
+
+def wizard_type_keyboard() -> ReplyKeyboardMarkup:
+    return _reply_keyboard([
+        ["💸 Expense", "💵 Income"],
+        ["🔁 Transfer"],
+        [CANCEL_LABEL],
     ])
 
 
-def wizard_account_keyboard(accounts: list[dict]) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(
-            str(row["name"]),
-            callback_data=f"wizard:account:{row['id']}",
-        )]
-        for row in accounts
-    ]
-    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
-    return InlineKeyboardMarkup(rows)
+def wizard_description_keyboard() -> ReplyKeyboardMarkup:
+    return _reply_keyboard([[SKIP_LABEL], [CANCEL_LABEL]])
 
 
-def wizard_destination_account_keyboard(accounts: list[dict], source_account_id: int) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(
-            str(row["name"]),
-            callback_data=f"wizard:destination:{row['id']}",
-        )]
+def wizard_review_keyboard(confirm_enabled: bool = False) -> ReplyKeyboardMarkup:
+    confirm_label = "✅ Confirm" if confirm_enabled else "🔒 Confirm (disabled)"
+    return _reply_keyboard([
+        ["✏️ Edit"],
+        [confirm_label],
+        [CANCEL_LABEL],
+    ])
+
+
+def _choice_keyboard(
+    labelled_rows: list[tuple[str, dict | None]],
+    *,
+    extra_rows: list[list[str]] | None = None,
+) -> tuple[ReplyKeyboardMarkup, dict[str, dict | None], list[list[str]]]:
+    """Build a one-button-per-row reply keyboard plus its label map.
+
+    Duplicate display labels (same account/category name, or a name
+    colliding with a reserved control label) are disambiguated with
+    the row id, so every button maps to exactly one row.
+    """
+    counts: dict[str, int] = {}
+    for label, _row in labelled_rows:
+        counts[label] = counts.get(label, 0) + 1
+
+    choices: dict[str, dict | None] = {}
+    rows: list[list[str]] = []
+    for label, row in labelled_rows:
+        unique = label
+        if counts[label] > 1 or label in _RESERVED_LABELS:
+            suffix = row.get("id") if isinstance(row, dict) else None
+            unique = f"{label} #{suffix}" if suffix is not None else f"{label} (2)"
+            while unique in choices:
+                unique = f"{unique} (2)"
+        choices[unique] = row
+        rows.append([unique])
+    if extra_rows:
+        rows.extend(extra_rows)
+    rows.append([CANCEL_LABEL])
+    return _reply_keyboard(rows), choices, rows
+
+
+def wizard_account_keyboard(
+    accounts: list[dict],
+) -> tuple[ReplyKeyboardMarkup, dict[str, dict | None], list[list[str]]]:
+    return _choice_keyboard([
+        (str(row["name"]), row) for row in accounts
+    ])
+
+
+def wizard_destination_account_keyboard(
+    accounts: list[dict], source_account_id: int,
+) -> tuple[ReplyKeyboardMarkup, dict[str, dict | None], list[list[str]]]:
+    return _choice_keyboard([
+        (str(row["name"]), row)
         for row in accounts
         if row["id"] != source_account_id
-    ]
-    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
-    return InlineKeyboardMarkup(rows)
+    ])
 
 
-def wizard_category_keyboard(categories: list[dict]) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(
-            str(row["name"]),
-            callback_data=f"wizard:category:{row['id']}",
-        )]
-        for row in categories
-    ]
-    rows.append([InlineKeyboardButton("⬅️ Back", callback_data="wizard:edit")])
-    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="wizard:cancel")])
-    return InlineKeyboardMarkup(rows)
+def wizard_category_keyboard(
+    categories: list[dict],
+) -> tuple[ReplyKeyboardMarkup, dict[str, dict | None], list[list[str]]]:
+    return _choice_keyboard(
+        [(str(row["name"]), row) for row in categories],
+        extra_rows=[[BACK_LABEL]],
+    )
 
 
 def wizard_allocation_keyboard(
     categories: list[dict], destination_account_id: int | None,
-) -> InlineKeyboardMarkup:
+) -> tuple[ReplyKeyboardMarkup, dict[str, dict | None], list[list[str]]]:
     """Optional allocation intent picker for transfers. The
     destination account's default suggestion is marked ⭐ and
     listed first; it is never forced."""
@@ -150,14 +203,8 @@ def wizard_allocation_keyboard(
 
     ordered = sorted(categories, key=lambda r: (not suggested(r),
                                                 str(r["name"])))
-    rows = [[InlineKeyboardButton(
-        "— none —", callback_data="wizard:allocation:0")]]
+    labelled: list[tuple[str, dict | None]] = [(NONE_LABEL, None)]
     for row in ordered:
         mark = "⭐ " if suggested(row) else "🟣 "
-        rows.append([InlineKeyboardButton(
-            f"{mark}{row['name']}",
-            callback_data=f"wizard:allocation:{row['id']}",
-        )])
-    rows.append([InlineKeyboardButton("❌ Cancel",
-                                      callback_data="wizard:cancel")])
-    return InlineKeyboardMarkup(rows)
+        labelled.append((f"{mark}{row['name']}", row))
+    return _choice_keyboard(labelled)

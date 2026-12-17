@@ -59,7 +59,8 @@ def _start_text() -> str:
     "🧾 Explore recent activity\n"
     "🏦 Browse your accounts\n\n"
     f"{mode_label()}\n\n"
-    "👇 Tap a button below to begin!"
+    "👇 Use the reply keyboard below — it never expires.\n"
+    "🔄 Refresh re-issues the buttons anytime."
     )
 
 def _help_text() -> str:
@@ -73,8 +74,10 @@ def _help_text() -> str:
     "📊 Monthly Summary - income, expense, surplus\n"
     "🧾 Recent Activity - latest transactions\n"
     "🏦 Accounts - balances per account\n"
-    "➕ Add Transaction - preview only for now\n"
-    "🔄 Refresh Menu - fresh buttons if the menu expired\n\n"
+    "➕ Add Transaction - guided by the buttons below\n"
+    "⚙️ Settings - categories & budget\n"
+    "🔄 Refresh - re-issue the reply keyboard\n\n"
+    "All navigation uses the reply keyboard below.\n\n"
     f"{mode_label()}"
     )
 
@@ -85,8 +88,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if update.message is None:
         return
-    # One message only: persistent reply keyboard is primary navigation;
-    # inline keyboards are contextual and appear on later screens.
+    # One message only: the persistent reply keyboard is the only
+    # navigation surface; inline keyboards are retired.
     await update.message.reply_text(
         _start_text(),
         reply_markup=main_reply_keyboard(),
@@ -99,7 +102,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     if update.message is None:
         return
-    await update.message.reply_text(_help_text())
+    await update.message.reply_text(
+        _help_text(), reply_markup=main_reply_keyboard())
 
 
 async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
