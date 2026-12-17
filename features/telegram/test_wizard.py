@@ -2,6 +2,8 @@ import time
 
 import pytest
 
+from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
+
 from features.telegram.wizard import (
     SESSION_TTL_SECONDS,
     TransactionWizard,
@@ -10,10 +12,16 @@ from features.telegram.wizard import (
     parse_positive_amount,
     validate_split,
     wizard_account_keyboard,
+    wizard_allocation_keyboard,
     wizard_destination_account_keyboard,
     wizard_category_keyboard,
     wizard_review_keyboard,
+    wizard_type_keyboard,
 )
+
+
+def _labels(markup):
+    return [button.text for row in markup.keyboard for button in row]
 
 
 def test_positive_amount_validation() -> None:
@@ -71,32 +79,75 @@ def test_wizard_session_expires() -> None:
 
 def test_review_confirm_button_is_disabled_in_preview() -> None:
     keyboard = wizard_review_keyboard(confirm_enabled=False)
-    confirm_row = keyboard.inline_keyboard[1]
-    assert confirm_row[0].text == "🔒 Confirm (disabled)"
-    assert confirm_row[0].callback_data == "wizard:confirm"
+    assert isinstance(keyboard, ReplyKeyboardMarkup)
+    assert not isinstance(keyboard, InlineKeyboardMarkup)
+    assert "🔒 Confirm (disabled)" in _labels(keyboard)
+    assert "✏️ Edit" in _labels(keyboard)
+    assert "❌ Cancel" in _labels(keyboard)
 
 
-def test_account_and_category_keyboards_are_preview_only() -> None:
-    account_keyboard = wizard_account_keyboard([
+def test_wizard_keyboards_are_reply_keyboards() -> None:
+    for keyboard in (
+        wizard_type_keyboard(),
+        wizard_review_keyboard(confirm_enabled=True),
+        wizard_account_keyboard([{"id": 1, "name": "Cash"}])[0],
+        wizard_category_keyboard([{"id": 10, "name": "Food"}])[0],
+        wizard_allocation_keyboard([], None)[0],
+    ):
+        assert isinstance(keyboard, ReplyKeyboardMarkup)
+        assert not isinstance(keyboard, InlineKeyboardMarkup)
+        assert "❌ Cancel" in _labels(keyboard)
+
+
+def test_account_and_category_choice_mapping() -> None:
+    keyboard, choices, _rows = wizard_account_keyboard([
         {"id": 1, "name": "TEST Cash"},
         {"id": 2, "name": "TEST Bank"},
     ])
-    category_keyboard = wizard_category_keyboard([
+    assert _labels(keyboard)[0] == "TEST Cash"
+    assert choices["TEST Cash"]["id"] == 1
+    assert choices["TEST Bank"]["id"] == 2
+
+    keyboard, choices, _rows = wizard_category_keyboard([
         {"id": 10, "name": "TEST Food"},
         {"id": 11, "name": "TEST Salary"},
     ])
-    assert account_keyboard.inline_keyboard[0][0].text == "TEST Cash"
-    assert category_keyboard.inline_keyboard[0][0].text == "TEST Food"
+    assert choices["TEST Food"]["id"] == 10
+    assert "⬅️ Back" in _labels(keyboard)
+
+
+def test_duplicate_and_reserved_names_disambiguated() -> None:
+    _keyboard, choices, _rows = wizard_account_keyboard([
+        {"id": 1, "name": "Cash"},
+        {"id": 2, "name": "Cash"},
+        {"id": 3, "name": "❌ Cancel"},
+    ])
+    assert choices["Cash #1"]["id"] == 1
+    assert choices["Cash #2"]["id"] == 2
+    assert choices["❌ Cancel #3"]["id"] == 3
 
 
 def test_transfer_destination_keyboard_excludes_source() -> None:
-    keyboard = wizard_destination_account_keyboard([
+    keyboard, choices, _rows = wizard_destination_account_keyboard([
         {"id": 1, "name": "TEST Cash"},
         {"id": 2, "name": "TEST Bank"},
     ], source_account_id=1)
-    labels = [button.text for row in keyboard.inline_keyboard for button in row]
+    labels = _labels(keyboard)
     assert "TEST Bank" in labels
     assert "TEST Cash" not in labels
+    assert choices["TEST Bank"]["id"] == 2
+
+
+def test_allocation_keyboard_none_and_suggested_first() -> None:
+    keyboard, choices, _rows = wizard_allocation_keyboard([
+        {"id": 20, "name": "Debt Car", "suggested_accounts": []},
+        {"id": 21, "name": "Saving", "suggested_accounts": [{"id": 3}]},
+    ], destination_account_id=3)
+    labels = _labels(keyboard)
+    assert labels[0] == "— none —"
+    assert choices["— none —"] is None
+    assert labels.index("⭐ Saving") < labels.index("🟣 Debt Car")
+    assert choices["⭐ Saving"]["id"] == 21
 
 
 def test_confirmation_key_is_session_scoped_uuid() -> None:

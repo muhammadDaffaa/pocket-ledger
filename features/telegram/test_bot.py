@@ -45,7 +45,7 @@ def test_start_and_help_commands_reply() -> None:
         await start(update, context)
         await help_command(update, context)
         message.reply_text.assert_any_await(_start_text(), reply_markup=ANY)
-        message.reply_text.assert_any_await(_help_text())
+        message.reply_text.assert_any_await(_help_text(), reply_markup=ANY)
 
     asyncio.run(exercise())
 
@@ -129,3 +129,11 @@ def test_unauthorized_and_group_updates_are_rejected() -> None:
         group_message.reply_text.assert_awaited_with(ACCESS_DENIED_TEXT)
 
     asyncio.run(exercise())
+
+
+def test_start_and_help_describe_reply_keyboard_and_refresh() -> None:
+    assert "reply keyboard" in _start_text()
+    assert "Refresh" in _start_text()
+    assert "🔄 Refresh" in _help_text()
+    assert "reply keyboard" in _help_text()
+    assert "inline" not in _help_text().lower()
