@@ -77,9 +77,9 @@ describe('budget tab from a future-only state', () => {
     // Budget vs actual summary is always visible.
     expect(await screen.findByText(/Overall limit/)).toBeInTheDocument()
     expect(screen.getByText(/Category ceilings \(1\/2\)/)).toBeInTheDocument()
-    expect(screen.getByText(/Actual spent/)).toBeInTheDocument()
+    expect(screen.getByText(/Spent/)).toBeInTheDocument()
     expect(screen.getByText(/^Remaining$/)).toBeInTheDocument()
-    expect(screen.getAllByText(/planning ahead/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/planned/i).length).toBeGreaterThan(0)
 
     // Both unblock buttons are at the top with exact dates + count.
     expect(screen.getByRole('button', { name: /Create active period 25 Nov 2026/ })).toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('budget tab from a future-only state', () => {
     // CTA + header make the tap target obvious.
     const cta = screen.getByRole('button', { name: /Edit category ceilings \(1\/2 filled\)/ })
     expect(cta).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('button', { name: /Categories · 1\/2 ceilings.*Tap to open/ }))
+    expect(screen.getByRole('button', { name: /Categories · 1\/2 ceilings.*Open/ }))
       .toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText(/Groceries/)).not.toBeInTheDocument()
     fireEvent.click(cta)
@@ -157,7 +157,7 @@ describe('categories affordance + budget drafts', () => {
     const cta = await screen.findByRole('button',
       { name: /Set category ceilings \(0\/11 filled\)/ })
     expect(cta).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: /Categories · 0\/11 ceilings.*Tap to close/ }))
+    expect(screen.getByRole('button', { name: /Categories · 0\/11 ceilings.*Close/ }))
       .toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
 

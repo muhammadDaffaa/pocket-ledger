@@ -17,7 +17,7 @@ const fmtDate = (iso: string) => {
     : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 const periodLabel = (per: { start_date: string; end_date: string; is_current?: boolean }) =>
-  `${fmtDate(per.start_date)} → ${fmtDate(per.end_date)} (${per.is_current ? 'active' : 'planning ahead'})`
+  `${fmtDate(per.start_date)} → ${fmtDate(per.end_date)} (${per.is_current ? 'active' : 'planned'})`
 function loadUiState<T>(key: string, fallback: T): T {
   try {
     const raw = sessionStorage.getItem(`pl-ui-${key}`)
@@ -47,7 +47,7 @@ function Collapsible({ title, open, onToggle, badge, summary, children }: {
       <button className="tma-collapse-head" onClick={onToggle} aria-expanded={open}>
         <span className="tma-card-title">{title}</span>
         {badge && <span className="tma-collapse-badge">{badge}</span>}
-        <span className="tma-collapse-action">{open ? 'Tap to close ▾' : 'Tap to open ▸'}</span>
+        <span className="tma-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
       </button>
       {!open && summary && <p className="tma-muted tma-hint">{summary}</p>}
       {open && <div className="tma-collapse-body">{children}</div>}
@@ -548,7 +548,7 @@ export default function App() {
                      actual: c.actual, planned: c.allocated })),
   ]).filter((r) => r.planned > 0 || r.actual !== 0)
   const allocationCard = allocationRows.length > 0 && (
-    <Collapsible title="🟣 Allocation Progress" open={openCards.allocation ?? true}
+    <Collapsible title="🟣 Allocation" open={openCards.allocation ?? true}
       onToggle={() => toggleCard('allocation')}>
       {allocationRows.map((r) => {
         const pct = r.planned > 0
@@ -568,7 +568,7 @@ export default function App() {
           </div>
         )
       })}
-      <p className="tma-muted tma-hint">Filled by transfers/repayments tagged with that allocation. Not spending.</p>
+      <p className="tma-muted tma-hint">Tagged transfers/repayments fill this. Not spending.</p>
     </Collapsible>
   )
 
@@ -596,14 +596,14 @@ export default function App() {
           <div className="tma-tabpane" key={tab}>
             {tab === 'home' && (<>
               <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
-                <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available Balance</p>
+                <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
                 <p className="tma-hero-line">
                   🧭 Net worth <strong>{idr(data.position.tracked_net_worth)}</strong>
                   {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
                     ? <span className="tma-hero-warn"> · ⚠️ debt &gt; assets</span>
                     : data.position.tracked_net_worth < 0
-                      ? <span className="tma-hero-warn"> · ⚠️ an asset account is negative</span>
+                      ? <span className="tma-hero-warn"> · ⚠️ negative asset account</span>
                     : data.position.tracked_liabilities > 0
                       ? <span className="tma-hero-debt-text"> · debt {idr(data.position.tracked_liabilities)}</span>
                       : ' · debt-free 🎉'}
@@ -627,7 +627,7 @@ export default function App() {
                         aria-expanded={safeOpen}
                         onClick={() => setSafeOpen((v) => !v)}>
                         <span className="tma-safe-label">
-                          🎯 Left to spend today {safeOpen ? '▾' : '▸'}</span>
+                          🎯 Left today {safeOpen ? '▾' : '▸'}</span>
                         <span className={`tma-safe-amount${safe.state === 'over' ? ' tma-safe-over' : ''}`}>
                           {safe.state === 'over'
                             ? `⚠️ over budget by ${idr(-safe.remaining)}`
@@ -636,7 +636,7 @@ export default function App() {
                       </button>
                       {safe.filled < safe.total && (
                         <p className="tma-muted tma-hint">
-                          Based on {safe.filled} of {safe.total} ceilings set.</p>)}
+                          {safe.filled}/{safe.total} ceilings set</p>)}
                       {safeOpen && (
                         <p className="tma-muted tma-hint tma-safe-math">
                           {idr(safe.remaining)} left ÷ {safe.daysLeft} day
@@ -647,11 +647,11 @@ export default function App() {
                           {' '}· spent {idr(safe.expenseActual)} · allocation excluded
                         </p>)}
                     </>) : (<>
-                      <p className="tma-safe-label">🎯 Left to spend today</p>
+                      <p className="tma-safe-label">🎯 Left today</p>
                       <p className="tma-muted tma-hint">
                         {safe.state === 'no-ceilings'
-                          ? 'Set category ceilings to see your daily safe-to-spend.'
-                          : 'No active budget period yet — set one up to see your daily safe-to-spend.'}
+                          ? 'Set ceilings to see daily safe-to-spend.'
+                          : 'No active period — set one up first.'}
                       </p>
                       <button type="button" className="tma-secondary tma-safe-cta"
                         onClick={() => setTab('budget')}>
@@ -673,7 +673,7 @@ export default function App() {
                   }} />
               )}
 
-              <Collapsible title="🏦 My Accounts" open={openCards.accounts}
+              <Collapsible title="🏦 Accounts" open={openCards.accounts}
                 onToggle={() => toggleCard('accounts')}
                 badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length + liabilities.length} accounts`}>
                 {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
@@ -708,7 +708,7 @@ export default function App() {
                   ))}
               </Collapsible>
 
-              <Collapsible title="📅 Monthly (6 months)" open={openCards.monthly}
+              <Collapsible title="📅 Monthly" open={openCards.monthly}
                 onToggle={() => toggleCard('monthly')}>
                 <MonthlyCard monthly={data.monthly} />
               </Collapsible>
@@ -746,7 +746,7 @@ export default function App() {
                 </>)}
                 {!edit && data.recent.length > 0 && (
                   <div className="tma-recent-list">
-                    <h3>Recent transactions</h3>
+                    <h3>Recent</h3>
                     {data.recent.map((tx) => {
                       const amt = tx.tx_type === 'TRANSFER'
                         ? Math.max(0, ...tx.movements.map((m) => Math.abs(m.balance_delta)))
@@ -809,7 +809,7 @@ export default function App() {
                   <h2 className="tma-card-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
                     {sel.period.is_current
                       ? <small className="tma-pos"> · active</small>
-                      : <small className="tma-muted"> · planning ahead</small>}</h2>
+                      : <small className="tma-muted"> · planned</small>}</h2>
                   {planningBudgets(data).length > 1 && (
                     <div className="tma-form">
                       <label>Budget period
@@ -829,16 +829,16 @@ export default function App() {
                     </div>
                   )}
                   {!sel.period.is_current && (
-                    <p className="tma-muted tma-hint">⏭️ Not started yet.</p>
+                    <p className="tma-muted tma-hint">⏭️ Not started.</p>
                   )}
                   <div className="tma-budget-summary" aria-label="Budget versus actual summary">
                     <div className="tma-row"><span>Overall limit</span>
                       <strong className="tma-amt">{overallLimit > 0 ? idr(overallLimit) : 'not set'}</strong></div>
                     <div className="tma-row"><span>Category ceilings ({filled}/{sel.parents.length})</span>
                       <strong className="tma-amt">{idr(totalCeiling)}</strong></div>
-                    <div className="tma-row"><span>🔴 Actual spent</span>
+                    <div className="tma-row"><span>🔴 Spent</span>
                       <strong className="tma-amt">{idr(expenseActual)}</strong></div>
-                    <div className="tma-row"><span>🟣 Allocation filled</span>
+                    <div className="tma-row"><span>🟣 Allocated</span>
                       <strong className="tma-amt">{idr(allocationActual)}</strong></div>
                     <div className="tma-row"><span>Remaining</span>
                       <strong className={`tma-amt ${remaining < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(remaining)}</strong></div>
@@ -888,7 +888,7 @@ export default function App() {
                     aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
                     onClick={() => setCategoriesOpen(categoriesKey, !categoriesOpen)}>
                     <span className="tma-card-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
-                    <span className="tma-collapse-action">{categoriesOpen ? 'Tap to close ▾' : 'Tap to open ▸'}</span>
+                    <span className="tma-collapse-action">{categoriesOpen ? 'Close ▾' : 'Open ▸'}</span>
                   </button>
                   {categoriesOpen && (<div id="budget-categories-list">
                                     {sel.parents.map((b) => {
@@ -967,7 +967,7 @@ export default function App() {
                             {(b.children?.length ?? 0) === 0 ? (
                               <p className="tma-muted tma-hint">No subcategories — add in Settings.</p>
                             ) : (<>
-                              <p className="tma-muted tma-hint">Subcategory allocations:</p>
+                              <p className="tma-muted tma-hint">Subcategories:</p>
                               {b.children!.map((c) => (
                                 <label key={c.id}>
                                   <span className="tma-sub-label-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
@@ -1004,7 +1004,7 @@ export default function App() {
                 )
               })() : (
                 <div className="tma-card">
-                  <p className="tma-muted tma-hint">No budget period yet.</p>
+                  <p className="tma-muted tma-hint">No period yet.</p>
                   <button className="tma-submit" disabled={busy === 'period'}
                     onClick={() => createPeriod('current')}>
                     {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
@@ -1018,9 +1018,9 @@ export default function App() {
                   : 'none yet'}{selectedBudget(data) && !selectedBudget(data)!.period.is_current
                   && <> · ⏭️ Planning {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}</>}
                   </>}>
-                <div className="tma-row"><span>Active period</span>
+                <div className="tma-row"><span>Active</span>
                   <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'}</strong></div>
-                <div className="tma-row"><span>Cycle type</span>
+                <div className="tma-row"><span>Cycle</span>
                   <strong className="tma-amt">{data.budget_config
                     ? (data.budget_config.cycle_type === 'PAYDAY'
                       ? `Payday on day ${data.budget_config.payday_anchor}` : 'Calendar month')

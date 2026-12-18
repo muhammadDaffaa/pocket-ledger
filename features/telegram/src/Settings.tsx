@@ -290,7 +290,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
             {parentOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
           </select></label>)}
       {catType === 'ALLOCATION' && (
-        <p className="tma-muted tma-hint">🟣 Fills budget, not spending. Tap it later to set a 💡 suggestion.</p>)}
+        <p className="tma-muted tma-hint">🟣 Fills budget, not spending. Tap for 💡 suggestion.</p>)}
       <button className="tma-submit" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : '➕ Add Category'}</button>
       </>)}
       {head('addAcc', '➕ New Account')}
@@ -322,7 +322,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
       {open.addGoal && (<>
-      <p className="tma-muted tma-hint">🔒 Linked account becomes reserved.</p>
+      <p className="tma-muted tma-hint">🔒 Linked account = reserved.</p>
       <label>Goal name
         <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Emergency fund" /></label>
       <label>Linked account
@@ -347,7 +347,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
               <button type="button" className="tma-del" aria-label="Close"
                 onClick={() => setEditing(null)}>✕</button>
             </div>
-            <p className="tma-muted tma-hint">💡 Default suggestion — pre-selects this allocation. Optional.</p>
+            <p className="tma-muted tma-hint">💡 Pre-selects this allocation. Optional.</p>
             <div className="tma-sheet-accounts">
               {allAccounts.map((a) => (
                 <label key={a.id} className="tma-check-row">
