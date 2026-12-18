@@ -122,6 +122,12 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const selectedDay = recurring.days.find((d) => d.date === selectedDate)
 
+  // Next due stays visible while the grid is collapsed (19 Dec 2026
+  // UI enhancement): exact date + amount without expanding.
+  const nextDue = recurring.remaining_items
+    .filter((i) => i.next_due && i.next_due >= recurring.today)
+    .sort((a, b) => (a.next_due ?? '').localeCompare(b.next_due ?? ''))[0]
+
   const firstWeekday = recurring.days.length
     ? new Date(`${recurring.days[0].date}T00:00:00`).getDay() : 0
 
@@ -294,6 +300,14 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           <span className="tma-muted">total {viewLabel}</span>
         </div>
       </div>
+
+      {nextDue && nextDue.next_due && (
+        <p className="tma-recurring-nextdue">
+          ⏰ Next due <strong>{fmtDay(nextDue.next_due)}</strong>
+          {' · '}{nextDue.name}{' · '}
+          <strong className="tma-neg">{idr(nextDue.amount)}</strong>
+        </p>
+      )}
 
       <button type="button" className="tma-recurring-expand"
         aria-expanded={expanded} onClick={toggleExpanded}>
