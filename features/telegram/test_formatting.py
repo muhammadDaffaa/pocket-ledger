@@ -55,9 +55,9 @@ def test_check_balance_menu_renders_account_breakdown(monkeypatch) -> None:
                  "active": True, "reserved": False},
                 {"name": "Hamzah’s Saving", "subtype": "SAVINGS",
                  "balance_as_of": 0, "active": True, "reserved": True},
-                {"name": "Investment", "subtype": "SAVINGS_FUND",
+                {"name": "Investment RDPU", "subtype": "SAVINGS_FUND",
                  "balance_as_of": 164943, "active": True, "reserved": False},
-                {"name": "Investment Saham Indo", "subtype": "SAVINGS_FUND",
+                {"name": "Investment Indonesia Stock", "subtype": "SAVINGS_FUND",
                  "balance_as_of": 4104892, "active": True, "reserved": False},
                 {"name": "KAS FISIK", "subtype": "CASH", "balance_as_of": 0,
                  "active": True, "reserved": False},
@@ -85,13 +85,13 @@ def test_check_balance_menu_renders_account_breakdown(monkeypatch) -> None:
     assert "🏦 Saving · Rp0" in body
     assert "🏦 BCA — Rp0" in body
     assert "🔒 Hamzah’s Saving — Rp0" in body
-    assert "📈 Investment · Rp4.269.835" in body
-    assert "📈 Investment — Rp164.943" in body
-    assert "📈 Investment Saham Indo — Rp4.104.892" in body
+    assert "📈 Investment ·" not in body  # no group subtotal (duplicates Total assets)
+    assert "📈 Investment RDPU — Rp164.943" in body
+    assert "📈 Investment Indonesia Stock — Rp4.104.892" in body
     assert "🔴 Liabilities · Rp115.560.000" in body
     assert "🚗 Car Debt — Rp115.560.000" in body
     assert "💳 CC BCA — Rp0" in body
-    assert body.index("Investment Saham Indo") < body.index(chr(10) + "📈 Investment —")
+    assert body.index("Investment Indonesia Stock") < body.index(chr(10) + "📈 Investment RDPU —")
     assert body.index("Car Debt") < body.index("CC BCA")
     assert "Total assets — Rp4.269.835" in body
     assert "Net worth — -Rp111.290.165" in body

@@ -133,8 +133,10 @@ def _rows_subtotal(rows: list[dict]) -> Decimal:
     )
 
 
-def _balance_section(title: str, rows: list[dict], group: str, subtotal) -> list[str]:
-    lines = [f"{title} · {format_idr(subtotal)}"]
+def _balance_section(title: str, rows: list[dict], group: str, subtotal, show_subtotal: bool = True) -> list[str]:
+    # Investment subtotal is omitted: it duplicates Total assets when it is
+    # the only funded asset group and reads as a third account (Alex, 18 Dec).
+    lines = [f"{title} · {format_idr(subtotal)}" if show_subtotal else title]
     if rows:
         ordered = sorted(
             rows,
@@ -208,6 +210,7 @@ def _balance_body(position) -> str:
             investment_rows,
             "investment",
             _rows_subtotal(investment_rows),
+            show_subtotal=False,
         ))
     if liabilities:
         lines.append("")
