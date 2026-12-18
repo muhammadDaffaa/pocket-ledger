@@ -648,3 +648,8 @@ button:disabled { opacity: .7; }
 .tma-safe-over { color: var(--tma-neg, #d9534f); }
 .tma-safe-math { margin: .35rem 0 0; }
 .tma-safe-cta { margin-top: .35rem; }
+
+/* P0 phase 2: inline Set ceiling pill */
+.tma-pill { border: 1px solid var(--border); background: var(--sage-soft, transparent);
+  color: inherit; font: inherit; font-size: .8rem; font-weight: 700;
+  border-radius: 999px; padding: .15rem .6rem; min-height: 32px; cursor: pointer; }
