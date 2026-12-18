@@ -94,7 +94,8 @@ describe('budget tab from a future-only state', () => {
     expect(screen.queryByText(/Groceries/)).not.toBeInTheDocument()
     fireEvent.click(cta)
     expect(cta).toHaveAttribute('aria-expanded', 'true')
-    expect(await screen.findByText(/Rp375\.000 left · 25% used/)).toBeInTheDocument()
+    expect(await screen.findByText(/Rp375\.000 left/)).toBeInTheDocument()
+    expect(screen.getByText(/spent Rp125\.000 of Rp500\.000 · 25% used/)).toBeInTheDocument()
 
     // Expanding a category shows exactly one atomic save button.
     fireEvent.click(screen.getByRole('button', { name: /▸ Food/ }))
@@ -350,5 +351,30 @@ describe("auto ceiling (filled subcategories lock ceiling to their total)", () =
     expect(screen.getByLabelText(/Ceiling Food/)).toBeDisabled()
     expect(await screen.findByText(/Ceiling = subcategory total/)).toBeInTheDocument()
     expect(screen.getAllByText(/Rp300\.000/).length).toBeGreaterThan(0)
+  })
+})
+
+describe('remaining-first rows + Set ceiling pill (P0 phase 2)', () => {
+  it('spending with no ceiling shows pill that opens the existing editor', async () => {
+    stubTelegram()
+    const food = { ...parent(10, 'Food'), actual: 80000 }
+    const summary = summaryWith([{
+      period: { id: 1, start_date: '2026-12-25', end_date: '2027-01-24',
+        overall_limit: 0, is_current: false },
+      parents: [food, parent(12, 'Baby Needs', 100000)],
+    }])
+    vi.stubGlobal('fetch', vi.fn(async () => jsonOk(summary)))
+    render(<ToastProvider><App /></ToastProvider>)
+    await openBudgetTab()
+    fireEvent.click(await screen.findByRole('button',
+      { name: /Edit category ceilings \(1\/2 filled\)/ }))
+    expect(await screen.findByText(/spent Rp80\.000 with no ceiling set/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Rp100\.000 left/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',
+      { name: /Set ceiling for Food/ }))
+    expect(await screen.findByLabelText(/Ceiling Food/)).toBeInTheDocument()
+    expect(screen.getByRole('button',
+      { name: /Save Ceiling \+ Allocations/ })).toBeInTheDocument()
   })
 })

@@ -886,8 +886,9 @@ export default function App() {
                               <small className="tma-muted"> · {b.children!.length} sub</small>}
                           </button>
                           <strong className={`tma-amt ${over ? 'tma-neg' : ''}`}>
-                            {idr(b.actual)}
-                            <span className="tma-muted">{b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
+                            {b.ceiling > 0
+                              ? (over ? `⚠️ ${idr(left)}` : `${idr(left)} left`)
+                              : <span className="tma-muted">no ceiling</span>}
                           </strong>
                           <button className="tma-del" aria-label={`Edit budget ${b.name}`}
                             onClick={() => toggleParent(b)}>✏️</button>
@@ -900,11 +901,20 @@ export default function App() {
                           </div>
                           <p className="tma-muted tma-hint tma-budget-left">
                             {over
-                              ? <>⚠️ over by <strong className="tma-neg">{idr(-left)}</strong> · {pct.toFixed(0)}% used</>
-                              : <>{idr(left)} left · {pct.toFixed(0)}% used</>}
+                              ? <>⚠️ over by <strong className="tma-neg">{idr(-left)}</strong> · </>
+                              : null}
+                            {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'}{' '}
+                            {idr(b.actual)} of {idr(b.ceiling)} · {pct.toFixed(0)}% used
                           </p>
                         </>) : b.actual > 0 ? (
-                          <p className="tma-muted tma-hint tma-budget-left">⚠️ {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set</p>
+                          <p className="tma-muted tma-hint tma-budget-left">
+                            ⚠️ {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set{' '}
+                            <button type="button" className="tma-pill"
+                              aria-label={`Set ceiling for ${b.name}`}
+                              onClick={() => {
+                                if (expandedParent !== b.id) toggleParent(b)
+                              }}>Set ceiling</button>
+                          </p>
                         ) : null}
                         {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
                           <p className="tma-muted tma-hint">
@@ -940,7 +950,11 @@ export default function App() {
                                   <span className="tma-sub-label-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
                                     <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
                                       onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
-                                    {c.actual > 0 && <small className="tma-muted">· used {idr(c.actual)}{c.allocated > 0 ? ` of ${idr(c.allocated)}` : ''}</small>}
+                                    {c.allocated > 0
+                                      ? <small className="tma-muted">· {idr(c.allocated - c.actual)} left · used {idr(c.actual)} of {idr(c.allocated)}</small>
+                                      : c.actual > 0
+                                        ? <small className="tma-muted">· used {idr(c.actual)} · no allocation</small>
+                                        : null}
                                   </span>
                                   <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
                                     onChange={(e) => {
