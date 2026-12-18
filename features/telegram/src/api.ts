@@ -262,6 +262,7 @@ export type CalendarTx = { id: number; tx_type: string
   movements?: { account_id: number; balance_delta: number }[] }
 export type RecurringItem = {
   id: number; name: string; amount: number; due_day: number
+  start_date?: string | null; end_date?: string | null
   category_id: number | null; category_name: string | null
   occurrences: { date: string; status: 'past' | 'today' | 'upcoming' }[]
   next_due: string | null
@@ -270,6 +271,7 @@ export type RecurringItem = {
 export function createRecurringObligation(initData: string, body: {
   name: string; amount: number; due_day: number
   category_id: number | null
+  start_date?: string | null; end_date?: string | null
 }) {
   return postMiniApp(initData, '/api/miniapp/recurring-obligations', body)
 }

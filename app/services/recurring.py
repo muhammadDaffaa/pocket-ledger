@@ -20,9 +20,23 @@ class RecurringValidationError(ValueError):
     pass
 
 
-def occurrence_dates(due_day: int, start: date, end: date) -> list[date]:
-    """Due dates for one obligation inside [start, end]."""
+def occurrence_dates(
+    due_day: int, start: date, end: date,
+    *, start_date: date | None = None, end_date: date | None = None,
+) -> list[date]:
+    """Due dates for one obligation inside [start, end].
+
+    Optional start_date/end_date bound the obligation's lifetime:
+    occurrences outside them never project. Null bounds preserve
+    the original monthly-forever behaviour.
+    """
+    if start_date is not None:
+        start = max(start, start_date)
+    if end_date is not None:
+        end = min(end, end_date)
     out: list[date] = []
+    if start > end:
+        return out
     year, month = start.year, start.month
     while (year, month) <= (end.year, end.month):
         day = min(due_day, monthrange(year, month)[1])
@@ -36,10 +50,10 @@ def occurrence_dates(due_day: int, start: date, end: date) -> list[date]:
     return out
 
 
-def create_recurring_obligation(
+def _validate_obligation(
     *, name: str, amount: int, due_day: int,
-    category_id: int | None, session_factory: sessionmaker[Session],
-) -> int:
+    start_date: date | None, end_date: date | None,
+) -> str:
     name = name.strip()
     if not name:
         raise RecurringValidationError("Name is required.")
@@ -47,14 +61,54 @@ def create_recurring_obligation(
         raise RecurringValidationError("Amount must be above 0.")
     if not 1 <= due_day <= 31:
         raise RecurringValidationError("Due day must be between 1 and 31.")
+    if start_date is not None and end_date is not None \
+            and start_date > end_date:
+        raise RecurringValidationError(
+            "Start date must be on or before end date.")
+    return name
+
+
+def create_recurring_obligation(
+    *, name: str, amount: int, due_day: int,
+    category_id: int | None, session_factory: sessionmaker[Session],
+    start_date: date | None = None, end_date: date | None = None,
+) -> int:
+    name = _validate_obligation(
+        name=name, amount=amount, due_day=due_day,
+        start_date=start_date, end_date=end_date)
     with session_factory.begin() as db:
         if category_id is not None and db.get(Category, category_id) is None:
             raise RecurringValidationError("That category does not exist.")
         row = RecurringObligation(
             name=name, amount=amount, due_day=due_day,
             category_id=category_id,
+            start_date=start_date, end_date=end_date,
         )
         db.add(row)
+        db.flush()
+        return row.id
+
+
+def update_recurring_obligation(
+    obligation_id: int, *, name: str, amount: int, due_day: int,
+    category_id: int | None, session_factory: sessionmaker[Session],
+    start_date: date | None = None, end_date: date | None = None,
+) -> int:
+    name = _validate_obligation(
+        name=name, amount=amount, due_day=due_day,
+        start_date=start_date, end_date=end_date)
+    with session_factory.begin() as db:
+        row = db.get(RecurringObligation, obligation_id)
+        if row is None:
+            raise RecurringValidationError("Recurring obligation not found.")
+        if category_id is not None and db.get(Category, category_id) is None:
+            raise RecurringValidationError("That category does not exist.")
+        row.name = name
+        row.amount = amount
+        row.due_day = due_day
+        row.category_id = category_id
+        row.start_date = start_date
+        row.end_date = end_date
         db.flush()
         return row.id
 
@@ -94,7 +148,9 @@ def recurring_calendar(
         total_remaining = 0
         for row in rows:
             occurrences = []
-            for due in occurrence_dates(row.due_day, period_start, period_end):
+            for due in occurrence_dates(
+                    row.due_day, period_start, period_end,
+                    start_date=row.start_date, end_date=row.end_date):
                 status = ("past" if due < today
                           else "today" if due == today else "upcoming")
                 occurrences.append(
@@ -109,6 +165,10 @@ def recurring_calendar(
                 "name": row.name,
                 "amount": row.amount,
                 "due_day": row.due_day,
+                "start_date": (row.start_date.isoformat()
+                               if row.start_date else None),
+                "end_date": (row.end_date.isoformat()
+                             if row.end_date else None),
                 "category_id": row.category_id,
                 "category_name": categories.get(row.category_id),
                 "occurrences": occurrences,

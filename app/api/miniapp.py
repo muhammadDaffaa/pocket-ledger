@@ -1097,6 +1097,10 @@ class MiniAppRecurringObligation(BaseModel):
     amount: int = Field(gt=0)
     due_day: int = Field(ge=1, le=31)
     category_id: int | None = None
+    # Optional occurrence bounds; start=end=due date is a one-time
+    # mark that never projects to other months.
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 @router.post("/recurring-obligations", status_code=201)
@@ -1115,9 +1119,36 @@ def miniapp_create_recurring_obligation(
         oid = create_recurring_obligation(
             name=payload.name, amount=payload.amount,
             due_day=payload.due_day, category_id=payload.category_id,
+            start_date=payload.start_date, end_date=payload.end_date,
             session_factory=session_factory)
     except RecurringValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
+    return {"id": oid}
+
+
+@router.patch("/recurring-obligations/{obligation_id}")
+def miniapp_update_recurring_obligation(
+    obligation_id: int,
+    payload: MiniAppRecurringObligation,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.recurring import (
+        RecurringValidationError,
+        update_recurring_obligation,
+    )
+    try:
+        oid = update_recurring_obligation(
+            obligation_id,
+            name=payload.name, amount=payload.amount,
+            due_day=payload.due_day, category_id=payload.category_id,
+            start_date=payload.start_date, end_date=payload.end_date,
+            session_factory=session_factory)
+    except RecurringValidationError as exc:
+        status = 404 if "not found" in str(exc) else 422
+        raise HTTPException(status, str(exc)) from exc
     return {"id": oid}
 
 

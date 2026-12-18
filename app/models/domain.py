@@ -501,6 +501,10 @@ class RecurringObligation(Base):
         CheckConstraint(
             "due_day >= 1 AND due_day <= 31", name="ck_recurring_due_day_range"
         ),
+        CheckConstraint(
+            "start_date IS NULL OR end_date IS NULL OR start_date <= end_date",
+            name="ck_recurring_date_bounds",
+        ),
         Index("ix_recurring_obligation_active", "active"),
     )
 
@@ -508,6 +512,11 @@ class RecurringObligation(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
     due_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Optional occurrence bounds. Null/null = monthly forever;
+    # start=end=due date = one-time calendar mark (Alex, 19 Dec 2026:
+    # a credit-card bill due 03 Jan must not project onto 03 Dec/Feb).
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
     category_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("categories.id")
     )
