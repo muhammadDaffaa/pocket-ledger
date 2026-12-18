@@ -5,6 +5,7 @@ import { getTelegramWebApp } from './telegram'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
 import RecurringCard from './RecurringCard'
+import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
 
 const idr = (n: number) =>
@@ -209,6 +210,7 @@ export default function App() {
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [busy, setBusy] = useState('')
+  const [safeOpen, setSafeOpen] = useState(false)
   const [expandedParent, setExpandedParent] = useState<number | null>(() => {
     try { const v = sessionStorage.getItem('pl-ui-expanded-parent'); return v ? Number(v) : null }
     catch { return null }
@@ -588,6 +590,53 @@ export default function App() {
                     .filter((a) => a.reserved)
                     .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
               </div>
+
+              {(() => {
+                const active = planningBudgets(data)
+                  .find((b) => b.period.is_current) ?? null
+                const today = data.recurring?.today
+                  ?? new Date().toISOString().slice(0, 10)
+                const safe = computeSafeToSpend(active, today)
+                return (
+                  <div className="tma-card tma-safe">
+                    {safe.state === 'ok' || safe.state === 'over' ? (<>
+                      <button type="button" className="tma-safe-main"
+                        aria-expanded={safeOpen}
+                        onClick={() => setSafeOpen((v) => !v)}>
+                        <span className="tma-safe-label">
+                          🎯 Left to spend today {safeOpen ? '▾' : '▸'}</span>
+                        <span className={`tma-safe-amount${safe.state === 'over' ? ' tma-safe-over' : ''}`}>
+                          {safe.state === 'over'
+                            ? `⚠️ over budget by ${idr(-safe.remaining)}`
+                            : idr(safe.daily)}
+                        </span>
+                      </button>
+                      {safe.filled < safe.total && (
+                        <p className="tma-muted tma-hint">
+                          Based on {safe.filled} of {safe.total} ceilings set.</p>)}
+                      {safeOpen && (
+                        <p className="tma-muted tma-hint tma-safe-math">
+                          {idr(safe.remaining)} left ÷ {safe.daysLeft} day
+                          {safe.daysLeft === 1 ? '' : 's'} incl. today · basis{' '}
+                          {idr(safe.basis)}
+                          {safe.overallCapped
+                            ? ' (overall limit caps ceilings)' : ''}
+                          {' '}· spent {idr(safe.expenseActual)} · allocation excluded
+                        </p>)}
+                    </>) : (<>
+                      <p className="tma-safe-label">🎯 Left to spend today</p>
+                      <p className="tma-muted tma-hint">
+                        {safe.state === 'no-ceilings'
+                          ? 'Set category ceilings to see your daily safe-to-spend.'
+                          : 'No active budget period yet — set one up to see your daily safe-to-spend.'}
+                      </p>
+                      <button type="button" className="tma-secondary tma-safe-cta"
+                        onClick={() => setTab('budget')}>
+                        📊 Open Budget</button>
+                    </>)}
+                  </div>
+                )
+              })()}
 
               {data.recurring && (
                 <RecurringCard recurring={data.recurring}
