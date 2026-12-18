@@ -713,8 +713,8 @@ button:disabled { opacity: .7; }
    Manual override beside the environment badge; default follows
    Telegram colorScheme / prefers-color-scheme, choice persists.
    --forest-text keeps forest-green text readable on dark surfaces
-   (dark #a7e8c5 on card #18231d = 10.9:1; light #174e43 on white
-   = 9.4:1). Sage/mint identity unchanged in both themes. */
+   (dark #a7e8c5 on card #18231d = 11.6:1; light #174e43 on white
+   = 9.5:1). Sage/mint identity unchanged in both themes. */
 :root { --forest-text: #174e43; color-scheme: light; }
 :root[data-theme="dark"] { --forest-text: #a7e8c5; color-scheme: dark; }
 body, .tma-card, .tma-tabbar, .tma-sheet {
