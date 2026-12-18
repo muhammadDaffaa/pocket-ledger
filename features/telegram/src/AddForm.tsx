@@ -381,9 +381,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             : 'Auto from date.'}</small>
         </label>
       )}
-      <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="beli kopi" /></label>
+      <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description (optional)" /></label>
 
-      {!editing && (
+      {!editing && !confirming && (
         <button className="tma-secondary" disabled={busy} onClick={addToQueue}>
           ➕ Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
         </button>
@@ -545,7 +545,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         )
       })()}
 
-      <div className="tma-sticky">
+      {!confirming && (<div className="tma-sticky">
         {queue.length > 0 ? (
           <button className="tma-submit" disabled={busy} onClick={() => setConfirming('queue')}>
             {busy ? 'Saving…' : `💾 Save all (${queue.length})`}
@@ -555,7 +555,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             {busy ? 'Saving…' : editing ? '💾 Save Edit' : '💾 Save Transaction'}
           </button>
         )}
-      </div>
+      </div>)}
       {results.map((r, i) => <p className="tma-muted" key={i}>{r}</p>)}
     </div>
   )

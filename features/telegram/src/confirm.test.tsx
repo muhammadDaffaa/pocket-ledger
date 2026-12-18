@@ -58,6 +58,11 @@ describe('quick-entry confirmation card (P0 phase 3)', () => {
     expect(card).toHaveTextContent(/Default — check: account, category, date/)
     expect(card).toHaveTextContent(/Food remaining after/)
     expect(card).toHaveTextContent(/Rp375\.000/)
+    // Only Confirm/Discard while card open (Alex UAT 19 Dec).
+    expect(screen.queryByRole('button',
+      { name: /Save Transaction/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',
+      { name: /Add to queue/ })).not.toBeInTheDocument()
     expect(posts).toHaveLength(0)
 
     fireEvent.click(screen.getByRole('button', { name: /Discard/ }))
@@ -109,6 +114,9 @@ describe('quick-entry confirmation card (P0 phase 3)', () => {
           recurringDueDate: '2027-01-03', prefill: true }} />
     </ToastProvider>)
     expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    // Description prefilled with obligation name, not placeholder.
+    expect(screen.getByPlaceholderText('Description (optional)'))
+      .toHaveValue('CC BCA bill')
     fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
     const card = await screen.findByRole('dialog',
       { name: /Confirm transaction/ })
