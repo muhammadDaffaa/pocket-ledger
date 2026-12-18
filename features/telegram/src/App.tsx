@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary } from './api'
 import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft, savePlanDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
+import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
 import RecurringCard from './RecurringCard'
@@ -242,19 +243,32 @@ export default function App() {
       saveUiState('budget-categories', next)
       return next
     })
+  const [theme, setTheme] = useState<Theme>(() => initTheme())
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
   const draftToastShown = useRef<Set<string>>(new Set())
+
+  useEffect(() => { applyTheme(theme) }, [theme])
+
+  function toggleTheme() {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark'
+    persistTheme(next)
+    setTheme(next)
+  }
 
   useEffect(() => {
     const webApp = getTelegramWebApp()
     if (webApp) {
       webApp.ready()
       webApp.expand()
-      // Only the light/dark scheme comes from Telegram. Text/muted/accent
-      // tokens are ours (styles.css) so contrast stays >= 4.5:1 in both
-      // themes; Telegram hint_color is too faint to read on cards.
-      document.documentElement.dataset.theme = webApp.colorScheme
+      // Default scheme comes from Telegram; a manual sun/moon choice is
+      // stored and wins. Text/muted/accent tokens are ours (styles.css)
+      // so contrast stays >= 4.5:1 in both themes; Telegram hint_color
+      // is too faint to read on cards.
+      const onThemeChanged = () => {
+        if (!getStoredTheme()) setTheme(webApp.colorScheme)
+      }
+      webApp.onEvent?.('themeChanged', onThemeChanged)
     }
     const initData = webApp?.initData ?? ''
     setInitData(initData)
@@ -562,9 +576,18 @@ export default function App() {
     <main className="tma-shell">
       <header className="tma-header">
         <p>💰 Pocket Ledger</p>
-        {data?.environment === 'production'
-          ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
-          : <span className="tma-environment">🧪 TEST</span>}
+        <div className="tma-header-actions">
+          {data?.environment === 'production'
+            ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
+            : <span className="tma-environment">🧪 TEST</span>}
+          <button type="button" className="tma-theme-toggle"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+            <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
+          </button>
+        </div>
       </header>
       <section className="tma-content" aria-live="polite">
         {error && <div className="tma-state tma-error" role="alert">{error}</div>}
