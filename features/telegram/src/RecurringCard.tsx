@@ -113,6 +113,8 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [dueDay, setDueDay] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [categories, setCategories] = useState<
     { id: number; name: string }[]>([])
@@ -139,9 +141,11 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     if (busy) return
     const amt = Number(amount.replace(/\D/g, '')) || 0
     const day = Number(dueDay) || 0
-    if (!name.trim() || amt <= 0 || day < 1 || day > 31) {
+    if (!name.trim() || amt <= 0 || day < 1 || day > 31
+        || (startDate && endDate && startDate > endDate)) {
       toast.error('Failed to save recurring obligation: name is required, ' +
-        'amount must be above 0, and due day must be 1-31. ' +
+        'amount must be above 0, due day must be 1-31, and start date ' +
+        'must be on or before end date. ' +
         'Nothing was saved; fix the fields and tap Save again.')
       return
     }
@@ -150,10 +154,15 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       await createRecurringObligation(initData, {
         name: name.trim(), amount: amt, due_day: day,
         category_id: categoryId ? Number(categoryId) : null,
+        start_date: startDate || null, end_date: endDate || null,
       })
-      toast.success(`Recurring obligation ${name.trim()} ${idr(amt)} ` +
-        `due every day ${day} saved. It now shows on the calendar.`)
-      setName(''); setAmount(''); setDueDay(''); setCategoryId('')
+      toast.success(startDate && startDate === endDate
+        ? `One-time obligation ${name.trim()} ${idr(amt)} ` +
+          `due ${fmtDay(startDate)} saved. It only shows on that date.`
+        : `Recurring obligation ${name.trim()} ${idr(amt)} ` +
+          `due every day ${day} saved. It now shows on the calendar.`)
+      setName(''); setAmount(''); setDueDay('')
+      setStartDate(''); setEndDate(''); setCategoryId('')
       setShowForm(false)
       setRefreshKey((k) => k + 1)
       onDone()
@@ -400,7 +409,8 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             <span className="tma-name">🔁 {item.name}
               <small className="tma-muted">
                 {' '}· {item.occurrences.map((o) => fmtDay(o.date)).join(', ')}
-                {' '}· monthly
+                {' '}· {item.start_date && item.start_date === item.end_date
+                  ? 'one-time' : 'monthly'}
                 {item.category_name ? ` · ${item.category_name}` : ''}
               </small></span>
             <span className="tma-actions">
@@ -437,6 +447,15 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
               onChange={(e) => setDueDay(
                 e.target.value.replace(/\D/g, '').slice(0, 2))}
               placeholder="20" /></label>
+          <label>Only from (optional)
+            <input type="date" value={startDate}
+              onChange={(e) => setStartDate(e.target.value)} /></label>
+          <label>Only until (optional)
+            <input type="date" value={endDate}
+              onChange={(e) => setEndDate(e.target.value)} /></label>
+          <p className="tma-muted tma-hint">
+            Same from/until date = one-time mark, no monthly repeat.
+          </p>
           <label>Category (optional)
             <select value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}>

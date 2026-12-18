@@ -11,6 +11,7 @@ from app.services.recurring import (
     delete_recurring_obligation,
     occurrence_dates,
     recurring_calendar,
+    update_recurring_obligation,
 )
 
 START, END, TODAY = date(2026, 11, 25), date(2026, 12, 24), date(2026, 12, 15)
@@ -201,3 +202,65 @@ def test_recurring_calendar_endpoint_month_selection(
                 x_telegram_init_data="x",
                 session_factory=session_factory, **kwargs)
         assert exc.value.status_code == 422
+
+
+def test_bounded_obligation_only_occurs_on_its_date(
+        session_factory, ledger):
+    # Alex correction 19 Dec 2026: a bill due 03 Jan 2027 must not
+    # project onto 03 Dec 2026 or 03 Feb 2027.
+    due = date(2027, 1, 3)
+    oid = create_recurring_obligation(
+        name="CC BCA — maks bayar 03 Jan 2027", amount=4_185_669,
+        due_day=3, category_id=None, start_date=due, end_date=due,
+        session_factory=session_factory)
+    assert occurrence_dates(
+        3, date(2026, 12, 1), date(2026, 12, 31),
+        start_date=due, end_date=due) == []
+    assert occurrence_dates(
+        3, date(2026, 12, 25), date(2027, 1, 24),
+        start_date=due, end_date=due) == [due]
+    assert occurrence_dates(
+        3, date(2027, 2, 1), date(2027, 2, 28),
+        start_date=due, end_date=due) == []
+    for start, end, expected in (
+            (date(2026, 12, 1), date(2026, 12, 31), 0),
+            (date(2026, 12, 25), date(2027, 1, 24), 4_185_669),
+            (date(2027, 2, 1), date(2027, 2, 28), 0)):
+        cal = recurring_calendar(
+            period_start=start, period_end=end, today=date(2026, 12, 19),
+            session_factory=session_factory)
+        assert cal["total_period"] == expected
+        item = next(i for i in cal["items"] if i["id"] == oid)
+        assert item["start_date"] == "2027-01-03"
+        assert item["end_date"] == "2027-01-03"
+    # Updating an existing monthly row to bounded keeps its id.
+    monthly = create_recurring_obligation(
+        name="Monthly", amount=100_000, due_day=3, category_id=None,
+        session_factory=session_factory)
+    assert update_recurring_obligation(
+        monthly, name="Monthly", amount=100_000, due_day=3,
+        category_id=None, start_date=due, end_date=due,
+        session_factory=session_factory) == monthly
+    dec = recurring_calendar(
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+        today=date(2026, 12, 19), session_factory=session_factory)
+    assert dec["total_period"] == 0
+    with pytest.raises(RecurringValidationError):
+        create_recurring_obligation(
+            name="Bad bounds", amount=1, due_day=3, category_id=None,
+            start_date=date(2027, 1, 4), end_date=due,
+            session_factory=session_factory)
+
+
+def test_unbounded_obligation_still_repeats_monthly(
+        session_factory, ledger):
+    create_recurring_obligation(
+        name="PLN", amount=500_000, due_day=3, category_id=None,
+        session_factory=session_factory)
+    for start, end in ((date(2026, 12, 1), date(2026, 12, 31)),
+                       (date(2027, 1, 1), date(2027, 1, 31)),
+                       (date(2027, 2, 1), date(2027, 2, 28))):
+        cal = recurring_calendar(
+            period_start=start, period_end=end, today=date(2026, 12, 19),
+            session_factory=session_factory)
+        assert cal["total_period"] == 500_000
