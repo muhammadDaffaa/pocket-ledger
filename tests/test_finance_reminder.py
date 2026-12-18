@@ -275,3 +275,20 @@ def test_env_config_parsing(tmp_path):
 def test_missing_db_is_nonzero(tmp_path):
     code = reminder.main(["--db", str(tmp_path / "nope.db")])
     assert code == 1
+
+
+def test_send_to_all_returns_message_ids(monkeypatch):
+    calls = []
+    def fake_send(text, *, token, chat_id, html):
+        calls.append(chat_id)
+        return {"ok": True, "result": {"message_id": 100 + len(calls)}}
+    monkeypatch.setattr(reminder, "send_telegram", fake_send)
+    ids = reminder.send_telegram_to_all("hi", token="t", chat_ids=["111", "222"], html=True)
+    assert ids == [101, 102]
+    assert calls == ["111", "222"]  # existing recipients unchanged (Alex + wife)
+
+
+def test_send_to_all_missing_message_id_fails(monkeypatch):
+    monkeypatch.setattr(reminder, "send_telegram", lambda *a, **k: {"ok": True, "result": {}})
+    with pytest.raises(reminder.ReminderError, match="no message_id|sent to 0/1"):
+        reminder.send_telegram_to_all("hi", token="t", chat_ids=["111"], html=False)
