@@ -69,6 +69,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [periodId, setPeriodId] = useState<number | null>(null)
   const [periodManual, setPeriodManual] = useState(false)
   const [results, setResults] = useState<string[]>([])
+  // P0 phase 3: explicit confirmation card before any write, and
+  // system-defaulted fields flagged until the user touches them.
+  const [confirming, setConfirming] = useState<'single' | 'queue' | null>(null)
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const mark = (k: string) => setTouched((t) => ({ ...t, [k]: true }))
   const keyRef = useRef(newKey())
   const editing = Boolean(initial?.amount)
 
@@ -247,6 +252,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     })
   }
 
+  function requestSingle() {
+    const item = draftItem()
+    const err = validate(item)
+    if (err || !item) { toast.error(err); return }
+    setConfirming('single')
+  }
+
   async function submitSingle() {
     const item = draftItem()
     const err = validate(item)
@@ -257,6 +269,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       if (onSaved) await onSaved(r.id)
       toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}.`)
       keyRef.current = newKey()
+      setConfirming(null)
       setAmount(''); setDesc('')
       onDone()
     } catch (e) {
@@ -279,6 +292,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       }
     }
     setQueue(failed)
+    if (failed.length === 0) setConfirming(null)
     setResults(done)
     setBusy(false)
     if (failed.length === 0) {
@@ -300,29 +314,29 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
           <button key={t} className={`${type === t ? 'on' : ''} seg-${t.toLowerCase()}`}
-            onClick={() => setType(t)}>{chip(t)}</button>
+            onClick={() => { setType(t); setTouched((x) => ({ ...x, category: false })) }}>{chip(t)}</button>
         ))}
       </div>
       <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idr(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
-        <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
+        <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
         </select></label>
       {type === 'TRANSFER' ? (
         <label>To account
-          <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false) }}>
+          <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
             {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : type === 'LIABILITY_REPAYMENT' ? (
         <label>Liability
-          <select value={liability} onChange={(e) => { setLiability(Number(e.target.value)); setAllocationTouched(false) }}>
+          <select value={liability} onChange={(e) => { setLiability(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
             {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
         <label>Category
-          <select value={category} onChange={(e) => setCategory(Number(e.target.value))}>
+          <select value={category} onChange={(e) => { setCategory(Number(e.target.value)); mark('category') }}>
             {cats.map((c) => <option key={c.id} value={c.id}>{catLabel(c)}</option>)}
           </select></label>
       )}
@@ -347,7 +361,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       )}
       <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
-        onChange={(e) => setDate(e.target.value)} /></label>
+        onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       {type === 'EXPENSE' && periods.length > 0 && (
         <label>Budget Period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
@@ -463,13 +477,72 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         </div>
       )}
 
+
+      {confirming && (() => {
+        const single = confirming === 'single' ? draftItem() : null
+        const items = confirming === 'queue' ? queue : (single ? [single] : [])
+        if (!items.length) return null
+        const defaults: string[] = []
+        if (confirming === 'single' && !editing) {
+          if (!touched.account) defaults.push('account')
+          if ((type === 'EXPENSE' || type === 'INCOME') && !touched.category)
+            defaults.push('category')
+          if ((type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
+              && !touched.destination) defaults.push('destination')
+          if (!touched.date && !initial?.date) defaults.push('date (today)')
+          if (allocation !== null && !allocationTouched)
+            defaults.push('allocation suggestion')
+        }
+        const parent = single?.parentCategoryId
+          ? budgetParents.find((b) => b.id === single.parentCategoryId)
+          : undefined
+        return (
+          <div className="tma-confirm" role="dialog"
+            aria-label="Confirm transaction">
+            <h3>✅ Confirm before saving</h3>
+            {items.map((it) => (
+              <div className="tma-row" key={it.localId}>
+                <span>{chip(it.type)} · {it.accountName}
+                  {it.toAccountName ? ` → ${it.toAccountName}` : ''}
+                  {it.categoryName ? ` · ${it.categoryName}` : ''}
+                  {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''}
+                  {' '}· {it.date}
+                  {it.description ? ` · ${it.description}` : ''}</span>
+                <strong>{idr(it.amount)}</strong>
+              </div>
+            ))}
+            <div className="tma-row"><span>Total balance after</span>
+              <strong>{idr(balanceAfter)}</strong></div>
+            {parent && single && parent.ceiling > 0 && (
+              <div className="tma-row">
+                <span>📊 {parent.name} remaining after</span>
+                <strong className={parent.ceiling - parent.actual - single.amount < 0 ? 'tma-neg' : ''}>
+                  {idr(parent.ceiling - parent.actual - single.amount)}</strong>
+              </div>)}
+            {defaults.length > 0 && (
+              <p className="tma-warn">⚠️ Default — check: {defaults.join(', ')}.
+                These were picked for you; Discard to change them.</p>)}
+            <button className="tma-submit" disabled={busy}
+              onClick={() => confirming === 'queue' ? saveAll() : submitSingle()}>
+              {busy ? 'Saving…' : confirming === 'queue'
+                ? `✅ Confirm save all (${queue.length})`
+                : '✅ Confirm save'}
+            </button>
+            <button className="tma-secondary" disabled={busy}
+              onClick={() => setConfirming(null)}>
+              ✖️ Discard — back to form (input kept)
+            </button>
+          </div>
+        )
+      })()}
+
       <div className="tma-sticky">
         {queue.length > 0 ? (
-          <button className="tma-submit" disabled={busy} onClick={saveAll}>
+          <button className="tma-submit" disabled={busy} onClick={() => setConfirming('queue')}>
             {busy ? 'Saving…' : `💾 Save all (${queue.length})`}
           </button>
         ) : (
-          <button className="tma-submit" disabled={busy} onClick={submitSingle}>
+          <button className="tma-submit" disabled={busy} onClick={requestSingle}>
             {busy ? 'Saving…' : editing ? '💾 Save Edit' : '💾 Save Transaction'}
           </button>
         )}

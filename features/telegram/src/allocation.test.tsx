@@ -158,6 +158,9 @@ describe('allocation picker in Add Transaction', () => {
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '1000000' } })
     fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    // P0 phase 3: nothing writes before explicit Confirm.
+    expect(posts).toHaveLength(0)
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].tx_type).toBe('TRANSFER')
     expect(posts[0].allocation_category_id).toBeNull()
@@ -173,6 +176,9 @@ describe('allocation picker in Add Transaction', () => {
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '3210000' } })
     fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    // P0 phase 3: nothing writes before explicit Confirm.
+    expect(posts).toHaveLength(0)
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].tx_type).toBe('LIABILITY_REPAYMENT')
     expect(posts[0].allocation_category_id).toBe(54)

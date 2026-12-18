@@ -653,3 +653,9 @@ button:disabled { opacity: .7; }
 .tma-pill { border: 1px solid var(--border); background: var(--sage-soft, transparent);
   color: inherit; font: inherit; font-size: .8rem; font-weight: 700;
   border-radius: 999px; padding: .15rem .6rem; min-height: 32px; cursor: pointer; }
+
+/* P0 phase 3: confirmation card */
+.tma-confirm { border: 2px solid var(--border); border-radius: 16px;
+  padding: .7rem .8rem; margin-top: .6rem; display: grid; gap: .45rem; }
+.tma-confirm h3 { margin: 0; }
+.tma-confirm .tma-row { display: flex; justify-content: space-between; gap: 12px; }
