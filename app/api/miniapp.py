@@ -326,6 +326,8 @@ class MiniAppTransaction(BaseModel):
     description: str | None = None
     tx_date: date | None = None
     budget_period_id: int | None = None
+    recurring_obligation_id: int | None = None
+    recurring_due_date: date | None = None
     idempotency_key: str = Field(min_length=16, max_length=128)
 
 
@@ -408,6 +410,12 @@ def miniapp_create_transaction(
         raise HTTPException(
             422, f"Backdating is limited to 2 months — earliest {min_date.isoformat()}")
     desc = (payload.description or "").strip() or None
+    if payload.recurring_obligation_id is not None and payload.tx_type not in (
+        "EXPENSE", "LIABILITY_REPAYMENT"
+    ):
+        raise HTTPException(
+            422, "Only expense and liability repayments can "
+                 "settle a recurring obligation")
     if payload.allocation_category_id is not None and payload.tx_type not in (
         "TRANSFER", "LIABILITY_REPAYMENT"
     ):
@@ -424,6 +432,8 @@ def miniapp_create_transaction(
                 liability_account_id=payload.to_account_id,
                 amount=payload.amount, description=desc,
                 allocation_category_id=payload.allocation_category_id,
+                recurring_obligation_id=payload.recurring_obligation_id,
+                recurring_due_date=payload.recurring_due_date,
                 session_factory=session_factory)
         elif payload.tx_type == "TRANSFER":
             if not payload.to_account_id or payload.to_account_id == payload.account_id:
@@ -495,7 +505,10 @@ def miniapp_create_transaction(
                                  parent_category_id=parent_id)],
                 payments=[PaymentInput(account_id=payload.account_id,
                                        amount=payload.amount)],
-                description=desc, session_factory=session_factory)
+                description=desc,
+                recurring_obligation_id=payload.recurring_obligation_id,
+                recurring_due_date=payload.recurring_due_date,
+                session_factory=session_factory)
     except IdempotencyConflictError as exc:
         raise HTTPException(409, str(exc)) from exc
     except TransactionValidationError as exc:
@@ -1097,6 +1110,7 @@ class MiniAppRecurringObligation(BaseModel):
     amount: int = Field(gt=0)
     due_day: int = Field(ge=1, le=31)
     category_id: int | None = None
+    account_id: int | None = None
     # Optional occurrence bounds; start=end=due date is a one-time
     # mark that never projects to other months.
     start_date: date | None = None
@@ -1119,6 +1133,7 @@ def miniapp_create_recurring_obligation(
         oid = create_recurring_obligation(
             name=payload.name, amount=payload.amount,
             due_day=payload.due_day, category_id=payload.category_id,
+            account_id=payload.account_id,
             start_date=payload.start_date, end_date=payload.end_date,
             session_factory=session_factory)
     except RecurringValidationError as exc:
@@ -1144,6 +1159,7 @@ def miniapp_update_recurring_obligation(
             obligation_id,
             name=payload.name, amount=payload.amount,
             due_day=payload.due_day, category_id=payload.category_id,
+            account_id=payload.account_id,
             start_date=payload.start_date, end_date=payload.end_date,
             session_factory=session_factory)
     except RecurringValidationError as exc:

@@ -22,6 +22,7 @@ from app.models.domain import (
     CategoryType,
     IdempotencyRecord,
     MovementRole,
+    RecurringObligation,
     Transaction,
     TransactionItem,
     TransactionType,
@@ -53,6 +54,42 @@ def _resolve_allocation_tag(db, *, allocation_category_id,
         )
     except AllocationTagError as exc:
         raise TransactionValidationError(str(exc)) from exc
+
+
+def _validate_recurring_link(db, *, recurring_obligation_id,
+                             recurring_due_date, liability_account_id=None,
+                             expense_category_ids=None):
+    """Due-safety explicit link: occurrence must exist and the
+    payment destination/category must match the obligation."""
+    if recurring_obligation_id is None and recurring_due_date is None:
+        return None, None
+    if recurring_obligation_id is None or recurring_due_date is None:
+        raise TransactionValidationError(
+            "Recurring link needs obligation and due date")
+    from app.services.recurring import occurrence_dates, resolve_pay_account
+    row = db.get(RecurringObligation, recurring_obligation_id)
+    if row is None or not row.active:
+        raise TransactionValidationError("Recurring obligation not found")
+    if recurring_due_date not in occurrence_dates(
+            row.due_day, recurring_due_date, recurring_due_date,
+            start_date=row.start_date, end_date=row.end_date):
+        raise TransactionValidationError(
+            "Due date is not an occurrence of that obligation")
+    accounts = db.scalars(select(Account)).all()
+    pay_account = resolve_pay_account(row, accounts)
+    if liability_account_id is not None:
+        if pay_account is None or pay_account.id != liability_account_id:
+            raise TransactionValidationError(
+                "Payment does not match the obligation liability")
+    elif expense_category_ids is not None:
+        if pay_account is not None:
+            raise TransactionValidationError(
+                "That obligation is paid by Repay, not Expense")
+        if row.category_id is not None \
+                and row.category_id not in expense_category_ids:
+            raise TransactionValidationError(
+                "Expense category does not match the obligation")
+    return recurring_obligation_id, recurring_due_date
 
 
 class TransactionEditConflictError(TransactionValidationError):
@@ -499,12 +536,18 @@ def _create_expense_impl(
     payments: Sequence[PaymentInput],
     counterparty: str | None = None,
     description: str | None = None,
+    recurring_obligation_id: int | None = None,
+    recurring_due_date: date | None = None,
     idempotency_key: str | None = None,
     payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     with session_factory.begin() as db:
         _idem_record = _idem_begin(db, idempotency_key, "EXPENSE", payload_hash)
+        _validate_recurring_link(
+            db, recurring_obligation_id=recurring_obligation_id,
+            recurring_due_date=recurring_due_date,
+            expense_category_ids={item.category_id for item in items})
         _validate_items(db, items, CategoryType.EXPENSE)
         if db.get(BudgetPeriod, budget_period_id) is None:
             raise TransactionValidationError("Budget period does not exist")
@@ -525,6 +568,8 @@ def _create_expense_impl(
             budget_period_id=budget_period_id,
             counterparty=counterparty,
             description=description,
+            recurring_obligation_id=recurring_obligation_id,
+            recurring_due_date=recurring_due_date,
         )
         db.add(transaction)
         db.flush()
@@ -788,6 +833,8 @@ def _create_liability_repayment_impl(
     amount: int,
     description: str | None = None,
     allocation_category_id: int | None = None,
+    recurring_obligation_id: int | None = None,
+    recurring_due_date: date | None = None,
     idempotency_key: str | None = None,
     payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -825,6 +872,10 @@ def _create_liability_repayment_impl(
             raise TransactionValidationError(
                 "Repayment amount cannot exceed current liability outstanding"
             )
+        _validate_recurring_link(
+            db, recurring_obligation_id=recurring_obligation_id,
+            recurring_due_date=recurring_due_date,
+            liability_account_id=liability_account_id)
         tag_category_id, tag_amount = _resolve_allocation_tag(
             db,
             allocation_category_id=allocation_category_id,
@@ -840,6 +891,8 @@ def _create_liability_repayment_impl(
             description=description,
             allocation_category_id=tag_category_id,
             allocation_amount=tag_amount,
+            recurring_obligation_id=recurring_obligation_id,
+            recurring_due_date=recurring_due_date,
         )
         db.add(transaction)
         db.flush()

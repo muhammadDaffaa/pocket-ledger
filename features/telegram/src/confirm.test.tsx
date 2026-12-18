@@ -88,4 +88,40 @@ describe('quick-entry confirmation card (P0 phase 3)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('50000')).toHaveValue('25000')
   })
+  it('due-safety prefill: Repay linked, no write before confirm', async () => {
+    const posts: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/form-data')) {
+        return new Response(JSON.stringify(formData),
+          { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      posts.push(JSON.parse(String(init?.body ?? '{}')))
+      return new Response(JSON.stringify({ id: 99 }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } })
+    }))
+    render(<ToastProvider>
+      <AddForm initData="signed-test" accounts={accounts}
+        liabilities={[{ account_id: 7, name: 'CC BCA', balance_as_of: 900 }]}
+        balance={1000000} budgetParents={parents} onDone={() => {}}
+        initial={{ type: 'LIABILITY_REPAYMENT', amount: 900, accountId: 1,
+          toAccountId: 7, description: 'CC BCA bill',
+          date: '2026-12-19', recurringObligationId: 3,
+          recurringDueDate: '2027-01-03', prefill: true }} />
+    </ToastProvider>)
+    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    const card = await screen.findByRole('dialog',
+      { name: /Confirm transaction/ })
+    expect(card).toHaveTextContent(/CC BCA/)
+    expect(card).toHaveTextContent(/Default — check: account/)
+    expect(posts).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: /Confirm save/ }))
+    await vi.waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0]).toMatchObject({
+      tx_type: 'LIABILITY_REPAYMENT', amount: 900, account_id: 1,
+      to_account_id: 7, recurring_obligation_id: 3,
+      recurring_due_date: '2027-01-03',
+    })
+  })
+
 })

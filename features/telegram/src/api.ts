@@ -245,9 +245,11 @@ export type RecurringCalendar = {
   remaining_count: number
   items: RecurringItem[]
   remaining_items: RecurringItem[]
+  global_next_due?: RecurringOccurrence | null
+  overdue?: RecurringOccurrence[]
   days: { date: string; day: number; is_today: boolean; is_past: boolean
           total: number
-          items: { id: number; name: string; amount: number }[]
+          items: RecurringOccurrence[]
           transactions?: CalendarTx[] }[]
   views?: { calendar: RecurringCalendar; payday: RecurringCalendar }
   view?: 'calendar' | 'payday'
@@ -260,17 +262,28 @@ export type CalendarTx = { id: number; tx_type: string
   category_id?: number | null; category_name: string | null
   allocation_category_id?: number | null
   movements?: { account_id: number; balance_delta: number }[] }
+export type RecurringOccurrence = {
+  obligation_id: number; name: string; date: string; amount: number
+  paid_amount: number; remaining_amount: number
+  payment_status: 'paid' | 'partial' | 'unpaid'
+  status: 'past' | 'today' | 'upcoming'
+  overdue: boolean; days_late: number
+  category_id: number | null; account_id: number | null
+  pay_type: 'EXPENSE' | 'LIABILITY_REPAYMENT'
+}
 export type RecurringItem = {
   id: number; name: string; amount: number; due_day: number
   start_date?: string | null; end_date?: string | null
   category_id: number | null; category_name: string | null
-  occurrences: { date: string; status: 'past' | 'today' | 'upcoming' }[]
+  account_id?: number | null; account_name?: string | null
+  occurrences: RecurringOccurrence[]
   next_due: string | null
 }
 
 export function createRecurringObligation(initData: string, body: {
   name: string; amount: number; due_day: number
   category_id: number | null
+  account_id?: number | null
   start_date?: string | null; end_date?: string | null
 }) {
   return postMiniApp(initData, '/api/miniapp/recurring-obligations', body)

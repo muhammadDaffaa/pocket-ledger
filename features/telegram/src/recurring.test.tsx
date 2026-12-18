@@ -3,13 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import RecurringCard, { compactIdr, shiftMonth } from './RecurringCard'
 import { ToastProvider } from './toast'
-import type { RecurringCalendar } from './api'
+import type { RecurringCalendar, RecurringOccurrence } from './api'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
+const occ = (o: Partial<RecurringOccurrence>): RecurringOccurrence => ({
+  obligation_id: 1, name: 'PLN', date: '2026-12-20', amount: 500_000,
+  paid_amount: 0, remaining_amount: 500_000,
+  payment_status: 'unpaid', status: 'upcoming', overdue: false,
+  days_late: 0, category_id: null, account_id: null,
+  pay_type: 'EXPENSE', ...o,
+})
 const days = Array.from({ length: 30 }, (_, i) => {
   const d = new Date(2026, 10, 25 + i)
   const iso = d.toISOString().slice(0, 10)
@@ -22,8 +29,8 @@ const days = Array.from({ length: 30 }, (_, i) => {
            amount: -500_000, category_name: 'Core Living' }]
       : [],
     items: iso === '2026-12-20'
-      ? [{ id: 1, name: 'PLN', amount: 500_000 }]
-      : iso === '2026-12-15' ? [{ id: 2, name: 'Pulsa', amount: 60_000 }] : [],
+      ? [occ({})]
+      : iso === '2026-12-15' ? [occ({ obligation_id: 2, name: 'Pulsa', date: iso, amount: 60_000, remaining_amount: 60_000, status: 'today' })] : [],
   }
 })
 
@@ -34,19 +41,23 @@ const calendar: RecurringCalendar = {
   items: [
     { id: 2, name: 'Pulsa', amount: 60_000, due_day: 15, category_id: null,
       category_name: null,
-      occurrences: [{ date: '2026-12-15', status: 'today' as const }],
+      occurrences: [occ({ obligation_id: 2, name: 'Pulsa', date: '2026-12-15', amount: 60_000, remaining_amount: 60_000, status: 'today' })],
       next_due: '2026-12-15' },
   ],
   remaining_items: [
     { id: 2, name: 'Pulsa', amount: 60_000, due_day: 15, category_id: null,
       category_name: null,
-      occurrences: [{ date: '2026-12-15', status: 'today' }],
+      occurrences: [occ({ obligation_id: 2, name: 'Pulsa', date: '2026-12-15', amount: 60_000, remaining_amount: 60_000, status: 'today' })],
       next_due: '2026-12-15' },
     { id: 1, name: 'PLN', amount: 500_000, due_day: 20, category_id: null,
       category_name: null,
-      occurrences: [{ date: '2026-12-20', status: 'upcoming' }],
+      occurrences: [occ({})],
       next_due: '2026-12-20' },
   ],
+  global_next_due: occ({ obligation_id: 2, name: 'Pulsa',
+    date: '2026-12-15', amount: 60_000, remaining_amount: 60_000,
+    status: 'today' }),
+  overdue: [],
   days,
 }
 
@@ -94,7 +105,7 @@ describe('RecurringCard', () => {
     fireEvent.click(screen.getByLabelText(/20 Dec: PLN/))
     expect(screen.getByText(/Token PLN/)).toBeInTheDocument()
     expect(screen.getByText(/actual/)).toBeInTheDocument()
-    expect(screen.getByText(/· scheduled/)).toBeInTheDocument()
+    expect(screen.getByText(/· Unpaid/)).toBeInTheDocument()
     // Empty date shows a clear empty state.
     fireEvent.click(screen.getByLabelText('16 Dec'))
     expect(screen.getByText(/Nothing due/))
@@ -160,12 +171,12 @@ describe('RecurringCard', () => {
         date: `2027-01-${String(i + 1).padStart(2, '0')}`, day: i + 1,
         is_today: false, is_past: false,
         total: i === 19 ? 500_000 : 0, transactions: [],
-        items: i === 19 ? [{ id: 1, name: 'PLN', amount: 500_000 }] : [],
+        items: i === 19 ? [occ({})] : [],
       })),
       remaining_items: [{
         id: 1, name: 'PLN', amount: 500_000, due_day: 20,
         category_id: null, category_name: null,
-        occurrences: [{ date: '2027-01-20', status: 'upcoming' as const }],
+        occurrences: [occ({ date: '2027-01-20' })],
         next_due: '2027-01-20',
       }],
     }
@@ -228,4 +239,34 @@ describe('RecurringCard', () => {
     expect(screen.getByRole('button',
       { name: /Add on 20 Dec/ })).toBeInTheDocument()
   })
+  it('due safety: overdue strip tap pays; paid occurrence labelled', () => {
+    const onPay = vi.fn()
+    const late = occ({ obligation_id: 9, name: 'Late bill',
+      date: '2026-12-10', amount: 100_000, remaining_amount: 100_000,
+      status: 'past', overdue: true, days_late: 5 })
+    const paid = occ({ obligation_id: 10, name: 'Paid bill',
+      date: '2026-12-12', amount: 50_000, paid_amount: 50_000,
+      remaining_amount: 0, payment_status: 'paid', status: 'past' })
+    render(<ToastProvider>
+      <RecurringCard initData="x" onDone={noop} onAddTransaction={noop}
+        onPayObligation={onPay}
+        recurring={{ ...payload, overdue: [late],
+          global_next_due: occ({ date: '2027-01-03', name: 'CC BCA' }),
+          views: { calendar: { ...calendarMonth, items: [{
+            id: 10, name: 'Paid bill', amount: 50_000, due_day: 12,
+            category_id: null, category_name: null,
+            occurrences: [paid], next_due: null }] },
+            payday: calendar } }} />
+    </ToastProvider>)
+    // Overdue wins over future next due, visible while collapsed.
+    const strip = screen.getByRole('button', { name: /Pay Late bill/ })
+    expect(strip).toHaveTextContent(/Overdue/)
+    expect(strip).toHaveTextContent(/5d late/)
+    fireEvent.click(strip)
+    expect(onPay).toHaveBeenCalledWith(late)
+    const expand2 = screen.queryByRole('button', { name: /Calendar ▾/ })
+    if (expand2) fireEvent.click(expand2)
+    expect(screen.getByText(/✓ Paid/)).toBeInTheDocument()
+  })
+
 })

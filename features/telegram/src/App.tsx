@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary } from './api'
+import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary, type RecurringOccurrence } from './api'
 import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft, savePlanDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
 import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
@@ -208,6 +208,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [edit, setEdit] = useState<{ id: number; initial: EditInitial } | null>(null)
   const [addDate, setAddDate] = useState<string | null>(null)
+  const [payInitial, setPayInitial] = useState<EditInitial | null>(null)
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [busy, setBusy] = useState('')
@@ -664,12 +665,30 @@ export default function App() {
               {data.recurring && (
                 <RecurringCard recurring={data.recurring}
                   initData={initData} onDone={() => load(initData)}
+                  liabilities={liabilities}
+                  onPayObligation={(occ: RecurringOccurrence) => {
+                    setEdit(null); setAddDate(null)
+                    setPayInitial({
+                      type: occ.pay_type,
+                      amount: occ.remaining_amount,
+                      accountId: data.position.asset_accounts[0]?.account_id ?? 0,
+                      toAccountId: occ.account_id ?? undefined,
+                      categoryId: occ.category_id ?? undefined,
+                      description: occ.name,
+                      date: data.recurring?.today ?? new Date().toISOString().slice(0, 10),
+                      recurringObligationId: occ.obligation_id,
+                      recurringDueDate: occ.date,
+                      prefill: true,
+                    })
+                    setTab('transactions')
+                  }}
                   onAddTransaction={() => {
-                    setEdit(null); setAddDate(null); setTab('transactions')
+                    setEdit(null); setAddDate(null); setPayInitial(null)
+                    setTab('transactions')
                   }}
                   onEditTransaction={openEditTx}
                   onAddOnDate={(d) => {
-                    setEdit(null); setAddDate(d); setTab('transactions')
+                    setEdit(null); setPayInitial(null); setAddDate(d); setTab('transactions')
                   }} />
               )}
 
@@ -720,13 +739,13 @@ export default function App() {
             {tab === 'transactions' && (
               <div className="tma-card">
                 <h2 className="tma-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
-                <AddForm key={edit ? `edit-${edit.id}` : `add-${addDate ?? 'today'}`} initData={initData}
+                <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
                   accounts={data.position.asset_accounts}
                   liabilities={liabilities}
                   balance={data.position.available_balance}
                   netWorth={data.position.tracked_net_worth}
                   budgetParents={data.budget?.parents ?? []}
-                  initial={edit?.initial ?? (addDate ? {
+                  initial={edit?.initial ?? payInitial ?? (addDate ? {
                     type: 'EXPENSE', amount: 0,
                     accountId: data.position.asset_accounts[0]?.account_id ?? 0,
                     date: addDate,
@@ -1182,7 +1201,7 @@ export default function App() {
         ))}
         <button type="button" className="tma-tab-add"
           aria-label="Add transaction"
-          onClick={() => { setEdit(null); setTab('transactions') }}>
+          onClick={() => { setEdit(null); setPayInitial(null); setTab('transactions') }}>
           <span className="tma-tab-add-plus" aria-hidden="true">＋</span>
           <span>Add</span>
         </button>

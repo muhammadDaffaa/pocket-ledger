@@ -324,6 +324,12 @@ class Transaction(Base):
         Index("ix_transaction_date", "tx_date"),
         Index("ix_transaction_budget_period", "budget_period_id"),
         Index("ix_transaction_allocation_category", "allocation_category_id"),
+        CheckConstraint(
+            "(recurring_obligation_id IS NULL AND recurring_due_date IS NULL) OR "
+            "(recurring_obligation_id IS NOT NULL AND recurring_due_date IS NOT NULL)",
+            name="ck_transaction_recurring_link",
+        ),
+        Index("ix_transaction_recurring_obligation", "recurring_obligation_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -341,6 +347,12 @@ class Transaction(Base):
         ForeignKey("categories.id")
     )
     allocation_amount: Mapped[Optional[int]] = mapped_column(Integer)
+    # Explicit Due-safety link (19 Dec 2026): tap-to-pay records
+    # exactly which recurring occurrence this payment settles.
+    recurring_obligation_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("recurring_obligations.id", ondelete="SET NULL")
+    )
+    recurring_due_date: Mapped[Optional[date]] = mapped_column(Date)
 
     budget_period: Mapped[Optional[BudgetPeriod]] = relationship(back_populates="transactions")
     allocation_category: Mapped[Optional[Category]] = relationship(
@@ -520,9 +532,16 @@ class RecurringObligation(Base):
     category_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("categories.id")
     )
+    # Optional liability this obligation pays (Due safety): when set,
+    # tap-to-pay is a Repay to this account and paid-matching is
+    # anchored to it. Null = expense obligation via category_id.
+    account_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.current_timestamp(), nullable=False
     )
 
     category: Mapped[Optional["Category"]] = relationship()
+    account: Mapped[Optional["Account"]] = relationship()

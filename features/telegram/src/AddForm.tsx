@@ -8,6 +8,8 @@ export type EditInitial = {
   accountId: number; toAccountId?: number; categoryId?: number
   allocationCategoryId?: number | null
   description?: string; date?: string
+  recurringObligationId?: number; recurringDueDate?: string
+  prefill?: boolean
 }
 
 type TxType = 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
@@ -17,6 +19,7 @@ type QueueItem = {
   toAccountId: number | null; toAccountName: string | null
   categoryId: number | null; categoryName: string | null
   allocationCategoryId: number | null; allocationName: string | null
+  recurringObligationId: number | null; recurringDueDate: string | null
   parentCategoryId: number | null
   budgetPeriodId: number | null; budgetPeriodLabel: string | null
   description: string; date: string; key: string
@@ -75,7 +78,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const mark = (k: string) => setTouched((t) => ({ ...t, [k]: true }))
   const keyRef = useRef(newKey())
-  const editing = Boolean(initial?.amount)
+  const editing = Boolean(initial?.amount) && !initial?.prefill
 
   useEffect(() => { getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Reopen the Mini App and try again.`) }) }, [initData]) // eslint-disable-line
   const rawCats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)
@@ -153,6 +156,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       budgetPeriodId: type === 'EXPENSE' ? periodId : null,
       budgetPeriodLabel: type === 'EXPENSE' ? periodLabel(periodId) : null,
       description: desc.trim(), date, key: newKey(),
+      recurringObligationId: initial?.recurringObligationId ?? null,
+      recurringDueDate: initial?.recurringDueDate ?? null,
     }
   }
 
@@ -246,6 +251,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       tx_type: it.type, amount: it.amount, account_id: it.accountId,
       to_account_id: it.toAccountId, category_id: it.categoryId,
       allocation_category_id: it.allocationCategoryId,
+      recurring_obligation_id: it.recurringObligationId,
+      recurring_due_date: it.recurringDueDate,
       description: it.description || null, tx_date: it.date,
       budget_period_id: it.budgetPeriodId,
       idempotency_key: it.key,
@@ -267,7 +274,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     try {
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
-      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}.`)
+      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}. Balance after ${idr(balanceAfter)}.`)
       keyRef.current = newKey()
       setConfirming(null)
       setAmount(''); setDesc('')
@@ -485,10 +492,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         const defaults: string[] = []
         if (confirming === 'single' && !editing) {
           if (!touched.account) defaults.push('account')
-          if ((type === 'EXPENSE' || type === 'INCOME') && !touched.category)
+          if ((type === 'EXPENSE' || type === 'INCOME') && !touched.category
+              && !initial?.prefill)
             defaults.push('category')
           if ((type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
-              && !touched.destination) defaults.push('destination')
+              && !touched.destination && !initial?.prefill)
+            defaults.push('destination')
           if (!touched.date && !initial?.date) defaults.push('date (today)')
           if (allocation !== null && !allocationTouched)
             defaults.push('allocation suggestion')

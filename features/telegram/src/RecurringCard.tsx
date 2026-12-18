@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   createRecurringObligation, deleteRecurringObligation, deleteTransaction,
   getFormData, getRecurringCalendar, type CalendarTx,
-  type RecurringCalendar,
+  type RecurringCalendar, type RecurringOccurrence,
 } from './api'
 import { useToast } from './toast'
 
@@ -36,13 +36,16 @@ const monthLabel = (ym: string) =>
  *  schedule listed below. Data is server-computed; empty state
  *  invites adding the first obligation, nothing is invented. */
 export default function RecurringCard({ recurring: payload, initData, onDone,
-  onAddTransaction, onEditTransaction, onAddOnDate }: {
+  onAddTransaction, onEditTransaction, onAddOnDate, onPayObligation,
+  liabilities = [] }: {
   recurring: RecurringCalendar
   initData: string
   onDone: () => void
   onAddTransaction: () => void
   onEditTransaction?: (tx: CalendarTx, date: string) => void
   onAddOnDate?: (date: string) => void
+  onPayObligation?: (occ: RecurringOccurrence) => void
+  liabilities?: { account_id: number; name: string }[]
 }) {
   // Alex UAT 15 Dec 2026: calendar month is the default view,
   // payday period (25th-24th) stays one tap away.
@@ -116,17 +119,26 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [accountId, setAccountId] = useState('')
   const [categories, setCategories] = useState<
     { id: number; name: string }[]>([])
   const [busy, setBusy] = useState('')
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const selectedDay = recurring.days.find((d) => d.date === selectedDate)
 
-  // Next due stays visible while the grid is collapsed (19 Dec 2026
-  // UI enhancement): exact date + amount without expanding.
-  const nextDue = recurring.remaining_items
-    .filter((i) => i.next_due && i.next_due >= recurring.today)
-    .sort((a, b) => (a.next_due ?? '').localeCompare(b.next_due ?? ''))[0]
+  // Due safety strip (19 Dec 2026): global across windows, always
+  // visible collapsed or expanded, whatever month is selected.
+  // Overdue first (red), else nearest unpaid within 60 days.
+  const dueSafety = payload.overdue?.[0]
+    ?? payload.global_next_due
+    ?? recurring.overdue?.[0]
+    ?? recurring.global_next_due
+    ?? null
+  const statusLabel = (o: RecurringOccurrence) =>
+    o.payment_status === 'paid' ? '✓ Paid'
+    : o.payment_status === 'partial'
+      ? `Partial · ${idr(o.remaining_amount)} left`
+      : o.overdue ? `Overdue ${o.days_late}d` : 'Unpaid'
 
   const firstWeekday = recurring.days.length
     ? new Date(`${recurring.days[0].date}T00:00:00`).getDay() : 0
@@ -160,6 +172,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       await createRecurringObligation(initData, {
         name: name.trim(), amount: amt, due_day: day,
         category_id: categoryId ? Number(categoryId) : null,
+        account_id: accountId ? Number(accountId) : null,
         start_date: startDate || null, end_date: endDate || null,
       })
       toast.success(startDate && startDate === endDate
@@ -168,7 +181,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         : `Recurring obligation ${name.trim()} ${idr(amt)} ` +
           `due every day ${day} saved. It now shows on the calendar.`)
       setName(''); setAmount(''); setDueDay('')
-      setStartDate(''); setEndDate(''); setCategoryId('')
+      setStartDate(''); setEndDate(''); setCategoryId(''); setAccountId('')
       setShowForm(false)
       setRefreshKey((k) => k + 1)
       onDone()
@@ -301,12 +314,22 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         </div>
       </div>
 
-      {nextDue && nextDue.next_due && (
-        <p className="tma-recurring-nextdue">
-          ⏰ Next due <strong>{fmtDay(nextDue.next_due)}</strong>
-          {' · '}{nextDue.name}{' · '}
-          <strong className="tma-neg">{idr(nextDue.amount)}</strong>
-        </p>
+      {dueSafety && (
+        <button type="button"
+          className={'tma-recurring-nextdue'
+            + (dueSafety.overdue ? ' overdue' : '')}
+          aria-label={`Pay ${dueSafety.name} ${idr(dueSafety.remaining_amount)} due ${fmtDay(dueSafety.date)}`}
+          onClick={() => onPayObligation?.(dueSafety)}>
+          {dueSafety.overdue ? '🚨 Overdue' : '⏰ Next due'}{' '}
+          <strong>{fmtDay(dueSafety.date)}</strong>
+          {' · '}{dueSafety.name}{' · '}
+          <strong className="tma-neg">
+            {idr(dueSafety.remaining_amount)}</strong>
+          {dueSafety.overdue
+            ? ` · ${dueSafety.days_late}d late` : ''}
+          {dueSafety.payment_status === 'partial' ? ' · partial' : ''}
+          {' · Pay ›'}
+        </button>
       )}
 
       <button type="button" className="tma-recurring-expand"
@@ -392,12 +415,22 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             </button>
           )}
           {selectedDay.items.map((item) => (
-            <div className="tma-grid-row" key={`due-${item.id}`}>
+            <div className="tma-grid-row"
+              key={`due-${item.obligation_id}-${item.date}`}>
               <span className="tma-name">🔁 {item.name}
-                <small className="tma-muted"> · scheduled
+                <small className="tma-muted"> · {statusLabel(item)}
                 </small></span>
-              <strong className="tma-amt tma-neg">
-                -{idr(item.amount)}</strong>
+              <span className="tma-actions">
+                <strong className={`tma-amt ${item.payment_status === 'paid' ? 'tma-pos' : 'tma-neg'}`}>
+                  {item.payment_status === 'paid'
+                    ? idr(item.amount)
+                    : `-${idr(item.remaining_amount)}`}</strong>
+                {item.remaining_amount > 0 && onPayObligation && (
+                  <button type="button" className="tma-pay-btn"
+                    aria-label={`Pay ${item.name}`}
+                    onClick={() => onPayObligation(item)}>Pay</button>
+                )}
+              </span>
             </div>
           ))}
         </div>
@@ -421,13 +454,23 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           <div className="tma-grid-row" key={item.id}>
             <span className="tma-name">🔁 {item.name}
               <small className="tma-muted">
-                {' '}· {item.occurrences.map((o) => fmtDay(o.date)).join(', ')}
+                {' '}· {item.occurrences.map((o) =>
+                  `${fmtDay(o.date)} ${statusLabel(o)}`).join(', ')}
                 {' '}· {item.start_date && item.start_date === item.end_date
                   ? 'one-time' : 'monthly'}
-                {item.category_name ? ` · ${item.category_name}` : ''}
+                {item.account_name ? ` · ${item.account_name}`
+                  : item.category_name ? ` · ${item.category_name}` : ''}
               </small></span>
             <span className="tma-actions">
-              <strong className="tma-amt tma-neg">{idr(item.amount)}</strong>
+              <strong className="tma-amt tma-neg">
+                {idr(item.occurrences[0]?.remaining_amount ?? item.amount)}
+              </strong>
+              {item.occurrences[0] && onPayObligation && (
+                <button type="button" className="tma-pay-btn"
+                  aria-label={`Pay ${item.name}`}
+                  onClick={() => onPayObligation(item.occurrences[0])}>
+                  Pay</button>
+              )}
               <button type="button" className="tma-del"
                 aria-label={`Delete recurring ${item.name}`}
                 disabled={busy === `del-${item.id}`}
@@ -436,6 +479,17 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             </span>
           </div>
         ))}
+        {recurring.items.flatMap((item) => item.occurrences
+          .filter((o) => o.payment_status === 'paid')
+          .map((o) => (
+            <div className="tma-grid-row"
+              key={`paid-${o.obligation_id}-${o.date}`}>
+              <span className="tma-name">🔁 {o.name}
+                <small className="tma-muted">
+                  {' '}· {fmtDay(o.date)} · ✓ Paid</small></span>
+              <strong className="tma-amt tma-pos">{idr(o.amount)}</strong>
+            </div>
+          )))}
       </>)}
 
       </>)}
@@ -475,6 +529,15 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
               <option value="">— none —</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select></label>
+          <label>Pay to liability (optional)
+            <select value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}>
+              <option value="">— expense / none —</option>
+              {liabilities.map((a) => (
+                <option key={a.account_id} value={a.account_id}>
+                  {a.name}</option>
               ))}
             </select></label>
           <button type="button" className="tma-submit"
