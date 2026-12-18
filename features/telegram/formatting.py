@@ -63,3 +63,19 @@ def format_idr(amount: object) -> str:
         if sen:
             return f"{sign}Rp{grouped},{sen:02d}"
     return f"{sign}Rp{grouped}"
+
+
+def format_usd_cents(amount: object) -> str:
+    """Format USD minor units (cents) as ``$49.99``; never converted."""
+    value = _to_decimal(amount)
+    if value is None:
+        return "$-"
+    sign = "-" if value < 0 else ""
+    cents = int(abs(value))
+    return f"{sign}${cents // 100:,}.{cents % 100:02d}"
+
+
+def format_money(amount: object, currency: object = "IDR") -> str:
+    if str(currency or "IDR").upper() == "USD":
+        return format_usd_cents(amount)
+    return format_idr(amount)

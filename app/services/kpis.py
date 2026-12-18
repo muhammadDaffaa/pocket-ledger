@@ -547,6 +547,8 @@ def get_financial_position(
     tracked_assets = 0
     tracked_liabilities = 0
     available_balance = 0
+    foreign_assets: dict[str, int] = {}
+    foreign_liabilities: dict[str, int] = {}
 
     with session_factory() as db:
         accounts = db.scalars(
@@ -581,7 +583,11 @@ def get_financial_position(
                 )
                 if valuation is not None:
                     balance = valuation.value
-                if account.active:
+                if account.active and (account.currency or "IDR") != "IDR":
+                    foreign_assets[account.currency] = (
+                        foreign_assets.get(account.currency, 0) + balance
+                    )
+                elif account.active:
                     tracked_assets += balance
                     liquid = account.subtype.upper() in {
                         "CASH",
@@ -597,6 +603,7 @@ def get_financial_position(
                     "kind": account.kind.value,
                     "subtype": account.subtype,
                     "balance_as_of": balance,
+                    "currency": account.currency or "IDR",
                     "active": account.active,
                     "reserved": account.is_reserved,
                 })
@@ -605,7 +612,12 @@ def get_financial_position(
                     raise KPIQueryError(
                         f"Invalid negative liability balance for {account.name}"
                     )
-                if account.active:
+                if account.active and (account.currency or "IDR") != "IDR":
+                    foreign_liabilities[account.currency] = (
+                        foreign_liabilities.get(account.currency, 0)
+                        + max(0, balance)
+                    )
+                elif account.active:
                     tracked_liabilities += max(0, balance)
                 liability_accounts.append({
                     "account_id": account.id,
@@ -613,6 +625,7 @@ def get_financial_position(
                     "kind": account.kind.value,
                     "subtype": account.subtype,
                     "balance_as_of": balance,
+                    "currency": account.currency or "IDR",
                     "active": account.active,
                     "reserved": account.is_reserved,
                 })
@@ -626,6 +639,10 @@ def get_financial_position(
         "tracked_net_worth": tracked_net_worth,
         "asset_accounts": asset_accounts,
         "liability_accounts": liability_accounts,
+        # Minor units per currency (USD cents), never converted/added
+        # to the IDR totals above.
+        "foreign_assets": foreign_assets,
+        "foreign_liabilities": foreign_liabilities,
     }
 
 
@@ -701,6 +718,7 @@ def get_pay_cycle_trend(
                 .join(Account, Account.id == AccountMovement.account_id)
                 .where(
                     Account.kind == AccountKind.ASSET,
+                    Account.currency == "IDR",
                     Transaction.tx_date >= period_start,
                     Transaction.tx_date < period_end,
                 )
@@ -711,6 +729,7 @@ def get_pay_cycle_trend(
                 .join(Account, Account.id == AccountMovement.account_id)
                 .where(
                     Account.kind == AccountKind.LIABILITY,
+                    Account.currency == "IDR",
                     Transaction.tx_date >= period_start,
                     Transaction.tx_date < period_end,
                     Transaction.tx_type != "BALANCE_CORRECTION",
@@ -815,13 +834,15 @@ def get_account_balances(
             "active": account.active,
             "current_balance": account.opening_balance
             + movement_totals.get(account.id, 0),
+            "currency": account.currency or "IDR",
         }
         for account in accounts
     ]
     balances.sort(key=lambda item: (-item["current_balance"], item["name"].casefold(), item["id"]))
 
     max_absolute_balance = max(
-        (abs(item["current_balance"]) for item in balances),
+        (abs(item["current_balance"]) for item in balances
+         if item["currency"] == "IDR"),
         default=0,
     )
     for item in balances:
@@ -868,6 +889,8 @@ def get_kpis(
         net_worth = 0
         available_money = 0
         for account in accounts:
+            if (account.currency or "IDR") != "IDR":
+                continue
             balance = account.opening_balance + movement_totals.get(account.id, 0)
             if account.kind is AccountKind.ASSET:
                 net_worth += balance
@@ -900,6 +923,7 @@ def get_kpis(
             .join(Account, Account.id == AccountMovement.account_id)
             .where(
                 Account.kind == AccountKind.ASSET,
+                Account.currency == "IDR",
                 Transaction.tx_date >= start_date,
                 Transaction.tx_date <= end_date,
             )

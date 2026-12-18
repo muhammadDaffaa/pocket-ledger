@@ -82,6 +82,12 @@ class Account(Base):
         server_default=text("0"),
         nullable=False,
     )
+    # ISO currency; amounts are minor units (IDR rupiah, USD cents).
+    # Non-IDR accounts are tracked separately, never converted (Alex,
+    # 19 Dec 2026: US stock recorded as dollars, no IDR conversion).
+    currency: Mapped[str] = mapped_column(
+        String(3), default="IDR", server_default=text("'IDR'"), nullable=False
+    )
     opening_balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     opening_date: Mapped[date] = mapped_column(Date, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

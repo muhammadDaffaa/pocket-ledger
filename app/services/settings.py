@@ -51,6 +51,7 @@ class AccountInput:
     opening_date: date
     is_reserved: bool = False
     is_emergency_eligible: bool = False
+    currency: str = "IDR"
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,9 @@ def create_accounts(
             raise SettingsValidationError("Account kind is invalid")
         if row.opening_balance < 0:
             raise SettingsValidationError("Opening balance cannot be negative")
+        currency = (row.currency or "IDR").strip().upper()
+        if currency not in ("IDR", "USD"):
+            raise SettingsValidationError("Currency must be IDR or USD")
         if not isinstance(row.opening_date, date):
             raise SettingsValidationError("Opening date is required")
         if row.is_reserved and row.kind is not AccountKind.ASSET:
@@ -97,6 +101,7 @@ def create_accounts(
                 "opening_date": row.opening_date,
                 "is_reserved": row.is_reserved,
                 "is_emergency_eligible": row.is_emergency_eligible,
+                "currency": currency,
             }
         )
 
@@ -128,6 +133,7 @@ def create_account(
     opening_date: date,
     is_reserved: bool = False,
     is_emergency_eligible: bool = False,
+    currency: str = "IDR",
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     return create_accounts(
@@ -140,6 +146,7 @@ def create_account(
                 opening_date=opening_date,
                 is_reserved=is_reserved,
                 is_emergency_eligible=is_emergency_eligible,
+                currency=currency,
             )
         ],
         session_factory=session_factory,

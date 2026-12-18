@@ -112,12 +112,17 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
     available = 0
     total_assets = 0
     total_liabilities = 0
+    foreign_assets: dict[str, int] = {}
+    has_currency = conn.execute(
+        "SELECT 1 FROM pragma_table_info('accounts') WHERE name='currency'"
+    ).fetchone()
+    currency_expr = "currency" if has_currency else "'IDR'"
     accounts = conn.execute(
-        "SELECT id, kind, subtype, is_reserved, opening_balance, active "
+        f"SELECT id, kind, subtype, is_reserved, opening_balance, active, {currency_expr} "
         "FROM accounts WHERE opening_date <= ? ORDER BY name, id",
         (today_iso,),
     ).fetchall()
-    for account_id, kind, subtype, is_reserved, opening_balance, active in accounts:
+    for account_id, kind, subtype, is_reserved, opening_balance, active, currency in accounts:
         movements = _scalar(
             conn,
             "SELECT COALESCE(SUM(m.balance_delta), 0) FROM account_movements m "
@@ -135,7 +140,10 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
             ).fetchone()
             if row is not None:
                 balance = int(row[0] or 0)
-            if active:
+            if active and str(currency or "IDR").upper() != "IDR":
+                code = str(currency).upper()
+                foreign_assets[code] = foreign_assets.get(code, 0) + balance
+            elif active:
                 total_assets += balance
                 if not is_reserved and str(subtype or "").upper() in LIQUID_SUBTYPES:
                     available += balance
@@ -254,6 +262,7 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
         "total_assets": total_assets,
         "total_liabilities": total_liabilities,
         "net_worth": total_assets - total_liabilities,
+        "foreign_assets": foreign_assets,
         "tx_today": tx_today,
         "tx_total": tx_total,
         "last_tx_date": last_tx_date,
@@ -288,6 +297,13 @@ def build_message(snapshot: dict, prefix: str = "") -> str:
     lines.append(f"💳 Liabilitas <b>{format_rupiah(snapshot['total_liabilities'])}</b>")
     nw_icon = "📈" if snapshot["net_worth"] >= 0 else "📉"
     lines.append(f"{nw_icon} Net worth <b>{format_rupiah(snapshot['net_worth'])}</b>")
+    for code, cents in sorted((snapshot.get("foreign_assets") or {}).items()):
+        if cents:
+            sign = "-" if cents < 0 else ""
+            lines.append(
+                f"🇺🇸 Aset US <b>{sign}${abs(cents) // 100:,}.{abs(cents) % 100:02d}</b>"
+                " (terpisah, tidak dikonversi)"
+            )
     lines.append("")
     lines.append("🔄 <b>Cash flow</b>")
     lines.append(
