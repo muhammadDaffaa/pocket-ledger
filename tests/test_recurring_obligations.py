@@ -48,10 +48,11 @@ def test_calendar_remaining_total_and_days(session_factory, ledger):
     cal = recurring_calendar(period_start=START, period_end=END,
                              today=TODAY, session_factory=session_factory)
     assert cal["total_period"] == 910_000
-    # Internet (5 Dec) is past; Pulsa today + PLN 20 Dec remain.
-    assert cal["total_remaining"] == 560_000
-    assert cal["remaining_count"] == 2
-    assert [i["name"] for i in cal["remaining_items"]] == ["Pulsa", "PLN"]
+    # Internet (5 Dec) is overdue unpaid: still due counts it too.
+    assert cal["total_remaining"] == 910_000
+    assert cal["remaining_count"] == 3
+    assert [i["name"] for i in cal["remaining_items"]] == [
+        "Internet", "Pulsa", "PLN"]
     assert len(cal["days"]) == 30
     assert cal["days"][0]["date"] == "2026-11-25"
     assert cal["days"][-1]["date"] == "2026-12-24"
@@ -131,8 +132,10 @@ def test_calendar_month_window(session_factory, ledger):
                              today=TODAY, session_factory=session_factory)
     assert len(cal["days"]) == 31
     assert cal["total_period"] == 850_000
-    assert cal["total_remaining"] == 500_000
-    assert [i["name"] for i in cal["remaining_items"]] == ["PLN"]
+    # Overdue unpaid Internet (5 Dec) still counts as still due.
+    assert cal["total_remaining"] == 850_000
+    assert [i["name"] for i in cal["remaining_items"]] == [
+        "Internet", "PLN"]
 
 
 def test_calendar_includes_actual_transactions(session_factory, ledger):

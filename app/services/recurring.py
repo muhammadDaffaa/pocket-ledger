@@ -344,8 +344,9 @@ def recurring_calendar(
                 occurrences.append(payload)
                 by_date.setdefault(due, []).append(payload)
                 total_period += row.amount
-                if due >= today:
-                    total_remaining += payload["remaining_amount"]
+                # Still due = unpaid/partial remainder in window,
+                # including overdue past occurrences.
+                total_remaining += payload["remaining_amount"]
             account = pay_account[row.id]
             items.append({
                 "id": row.id,
@@ -410,8 +411,7 @@ def recurring_calendar(
     remaining_items = []
     for item in items:
         open_occ = [o for o in item["occurrences"]
-                    if o["remaining_amount"] > 0
-                    and o["date"] >= today.isoformat()]
+                    if o["remaining_amount"] > 0]
         if open_occ:
             remaining_items.append({**item, "occurrences": open_occ})
     remaining_items.sort(key=lambda i: i["occurrences"][0]["date"])
