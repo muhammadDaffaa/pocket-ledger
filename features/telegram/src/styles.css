@@ -775,3 +775,30 @@ body { font-size: .9375rem; line-height: 1.5; }
 .tma-card-title { font-size: .8125rem; }
 .tma-chip { font-size: .78rem; }
 .tma-warn { font-size: .8125rem; }
+
+/* Due safety strip: button, overdue red, tap-to-pay */
+button.tma-recurring-nextdue {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  min-height: 44px; font: inherit; color: inherit;
+}
+button.tma-recurring-nextdue.overdue {
+  background: rgba(220, 38, 38, .14);
+  border: 1px solid rgba(220, 38, 38, .55);
+  color: #fca5a5;
+}
+html[data-theme='light'] button.tma-recurring-nextdue.overdue {
+  color: #991b1b;
+}
+.tma-pay-btn {
+  min-height: 44px; min-width: 52px; padding: 6px 10px;
+  border-radius: 999px; border: 1px solid var(--border, #8884);
+  background: transparent; color: inherit; font: inherit;
+  font-weight: 700; cursor: pointer;
+}
+.tma-pay-btn:focus-visible,
+button.tma-recurring-nextdue:focus-visible {
+  outline: 3px solid var(--accent, #65a30d); outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tma-pay-btn, button.tma-recurring-nextdue { transition: none; }
+}

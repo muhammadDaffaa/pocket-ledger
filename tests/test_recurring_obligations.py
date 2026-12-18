@@ -264,3 +264,86 @@ def test_unbounded_obligation_still_repeats_monthly(
             period_start=start, period_end=end, today=date(2026, 12, 19),
             session_factory=session_factory)
         assert cal["total_period"] == 500_000
+
+
+def _dec_cal(session_factory, today=date(2026, 12, 19)):
+    return recurring_calendar(
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+        today=today, session_factory=session_factory)
+
+
+def test_global_next_due_cross_month_and_overdue(session_factory, ledger):
+    due = date(2027, 1, 3)
+    create_recurring_obligation(
+        name="Test Card — maks bayar 03 Jan 2027", amount=900,
+        due_day=3, category_id=None, start_date=due, end_date=due,
+        session_factory=session_factory)
+    create_recurring_obligation(
+        name="Late bill", amount=100, due_day=10, category_id=None,
+        start_date=date(2026, 12, 10), end_date=date(2026, 12, 10),
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    # December window has no CC occurrence, global strip still sees it.
+    assert cal["global_next_due"]["date"] == "2027-01-03"
+    assert cal["global_next_due"]["account_id"] == ledger["card"]
+    assert cal["global_next_due"]["pay_type"] == "LIABILITY_REPAYMENT"
+    assert [o["name"] for o in cal["overdue"]] == ["Late bill"]
+    assert cal["overdue"][0]["days_late"] == 9
+
+
+def test_explicit_link_partial_then_paid_advances(session_factory, ledger):
+    from app.services.transactions import create_liability_repayment
+    due = date(2027, 1, 3)
+    oid = create_recurring_obligation(
+        name="Card bill", amount=900, due_day=3, category_id=None,
+        account_id=ledger["card"], start_date=due, end_date=due,
+        session_factory=session_factory)
+    create_recurring_obligation(
+        name="Next bill", amount=50, due_day=10, category_id=None,
+        start_date=date(2027, 1, 10), end_date=date(2027, 1, 10),
+        session_factory=session_factory)
+    create_liability_repayment(
+        tx_date=date(2026, 12, 19), asset_account_id=ledger["bank"],
+        liability_account_id=ledger["card"], amount=400,
+        recurring_obligation_id=oid, recurring_due_date=due,
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    assert cal["global_next_due"]["payment_status"] == "partial"
+    assert cal["global_next_due"]["remaining_amount"] == 500
+    create_liability_repayment(
+        tx_date=date(2026, 12, 19), asset_account_id=ledger["bank"],
+        liability_account_id=ledger["card"], amount=500,
+        recurring_obligation_id=oid, recurring_due_date=due,
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    assert cal["global_next_due"]["name"] == "Next bill"
+
+
+def test_legacy_match_unique_only_ambiguous_unpaid(session_factory, ledger):
+    from app.services.transactions import create_expense, ItemInput, PaymentInput
+    # Unique category owner: legacy expense settles it.
+    create_recurring_obligation(
+        name="Food bill", amount=100, due_day=20,
+        category_id=ledger["food"], session_factory=session_factory)
+    create_expense(
+        tx_date=date(2026, 12, 19), budget_period_id=ledger["period"],
+        items=[ItemInput(category_id=ledger["food"], amount=100)],
+        payments=[PaymentInput(account_id=ledger["bank"], amount=100)],
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    occ = cal["items"][0]["occurrences"][0]
+    assert occ["payment_status"] == "paid"
+    # Second obligation sharing the category makes legacy ambiguous:
+    # a further unlinked expense must not false-Paid either.
+    create_recurring_obligation(
+        name="Food bill 2", amount=100, due_day=21,
+        category_id=ledger["food"], session_factory=session_factory)
+    create_expense(
+        tx_date=date(2026, 12, 19), budget_period_id=ledger["period"],
+        items=[ItemInput(category_id=ledger["food"], amount=100)],
+        payments=[PaymentInput(account_id=ledger["bank"], amount=100)],
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    statuses = {i["name"]: i["occurrences"][0]["payment_status"]
+                for i in cal["items"]}
+    assert statuses == {"Food bill": "unpaid", "Food bill 2": "unpaid"}
