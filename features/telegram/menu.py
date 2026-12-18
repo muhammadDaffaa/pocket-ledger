@@ -7,7 +7,7 @@ from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from features.telegram.authorization import reject_if_unauthorized
-from features.telegram.formatting import format_idr
+from features.telegram.formatting import format_idr, format_money
 from features.telegram.read_api import (
     get_accounts,
     get_categories,
@@ -118,7 +118,7 @@ def _account_balance_line(row: dict, group: str) -> str:
     name = str(row.get("name") or "Unnamed account")
     return (
         f"{_account_icon(row, group)} {name} — "
-        f"{format_idr(row.get('balance_as_of'))}"
+        f"{format_money(row.get('balance_as_of'), row.get('currency'))}"
     )
 
 
@@ -127,7 +127,8 @@ def _rows_subtotal(rows: list[dict]) -> Decimal:
         (
             amount
             for row in rows
-            if (amount := _decimal_amount(row.get("balance_as_of"))) is not None
+            if str(row.get("currency") or "IDR").upper() == "IDR"
+            and (amount := _decimal_amount(row.get("balance_as_of"))) is not None
         ),
         Decimal(0),
     )
@@ -224,6 +225,13 @@ def _balance_body(position) -> str:
         DIVIDER,
         f"Total assets — {format_idr(tracked_assets)}",
         f"Net worth — {format_idr(tracked_net_worth)}",
+        *(
+            f"🇺🇸 US assets — {format_money(amount, code)} (separate, not converted)"
+            for code, amount in sorted(
+                (position.get("foreign_assets") or {}).items()
+            )
+            if amount
+        ),
         DIVIDER,
         mode_label(),
     ])
@@ -258,7 +266,7 @@ def _accounts_body(accounts) -> str:
     if not accounts:
         return "🏦 Accounts\n" + DIVIDER + "\nNo accounts found."
     lines = [
-        f"▸ {row['name']}\n   {format_idr(row.get('current_balance', row.get('opening_balance')))}"
+        f"▸ {row['name']}\n   {format_money(row.get('current_balance', row.get('opening_balance')), row.get('currency'))}"
         for row in accounts
     ]
     return "🏦 Accounts\n" + DIVIDER + "\n" + "\n".join(lines)

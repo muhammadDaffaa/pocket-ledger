@@ -329,6 +329,14 @@ def _get_active_accounts(db: Session, account_ids: set[int]) -> dict[int, Accoun
             raise TransactionValidationError("Account does not exist")
         if not account.active:
             raise TransactionValidationError("Account is inactive")
+        if (account.currency or "IDR") != "IDR":
+            # Foreign-currency accounts (e.g. USD investment) only take
+            # balance corrections, so cents can never leak into IDR
+            # budgets/cashflow as rupiah.
+            raise TransactionValidationError(
+                f"{account.name} is a {account.currency} account; "
+                "only balance corrections can record it (no FX conversion)"
+            )
     return accounts_by_id
 
 

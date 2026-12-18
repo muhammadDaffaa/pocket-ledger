@@ -65,7 +65,7 @@ export type MiniAppSummary = {
     tracked_assets: number
     tracked_liabilities: number
     tracked_net_worth: number
-    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; reserved?: boolean; active?: boolean }[]
+    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; reserved?: boolean; active?: boolean }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
                           balance_as_of: number; active?: boolean }[]
   }

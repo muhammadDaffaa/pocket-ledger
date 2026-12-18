@@ -102,6 +102,7 @@ def get_emergency_fund_coverage(
                 Account.kind == AccountKind.ASSET,
                 Account.active.is_(True),
                 Account.is_emergency_eligible.is_(True),
+                Account.currency == "IDR",
             )
         ).all()
         eligible_asset_total = 0

@@ -11,6 +11,11 @@ import { useToast } from './toast'
 
 const idr = (n: number) =>
   (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
+// USD accounts store cents and are never converted into IDR totals.
+const money = (n: number, currency?: string) =>
+  currency === 'USD'
+    ? `${n < 0 ? '-' : ''}$${Math.floor(Math.abs(n) / 100).toLocaleString('en-US')}.${String(Math.abs(n) % 100).padStart(2, '0')}`
+    : idr(n)
 const fmtDate = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`)
   return Number.isNaN(d.getTime()) ? iso
@@ -609,10 +614,12 @@ export default function App() {
                       ? <span className="tma-hero-debt-text"> · debt {idr(data.position.tracked_liabilities)}</span>
                       : ' · debt-free 🎉'}
                 </p>
-                {data.position.asset_accounts.some((a) => a.reserved) && (
+                {data.position.asset_accounts.some((a) => a.reserved && a.currency !== 'USD') && (
                   <p className="tma-hero-sub">🔒 {idr(data.position.asset_accounts
-                    .filter((a) => a.reserved)
+                    .filter((a) => a.reserved && a.currency !== 'USD')
                     .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
+                {data.position.asset_accounts.filter((a) => a.currency === 'USD' && a.active !== false).map((a) => (
+                  <p className="tma-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong> · separate, not converted</p>))}
               </div>
 
               {(() => {
@@ -699,7 +706,7 @@ export default function App() {
                   <div className="tma-grid-row" key={a.account_id}>
                     <span className="tma-name">🏦 {a.name}
                       <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒 reserved' : ''}</small></span>
-                    <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{idr(a.balance_as_of)}</strong>
+                    <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
                   </div>
                 ))}
                 {liabilities.map((l) => (
@@ -740,7 +747,7 @@ export default function App() {
               <div className="tma-card">
                 <h2 className="tma-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
                 <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
-                  accounts={data.position.asset_accounts}
+                  accounts={data.position.asset_accounts.filter((a) => a.currency !== 'USD')}
                   liabilities={liabilities}
                   balance={data.position.available_balance}
                   netWorth={data.position.tracked_net_worth}

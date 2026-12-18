@@ -3,7 +3,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import create_engine, inspect, select, text
 
 from app.models.domain import Account
 
@@ -16,16 +16,18 @@ def test_v1_1_database_upgrades_to_v1_2_without_losing_existing_rows(tmp_path):
     command.upgrade(config, "edb19e8d8bed")
     engine = create_engine(f"sqlite:///{database_path}")
     with engine.begin() as connection:
+        # Raw insert against the v1.1 schema (ORM table carries columns
+        # added by later migrations, e.g. accounts.currency).
         connection.execute(
-            Account.__table__.insert().values(
-                name="Migration bank",
-                kind="ASSET",
-                subtype="BANK",
-                is_reserved=False,
-                opening_balance=1_000,
-                opening_date=date(2026, 11, 1),
-                active=True,
-            )
+            text(
+                "INSERT INTO accounts (name, kind, subtype, is_reserved,"
+                " opening_balance, opening_date, active) VALUES"
+                " (:name, :kind, :subtype, :reserved, :balance, :opened,"
+                " :active)"
+            ),
+            {"name": "Migration bank", "kind": "ASSET", "subtype": "BANK",
+             "reserved": False, "balance": 1_000,
+             "opened": date(2026, 11, 1), "active": True},
         )
     assert "savings_goals" not in inspect(engine).get_table_names()
 
