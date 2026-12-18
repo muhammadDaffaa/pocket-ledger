@@ -71,6 +71,9 @@ describe('RecurringCard', () => {
       <RecurringCard recurring={payload} initData="x" onDone={noop}
         onAddTransaction={noop} />
     </ToastProvider>)
+    // Next due (today, Pulsa) visible without expanding the grid.
+    expect(screen.getByText(/Next due/)).toBeInTheDocument()
+    expect(screen.getByText(/Pulsa/)).toBeInTheDocument()
     // Collapsed by default: totals visible, grid hidden until expanded.
     expect(screen.queryByText('500rb')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole(

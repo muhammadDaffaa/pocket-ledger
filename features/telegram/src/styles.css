@@ -659,3 +659,52 @@ button:disabled { opacity: .7; }
   padding: .7rem .8rem; margin-top: .6rem; display: grid; gap: .45rem; }
 .tma-confirm h3 { margin: 0; }
 .tma-confirm .tma-row { display: flex; justify-content: space-between; gap: 12px; }
+
+/* ===== UI enhancement 19 Dec 2026 (website-ui-enhancement skill) =====
+   Hero + safe-to-spend + recurring calendar: next-due visible while
+   collapsed, >=44px targets, visible focus, tabular numbers,
+   reduced-motion. Sage/mint identity unchanged. */
+.tma-balance, .tma-safe-amount, .tma-recurring-totals strong,
+.tma-recurring-nextdue strong, .tma-cal-amt {
+  font-variant-numeric: tabular-nums;
+}
+.tma-recurring-nextdue {
+  margin: .1rem 0 .3rem; font-size: .875rem; color: var(--tma-text);
+  overflow-wrap: anywhere;
+}
+.tma-recurring-totals > div { min-width: 0; }
+.tma-recurring-totals strong {
+  font-size: clamp(1rem, 5vw, 1.15rem); overflow-wrap: anywhere;
+}
+.tma-recurring-add, .tma-recurring-toggle button,
+.tma-recurring-nav > button, .tma-recurring-nav select,
+.tma-recurring-expand, .tma-recurring-add-obligation {
+  min-height: 44px;
+}
+.tma-recurring-nav > button { min-width: 44px; }
+.tma-cal-day { min-height: 44px; }
+.tma-cal-close { min-width: 44px; min-height: 44px; }
+.tma-safe-main:focus-visible, .tma-recurring-add:focus-visible,
+.tma-recurring-toggle button:focus-visible,
+.tma-recurring-nav > button:focus-visible,
+.tma-recurring-nav select:focus-visible,
+.tma-recurring-expand:focus-visible,
+.tma-recurring-add-obligation:focus-visible,
+.tma-cal-day:focus-visible, .tma-cal-close:focus-visible {
+  outline: 3px solid var(--tma-accent); outline-offset: 2px;
+}
+.tma-cal-day, .tma-recurring-toggle button, .tma-safe-main {
+  transition: transform .15s ease-out;
+}
+.tma-cal-day:active, .tma-recurring-toggle button:active {
+  transform: scale(.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  .tma-cal-day:active, .tma-recurring-toggle button:active,
+  .tma-tab-add:active .tma-tab-add-plus { transform: none; }
+}
