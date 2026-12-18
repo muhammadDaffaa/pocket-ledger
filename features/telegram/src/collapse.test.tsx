@@ -23,7 +23,7 @@ describe('settings collapse', () => {
     expect(await screen.findByText(/2 parent · 1 sub/)).toBeInTheDocument()
     expect(screen.queryByText(/BCA/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Hobby/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText(/My Accounts/))
+    fireEvent.click(screen.getByText(/Accounts/))
     expect(await screen.findByText(/BCA/)).toBeInTheDocument()
     fireEvent.click(screen.getByText(/My Categories/))
     expect(await screen.findByText(/Hobby/)).toBeInTheDocument()

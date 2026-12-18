@@ -215,7 +215,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       <div className="tma-recurring-head">
         <span className="tma-recurring-icon" aria-hidden="true">🔁</span>
         <div className="tma-recurring-title">
-          <h2>Recurring obligations</h2>
+          <h2>Recurring</h2>
           <p className="tma-muted tma-hint">
             {view === 'calendar'
               ? new Date(`${recurring.period_start}T00:00:00`)
@@ -234,10 +234,10 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         aria-label="Recurring calendar view">
         <button type="button" aria-pressed={view === 'calendar'}
           className={view === 'calendar' ? 'active' : ''}
-          onClick={() => { setView('calendar'); setSelectedDate(null) }}>Calendar month</button>
+          onClick={() => { setView('calendar'); setSelectedDate(null) }}>Calendar</button>
         <button type="button" aria-pressed={view === 'payday'}
           className={view === 'payday' ? 'active' : ''}
-          onClick={() => { setView('payday'); setSelectedDate(null) }}>Payday period</button>
+          onClick={() => { setView('payday'); setSelectedDate(null) }}>Payday</button>
       </div>
 
       <div className="tma-recurring-nav">
@@ -311,7 +311,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
 
       <button type="button" className="tma-recurring-expand"
         aria-expanded={expanded} onClick={toggleExpanded}>
-        {expanded ? 'Hide calendar ▴' : 'Show calendar ▾'}
+        {expanded ? 'Hide ▴' : 'Calendar ▾'}
       </button>
 
       {expanded && (<>
@@ -361,7 +361,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           {(selectedDay.transactions?.length ?? 0) === 0
             && selectedDay.items.length === 0 && (
             <p className="tma-muted tma-hint">
-              📭 Nothing on this date.
+              📭 Nothing due.
             </p>
           )}
           {(selectedDay.transactions ?? []).map((tx) => (
@@ -374,8 +374,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
                 {tx.description}
                 <small className="tma-muted"> · actual
                   {tx.category_name ? ` · ${tx.category_name}` : ''}
-                  {' '}· tap to edit
-                </small></button>
+                                  </small></button>
               <span className="tma-actions">
                 <strong className={`tma-amt ${tx.amount < 0
                   ? 'tma-neg' : 'tma-pos'}`}>{idr(tx.amount)}</strong>
@@ -389,7 +388,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           {onAddOnDate && (
             <button type="button" className="tma-recurring-add-obligation"
               onClick={() => onAddOnDate(selectedDay.date)}>
-              ＋ Add transaction on {fmtDay(selectedDay.date)}
+              ＋ Add on {fmtDay(selectedDay.date)}
             </button>
           )}
           {selectedDay.items.map((item) => (
@@ -405,7 +404,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       )}
 
       {recurring.items.length === 0 ? (
-        <p className="tma-muted tma-hint">📭 No recurring obligations yet.</p>
+        <p className="tma-muted tma-hint">📭 No recurring yet.</p>
       ) : (<>
         <div className="tma-recurring-subhead">
           <span>{isCurrentWindow ? 'Remaining' : 'Scheduled'} {viewLabel}</span>
@@ -415,7 +414,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         </div>
         {recurring.remaining_items.length === 0 && (
           <p className="tma-muted tma-hint">
-            ✅ Nothing left due {viewLabel}.
+            ✅ None left due {viewLabel}.
           </p>
         )}
         {recurring.remaining_items.map((item) => (

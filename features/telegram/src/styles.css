@@ -739,3 +739,39 @@ body, .tma-card, .tma-tabbar, .tma-sheet {
 @media (prefers-reduced-motion: reduce) {
   .tma-theme-toggle:active { transform: none; }
 }
+
+/* ===== Typography + copy polish (19 Dec 2026, Alex phone UAT) =====
+   Type scale ~10% smaller: body 16->15px, rows 15.2->14px,
+   hero balance 27.2->24px, safe-to-spend 25.6->22.4px.
+   Inputs stay 16px (iOS auto-zoom guard); helper text stays
+   >=12px; touch targets unchanged >=44px. */
+body { font-size: .9375rem; line-height: 1.5; }
+.tma-header p { font-size: .9375rem; }
+.tma-hero-hi { font-size: .875rem; }
+.tma-balance { font-size: 1.5rem; }
+.tma-hero-line { font-size: .85rem; }
+.tma-hero-sub { font-size: .8125rem; }
+.tma-card h2, .tma-recurring-title h2 { font-size: .9375rem; }
+.tma-card h3 { font-size: .875rem; }
+.tma-row, .tma-grid-row, .tma-budget-row, .tma-recent-row { font-size: .875rem; }
+.tma-sub-row { font-size: .8125rem; }
+.tma-safe-label { font-size: .85rem; }
+.tma-safe-amount { font-size: 1.4rem; }
+.tma-recurring-totals strong { font-size: clamp(.95rem, 4.6vw, 1.05rem); }
+.tma-recurring-totals span { font-size: .75rem; }
+.tma-recurring-nextdue { font-size: .8125rem; }
+.tma-recurring-toggle button, .tma-recurring-add,
+.tma-recurring-expand, .tma-recurring-add-obligation,
+.tma-collapse-action { font-size: .78rem; }
+.tma-recurring-nav select, .tma-recurring-nav-label { font-size: .85rem; }
+.tma-cal-day { font-size: .8125rem; }
+.tma-seg button { font-size: .875rem; }
+.tma-form label, .tma-ceiling-edit label { font-size: .8125rem; }
+.tma-submit { font-size: .9375rem; }
+.tma-secondary { font-size: .875rem; }
+.tma-tabbar button, .tma-tab-add { font-size: .75rem; }
+.tma-tab-icon { font-size: 1.05rem; }
+.tma-hint { font-size: .78rem; line-height: 1.45; }
+.tma-card-title { font-size: .8125rem; }
+.tma-chip { font-size: .78rem; }
+.tma-warn { font-size: .8125rem; }

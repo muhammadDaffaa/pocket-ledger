@@ -53,7 +53,7 @@ const months = [
 describe('monthly assets vs liabilities', () => {
   it('defaults to position view, toggles to cash flow, shows insight', async () => {
     renderApp(months)
-    fireEvent.click(await screen.findByRole('button', { name: /Monthly \(6 months\)/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Monthly/ }))
     expect(await screen.findByRole('tab', { name: 'Assets vs Liabilities' }))
       .toHaveAttribute('aria-selected', 'true')
     expect(screen.getAllByText(/debt-to-asset/).length).toBeGreaterThan(0)
@@ -72,7 +72,7 @@ describe('monthly assets vs liabilities', () => {
       tracked_liabilities: 0, tracked_net_worth: 0,
       debt_to_asset_ratio: null, net_worth_change: 0,
     })))
-    fireEvent.click(await screen.findByRole('button', { name: /Monthly \(6 months\)/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Monthly/ }))
     expect(await screen.findByText(/No data yet/))
       .toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Assets versus liabilities/ }))

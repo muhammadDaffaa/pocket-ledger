@@ -71,13 +71,13 @@ describe('allocation categories', () => {
     render(<ToastProvider><App /></ToastProvider>)
 
     // Home saving/allocation progress card.
-    expect(await screen.findByText(/Allocation Progress/)).toBeInTheDocument()
+    expect(await screen.findByText(/🟣 Allocation/)).toBeInTheDocument()
     expect(screen.getByText(/Financial Allocation/)).toBeInTheDocument()
     expect(screen.getByText(/Transport \/ Car Installment/)).toBeInTheDocument()
 
     fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
-    expect(await screen.findByText(/Actual spent/)).toBeInTheDocument()
-    expect(screen.getByText(/Allocation filled/)).toBeInTheDocument()
+    expect(await screen.findByText(/Spent/)).toBeInTheDocument()
+    expect(screen.getByText(/Allocated/)).toBeInTheDocument()
     // Expense actual excludes allocation: Rp200.000, filled Rp2.500.000.
     expect(screen.getByText('Rp200.000')).toBeInTheDocument()
     expect(screen.getByText('Rp2.500.000')).toBeInTheDocument()

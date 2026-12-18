@@ -189,7 +189,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     setAllocation(it.allocationCategoryId)
     setAllocationTouched(true)
     setDesc(it.description); setDate(it.date)
-    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } toast.info('Item pulled back to the form — edit it, then tap Add to queue again.')
+    if (it.budgetPeriodId) { setPeriodId(it.budgetPeriodId); setPeriodManual(true) } toast.info('Back in form — edit, then Add to queue.')
   }
 
   const impactItems = queue.length > 0 ? queue : (draftItem() ? [draftItem()!] : [])
@@ -355,7 +355,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           <small className="tma-muted">
             {allocation !== null && allocation === suggestedAllocationId
               ? '💡 Default suggestion for this destination — change or clear it freely.'
-              : 'Tagging fills that allocation budget. Not spending.'}
+              : 'Fills allocation. Not spending.'}
           </small>
         </label>
       )}
@@ -499,7 +499,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         return (
           <div className="tma-confirm" role="dialog"
             aria-label="Confirm transaction">
-            <h3>✅ Confirm before saving</h3>
+            <h3>✅ Confirm</h3>
             {items.map((it) => (
               <div className="tma-row" key={it.localId}>
                 <span>{chip(it.type)} · {it.accountName}
@@ -511,7 +511,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <strong>{idr(it.amount)}</strong>
               </div>
             ))}
-            <div className="tma-row"><span>Total balance after</span>
+            <div className="tma-row"><span>Balance after</span>
               <strong>{idr(balanceAfter)}</strong></div>
             {parent && single && parent.ceiling > 0 && (
               <div className="tma-row">

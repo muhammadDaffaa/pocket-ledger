@@ -77,13 +77,13 @@ describe('RecurringCard', () => {
     // Collapsed by default: totals visible, grid hidden until expanded.
     expect(screen.queryByText('500rb')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole(
-      'button', { name: /Show calendar/ }))
+      'button', { name: /Calendar ▾/ }))
     // Calendar month is the default view (Alex UAT 15 Dec 2026).
     expect(screen.getAllByText('December 2026').length)
       .toBeGreaterThan(1)
     expect(screen.getByText('-Rp560.000')).toBeInTheDocument()
     expect(screen.getByText('still due this month')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Payday period' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Payday' }))
     expect(screen.getByText('still due this period')).toBeInTheDocument()
     expect(screen.getByText(/Period 25 Nov/)).toBeInTheDocument()
     expect(screen.getByText('500rb')).toBeInTheDocument()
@@ -97,7 +97,7 @@ describe('RecurringCard', () => {
     expect(screen.getByText(/· scheduled/)).toBeInTheDocument()
     // Empty date shows a clear empty state.
     fireEvent.click(screen.getByLabelText('16 Dec'))
-    expect(screen.getByText(/Nothing on this date/))
+    expect(screen.getByText(/Nothing due/))
       .toBeInTheDocument()
   })
 
@@ -110,7 +110,7 @@ describe('RecurringCard', () => {
         days: days.map((d) => ({ ...d, total: 0, items: [] })) }}
         initData="x" onDone={() => {}} />
     </ToastProvider>)
-    expect(screen.getByText(/No recurring obligations yet/)).toBeInTheDocument()
+    expect(screen.getByText(/No recurring yet/)).toBeInTheDocument()
   })
 
   it('save posts and toasts success; invalid input toasts failure', async () => {
@@ -191,7 +191,7 @@ describe('RecurringCard', () => {
     expect(screen.getByText(/still due in January 2027/))
       .toBeInTheDocument()
     const expandBtn = screen.queryByRole(
-      'button', { name: /Show calendar/ })
+      'button', { name: /Calendar ▾/ })
     if (expandBtn) fireEvent.click(expandBtn)
     expect(screen.getByLabelText(/20 Jan: PLN/)).toBeInTheDocument()
     // Today resets to the current month without another fetch need.
@@ -212,7 +212,7 @@ describe('RecurringCard', () => {
         onAddTransaction={noop} onEditTransaction={onEdit}
         onAddOnDate={noop} />
     </ToastProvider>)
-    const expandBtn = screen.queryByRole('button', { name: /Show calendar/ })
+    const expandBtn = screen.queryByRole('button', { name: /Calendar ▾/ })
     if (expandBtn) fireEvent.click(expandBtn)
     fireEvent.click(screen.getByLabelText(/20 Dec: PLN/))
     fireEvent.click(screen.getByRole('button',
@@ -226,6 +226,6 @@ describe('RecurringCard', () => {
       .toContain('/api/miniapp/transactions/7')
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(screen.getByRole('button',
-      { name: /Add transaction on 20 Dec/ })).toBeInTheDocument()
+      { name: /Add on 20 Dec/ })).toBeInTheDocument()
   })
 })
