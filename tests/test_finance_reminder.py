@@ -129,6 +129,16 @@ def test_skip_when_tx_recorded_today(tmp_path):
     assert out.getvalue().strip() == "skip: tx recorded today"
 
 
+def test_balance_correction_today_does_not_skip(tmp_path):
+    db = tmp_path / "ledger.db"
+    conn = make_db(db)
+    seed_accounts(conn)
+    add_tx(conn, 1, "BALANCE_CORRECTION", TODAY.isoformat(), None,
+           account_id=1, delta=100000)
+    conn.close()
+    assert snapshot_for(db)["tx_today"] == 0
+
+
 def test_message_numbers_and_hero_available_definition(tmp_path):
     db = tmp_path / "ledger.db"
     conn = make_db(db)

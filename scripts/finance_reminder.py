@@ -145,8 +145,14 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
             if active:
                 total_liabilities += max(0, balance)
 
+    # BALANCE_CORRECTION rows are opening-position bookkeeping, not a
+    # daily transaction by the household, so they must not suppress
+    # the reminder (17 Dec 2026: IDX opening positions hid it).
     tx_today = _scalar(
-        conn, "SELECT COUNT(*) FROM transactions WHERE tx_date = ?", (today_iso,)
+        conn,
+        "SELECT COUNT(*) FROM transactions WHERE tx_date = ? "
+        "AND tx_type != 'BALANCE_CORRECTION'",
+        (today_iso,),
     )
     tx_total = _scalar(conn, "SELECT COUNT(*) FROM transactions")
     last_row = conn.execute("SELECT MAX(tx_date) FROM transactions").fetchone()
