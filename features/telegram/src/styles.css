@@ -835,3 +835,51 @@ a:focus-visible {
 .tma-stack > div { transition: width .3s ease; }
 .tma-state[aria-busy="true"] { min-height: 96px; display: grid; place-items: center; }
 .tma-state .tma-secondary { margin-top: .6rem; }
+
+/* ===== Setup checklist + balance mask (19 Dec 2026) =====
+   Checklist rows are full-width 44px+ tap targets to the relevant
+   editor/tab; long category/account names wrap, never overflow.
+   Mask toggle reuses the 44px circular header button. */
+.tma-setup-head {
+  display: flex; align-items: center; gap: 8px; min-height: 44px;
+}
+.tma-setup-head .tma-card-title { margin: 0; flex: 1; min-width: 0; }
+.tma-setup-dismiss {
+  flex: none; width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: var(--sage-soft); color: var(--tma-muted);
+  font-weight: 800; cursor: pointer;
+}
+.tma-setup-bar { margin: .2rem 0 .4rem; }
+.tma-setup-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 52px; padding: .5rem 0; text-align: left;
+  background: none; border: none; border-bottom: 1px solid var(--border);
+  color: inherit; font: inherit; cursor: pointer;
+}
+.tma-setup-row:last-child { border-bottom: none; }
+.tma-setup-icon { flex: none; font-size: 1.05rem; }
+.tma-setup-text {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+}
+.tma-setup-text strong, .tma-setup-text small {
+  overflow-wrap: anywhere; line-height: 1.35;
+}
+.tma-setup-left {
+  flex: none; white-space: nowrap; font-weight: 800;
+  font-size: .8125rem; color: var(--warn);
+}
+.tma-setup-reopen {
+  width: 100%; min-height: 44px; padding: .5rem .8rem;
+  border: 1px dashed var(--border); border-radius: 16px;
+  background: transparent; color: var(--tma-muted);
+  font: inherit; font-size: .8125rem; font-weight: 700; cursor: pointer;
+}
+.tma-setup-row:focus-visible, .tma-setup-dismiss:focus-visible,
+.tma-setup-reopen:focus-visible, .tma-mask-toggle:focus-visible {
+  outline: 3px solid var(--tma-accent); outline-offset: 2px;
+}
+.tma-balance, .tma-safe-amount, .tma-amt { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .tma-setup-bar > div { transition: none; }
+}

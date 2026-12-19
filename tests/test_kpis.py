@@ -1095,3 +1095,39 @@ def test_balance_correction_affects_position_but_not_income_expense_funding(
         if bucket["period_start"] == date(2026, 12, 1)
     )
 
+
+
+def test_position_opening_balance_setup_signal(session_factory, ledger):
+    """Setup checklist: opening_balance + movement_count per account.
+
+    A fresh Rp0 account reports 0/0 (confirm opening balance); an
+    account opened with a balance or with movements never does.
+    """
+    from app.models.domain import AccountKind
+
+    with session_factory.begin() as db:
+        fresh = Account(
+            name="Fresh Zero", kind=AccountKind.ASSET, subtype="CASH",
+            opening_balance=0, opening_date=date(2026, 11, 1))
+        db.add(fresh)
+        db.flush()
+        fresh_id = fresh.id
+    create_income(
+        tx_date=date(2026, 11, 22),
+        destination_account_id=ledger["cash"],
+        received_amount=500,
+        items=[ItemInput(ledger["salary"], 500)],
+        session_factory=session_factory,
+    )
+    position = get_financial_position(
+        as_of=date(2026, 12, 1), session_factory=session_factory)
+    by_id = {a["account_id"]: a for a in position["asset_accounts"]}
+    assert by_id[fresh_id]["opening_balance"] == 0
+    assert by_id[fresh_id]["movement_count"] == 0
+    assert by_id[fresh_id]["balance_as_of"] == 0
+    assert by_id[ledger["bank"]]["opening_balance"] == 10_000
+    assert by_id[ledger["bank"]]["movement_count"] == 0
+    assert by_id[ledger["cash"]]["movement_count"] == 1
+    liab = {a["account_id"]: a for a in position["liability_accounts"]}
+    assert liab[ledger["card"]]["opening_balance"] == 1_000
+    assert liab[ledger["card"]]["movement_count"] == 0
