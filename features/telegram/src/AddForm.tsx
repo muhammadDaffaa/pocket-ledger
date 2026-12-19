@@ -80,7 +80,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const keyRef = useRef(newKey())
   const editing = Boolean(initial?.amount) && !initial?.prefill
 
-  useEffect(() => { getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Reopen the Mini App and try again.`) }) }, [initData]) // eslint-disable-line
+  const loadForm = () => { setLoadMsg(''); getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Tap Retry.`) }) }
+  useEffect(loadForm, [initData]) // eslint-disable-line
   const rawCats = (form?.categories ?? []).filter((c) => c.tx_type === type && c.active !== false)
   const catLabel = (c: (typeof rawCats)[number]) => {
     if (!c.parent_category_id) return c.name
@@ -310,8 +311,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     onDone()
   }
 
-  if (!form) return <div className="tma-state">{loadMsg || 'Loading form…'}</div>
-  if (!form.writes_enabled) return <div className="tma-state">Writes disabled</div>
+  if (!form) return loadMsg
+    ? (<div className="tma-state tma-error" role="alert"><p>{loadMsg}</p>
+        <button type="button" className="tma-secondary" onClick={loadForm}>↻ Retry</button></div>)
+    : <div className="tma-state" role="status" aria-busy="true">Loading form…</div>
+  if (!form.writes_enabled) return <div className="tma-state" role="status">🔒 Writes disabled in this environment.</div>
 
   const balanceAfter = balance + impact.total
   return (
