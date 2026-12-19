@@ -93,7 +93,11 @@ describe('budget tab from a future-only state', () => {
       .toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText(/Groceries/)).not.toBeInTheDocument()
     fireEvent.click(cta)
-    expect(cta).toHaveAttribute('aria-expanded', 'true')
+    // CTA hides once open (no duplicate open action); header stays.
+    expect(screen.queryByRole('button', { name: /Edit category ceilings/ }))
+      .not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Categories · 1\/2 ceilings.*Close/ }))
+      .toHaveAttribute('aria-expanded', 'true')
     expect(await screen.findByText(/Rp375\.000 left/)).toBeInTheDocument()
     expect(screen.getByText(/spent Rp125\.000 of Rp500\.000 · 25% used/)).toBeInTheDocument()
 
@@ -154,9 +158,9 @@ describe('categories affordance + budget drafts', () => {
     const first = render(<ToastProvider><App /></ToastProvider>)
     await openBudgetTab()
 
-    const cta = await screen.findByRole('button',
-      { name: /Set category ceilings \(0\/11 filled\)/ })
-    expect(cta).toHaveAttribute('aria-expanded', 'true')
+    // Auto-open: CTA hidden (no duplicate), header shows Close.
+    expect(screen.queryByRole('button',
+      { name: /Set category ceilings \(0\/11 filled\)/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Categories · 0\/11 ceilings.*Close/ }))
       .toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
@@ -174,7 +178,8 @@ describe('categories affordance + budget drafts', () => {
 
     fireEvent.click(cta2)
     expect(await screen.findByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
-    expect(cta2).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('button',
+      { name: /Set category ceilings \(0\/11 filled\)/ })).not.toBeInTheDocument()
   })
 
   it('switching to an empty-ceiling period auto-opens; manual close per period is kept', async () => {
@@ -207,7 +212,7 @@ describe('categories affordance + budget drafts', () => {
     const select = screen.getByLabelText(/Budget period/)
     fireEvent.change(select, { target: { value: '1' } })
     expect(await screen.findByRole('button',
-      { name: /Set category ceilings \(0\/2 filled\)/ }))
+      { name: /Categories · 0\/2 ceilings.*Close/ }))
       .toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: /▸ Food/ })).toBeInTheDocument()
 

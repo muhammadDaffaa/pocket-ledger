@@ -596,8 +596,12 @@ export default function App() {
         </div>
       </header>
       <section className="tma-content" aria-live="polite">
-        {error && <div className="tma-state tma-error" role="alert">{error}</div>}
-        {!error && !data && <div className="tma-state">Loading…</div>}
+        {error && (<div className="tma-state tma-error" role="alert">
+          <p>{error}</p>
+          {initData && <button type="button" className="tma-secondary"
+            onClick={() => { setError(''); load(initData) }}>↻ Retry</button>}
+        </div>)}
+        {!error && !data && <div className="tma-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
           <div className="tma-tabpane" key={tab}>
             {tab === 'home' && (<>
@@ -706,7 +710,7 @@ export default function App() {
 
               <Collapsible title="🏦 Accounts" open={openCards.accounts}
                 onToggle={() => toggleCard('accounts')}
-                badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length + liabilities.length} accounts`}>
+                badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length} accounts`}>
                 {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
                   <div className="tma-grid-row" key={a.account_id}>
                     <span className="tma-name">🏦 {a.name}
@@ -714,23 +718,6 @@ export default function App() {
                     <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
                   </div>
                 ))}
-                {liabilities.map((l) => (
-                  <div className="tma-grid-row" key={l.account_id}>
-                    <span className="tma-name">💳 {l.name}
-                      <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small></span>
-                    <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                      {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
-                  </div>
-                ))}
-                {data.position.fx_estimate && (
-                  <p className="tma-muted tma-hint">
-                    📊 Est. total assets {idr(data.position.fx_estimate.estimated_total_assets)}
-                    {' '}(IDR {idr(data.position.tracked_assets)} + US {idr(data.position.fx_estimate.estimated_usd_idr)} est.)
-                    {' '}· Est. net worth {idr(data.position.fx_estimate.estimated_net_worth)}
-                    {' '}· USD/IDR {data.position.fx_estimate.rate.toLocaleString('id-ID')}
-                    {' '}· {data.position.fx_estimate.rate_date} · {data.position.fx_estimate.source}
-                    {data.position.fx_estimate.stale ? ' · ⚠️ stale' : ''}
-                  </p>)}
               </Collapsible>
 
               <Collapsible title="💳 Liabilities" open={openCards.liabilities}
@@ -784,6 +771,8 @@ export default function App() {
                     🗑️ Delete transaction
                   </button>
                 </>)}
+                {!edit && data.recent.length === 0 && (
+                  <p className="tma-muted tma-hint">📭 No transactions yet.</p>)}
                 {!edit && data.recent.length > 0 && (
                   <div className="tma-recent-list">
                     <h3>Recent</h3>
@@ -914,7 +903,7 @@ export default function App() {
                   ) : planning && planning.future_count >= planning.max_future ? (
                     <p className="tma-muted tma-hint">Planning {planning.future_count}/{planning.max_future} — max.</p>
                   ) : null}
-                  <button type="button" className="tma-submit tma-ceiling-cta"
+                  {!categoriesOpen && <button type="button" className="tma-submit tma-ceiling-cta"
                     aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
                     onClick={() => {
                       setCategoriesOpen(categoriesKey, true)
@@ -922,7 +911,7 @@ export default function App() {
                         ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
                     }}>
                     ✏️ {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
-                  </button>
+                  </button>}
                   <button type="button" id="budget-categories-head"
                     className="tma-collapse-head tma-budget-categories-head"
                     aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
@@ -953,8 +942,6 @@ export default function App() {
                               ? (over ? `⚠️ ${idr(left)}` : `${idr(left)} left`)
                               : <span className="tma-muted">no ceiling</span>}
                           </strong>
-                          <button className="tma-del" aria-label={`Edit budget ${b.name}`}
-                            onClick={() => toggleParent(b)}>✏️</button>
                           <button className="tma-del" aria-label={`Delete category ${b.name}`}
                             onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
                         </div>
