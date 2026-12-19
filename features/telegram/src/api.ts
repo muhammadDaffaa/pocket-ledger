@@ -94,14 +94,25 @@ export type MiniAppSummary = {
              debt_to_asset_ratio?: number | null
              net_worth_change?: number | null }[]
   recurring?: RecurringCalendar
-  recent: {
-    id: number; tx_type: string; tx_date: string; description: string | null
-    category_id: number | null
-    allocation_category_id?: number | null
-    allocation_amount?: number | null
-    allocation_category?: string | null
-    movements: { account_id: number; account: string; balance_delta: number }[]
-  }[]
+  recent: RecentTransaction[]
+  recent_total?: number
+}
+
+export type RecentTransaction = {
+  id: number; tx_type: string; tx_date: string; description: string | null
+  category_id: number | null
+  allocation_category_id?: number | null
+  allocation_amount?: number | null
+  allocation_category?: string | null
+  movements: { account_id: number; account: string; balance_delta: number }[]
+}
+
+export type TransactionHistoryPage = {
+  items: RecentTransaction[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
 }
 
 export async function getMiniAppSummary(initData: string): Promise<MiniAppSummary> {
@@ -110,6 +121,16 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
   })
   if (!response.ok) throw await miniAppError(response, 'Mini App request failed')
   return response.json() as Promise<MiniAppSummary>
+}
+
+export async function getTransactionHistory(
+  initData: string, page: number, pageSize = 5,
+): Promise<TransactionHistoryPage> {
+  const r = await fetch(
+    `/api/miniapp/transactions/history?page=${page}&page_size=${pageSize}`,
+    { headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData } })
+  if (!r.ok) throw await miniAppError(r, 'History failed')
+  return r.json() as Promise<TransactionHistoryPage>
 }
 
 export type FormData = {
