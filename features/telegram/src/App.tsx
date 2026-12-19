@@ -10,6 +10,7 @@ import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
 import { idr, idrRaw, money, toggleMasked, useMasked } from './privacy'
 import SetupChecklist from './SetupChecklist'
+import RecentHistory from './RecentHistory'
 
 // Display amounts go through privacy.ts: masked globally when the
 // eye toggle is on; idrRaw only for toasts/confirm dialogs.
@@ -249,6 +250,16 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => initTheme())
   const masked = useMasked()
   const [recurringAddSignal, setRecurringAddSignal] = useState(0)
+  // Recent history intent: center Add collapses it (form first, no
+  // long scroll); Transactions tab opens it. Signal re-applies the
+  // intent when already on the tab.
+  const [recentStartOpen, setRecentStartOpen] = useState(false)
+  const [recentOpenSignal, setRecentOpenSignal] = useState(0)
+  const showTransactions = (recentOpen: boolean) => {
+    setRecentStartOpen(recentOpen)
+    setRecentOpenSignal((n) => n + 1)
+    setTab('transactions')
+  }
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
@@ -511,14 +522,18 @@ export default function App() {
     } })
     setTab('transactions')
   }
-  const removeTx = async (id: number, label: string, amount: number) => {
-    if (!confirm(`Delete transaction "${label}" (${idrRaw(Math.abs(amount))})?\n\nBalances and allocation actuals will revert.`)) return
+  const removeTx = async (id: number, label: string, amount: number,
+                          refresh = true): Promise<boolean> => {
+    if (!confirm(`Delete transaction "${label}" (${idrRaw(Math.abs(amount))})?\n\nBalances and allocation actuals will revert.`)) return false
     try {
       await deleteTransaction(initData, id)
       toast.success(`Transaction ${label} ${idrRaw(Math.abs(amount))} deleted. Balances reverted.`)
-      setEdit(null); load(initData)
+      setEdit(null)
+      if (refresh) load(initData)
+      return true
     } catch (e) {
       toast.error(`Failed to delete transaction ${label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
+      return false
     }
   }
 
@@ -821,45 +836,25 @@ export default function App() {
                     🗑️ Delete transaction
                   </button>
                 </>)}
-                {!edit && data.recent.length === 0 && (
-                  <p className="tma-muted tma-hint">📭 No transactions yet.</p>)}
-                {!edit && data.recent.length > 0 && (
-                  <div className="tma-recent-list">
-                    <h3>Recent</h3>
-                    {data.recent.map((tx) => {
-                      const amt = tx.tx_type === 'TRANSFER'
-                        ? Math.max(0, ...tx.movements.map((m) => Math.abs(m.balance_delta)))
-                        : tx.movements.reduce((a, m) => a + m.balance_delta, 0)
-                      const label = tx.description || tx.tx_type
-                      return (
-                        <div className="tma-grid-row" key={tx.id}>
-                          <button type="button" className="tma-name tma-tx-open"
-                            aria-label={`Edit transaction ${label}`}
-                            onClick={() => openEditTx({
-                              id: tx.id, tx_type: tx.tx_type,
-                              description: label,
-                              raw_description: tx.description ?? '',
-                              amount: amt, category_id: tx.category_id,
-                              category_name: null,
-                              allocation_category_id:
-                                tx.allocation_category_id ?? null,
-                              movements: tx.movements,
-                            }, tx.tx_date)}>
-                            {tx.tx_type === 'INCOME' ? '🟢'
-                              : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
-                            {label}
-                            <small className="tma-muted"> · {fmtDate(tx.tx_date)} · tap to edit</small>
-                          </button>
-                          <span className="tma-actions">
-                            <strong className={`tma-amt ${amt < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(amt)}</strong>
-                            <button type="button" className="tma-del"
-                              aria-label={`Delete transaction ${label}`}
-                              onClick={() => removeTx(tx.id, label, amt)}>🗑️</button>
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
+                {!edit && (
+                  <RecentHistory initData={initData}
+                    initialItems={data.recent}
+                    initialTotal={data.recent_total ?? data.recent.length}
+                    startOpen={recentStartOpen}
+                    openSignal={recentOpenSignal}
+                    onEdit={(tx, amt) => openEditTx({
+                      id: tx.id, tx_type: tx.tx_type,
+                      description: tx.description || tx.tx_type,
+                      raw_description: tx.description ?? '',
+                      amount: amt, category_id: tx.category_id,
+                      category_name: null,
+                      allocation_category_id:
+                        tx.allocation_category_id ?? null,
+                      movements: tx.movements,
+                    }, tx.tx_date)}
+                    onDelete={(tx, amt) => removeTx(
+                      tx.id, tx.description || tx.tx_type, amt, false)}
+                    onRefresh={() => load(initData)} />
                 )}
               </div>
             )}
@@ -1259,14 +1254,15 @@ export default function App() {
         ))}
         <button type="button" className="tma-tab-add"
           aria-label="Add transaction"
-          onClick={() => { setEdit(null); setPayInitial(null); setTab('transactions') }}>
+          onClick={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
           <span className="tma-tab-add-plus" aria-hidden="true">＋</span>
           <span>Add</span>
         </button>
         {TABS.slice(2).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''}
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => setTab(t.id)}>
+            onClick={() => t.id === 'transactions'
+              ? showTransactions(true) : setTab(t.id)}>
             <span className="tma-tab-icon">{t.icon}</span>
             <span>{t.label}</span>
           </button>

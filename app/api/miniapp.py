@@ -74,6 +74,16 @@ def validate_init_data(init_data: str, bot_token: str) -> dict:
 def _environment() -> str:
     return "production" if os.getenv("POCKET_LEDGER_ENV", "").strip().lower() == "production" else "test"
 
+def _history_items(history: list[dict]) -> list[dict]:
+    """Mini App history row shape (shared by summary + paged history)."""
+    return [
+        {**{k: v for k, v in tx.items() if k != "edit_token"},
+         "category_id": (tx["items"][0]["category_id"]
+                         if tx.get("items") else None)}
+        for tx in history
+    ]
+
+
 @router.get("/summary")
 def miniapp_summary(
     x_telegram_init_data: str = Header(default=""),
@@ -89,6 +99,10 @@ def miniapp_summary(
                                       session_factory=session_factory)
     history = list_transactions(limit=10, offset=0,
                                 session_factory=session_factory)
+    from app.models.domain import Transaction as _HistoryTx
+    with session_factory() as _db:
+        recent_total = int(_db.scalar(
+            select(func.count()).select_from(_HistoryTx)) or 0)
     today = date.today()
     periods = list_budget_periods(start_date=today, end_date=today, limit=1,
                                   session_factory=session_factory)
@@ -220,12 +234,42 @@ def miniapp_summary(
         "budget_config": budget_config,
         "goals": goals,
         "monthly": monthly.get("buckets", []),
-        "recent": [
-            {**{k: v for k, v in tx.items() if k != "edit_token"},
-             "category_id": (tx["items"][0]["category_id"]
-                             if tx.get("items") else None)}
-            for tx in history
-        ],
+        "recent": _history_items(history),
+        "recent_total": recent_total,
+    }
+
+
+
+@router.get("/transactions/history")
+def miniapp_transaction_history(
+    page: int = 1,
+    page_size: int = 5,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Paged transaction history, newest first (Alex 19 Dec 2026:
+    Recent collapsible, 5 historical per page, no long scroll).
+    Read-only; same initData auth as summary."""
+    _authorize(x_telegram_init_data)
+    if page < 1:
+        raise HTTPException(422, "page must be at least 1")
+    if not 1 <= page_size <= 20:
+        raise HTTPException(422, "page_size must be between 1 and 20")
+    from app.models.domain import Transaction as _HistoryTx
+    with session_factory() as db:
+        total = int(db.scalar(
+            select(func.count()).select_from(_HistoryTx)) or 0)
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(page, pages)
+    history = list_transactions(
+        limit=page_size, offset=(page - 1) * page_size,
+        session_factory=session_factory)
+    return {
+        "items": _history_items(history),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
     }
 
 
