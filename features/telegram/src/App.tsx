@@ -591,7 +591,7 @@ export default function App() {
             aria-label={masked ? 'Show balances' : 'Hide balances'}
             aria-pressed={masked}
             title={masked ? 'Show balances' : 'Hide balances'}>
-            <span aria-hidden="true">{masked ? '🙈' : '👁️'}</span>
+            <span aria-hidden="true">{masked ? '🙈' : '🐵'}</span>
           </button>
           <button type="button" className="tma-theme-toggle"
             onClick={toggleTheme}

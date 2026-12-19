@@ -143,15 +143,19 @@ describe('setup checklist + balance mask', () => {
     expect(nameInput).toHaveValue('XL Satu')
   })
 
-  it('eye toggle masks hero/accounts/FX/recurring, persists, unmasks', async () => {
+  it('monkey toggle masks hero/accounts/FX/recurring, persists, unmasks', async () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
     expect((await screen.findAllByText('Rp123.456.789')).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/\$49\.99/).length).toBeGreaterThan(0)
 
-    const eye = screen.getByRole('button', { name: 'Hide balances' })
-    expect(eye).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(eye)
+    const monkey = screen.getByRole('button', { name: 'Hide balances' })
+    expect(monkey).toHaveAttribute('aria-pressed', 'false')
+    expect(monkey).toHaveTextContent('🐵')
+    expect(monkey).not.toHaveTextContent('👁️')
+    fireEvent.click(monkey)
+    expect(screen.getByRole('button', { name: 'Show balances' }))
+      .toHaveTextContent('🙈')
 
     expect(screen.getByRole('button', { name: 'Show balances' }))
       .toHaveAttribute('aria-pressed', 'true')
