@@ -5,15 +5,11 @@ import {
   type RecurringCalendar, type RecurringOccurrence,
 } from './api'
 import { useToast } from './toast'
+import { compactIdr, idr, idrRaw } from './privacy'
 
-const idr = (n: number) =>
-  (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
-/** Compact cell amount: 16000 -> 16rb, 1250000 -> 1,3jt. */
-export const compactIdr = (n: number) => {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })}jt`
-  if (n >= 1_000) return `${Math.round(n / 1_000)}rb`
-  return String(n)
-}
+// Display amounts masked via privacy.ts; idrRaw only for
+// toasts/native confirm dialogs. compactIdr re-exported for tests.
+export { compactIdr }
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`)
   return Number.isNaN(d.getTime()) ? iso
@@ -37,7 +33,7 @@ const monthLabel = (ym: string) =>
  *  invites adding the first obligation, nothing is invented. */
 export default function RecurringCard({ recurring: payload, initData, onDone,
   onAddTransaction, onEditTransaction, onAddOnDate, onPayObligation,
-  liabilities = [] }: {
+  liabilities = [], openAddSignal = 0, prefillName = null }: {
   recurring: RecurringCalendar
   initData: string
   onDone: () => void
@@ -46,6 +42,10 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   onAddOnDate?: (date: string) => void
   onPayObligation?: (occ: RecurringOccurrence) => void
   liabilities?: { account_id: number; name: string }[]
+  /** Setup checklist tap: open the add-obligation form, prefill
+   *  the expected name (amount/day stay Alex's to enter). */
+  openAddSignal?: number
+  prefillName?: string | null
 }) {
   // Alex UAT 15 Dec 2026: calendar month is the default view,
   // payday period (25th-24th) stays one tap away.
@@ -155,6 +155,20 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     }
   }
 
+  const cardRef = useRef<HTMLDivElement>(null)
+  const seenSignal = useRef(0)
+  useEffect(() => {
+    if (!openAddSignal || openAddSignal === seenSignal.current) return
+    seenSignal.current = openAddSignal
+    if (prefillName) setName((cur) => cur || prefillName)
+    if (!showForm) void openForm()
+    const reduce = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    cardRef.current?.scrollIntoView?.({
+      behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAddSignal])
+
   async function save() {
     if (busy) return
     const amt = Number(amount.replace(/\D/g, '')) || 0
@@ -176,9 +190,9 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         start_date: startDate || null, end_date: endDate || null,
       })
       toast.success(startDate && startDate === endDate
-        ? `One-time obligation ${name.trim()} ${idr(amt)} ` +
+        ? `One-time obligation ${name.trim()} ${idrRaw(amt)} ` +
           `due ${fmtDay(startDate)} saved. It only shows on that date.`
-        : `Recurring obligation ${name.trim()} ${idr(amt)} ` +
+        : `Recurring obligation ${name.trim()} ${idrRaw(amt)} ` +
           `due every day ${day} saved. It now shows on the calendar.`)
       setName(''); setAmount(''); setDueDay('')
       setStartDate(''); setEndDate(''); setCategoryId(''); setAccountId('')
@@ -194,7 +208,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
 
   async function remove(id: number, label: string, amt: number) {
     if (busy || !confirm(
-      `Delete recurring obligation "${label}" (${idr(amt)} per month)?`)) return
+      `Delete recurring obligation "${label}" (${idrRaw(amt)} per month)?`)) return
     setBusy(`del-${id}`)
     try {
       await deleteRecurringObligation(initData, id)
@@ -209,12 +223,12 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
 
   async function removeTx(tx: CalendarTx) {
     if (busy || !confirm(
-      `Delete transaction "${tx.description}" (${idr(Math.abs(tx.amount))})?\n\n` +
+      `Delete transaction "${tx.description}" (${idrRaw(Math.abs(tx.amount))})?\n\n` +
       'Balances and allocation actuals will revert.')) return
     setBusy(`deltx-${tx.id}`)
     try {
       await deleteTransaction(initData, tx.id)
-      toast.success(`Transaction ${tx.description} ${idr(Math.abs(tx.amount))} deleted. Balances reverted.`)
+      toast.success(`Transaction ${tx.description} ${idrRaw(Math.abs(tx.amount))} deleted. Balances reverted.`)
       setRefreshKey((k) => k + 1)
       onDone()
     } catch (e) {
@@ -224,7 +238,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   }
 
   return (
-    <div className="tma-card tma-recurring">
+    <div className="tma-card tma-recurring" ref={cardRef}>
       <div className="tma-recurring-head">
         <span className="tma-recurring-icon" aria-hidden="true">🔁</span>
         <div className="tma-recurring-title">
@@ -304,7 +318,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         <div>
           <strong className="tma-neg">
             {recurring.total_remaining > 0
-              ? `-${idr(recurring.total_remaining)}` : idr(0)}
+              ? idr(-recurring.total_remaining) : idr(0)}
           </strong>
           <span className="tma-muted">still due {viewLabel}</span>
         </div>
@@ -424,7 +438,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
                 <strong className={`tma-amt ${item.payment_status === 'paid' ? 'tma-pos' : 'tma-neg'}`}>
                   {item.payment_status === 'paid'
                     ? idr(item.amount)
-                    : `-${idr(item.remaining_amount)}`}</strong>
+                    : idr(-item.remaining_amount)}</strong>
                 {item.remaining_amount > 0 && onPayObligation && (
                   <button type="button" className="tma-pay-btn"
                     aria-label={`Pay ${item.name}`}

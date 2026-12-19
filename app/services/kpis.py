@@ -569,6 +569,18 @@ def get_financial_position(
                 )
             ) or 0
             balance = account.opening_balance + movements
+            # Setup checklist signal (19 Dec 2026): an account opened
+            # at 0 with zero movements ever still needs its opening
+            # balance confirmed; anything else is never flagged.
+            movement_count = db.scalar(
+                select(func.count(AccountMovement.id))
+                .join(Transaction,
+                      Transaction.id == AccountMovement.transaction_id)
+                .where(
+                    AccountMovement.account_id == account.id,
+                    Transaction.tx_date <= as_of,
+                )
+            ) or 0
 
             if account.kind is AccountKind.ASSET:
                 valuation = db.scalar(
@@ -608,6 +620,8 @@ def get_financial_position(
                     "currency": account.currency or "IDR",
                     "active": account.active,
                     "reserved": account.is_reserved,
+                    "opening_balance": account.opening_balance,
+                    "movement_count": movement_count,
                 })
             else:
                 if balance < 0 and not clamp_negative_liabilities:
@@ -630,6 +644,8 @@ def get_financial_position(
                     "currency": account.currency or "IDR",
                     "active": account.active,
                     "reserved": account.is_reserved,
+                    "opening_balance": account.opening_balance,
+                    "movement_count": movement_count,
                 })
 
         fx = None

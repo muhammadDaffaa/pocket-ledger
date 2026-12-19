@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, linkCategoryAccount, miniAppError, unlinkCategoryAccount, type FormData, type MiniAppSummary } from './api'
 import { useToast } from './toast'
+import { idr, idrRaw } from './privacy'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -15,9 +16,7 @@ async function post(initData: string, path: string, body: unknown) {
   return r.json()
 }
 
-const idr = (n: number) =>
-  (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
-
+// Display balances masked via privacy.ts; toasts stay raw.
 export default function Settings({ initData, accounts, liabilities, onDone }: {
   initData: string
   accounts: MiniAppSummary['position']['asset_accounts']
@@ -91,7 +90,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         name: accName.trim(), kind: accKind, subtype: accSubtype,
         opening_balance: opening,
       })
-      toast.success(`Account ${accName.trim()} added (${accKind === 'LIABILITY' ? 'liability' : 'asset'}, ${accSubtype.replaceAll('_', ' ')}, ${accKind === 'LIABILITY' ? 'owed' : 'opening balance'} ${idr(opening)}).`)
+      toast.success(`Account ${accName.trim()} added (${accKind === 'LIABILITY' ? 'liability' : 'asset'}, ${accSubtype.replaceAll('_', ' ')}, ${accKind === 'LIABILITY' ? 'owed' : 'opening balance'} ${idrRaw(opening)}).`)
       setAccName(''); setAccBalance('0'); onDone()
     } catch (e) {
       toast.error(`Failed to add account ${accName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
@@ -110,7 +109,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
         name: goalName.trim(), account_id: goalAccount,
         target_amount: target, target_date: goalDate || null,
       })
-      toast.success(`Savings goal ${goalName.trim()} added: target ${idr(target)}${accName2 ? ` linked to ${accName2} (now reserved)` : ''}${goalDate ? ` by ${goalDate}` : ''}.`)
+      toast.success(`Savings goal ${goalName.trim()} added: target ${idrRaw(target)}${accName2 ? ` linked to ${accName2} (now reserved)` : ''}${goalDate ? ` by ${goalDate}` : ''}.`)
       setGoalName(''); setGoalTarget(''); setGoalDate(''); onDone()
     } catch (e) {
       toast.error(`Failed to add savings goal ${goalName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)

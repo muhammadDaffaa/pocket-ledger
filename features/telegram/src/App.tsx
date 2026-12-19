@@ -8,14 +8,11 @@ import Settings from './Settings'
 import RecurringCard from './RecurringCard'
 import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
+import { idr, idrRaw, money, toggleMasked, useMasked } from './privacy'
+import SetupChecklist from './SetupChecklist'
 
-const idr = (n: number) =>
-  (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
-// USD accounts store cents and are never converted into IDR totals.
-const money = (n: number, currency?: string) =>
-  currency === 'USD'
-    ? `${n < 0 ? '-' : ''}$${Math.floor(Math.abs(n) / 100).toLocaleString('en-US')}.${String(Math.abs(n) % 100).padStart(2, '0')}`
-    : idr(n)
+// Display amounts go through privacy.ts: masked globally when the
+// eye toggle is on; idrRaw only for toasts/confirm dialogs.
 const fmtDate = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`)
   return Number.isNaN(d.getTime()) ? iso
@@ -250,6 +247,9 @@ export default function App() {
       return next
     })
   const [theme, setTheme] = useState<Theme>(() => initTheme())
+  const masked = useMasked()
+  const [recurringAddSignal, setRecurringAddSignal] = useState(0)
+  const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
   const draftToastShown = useRef<Set<string>>(new Set())
@@ -407,9 +407,9 @@ export default function App() {
       const savedCeiling = typeof r?.ceiling === 'number' ? r.ceiling : effectiveCeiling
       const savedAuto = typeof r?.ceiling_auto === 'boolean' ? r.ceiling_auto : ceilingAuto
       toast.success(savedAuto
-        ? `Ceiling ${b.name} ${idr(savedCeiling)} set from subcategory allocations${per ? ` for period ${periodLabel(per)}` : ''}.`
+        ? `Ceiling ${b.name} ${idrRaw(savedCeiling)} set from subcategory allocations${per ? ` for period ${periodLabel(per)}` : ''}.`
         : savedCeiling > 0
-          ? `Ceiling ${b.name} ${idr(savedCeiling)} saved${total > 0 ? ` with subcategory allocations ${idr(total)}` : ''}${per ? ` for period ${periodLabel(per)}` : ''}.`
+          ? `Ceiling ${b.name} ${idrRaw(savedCeiling)} saved${total > 0 ? ` with subcategory allocations ${idrRaw(total)}` : ''}${per ? ` for period ${periodLabel(per)}` : ''}.`
           : `Ceiling ${b.name} removed${per ? ` for period ${periodLabel(per)}` : ''} — no budget limit for this category now.`)
       // Panel stays open so the saved values are visible; load()
       // refreshes the inputs from the server copy.
@@ -512,10 +512,10 @@ export default function App() {
     setTab('transactions')
   }
   const removeTx = async (id: number, label: string, amount: number) => {
-    if (!confirm(`Delete transaction "${label}" (${idr(Math.abs(amount))})?\n\nBalances and allocation actuals will revert.`)) return
+    if (!confirm(`Delete transaction "${label}" (${idrRaw(Math.abs(amount))})?\n\nBalances and allocation actuals will revert.`)) return
     try {
       await deleteTransaction(initData, id)
-      toast.success(`Transaction ${label} ${idr(Math.abs(amount))} deleted. Balances reverted.`)
+      toast.success(`Transaction ${label} ${idrRaw(Math.abs(amount))} deleted. Balances reverted.`)
       setEdit(null); load(initData)
     } catch (e) {
       toast.error(`Failed to delete transaction ${label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
@@ -586,6 +586,13 @@ export default function App() {
           {data?.environment === 'production'
             ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
             : <span className="tma-environment">🧪 TEST</span>}
+          <button type="button" className="tma-theme-toggle tma-mask-toggle"
+            onClick={toggleMasked}
+            aria-label={masked ? 'Show balances' : 'Hide balances'}
+            aria-pressed={masked}
+            title={masked ? 'Show balances' : 'Hide balances'}>
+            <span aria-hidden="true">{masked ? '🙈' : '👁️'}</span>
+          </button>
           <button type="button" className="tma-theme-toggle"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -678,8 +685,51 @@ export default function App() {
                 )
               })()}
 
+              <SetupChecklist data={data}
+                onOpenBudget={(periodId, categoryId) => {
+                  const target = planningBudgets(data).find(
+                    (b) => b.period.id === periodId)
+                  if (target) {
+                    pickPeriod(target)
+                    setCategoriesOpen(periodDraftKey(target.period), true)
+                    const parent = target.parents.find(
+                      (b) => b.id === categoryId)
+                    if (parent) {
+                      // Expand the first missing ceiling in the
+                      // TARGET period (toggleParent would read the
+                      // previously selected period's draft).
+                      const draft = getPlanDraft(envOf(data),
+                        periodDraftKey(target.period), parent.id)
+                      setExpandedParent(parent.id)
+                      setCeilingEdit({ id: parent.id,
+                        value: draft ? draft.ceiling
+                          : (parent.ceiling ? String(parent.ceiling) : '') })
+                      setAllocEdit(Object.fromEntries(
+                        (parent.children ?? []).map((c) => [c.id,
+                          draft ? (draft.allocations[String(c.id)] ?? '')
+                            : (c.allocated ? String(c.allocated) : '')])))
+                    }
+                  }
+                  setTab('budget')
+                }}
+                onOpenAccounts={() => {
+                  try {
+                    const raw = sessionStorage.getItem('pl-ui-settings')
+                    const cur = raw ? JSON.parse(raw) : {}
+                    sessionStorage.setItem('pl-ui-settings',
+                      JSON.stringify({ ...cur, accounts: true }))
+                  } catch { /* private mode */ }
+                  setTab('settings')
+                }}
+                onOpenRecurring={(prefill) => {
+                  setRecurringPrefill(prefill)
+                  setRecurringAddSignal((n) => n + 1)
+                }} />
+
               {data.recurring && (
                 <RecurringCard recurring={data.recurring}
+                  openAddSignal={recurringAddSignal}
+                  prefillName={recurringPrefill}
                   initData={initData} onDone={() => load(initData)}
                   liabilities={liabilities}
                   onPayObligation={(occ: RecurringOccurrence) => {
@@ -1140,7 +1190,7 @@ export default function App() {
                       await setOverallLimit(initData, limit, per?.id ?? null)
                       clearOverallDraft(envOf(data), periodDraftKey(per))
                       setOverallDraftNotice('')
-                      toast.success(`Budget config saved: ${cycleType === 'PAYDAY' ? `payday on day ${anchor}` : 'calendar month'} cycle (applies from the next period), overall limit ${limit > 0 ? idr(limit) : 'none'}${per ? ` for period ${periodLabel(per)}` : ''}.`)
+                      toast.success(`Budget config saved: ${cycleType === 'PAYDAY' ? `payday on day ${anchor}` : 'calendar month'} cycle (applies from the next period), overall limit ${limit > 0 ? idrRaw(limit) : 'none'}${per ? ` for period ${periodLabel(per)}` : ''}.`)
                       load(initData)
                     } catch (e) {
                       toast.error(saveError('Failed to save budget config', e,

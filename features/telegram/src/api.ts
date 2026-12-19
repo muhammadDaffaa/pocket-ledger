@@ -65,9 +65,9 @@ export type MiniAppSummary = {
     tracked_assets: number
     tracked_liabilities: number
     tracked_net_worth: number
-    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; reserved?: boolean; active?: boolean }[]
+    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; reserved?: boolean; active?: boolean; opening_balance?: number; movement_count?: number }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
-                          balance_as_of: number; active?: boolean }[]
+                          balance_as_of: number; active?: boolean; opening_balance?: number; movement_count?: number }[]
     fx_estimate?: {
       rate: number; rate_date: string; source: string; stale: boolean
       usd_cents: number; estimated_usd_idr: number

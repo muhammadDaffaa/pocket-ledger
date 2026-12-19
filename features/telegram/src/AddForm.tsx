@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createTransaction, getFormData, type FormData, type MiniAppSummary } from './api'
 import { useToast } from './toast'
+import { idr, idrRaw, signedIdr } from './privacy'
 
 export type EditInitial = {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
@@ -25,9 +26,9 @@ type QueueItem = {
   description: string; date: string; key: string
 }
 
-const idr = (n: number) =>
-  (n < 0 ? '-Rp' : 'Rp') + Math.abs(n).toLocaleString('id-ID')
-const signed = (n: number) => (n > 0 ? '+' : '') + idr(n)
+// Display balances masked via privacy.ts. idrRaw only for the
+// amount Alex typed/queued/confirms and transient toasts/results.
+const signed = signedIdr
 const newKey = () => crypto.randomUUID().replaceAll('-', '')
 const chip = (t: TxType) =>
   t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income'
@@ -182,7 +183,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     setQueue((q) => [...q, item])
     setAmount(''); setDesc(''); setResults([])
     setAllocationTouched(false)
-    toast.info(`Added to queue: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}. Tap Save all to record it.`)
+    toast.info(`Added to queue: ${chip(item.type)} ${idrRaw(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}. Tap Save all to record it.`)
   }
 
   function editQueueItem(it: QueueItem) {
@@ -275,13 +276,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     try {
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
-      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idr(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}. Balance after ${idr(balanceAfter)}.`)
+      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idrRaw(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}. Balance after ${idrRaw(balanceAfter)}.`)
       keyRef.current = newKey()
       setConfirming(null)
       setAmount(''); setDesc('')
       onDone()
     } catch (e) {
-      toast.error(`Failed to save ${chip(item.type)} ${idr(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept — fix it and tap Save again.`)
+      toast.error(`Failed to save ${chip(item.type)} ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept — fix it and tap Save again.`)
     } finally { setBusy(false) }
   }
 
@@ -293,10 +294,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     for (const it of queue) {
       try {
         const r = await postItem(it)
-        done.push(`✅ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} → #${r.id}`)
+        done.push(`✅ ${chip(it.type)} ${idrRaw(it.amount)}${it.description ? ` · ${it.description}` : ''} → #${r.id}`)
       } catch (e) {
         failed.push(it)
-        done.push(`❌ ${chip(it.type)} ${idr(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message  : 'failed'}`)
+        done.push(`❌ ${chip(it.type)} ${idrRaw(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message  : 'failed'}`)
       }
     }
     setQueue(failed)
@@ -328,7 +329,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             onClick={() => { setType(t); setTouched((x) => ({ ...x, category: false })) }}>{chip(t)}</button>
         ))}
       </div>
-      <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idr(amt)}</span>}
+      <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idrRaw(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
@@ -409,11 +410,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
                   {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''} · {it.date}
                   {it.budgetPeriodLabel ? ` · 📊 ${it.budgetPeriodLabel}` : ''}</small></span>
-              <span><strong>{idr(it.amount)}</strong>{' '}
+              <span><strong>{idrRaw(it.amount)}</strong>{' '}
                 <button className="tma-del" aria-label="Edit queue item" title="Edit"
                   onClick={() => editQueueItem(it)}>✏️</button>{' '}
                 <button className="tma-del" aria-label="Remove from queue"
-                  onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idr(it.amount)}. It was not saved.`) }}>✖️</button></span>
+                  onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idrRaw(it.amount)}. It was not saved.`) }}>✖️</button></span>
             </div>
           ))}
         </div>
@@ -521,7 +522,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                   {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''}
                   {' '}· {it.date}
                   {it.description ? ` · ${it.description}` : ''}</span>
-                <strong>{idr(it.amount)}</strong>
+                <strong>{idrRaw(it.amount)}</strong>
               </div>
             ))}
             <div className="tma-row"><span>Balance after</span>
