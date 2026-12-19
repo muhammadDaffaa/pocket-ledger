@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.db import SessionLocal
+from app.services.fx import build_fx_estimate
 from app.models.domain import (
     Account,
     AccountKind,
@@ -14,6 +15,7 @@ from app.models.domain import (
     BudgetCycleType,
     BudgetPeriod,
     Category,
+    FxRate,
     SavingsGoal,
     Transaction,
     TransactionItem,
@@ -630,6 +632,27 @@ def get_financial_position(
                     "reserved": account.is_reserved,
                 })
 
+        fx = None
+        try:
+            row = db.scalar(
+                select(FxRate)
+                .where(FxRate.pair == "USDIDR")
+                .order_by(FxRate.rate_date.desc(), FxRate.fetched_at.desc())
+                .limit(1)
+            )
+        except Exception:
+            # Pre-migration database (e.g. DEV): no estimate, no crash.
+            db.rollback()
+            row = None
+        if row is not None:
+            fx = {
+                "rate": row.rate,
+                "rate_date": row.rate_date,
+                "source": row.source,
+                "fetched_at": row.fetched_at.isoformat()
+                if row.fetched_at else None,
+            }
+
     tracked_net_worth = tracked_assets - tracked_liabilities
     return {
         "as_of": as_of,
@@ -639,10 +662,19 @@ def get_financial_position(
         "tracked_net_worth": tracked_net_worth,
         "asset_accounts": asset_accounts,
         "liability_accounts": liability_accounts,
-        # Minor units per currency (USD cents), never converted/added
-        # to the IDR totals above.
+        # Minor units per currency (USD cents), excluded from the pure
+        # IDR totals above. fx_estimate additionally combines them at
+        # the stored rate, labelled estimate with rate/date/source.
         "foreign_assets": foreign_assets,
         "foreign_liabilities": foreign_liabilities,
+        "fx_estimate": build_fx_estimate(
+            foreign_assets=foreign_assets,
+            foreign_liabilities=foreign_liabilities,
+            tracked_assets=tracked_assets,
+            tracked_liabilities=tracked_liabilities,
+            fx=fx,
+            as_of=as_of,
+        ),
     }
 
 

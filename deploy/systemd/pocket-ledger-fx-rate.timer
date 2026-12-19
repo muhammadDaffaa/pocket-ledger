@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Pocket Ledger USD/IDR fetch at 09:05 Asia/Jakarta
+
+[Timer]
+OnCalendar=*-*-* 09:05:00 Asia/Jakarta
+Persistent=true
+Unit=pocket-ledger-fx-rate.service
+
+[Install]
+WantedBy=timers.target
