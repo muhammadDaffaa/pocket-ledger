@@ -256,6 +256,34 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
         cycle_type, anchor = config_row
         payday_anchor = int(anchor) if str(cycle_type).upper() == "PAYDAY" and anchor else None
 
+    fx_estimate = None
+    usd_cents = int(foreign_assets.get("USD") or 0)
+    if usd_cents:
+        has_fx = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='fx_rates'").fetchone()
+        if has_fx:
+            fx_row = conn.execute(
+                "SELECT rate, source, rate_date FROM fx_rates "
+                "WHERE pair = 'USDIDR' "
+                "ORDER BY rate_date DESC, fetched_at DESC LIMIT 1"
+            ).fetchone()
+            if fx_row is not None:
+                rate, source, rate_date_raw = fx_row
+                rate_date = date.fromisoformat(rate_date_raw)
+                est_usd_idr = int(round(usd_cents / 100 * float(rate)))
+                est_total = total_assets + est_usd_idr
+                fx_estimate = {
+                    "rate": float(rate),
+                    "source": source,
+                    "rate_date": rate_date,
+                    "stale": (today - rate_date).days > 3,
+                    "usd_cents": usd_cents,
+                    "estimated_usd_idr": est_usd_idr,
+                    "estimated_total_assets": est_total,
+                    "estimated_net_worth": est_total - total_liabilities,
+                }
+
     return {
         "today": today,
         "available_balance": available,
@@ -263,6 +291,7 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
         "total_liabilities": total_liabilities,
         "net_worth": total_assets - total_liabilities,
         "foreign_assets": foreign_assets,
+        "fx_estimate": fx_estimate,
         "tx_today": tx_today,
         "tx_total": tx_total,
         "last_tx_date": last_tx_date,
@@ -297,13 +326,34 @@ def build_message(snapshot: dict, prefix: str = "") -> str:
     lines.append(f"💳 Liabilitas <b>{format_rupiah(snapshot['total_liabilities'])}</b>")
     nw_icon = "📈" if snapshot["net_worth"] >= 0 else "📉"
     lines.append(f"{nw_icon} Net worth <b>{format_rupiah(snapshot['net_worth'])}</b>")
-    for code, cents in sorted((snapshot.get("foreign_assets") or {}).items()):
-        if cents:
-            sign = "-" if cents < 0 else ""
-            lines.append(
-                f"🇺🇸 Aset US <b>{sign}${abs(cents) // 100:,}.{abs(cents) % 100:02d}</b>"
-                " (terpisah, tidak dikonversi)"
-            )
+    fx = snapshot.get("fx_estimate")
+    if fx:
+        cents = fx["usd_cents"]
+        sign = "-" if cents < 0 else ""
+        lines.append(
+            f"🇺🇸 Aset US <b>{sign}${abs(cents) // 100:,}.{abs(cents) % 100:02d}</b>"
+            f" ≈ <b>{format_rupiah(fx['estimated_usd_idr'])}</b> (estimasi)"
+        )
+        lines.append(
+            f"📊 Total aset estimasi <b>{format_rupiah(fx['estimated_total_assets'])}</b>"
+            f" (IDR {format_rupiah(snapshot['total_assets'])} + US estimasi)"
+        )
+        lines.append(
+            f"📊 Net worth estimasi <b>{format_rupiah(fx['estimated_net_worth'])}</b>"
+        )
+        rate_text = f"{fx['rate']:,.0f}".replace(",", ".")
+        lines.append(
+            f"💱 Kurs USD/IDR {rate_text} · {format_date_id(fx['rate_date'])}"
+            f" · {fx['source']}" + (" · ⚠️ stale" if fx["stale"] else "")
+        )
+    else:
+        for code, cents in sorted((snapshot.get("foreign_assets") or {}).items()):
+            if cents:
+                sign = "-" if cents < 0 else ""
+                lines.append(
+                    f"🇺🇸 Aset US <b>{sign}${abs(cents) // 100:,}.{abs(cents) % 100:02d}</b>"
+                    " (terpisah, tidak dikonversi)"
+                )
     lines.append("")
     lines.append("🔄 <b>Cash flow</b>")
     lines.append(

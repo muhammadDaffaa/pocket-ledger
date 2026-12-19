@@ -225,16 +225,34 @@ def _balance_body(position) -> str:
         DIVIDER,
         f"Total assets — {format_idr(tracked_assets)}",
         f"Net worth — {format_idr(tracked_net_worth)}",
-        *(
+    ])
+    fx = position.get("fx_estimate")
+    if fx:
+        rate_date = fx.get("rate_date") or ""
+        try:
+            from datetime import date as _date
+            rate_date = _date.fromisoformat(str(rate_date)).strftime("%d %b %Y")
+        except ValueError:
+            pass
+        lines.extend([
+            f"🇺🇸 US assets — {format_money(fx['usd_cents'], 'USD')}"
+            f" ≈ {format_idr(fx['estimated_usd_idr'])} (est.)",
+            f"📊 Est. total assets — {format_idr(fx['estimated_total_assets'])}"
+            f" (IDR {format_idr(tracked_assets)} + US est.)",
+            f"📊 Est. net worth — {format_idr(fx['estimated_net_worth'])}",
+            f"💱 USD/IDR {fx['rate']:,.0f}".replace(",", ".")
+            + f" · {rate_date} · {fx.get('source') or 'unknown'}"
+            + (" · ⚠️ stale" if fx.get("stale") else ""),
+        ])
+    else:
+        lines.extend(
             f"🇺🇸 US assets — {format_money(amount, code)} (separate, not converted)"
             for code, amount in sorted(
                 (position.get("foreign_assets") or {}).items()
             )
             if amount
-        ),
-        DIVIDER,
-        mode_label(),
-    ])
+        )
+    lines.extend([DIVIDER, mode_label()])
     return "\n".join(lines)
 
 

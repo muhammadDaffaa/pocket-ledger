@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum as SAEnum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -83,8 +84,9 @@ class Account(Base):
         nullable=False,
     )
     # ISO currency; amounts are minor units (IDR rupiah, USD cents).
-    # Non-IDR accounts are tracked separately, never converted (Alex,
-    # 19 Dec 2026: US stock recorded as dollars, no IDR conversion).
+    # Non-IDR balances stay the truth and are excluded from pure IDR
+    # totals; displays may add an estimated IDR conversion using the
+    # stored fx_rates rate, labelled with rate/date (Alex, 19 Dec 2026).
     currency: Mapped[str] = mapped_column(
         String(3), default="IDR", server_default=text("'IDR'"), nullable=False
     )
@@ -551,3 +553,24 @@ class RecurringObligation(Base):
 
     category: Mapped[Optional["Category"]] = relationship()
     account: Mapped[Optional["Account"]] = relationship()
+
+
+class FxRate(Base):
+    """Daily FX reference rate for estimated display conversion only.
+
+    Fetched on the Pi by scripts/fetch_fx_rate.py (systemd timer);
+    never used to rewrite balances or pure IDR totals.
+    """
+
+    __tablename__ = "fx_rates"
+    __table_args__ = (
+        UniqueConstraint("pair", "rate_date", name="uq_fx_pair_date"),
+        Index("ix_fx_rates_pair_date", "pair", "rate_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pair: Mapped[str] = mapped_column(String(6), nullable=False)
+    rate: Mapped[float] = mapped_column(Float, nullable=False)
+    source: Mapped[str] = mapped_column(String(80), nullable=False)
+    rate_date: Mapped[date] = mapped_column(Date, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

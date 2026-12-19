@@ -619,7 +619,12 @@ export default function App() {
                     .filter((a) => a.reserved && a.currency !== 'USD')
                     .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
                 {data.position.asset_accounts.filter((a) => a.currency === 'USD' && a.active !== false).map((a) => (
-                  <p className="tma-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong> · separate, not converted</p>))}
+                  <p className="tma-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong>{data.position.fx_estimate ? <> ≈ <strong>{idr(data.position.fx_estimate.estimated_usd_idr)}</strong> est.</> : ' · separate, not converted'}</p>))}
+                {data.position.fx_estimate && (<>
+                  <p className="tma-hero-sub">📊 Est. total assets <strong>{idr(data.position.fx_estimate.estimated_total_assets)}</strong> (IDR {idr(data.position.tracked_assets)} + US est.)</p>
+                  <p className="tma-hero-sub">📊 Est. net worth <strong>{idr(data.position.fx_estimate.estimated_net_worth)}</strong></p>
+                  <p className="tma-hero-sub">💱 USD/IDR {data.position.fx_estimate.rate.toLocaleString('id-ID')} · {data.position.fx_estimate.rate_date} · {data.position.fx_estimate.source}{data.position.fx_estimate.stale ? ' · ⚠️ stale' : ''}</p>
+                </>)}
               </div>
 
               {(() => {
@@ -717,6 +722,15 @@ export default function App() {
                       {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
                   </div>
                 ))}
+                {data.position.fx_estimate && (
+                  <p className="tma-muted tma-hint">
+                    📊 Est. total assets {idr(data.position.fx_estimate.estimated_total_assets)}
+                    {' '}(IDR {idr(data.position.tracked_assets)} + US {idr(data.position.fx_estimate.estimated_usd_idr)} est.)
+                    {' '}· Est. net worth {idr(data.position.fx_estimate.estimated_net_worth)}
+                    {' '}· USD/IDR {data.position.fx_estimate.rate.toLocaleString('id-ID')}
+                    {' '}· {data.position.fx_estimate.rate_date} · {data.position.fx_estimate.source}
+                    {data.position.fx_estimate.stale ? ' · ⚠️ stale' : ''}
+                  </p>)}
               </Collapsible>
 
               <Collapsible title="💳 Liabilities" open={openCards.liabilities}

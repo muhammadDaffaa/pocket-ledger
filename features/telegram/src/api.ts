@@ -68,6 +68,11 @@ export type MiniAppSummary = {
     asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; reserved?: boolean; active?: boolean }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
                           balance_as_of: number; active?: boolean }[]
+    fx_estimate?: {
+      rate: number; rate_date: string; source: string; stale: boolean
+      usd_cents: number; estimated_usd_idr: number
+      estimated_total_assets: number; estimated_net_worth: number
+    } | null
   }
   budget: BudgetHealth | null
   budgets?: BudgetHealth[]

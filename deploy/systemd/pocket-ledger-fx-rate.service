@@ -1,0 +1,10 @@
+[Unit]
+Description=Fetch USD/IDR rate for Pocket Ledger estimated conversion
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/raspi/pocket-ledger
+ExecStart=/home/raspi/pocket-ledger/.venv/bin/python /home/raspi/pocket-ledger/scripts/fetch_fx_rate.py
+NoNewPrivileges=true
+PrivateTmp=true
