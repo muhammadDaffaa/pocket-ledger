@@ -550,3 +550,41 @@ def test_gift_parent_configurable_preserves_history_and_ceiling(
         reimb.set_wife_gift_parent(
             ledger["inactive_category"], actor=ACTOR,
             session_factory=session_factory)
+
+
+def test_gift_parent_new_name_creates_reuses_and_preserves_gift(
+        session_factory, ledger):
+    claim = make_claim(session_factory, ledger)
+    r = reimb.settle_claim(
+        claim["id"], amount_paid=3_500,
+        source_account_id=ledger["bank"], paid_date=PAY, actor=ACTOR,
+        session_factory=session_factory)
+    gift_id = r["settlement"]["gift_category_id"]
+    created = reimb.set_wife_gift_parent(
+        new_parent_name="  Keluarga  ", actor=ACTOR,
+        session_factory=session_factory)
+    assert created["parent_category_name"] == "Keluarga"
+    assert created["created_parent_category"] is True
+    assert created["gift_category_id"] == gift_id
+    assert created["moved_existing_category"] is True
+    parent_id = created["parent_category_id"]
+    # Retry with different case: reuse, no duplicate parent.
+    again = reimb.set_wife_gift_parent(
+        new_parent_name="keluarga", actor=ACTOR,
+        session_factory=session_factory)
+    assert again["parent_category_id"] == parent_id
+    assert again["created_parent_category"] is False
+    assert again["gift_category_id"] == gift_id
+    with session_factory() as db:
+        roots = db.scalars(select(Category).where(
+            func.lower(Category.name) == "keluarga",
+            Category.parent_category_id.is_(None))).all()
+        assert len(roots) == 1
+        assert db.get(Category, gift_id).parent_category_id == parent_id
+    with pytest.raises(reimb.ReimbursementValidationError):
+        reimb.set_wife_gift_parent(
+            new_parent_name="Hadiah / uang saku istri", actor=ACTOR,
+            session_factory=session_factory)
+    with pytest.raises(reimb.ReimbursementValidationError):
+        reimb.set_wife_gift_parent(
+            actor=ACTOR, session_factory=session_factory)
