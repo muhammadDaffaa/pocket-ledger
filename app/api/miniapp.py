@@ -1220,50 +1220,6 @@ def miniapp_edit_account(
                 "active": account.active}
 
 
-@router.delete("/savings-goals/{goal_id}")
-def miniapp_delete_savings_goal(
-    goal_id: int,
-    x_telegram_init_data: str = Header(default=""),
-    session_factory: sessionmaker[Session] = Depends(get_session_factory),
-) -> dict:
-    """Hard-delete a goal with no history; otherwise deactivate it.
-
-    The linked account is unreserved once no active goal remains on
-    it. Account balance and ledger history are never touched.
-    """
-    _authorize(x_telegram_init_data)
-    _require_writes()
-    from app.models.domain import Account, SavingsGoal
-    from app.services.planning import delete_savings_goal
-    with session_factory() as db:
-        goal = db.get(SavingsGoal, goal_id)
-        if goal is None:
-            raise HTTPException(404, "Savings goal not found")
-        account_id = goal.account_id
-    deleted = True
-    try:
-        delete_savings_goal(goal_id, session_factory=session_factory)
-    except SettingsValidationError:
-        deleted = False
-        with session_factory.begin() as db:
-            goal = db.get(SavingsGoal, goal_id)
-            if goal is None:
-                raise HTTPException(404, "Savings goal not found")
-            goal.active = False
-    with session_factory.begin() as db:
-        remaining = db.scalar(
-            select(SavingsGoal.id)
-            .where(SavingsGoal.account_id == account_id,
-                   SavingsGoal.active.is_(True))
-            .limit(1))
-        if remaining is None:
-            account = db.get(Account, account_id)
-            if account is not None:
-                account.is_reserved = False
-    return {"deleted": deleted, "deactivated": not deleted,
-            "account_released": True}
-
-
 @router.delete("/budget-period/{period_id}")
 def miniapp_delete_budget_period(
     period_id: int,
