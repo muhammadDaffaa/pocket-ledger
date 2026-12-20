@@ -89,7 +89,7 @@ button { font: inherit; }
 .tma-warn { color: #d98a1f !important; font-size: .85rem; margin: .3rem 0; }
 
 .tma-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--tma-muted) 25%, transparent); margin: .3rem 0 .6rem; overflow: hidden; }
-.tma-bar > div { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--forest), #2e9e5b); transition: width .3s; }
+.tma-bar > div { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--forest), #2e9e5b); transition: transform .25s ease-out; }
 .tma-bar > div.over { background: linear-gradient(90deg, #d98a1f, #d9534f); }
 .tma-bar-goal > div { background: linear-gradient(90deg, #b8d94e, var(--lime)); }
 
@@ -266,7 +266,7 @@ button { font: inherit; }
 
 .tma-chart { width: 100%; height: auto; display: block; }
 .tma-stack { height: 10px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--tma-muted) 25%, transparent); margin: .35rem 0 .25rem; }
-.tma-stack > div { height: 100%; background: linear-gradient(90deg, #2e9e6b, var(--lime)); transition: width .4s ease; }
+.tma-stack > div { height: 100%; background: linear-gradient(90deg, #2e9e6b, var(--lime)); transition: transform .25s ease-out; }
 .tma-stack > div.over { background: #d9534f; }
 
 /* Toast popup notifications: success auto-dismisses, error stays until closed */
@@ -834,7 +834,7 @@ a:focus-visible {
   outline: 3px solid var(--tma-accent); outline-offset: 2px;
 }
 .tma-hero { transition: background .25s ease, box-shadow .25s ease; }
-.tma-stack > div { transition: width .3s ease; }
+.tma-stack > div { transition: transform .25s ease-out; }
 .tma-state[aria-busy="true"] { min-height: 96px; display: grid; place-items: center; }
 .tma-state .tma-secondary { margin-top: .6rem; }
 
@@ -955,4 +955,130 @@ a:focus-visible {
 .tma-reimb-close { margin-top: .8rem; }
 .tma-reimb-strip:focus-visible, .tma-reimb-claim-row:focus-visible {
   outline: 3px solid var(--forest); outline-offset: 2px;
+}
+
+/* ===== Light + eye-catching polish (21 Dec 2026) =====
+   emil design-engineering (mobile-native, remove-animations,
+   fix-layout-shift, animation-performance) under website-ui gates.
+   Goal: feels light, hero + safe-to-spend catch the eye, finance
+   readability unchanged. Motion only explains state; high-frequency
+   surfaces (tab switch, theme flip, money signal) are instant.
+   No data/model/copy change; mask + env badges preserved. */
+
+/* Brighter airy surface, softer border (light); dark unchanged. */
+:root { --tma-bg: #f2f7f0; --border: #cfdfd2; --sage-soft: #eaf3ea; }
+
+/* Mobile-native platform layer: no tap flash (own :active below),
+   no double-tap-zoom delay, no scroll chaining, controls not
+   text-selectable (content stays selectable), stable scrollbar
+   gutter so desktop layout never jumps when a sheet opens. */
+html { -webkit-tap-highlight-color: transparent; scrollbar-gutter: stable; }
+body { overscroll-behavior-y: contain; }
+button, [role="button"], .tma-tabbar, .tma-seg {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+button { -webkit-user-select: none; user-select: none; }
+
+/* Cards: lighter shadow, same radius/hierarchy. */
+.tma-card { box-shadow: 0 6px 18px rgb(20 60 45 / .07); }
+
+/* Hero: brighter forest gradient + lime top light, softer shadow.
+   Danger (negative net worth) keeps its red moral signal. */
+.tma-hero {
+  background: linear-gradient(145deg, #1e6a57 0%, var(--forest) 48%, var(--forest-deep) 100%);
+  box-shadow: inset 0 1px 0 rgb(212 239 113 / .45),
+    0 10px 24px rgb(13 52 45 / .22);
+  transition: none; /* money signal changes instantly, never fades */
+}
+.tma-hero-danger {
+  background: linear-gradient(145deg, rgb(166 38 38) 0%, rgb(92 14 14) 78%);
+  box-shadow: inset 0 1px 0 rgb(255 217 217 / .4),
+    0 10px 24px rgb(92 14 14 / .28);
+}
+.tma-balance { font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.tma-hero-chip { background: rgb(255 255 255 / .16); }
+
+/* Safe-to-spend: second focal point, lime-tinted, amount in forest. */
+.tma-safe {
+  background: linear-gradient(135deg, #f4fbdf 0%, var(--card) 58%);
+  border-color: color-mix(in srgb, var(--lime) 65%, var(--border));
+}
+.tma-safe-amount { color: var(--forest-text); letter-spacing: -.02em; }
+.tma-safe-over { color: var(--neg); }
+:root[data-theme="dark"] .tma-safe {
+  background: linear-gradient(135deg, #24371f 0%, var(--card) 58%);
+  border-color: color-mix(in srgb, var(--lime) 35%, var(--border));
+}
+
+/* Environment badge: TEST = lime, PRODUCTION = forest/lime, so the
+   environment reads at a glance and can never be confused. */
+.tma-environment { letter-spacing: .04em; border: 1px solid rgb(20 32 29 / .18); }
+.tma-env-prod { background: var(--forest); color: var(--lime); border-color: var(--forest-deep); }
+
+/* Remove-animations: tab switch + theme flip + collapse are
+   high-frequency; sliding/fading them reads as lag. Instant tabs,
+   opacity-only 140ms collapse (interruptible, no travel). */
+.tma-tabpane { animation: none; }
+.tma-collapse-body { animation: tma-fade-soft .14s ease-out; }
+@keyframes tma-fade-soft { from { opacity: 0; } to { opacity: 1; } }
+body, .tma-card, .tma-tabbar, .tma-sheet { transition: none; }
+.tma-chevron { transition: transform .16s ease-out; }
+
+/* Progress bars: transform scaleX (composite-only) instead of
+   animated width (layout every frame). Inline style sets scaleX. */
+.tma-bar > div, .tma-stack > div {
+  width: 100%; transform-origin: left center;
+  transition: transform .25s ease-out;
+}
+
+/* Press feedback on primary/frequent controls: 120ms, tiny scale,
+   target size unchanged. Toast/sheet keep their entrance (rare,
+   explains where it came from) but travel less. */
+.tma-submit, .tma-secondary, .tma-seg button, .tma-tabbar button,
+.tma-reimb-strip, .tma-setup-row, .tma-pill {
+  transition: transform .12s ease-out, background-color .15s ease-out,
+    color .15s ease-out;
+}
+.tma-submit:active, .tma-secondary:active, .tma-reimb-strip:active {
+  transform: scale(.985);
+}
+.tma-seg button:active, .tma-tabbar button:active, .tma-pill:active {
+  transform: scale(.97);
+}
+.tma-toast { animation-duration: .18s; }
+@keyframes tma-toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.tma-sheet { animation-duration: .18s; }
+@keyframes tma-sheet-in { from { transform: translateY(12px); opacity: .7; } to { transform: none; opacity: 1; } }
+
+/* Tab bar: solid mint instead of backdrop blur (blur repaints on
+   every scroll frame on phone GPUs = the heavy feel). */
+.tma-tabbar {
+  background: var(--mint-bar);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: 0 -6px 18px rgb(20 60 45 / .06);
+}
+.tma-tab-add-plus { box-shadow: 0 8px 18px rgb(13 52 45 / .30); }
+
+/* Hover only where hover is real (no sticky hover after tap). */
+@media (hover: hover) and (pointer: fine) {
+  .tma-seg button:hover, .tma-tabbar button:hover,
+  .tma-recurring-add:hover, .tma-pill:hover { background: var(--sage); }
+  .tma-submit:hover { filter: brightness(1.07); }
+}
+
+/* Layout-shift guards: reserved line boxes for the two hero
+   numbers, long names/amounts wrap or ellipsize (break-ui),
+   nothing overflows a 390px viewport. */
+.tma-balance, .tma-safe-amount { min-height: 1.15em; }
+.tma-hero-line, .tma-hero-sub, .tma-safe-label { overflow-wrap: anywhere; }
+.tma-shell, .tma-content, .tma-tabpane { min-width: 0; }
+img, svg { max-width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tma-collapse-body, .tma-toast, .tma-sheet { animation: none; }
+  .tma-submit:active, .tma-secondary:active, .tma-seg button:active,
+  .tma-tabbar button:active, .tma-reimb-strip:active,
+  .tma-pill:active { transform: none; }
+  .tma-bar > div, .tma-stack > div { transition: none; }
 }
