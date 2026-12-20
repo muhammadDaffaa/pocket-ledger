@@ -338,6 +338,9 @@ class Transaction(Base):
             name="ck_transaction_recurring_link",
         ),
         Index("ix_transaction_recurring_obligation", "recurring_obligation_id"),
+        Index("ix_transaction_reimbursement_claim", "reimbursement_claim_id"),
+        Index("ix_transaction_reimbursement_settlement",
+              "reimbursement_settlement_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -361,6 +364,20 @@ class Transaction(Base):
         ForeignKey("recurring_obligations.id", ondelete="SET NULL")
     )
     recurring_due_date: Mapped[Optional[date]] = mapped_column(Date)
+    # Wife reimbursement links (20 Dec 2026, Model A accrual): claim
+    # expense has funding='wife_reimburse' and NO account movement
+    # (wife fronted her own money; she is never an account/balance).
+    # Settlement legs carry funding='wife_reimburse_repay' (TRANSFER,
+    # non-expense) / 'wife_reimburse_gift' (EXPENSE gift subcategory).
+    reimbursement_claim_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("reimbursement_claims.id", ondelete="SET NULL",
+                   use_alter=True, name="fk_tx_reimbursement_claim")
+    )
+    reimbursement_settlement_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("reimbursement_settlements.id", ondelete="SET NULL",
+                   use_alter=True, name="fk_tx_reimbursement_settlement")
+    )
+    funding: Mapped[Optional[str]] = mapped_column(String(30))
 
     budget_period: Mapped[Optional[BudgetPeriod]] = relationship(back_populates="transactions")
     allocation_category: Mapped[Optional[Category]] = relationship(
@@ -574,3 +591,140 @@ class FxRate(Base):
     source: Mapped[str] = mapped_column(String(80), nullable=False)
     rate_date: Mapped[date] = mapped_column(Date, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ReimbursementClaim(Base):
+    """Wife-fronted household expense payable (Model A, 20 Dec 2026).
+
+    Privacy hard rule: claimant is a fixed label ("istri"), never an
+    account FK; there is no wife balance/opening-balance/source field
+    anywhere. Only the household payable is tracked. Status is
+    derived in app.services.reimbursement, never stored/hand-edited.
+    """
+
+    __tablename__ = "reimbursement_claims"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_reimb_claim_amount_positive"),
+        CheckConstraint("waived_amount >= 0", name="ck_reimb_claim_waived_nonneg"),
+        CheckConstraint("cancelled_amount >= 0",
+                        name="ck_reimb_claim_cancelled_nonneg"),
+        CheckConstraint("waived_amount + cancelled_amount <= amount",
+                        name="ck_reimb_claim_remainder_within_amount"),
+        Index("ix_reimb_claim_purchase_date", "purchase_date"),
+        Index("ix_reimb_claim_category", "category_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claimant: Mapped[str] = mapped_column(
+        String(20), default="istri", server_default=text("'istri'"),
+        nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    purchase_date: Mapped[date] = mapped_column(Date, nullable=False)
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("categories.id"), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(500))
+    expense_transaction_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)
+    created_by_actor: Mapped[str] = mapped_column(
+        String(100), default="UNKNOWN", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=False)
+    cancelled_amount: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False)
+    cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    cancel_reason: Mapped[Optional[str]] = mapped_column(String(500))
+    cancelled_by_actor: Mapped[Optional[str]] = mapped_column(String(100))
+    waived_amount: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False)
+    waived_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    waive_reason: Mapped[Optional[str]] = mapped_column(String(500))
+    waived_by_actor: Mapped[Optional[str]] = mapped_column(String(100))
+
+    category: Mapped["Category"] = relationship()
+    settlements: Mapped[list["ReimbursementSettlement"]] = relationship(
+        back_populates="claim")
+
+
+class ReimbursementSettlement(Base):
+    """One payment toward a claim; backend derives repay/gift split.
+
+    repay_amount = min(amount_paid, outstanding at write time);
+    gift_amount = amount_paid - repay_amount (overpay excess, Alex
+    20 Dec 2026: gift/uang saku, expense at payment date). Both legs
+    are linked transactions sharing this settlement id; edit/delete
+    reverses both atomically. source_account_id is Alex's account
+    only; there is no destination account.
+    """
+
+    __tablename__ = "reimbursement_settlements"
+    __table_args__ = (
+        CheckConstraint("amount_paid > 0", name="ck_reimb_settle_paid_positive"),
+        CheckConstraint("repay_amount >= 0", name="ck_reimb_settle_repay_nonneg"),
+        CheckConstraint("gift_amount >= 0", name="ck_reimb_settle_gift_nonneg"),
+        CheckConstraint("repay_amount + gift_amount = amount_paid",
+                        name="ck_reimb_settle_split_sums"),
+        Index("ix_reimb_settlement_claim", "claim_id"),
+        Index("ix_reimb_settlement_paid_date", "paid_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_id: Mapped[int] = mapped_column(
+        ForeignKey("reimbursement_claims.id"), nullable=False)
+    amount_paid: Mapped[int] = mapped_column(Integer, nullable=False)
+    repay_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    gift_amount: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False)
+    excess_as: Mapped[str] = mapped_column(
+        String(20), default="gift", server_default=text("'gift'"),
+        nullable=False)
+    paid_date: Mapped[date] = mapped_column(Date, nullable=False)
+    source_account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id"), nullable=False)
+    method: Mapped[str] = mapped_column(
+        String(20), default="transfer", server_default=text("'transfer'"),
+        nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(String(500))
+    repay_transaction_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)
+    gift_transaction_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL"), unique=True)
+    gift_category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("categories.id"))
+    gift_category_created: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("0"), nullable=False)
+    created_by_actor: Mapped[str] = mapped_column(
+        String(100), default="UNKNOWN", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=False)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    updated_by_actor: Mapped[Optional[str]] = mapped_column(String(100))
+
+    claim: Mapped["ReimbursementClaim"] = relationship(back_populates="settlements")
+    source_account: Mapped["Account"] = relationship()
+
+
+class ReimbursementNotification(Base):
+    """Notification intent/delivery record. Failure never rolls back
+    the financial write; message_id is recorded when actually sent.
+    In TEST the sender is stubbed: intent recorded, nothing sent."""
+
+    __tablename__ = "reimbursement_notifications"
+    __table_args__ = (
+        Index("ix_reimb_notification_claim", "claim_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_id: Mapped[int] = mapped_column(
+        ForeignKey("reimbursement_claims.id"), nullable=False)
+    settlement_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("reimbursement_settlements.id", ondelete="SET NULL"))
+    event: Mapped[str] = mapped_column(String(50), nullable=False)
+    recipient_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    recipient_telegram_id: Mapped[Optional[str]] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(
+        String(30), default="intent_recorded", nullable=False)
+    message_id: Mapped[Optional[int]] = mapped_column(Integer)
+    error: Mapped[Optional[str]] = mapped_column(String(500))
+    text: Mapped[Optional[str]] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=False)

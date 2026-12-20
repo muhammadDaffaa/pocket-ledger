@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createTransaction, getFormData, type FormData, type MiniAppSummary } from './api'
+import { createReimbursementClaim, createTransaction, getFormData, listReimbursementClaims, type FormData, type MiniAppSummary } from './api'
+import { claimCreatedMessage } from './reimbursement'
 import { useToast } from './toast'
 import { idr, idrRaw, signedIdr } from './privacy'
 
@@ -21,6 +22,10 @@ type QueueItem = {
   categoryId: number | null; categoryName: string | null
   allocationCategoryId: number | null; allocationName: string | null
   recurringObligationId: number | null; recurringDueDate: string | null
+  // Wife-fronted expense: no account moves at purchase; the amount
+  // becomes a reimbursement payable instead (wife is never an
+  // account, her balance is never tracked or shown).
+  wifeReimburse: boolean
   parentCategoryId: number | null
   budgetPeriodId: number | null; budgetPeriodLabel: string | null
   description: string; date: string; key: string
@@ -76,10 +81,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   // P0 phase 3: explicit confirmation card before any write, and
   // system-defaulted fields flagged until the user touches them.
   const [confirming, setConfirming] = useState<'single' | 'queue' | null>(null)
+  const [paySource, setPaySource] = useState<'account' | 'wife'>('account')
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const mark = (k: string) => setTouched((t) => ({ ...t, [k]: true }))
   const keyRef = useRef(newKey())
   const editing = Boolean(initial?.amount) && !initial?.prefill
+  const wifeMode = type === 'EXPENSE' && paySource === 'wife' && !editing
 
   const loadForm = () => { setLoadMsg(''); getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Tap Retry.`) }) }
   useEffect(loadForm, [initData]) // eslint-disable-line
@@ -139,7 +146,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     const cat = cats.find((c) => c.id === category)
     return {
       localId: newKey(), type, amount: amt,
-      accountId: account, accountName: acc?.name ?? `#${account}`,
+      wifeReimburse: wifeMode,
+      accountId: wifeMode ? 0 : account,
+      accountName: wifeMode ? 'Uang istri (reimburse)'
+        : (acc?.name ?? `#${account}`),
       toAccountId: type === 'TRANSFER' ? toAccount
         : type === 'LIABILITY_REPAYMENT' ? liability : null,
       toAccountName: (type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT')
@@ -166,7 +176,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   function validate(item: QueueItem | null): string {
     if (!item) return 'Enter an amount first, then save again. Nothing was saved.'
     if (item.amount > 999_999_999_999) return 'Amount too large — max Rp999,999,999,999'
-    if (!item.accountId) return 'Pick an account first. Nothing was saved.'
+    if (!item.accountId && !item.wifeReimburse) return 'Pick an account first. Nothing was saved.'
     if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
       return 'Transfer must go to a different account. Pick a different destination account. Nothing was saved.'
     if (item.type === 'LIABILITY_REPAYMENT' && !item.toAccountId)
@@ -207,8 +217,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     let total = 0
     for (const it of impactItems) {
       if (it.type === 'EXPENSE') {
-        perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
-        total -= it.amount
+        if (!it.wifeReimburse) {
+          perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
+          total -= it.amount
+        }
         if (it.parentCategoryId && (it.budgetPeriodId === null || it.budgetPeriodId === form?.budget_period_id))
           perBudget.set(it.parentCategoryId, (perBudget.get(it.parentCategoryId) ?? 0) + it.amount)
       } else if (it.type === 'INCOME') {
@@ -246,7 +258,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     }
     return { perAccount, perLiability, perBudget, perAllocation, total }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue, amount, type, account, toAccount, liability, category, allocation, desc, date, form, periodId])
+  }, [queue, amount, type, account, toAccount, liability, category, allocation, desc, date, form, periodId, paySource])
 
   async function postItem(it: QueueItem) {
     return createTransaction(initData, {
@@ -274,6 +286,35 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     if (err || !item) { toast.error(err); return }
     setBusy(true); setResults([])
     try {
+      if (item.wifeReimburse) {
+        const claim = await createReimbursementClaim(initData, {
+          amount: item.amount, purchase_date: item.date,
+          category_id: item.categoryId ?? 0,
+          description: item.description || null,
+          idempotency_key: keyRef.current,
+        })
+        let outstandingTotal: number | null = null
+        let outstandingCount: number | null = null
+        try {
+          const list = await listReimbursementClaims(
+            initData, { outstandingOnly: true })
+          outstandingTotal = list.outstanding_total
+          outstandingCount = list.outstanding_count
+        } catch { /* claim itself saved; total is best-effort */ }
+        toast.success(claimCreatedMessage(
+          claim, outstandingTotal, outstandingCount))
+        if (claim.duplicate_warning) {
+          toast.info(`⚠️ ${claim.duplicate_warning.message}`
+            + ` (klaim #${claim.duplicate_warning.claim_ids.join(', #')}).`
+            + ' Klaim baru tetap tercatat — batalkan salah satu dari'
+            + ' daftar Reimburse istri bila dobel.')
+        }
+        keyRef.current = newKey()
+        setConfirming(null)
+        setAmount(''); setDesc('')
+        onDone()
+        return
+      }
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
       toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idrRaw(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}. Balance after ${idrRaw(balanceAfter)}.`)
@@ -282,7 +323,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       setAmount(''); setDesc('')
       onDone()
     } catch (e) {
-      toast.error(`Failed to save ${chip(item.type)} ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept — fix it and tap Save again.`)
+      toast.error(item.wifeReimburse
+        ? `Gagal mencatat klaim reimburse istri ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Belum ada yang tersimpan — input tetap ada, perbaiki lalu Confirm lagi.`
+        : `Failed to save ${chip(item.type)} ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept — fix it and tap Save again.`)
     } finally { setBusy(false) }
   }
 
@@ -332,10 +375,26 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idrRaw(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
+      {type === 'EXPENSE' && !editing && (
+        <label>Dibayar pakai
+          <select aria-label="Dibayar pakai" value={paySource}
+            onChange={(e) => setPaySource(
+              e.target.value === 'wife' ? 'wife' : 'account')}>
+            <option value="account">Akun saya / bersama / CC</option>
+            <option value="wife">Uang istri (reimburse)</option>
+          </select>
+          {wifeMode && (
+            <small className="tma-muted">
+              Istri nalangi dulu — expense tercatat sekarang, jadi
+              utang reimburse istri. Saldo istri tidak dilacak.</small>)}
+        </label>
+      )}
+      {!wifeMode && (
       <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
         </select></label>
+      )}
       {type === 'TRANSFER' ? (
         <label>To account
           <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
@@ -374,7 +433,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
-      {type === 'EXPENSE' && periods.length > 0 && (
+      {type === 'EXPENSE' && !wifeMode && periods.length > 0 && (
         <label>Budget Period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
             {periods.map((w) => (
@@ -388,7 +447,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       )}
       <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description (optional)" /></label>
 
-      {!editing && !confirming && (
+      {!editing && !confirming && !wifeMode && (
         <button className="tma-secondary" disabled={busy} onClick={addToQueue}>
           ➕ Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
         </button>
@@ -428,6 +487,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             <strong>{idr(balance)} → <span className={balanceAfter < 0 ? 'tma-neg' : 'tma-pos'}>{idr(balanceAfter)}</span>
               {' '}({signed(impact.total)})</strong>
           </div>
+          {impactItems.some((it) => it.wifeReimburse) && (
+            <div className="tma-row">
+              <span>🧾 Utang reimburse istri</span>
+              <strong>+{idrRaw(impactItems
+                .filter((it) => it.wifeReimburse)
+                .reduce((a, it) => a + it.amount, 0))} (saldo akun tidak berubah)</strong>
+            </div>
+          )}
           {[...impact.perAccount.entries()].map(([accId, delta]) => {
             const acc = accounts.find((a) => a.account_id === accId)
             if (!acc) return null
@@ -496,7 +563,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         if (!items.length) return null
         const defaults: string[] = []
         if (confirming === 'single' && !editing) {
-          if (!touched.account) defaults.push('account')
+          if (!single?.wifeReimburse && !touched.account) defaults.push('account')
           if ((type === 'EXPENSE' || type === 'INCOME') && !touched.category
               && !initial?.prefill)
             defaults.push('category')
@@ -525,8 +592,18 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <strong>{idrRaw(it.amount)}</strong>
               </div>
             ))}
+            {single?.wifeReimburse ? (<>
+              <div className="tma-row">
+                <span>🧾 Jadi utang reimburse istri</span>
+                <strong>{idrRaw(single.amount)}</strong></div>
+              <p className="tma-muted tma-hint">
+                Expense tercatat sekali di tanggal belanja dan
+                mengurangi ceiling kategori. Tidak ada saldo akun
+                yang berubah; saldo istri tidak dilacak.</p>
+            </>) : (
             <div className="tma-row"><span>Balance after</span>
               <strong>{idr(balanceAfter)}</strong></div>
+            )}
             {parent && single && parent.ceiling > 0 && (
               <div className="tma-row">
                 <span>📊 {parent.name} remaining after</span>
@@ -557,7 +634,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </button>
         ) : (
           <button className="tma-submit" disabled={busy} onClick={requestSingle}>
-            {busy ? 'Saving…' : editing ? '💾 Save Edit' : '💾 Save Transaction'}
+            {busy ? 'Saving…' : editing ? '💾 Save Edit'
+              : wifeMode ? '💾 Catat klaim reimburse istri'
+              : '💾 Save Transaction'}
           </button>
         )}
       </div>)}

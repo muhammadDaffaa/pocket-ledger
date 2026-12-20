@@ -11,6 +11,7 @@ import { useToast } from './toast'
 import { idr, idrRaw, money, toggleMasked, useMasked } from './privacy'
 import SetupChecklist from './SetupChecklist'
 import RecentHistory from './RecentHistory'
+import ReimbursementPanel, { ReimbursementStrip, toSourceAccounts } from './Reimbursement'
 
 // Display amounts go through privacy.ts: masked globally when the
 // eye toggle is on; idrRaw only for toasts/confirm dialogs.
@@ -261,6 +262,7 @@ export default function App() {
     setTab('transactions')
   }
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
+  const [reimbOpen, setReimbOpen] = useState(false)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
   const draftToastShown = useRef<Set<string>>(new Set())
@@ -626,7 +628,15 @@ export default function App() {
         {!error && !data && <div className="tma-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
           <div className="tma-tabpane" key={tab}>
-            {tab === 'home' && (<>
+            {tab === 'home' && reimbOpen && (
+              <ReimbursementPanel initData={initData}
+                sources={toSourceAccounts(
+                  data.position.asset_accounts, liabilities)}
+                liquidTotal={data.position.available_balance}
+                onBack={() => setReimbOpen(false)}
+                onChanged={() => load(initData)} />
+            )}
+            {tab === 'home' && !reimbOpen && (<>
               <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
                 <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
@@ -652,6 +662,11 @@ export default function App() {
                   <p className="tma-hero-sub">💱 USD/IDR {data.position.fx_estimate.rate.toLocaleString('id-ID')} · {data.position.fx_estimate.rate_date} · {data.position.fx_estimate.source}{data.position.fx_estimate.stale ? ' · ⚠️ stale' : ''}</p>
                 </>)}
               </div>
+
+              <ReimbursementStrip
+                amount={data.reimbursement?.amount ?? 0}
+                claimCount={data.reimbursement?.claim_count ?? 0}
+                onOpen={() => setReimbOpen(true)} />
 
               {(() => {
                 const active = planningBudgets(data)
@@ -788,7 +803,19 @@ export default function App() {
               <Collapsible title="💳 Liabilities" open={openCards.liabilities}
                 onToggle={() => toggleCard('liabilities')}
                 badge={data.position.tracked_liabilities > 0 ? idr(data.position.tracked_liabilities) : 'clear 🎉'}>
+                {(data.reimbursement?.amount ?? 0) > 0 && (
+                  <button type="button"
+                    className="tma-grid-row tma-row-btn"
+                    onClick={() => setReimbOpen(true)}
+                    aria-label="Buka daftar klaim reimburse istri">
+                    <span className="tma-name">🧾 Reimburse istri
+                      <small className="tma-muted"> · {data.reimbursement?.claim_count ?? 0} klaim · tap untuk bayar</small></span>
+                    <strong className="tma-amt tma-neg">
+                      debt {idr(data.reimbursement?.amount ?? 0)}</strong>
+                  </button>
+                )}
                 {liabilities.length === 0
+                  && (data.reimbursement?.amount ?? 0) === 0
                   ? <p className="tma-muted tma-hint">No liabilities 🎉</p>
                   : liabilities.map((l) => (
                     <div className="tma-grid-row" key={l.account_id}>
@@ -1247,7 +1274,7 @@ export default function App() {
         {TABS.slice(0, 2).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''}
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => setTab(t.id)}>
+            onClick={() => { setReimbOpen(false); setTab(t.id) }}>
             <span className="tma-tab-icon">{t.icon}</span>
             <span>{t.label}</span>
           </button>
@@ -1261,8 +1288,7 @@ export default function App() {
         {TABS.slice(2).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''}
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => t.id === 'transactions'
-              ? showTransactions(true) : setTab(t.id)}>
+            onClick={() => { setReimbOpen(false); if (t.id === 'transactions') showTransactions(true); else setTab(t.id) }}>
             <span className="tma-tab-icon">{t.icon}</span>
             <span>{t.label}</span>
           </button>

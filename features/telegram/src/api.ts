@@ -94,6 +94,8 @@ export type MiniAppSummary = {
              debt_to_asset_ratio?: number | null
              net_worth_change?: number | null }[]
   recurring?: RecurringCalendar
+  reimbursement?: { label: string; amount: number;
+                    claim_count: number } | null
   recent: RecentTransaction[]
   recent_total?: number
 }
@@ -104,6 +106,11 @@ export type RecentTransaction = {
   allocation_category_id?: number | null
   allocation_amount?: number | null
   allocation_category?: string | null
+  // Wife-reimbursement linkage when the backend sends it; absent
+  // today, UI must skip badges gracefully (API gap, 20 Dec 2026).
+  funding?: string | null
+  reimbursement_claim_id?: number | null
+  items?: { category_id: number; category?: string; amount: number }[]
   movements: { account_id: number; account: string; balance_delta: number }[]
 }
 
@@ -339,4 +346,142 @@ export async function getRecurringCalendar(
   })
   if (!r.ok) throw await miniAppError(r, 'Calendar request failed')
   return r.json() as Promise<RecurringCalendar>
+}
+
+/** Wife reimbursement (Model A accrual, 20 Dec 2026). The wife is
+ *  never an account: no wife balance exists in any payload. Only
+ *  the household claim (payable) is tracked. */
+export type ReimbursementClaim = {
+  id: number; claimant: string; amount: number
+  purchase_date: string; category_id: number
+  category_name: string | null; description: string | null
+  status: string; status_label: string
+  settled_amount: number; outstanding_amount: number
+  waived_amount: number; cancelled_amount: number
+  cancel_reason?: string | null; waive_reason?: string | null
+  expense_transaction_id: number | null
+  created_by_actor: string | null; created_at: string | null
+  settlements?: ReimbursementSettlement[]
+  notifications?: { id: number; event: string; recipient_role: string
+                    status: string; message_id: number | null
+                    error: string | null
+                    settlement_id: number | null
+                    created_at: string | null }[]
+}
+export type ReimbursementSettlement = {
+  id: number; claim_id: number; amount_paid: number
+  repay_amount: number; gift_amount: number; excess_as: string
+  paid_date: string; source_account_id: number
+  source_account_name: string | null; method: string
+  note: string | null; repay_transaction_id: number | null
+  gift_transaction_id: number | null
+  gift_category_id?: number | null; gift_category_created: boolean
+  created_by_actor: string | null; created_at: string | null
+}
+export type GiftCeiling = {
+  category_id: number; category_name: string; ceiling_set: boolean
+  ceiling_amount: number | null; actual_after: number
+  remaining: number | null; budget_period_id: number
+} | null
+export type CreateClaimResult = ReimbursementClaim & {
+  duplicate_warning: { claim_ids: number[]; message: string } | null
+  budget_period_id?: number
+  notifications?: unknown[]
+}
+export type ClaimListResult = {
+  claims: ReimbursementClaim[]
+  outstanding_total: number; outstanding_count: number
+}
+export type SettlementResult = {
+  settlement: ReimbursementSettlement; claim: ReimbursementClaim
+  repay_amount: number; gift_amount: number
+  gift_category_created: boolean; gift_ceiling: GiftCeiling
+  source_account_id: number; source_balance_after: number
+  liquid_total_after: number; outstanding_after: number
+  notifications?: unknown[]
+}
+export type DeleteSettlementResult = {
+  deleted_settlement_id: number; claim: ReimbursementClaim
+  source_account_id: number | null
+  source_balance_after: number | null
+  liquid_total_after: number; outstanding_after: number
+  notifications?: unknown[]
+}
+
+async function reimbRequest<T>(initData: string, path: string,
+                               init?: RequestInit): Promise<T> {
+  const r = await fetch(path, {
+    ...init,
+    headers: { 'Content-Type': 'application/json',
+               'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) {
+    throw await miniAppError(r, 'Reimbursement failed',
+      'Check your entries — amounts must be numbers above 0.')
+  }
+  return r.json() as Promise<T>
+}
+
+export function createReimbursementClaim(initData: string, body: {
+  amount: number; purchase_date: string; category_id: number
+  description?: string | null; idempotency_key?: string
+}): Promise<CreateClaimResult> {
+  return reimbRequest(initData, '/api/miniapp/reimbursement/claims',
+    { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function listReimbursementClaims(
+  initData: string, opts?: { status?: string; outstandingOnly?: boolean },
+): Promise<ClaimListResult> {
+  const q = new URLSearchParams()
+  if (opts?.status) q.set('status', opts.status)
+  if (opts?.outstandingOnly) q.set('outstanding_only', 'true')
+  const qs = q.toString()
+  return reimbRequest(initData,
+    `/api/miniapp/reimbursement/claims${qs ? `?${qs}` : ''}`)
+}
+
+export function getReimbursementClaim(
+  initData: string, id: number,
+): Promise<ReimbursementClaim> {
+  return reimbRequest(initData, `/api/miniapp/reimbursement/claims/${id}`)
+}
+
+export function settleReimbursementClaim(initData: string, claimId: number,
+  body: {
+    amount_paid: number; source_account_id: number; paid_date: string
+    method: 'transfer' | 'cash'; note?: string | null
+    excess_as: 'gift'; idempotency_key?: string
+  }): Promise<SettlementResult> {
+  return reimbRequest(initData,
+    `/api/miniapp/reimbursement/claims/${claimId}/settlements`,
+    { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function updateReimbursementSettlement(
+  initData: string, settlementId: number,
+  body: { amount_paid?: number; source_account_id?: number
+          paid_date?: string; method?: 'transfer' | 'cash'
+          note?: string | null },
+): Promise<SettlementResult> {
+  return reimbRequest(initData,
+    `/api/miniapp/reimbursement/settlements/${settlementId}`,
+    { method: 'PATCH', body: JSON.stringify(body) })
+}
+
+export function deleteReimbursementSettlement(
+  initData: string, settlementId: number,
+): Promise<DeleteSettlementResult> {
+  return reimbRequest(initData,
+    `/api/miniapp/reimbursement/settlements/${settlementId}`,
+    { method: 'DELETE' })
+}
+
+export function closeReimbursementClaim(
+  initData: string, claimId: number,
+  kind: 'cancel' | 'waive', reason: string,
+): Promise<ReimbursementClaim & { closed_remainder_amount?: number }> {
+  return reimbRequest(initData,
+    `/api/miniapp/reimbursement/claims/${claimId}/${kind}`,
+    { method: 'POST', body: JSON.stringify({ reason }) })
 }

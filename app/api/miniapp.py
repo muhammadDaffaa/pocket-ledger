@@ -236,6 +236,7 @@ def miniapp_summary(
         "monthly": monthly.get("buckets", []),
         "recent": _history_items(history),
         "recent_total": recent_total,
+        "reimbursement": position.get("reimbursement_payable"),
     }
 
 
@@ -1230,3 +1231,205 @@ def miniapp_delete_recurring_obligation(
     except RecurringValidationError as exc:
         raise HTTPException(404, str(exc)) from exc
     return {"deleted": True}
+
+
+# --- Wife reimbursement (Model A accrual, 20 Dec 2026) ---------------
+# Wife is never an account; actor = Telegram user id from validated
+# initData. Backend derives repay/gift split server-side.
+
+from app.services import reimbursement as _reimb
+
+
+class MiniAppReimbursementClaim(BaseModel):
+    amount: int = Field(gt=0)
+    purchase_date: date
+    category_id: int
+    description: str | None = None
+    idempotency_key: str | None = Field(default=None, min_length=16,
+                                        max_length=128)
+
+
+class MiniAppReimbursementSettlement(BaseModel):
+    amount_paid: int = Field(gt=0)
+    source_account_id: int
+    paid_date: date
+    method: Literal["transfer", "cash"] = "transfer"
+    note: str | None = None
+    excess_as: Literal["gift"] = "gift"
+    idempotency_key: str | None = Field(default=None, min_length=16,
+                                        max_length=128)
+
+
+class MiniAppReimbursementSettlementPatch(BaseModel):
+    amount_paid: int | None = Field(default=None, gt=0)
+    source_account_id: int | None = None
+    paid_date: date | None = None
+    method: Literal["transfer", "cash"] | None = None
+    note: str | None = None
+
+
+class MiniAppReimbursementClose(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def _reimb_error(exc):
+    if isinstance(exc, _reimb.ReimbursementNotFoundError):
+        return HTTPException(404, str(exc))
+    if isinstance(exc, _reimb.ReimbursementConflictError):
+        return HTTPException(409, str(exc))
+    return HTTPException(422, str(exc))
+
+
+def _check_tx_date(value: date) -> None:
+    today = date.today()
+    if value > today:
+        raise HTTPException(422, "Date cannot be in the future")
+    _m = today.year * 12 + today.month - 1 - 2
+    _y, _mo = _m // 12, _m % 12 + 1
+    min_date = date(_y, _mo, min(today.day, monthrange(_y, _mo)[1]))
+    if value < min_date:
+        raise HTTPException(
+            422, f"Backdating is limited to 2 months — earliest "
+                 f"{min_date.isoformat()}")
+
+
+@router.post("/reimbursement/claims", status_code=201)
+def miniapp_create_reimbursement_claim(
+    payload: MiniAppReimbursementClaim,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    _check_tx_date(payload.purchase_date)
+    try:
+        return _reimb.create_claim(
+            amount=payload.amount, purchase_date=payload.purchase_date,
+            category_id=payload.category_id,
+            description=payload.description, actor=user.get("id"),
+            idempotency_key=payload.idempotency_key,
+            session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc
+
+
+@router.get("/reimbursement/claims")
+def miniapp_list_reimbursement_claims(
+    status: str | None = None,
+    outstanding_only: bool = False,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    return _reimb.list_claims(status=status,
+                              outstanding_only=outstanding_only,
+                              session_factory=session_factory)
+
+
+@router.get("/reimbursement/claims/{claim_id}")
+def miniapp_get_reimbursement_claim(
+    claim_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    try:
+        return _reimb.get_claim(claim_id, session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc
+
+
+@router.post("/reimbursement/claims/{claim_id}/settlements",
+             status_code=201)
+def miniapp_settle_reimbursement_claim(
+    claim_id: int,
+    payload: MiniAppReimbursementSettlement,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    _check_tx_date(payload.paid_date)
+    try:
+        return _reimb.settle_claim(
+            claim_id, amount_paid=payload.amount_paid,
+            source_account_id=payload.source_account_id,
+            paid_date=payload.paid_date, method=payload.method,
+            note=payload.note, excess_as=payload.excess_as,
+            actor=user.get("id"),
+            idempotency_key=payload.idempotency_key,
+            session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc
+
+
+@router.patch("/reimbursement/settlements/{settlement_id}")
+def miniapp_update_reimbursement_settlement(
+    settlement_id: int,
+    payload: MiniAppReimbursementSettlementPatch,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    if payload.paid_date is not None:
+        _check_tx_date(payload.paid_date)
+    try:
+        return _reimb.update_settlement(
+            settlement_id, amount_paid=payload.amount_paid,
+            source_account_id=payload.source_account_id,
+            paid_date=payload.paid_date, method=payload.method,
+            note=payload.note, actor=user.get("id"),
+            session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc
+
+
+@router.delete("/reimbursement/settlements/{settlement_id}")
+def miniapp_delete_reimbursement_settlement(
+    settlement_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        return _reimb.delete_settlement(
+            settlement_id, actor=user.get("id"),
+            session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc
+
+
+@router.post("/reimbursement/claims/{claim_id}/cancel")
+def miniapp_cancel_reimbursement_claim(
+    claim_id: int,
+    payload: MiniAppReimbursementClose,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        return _reimb.cancel_claim(
+            claim_id, reason=payload.reason, actor=user.get("id"),
+            session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc
+
+
+@router.post("/reimbursement/claims/{claim_id}/waive")
+def miniapp_waive_reimbursement_claim(
+    claim_id: int,
+    payload: MiniAppReimbursementClose,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        return _reimb.waive_claim(
+            claim_id, reason=payload.reason, actor=user.get("id"),
+            session_factory=session_factory)
+    except _reimb.ReimbursementValidationError as exc:
+        raise _reimb_error(exc) from exc

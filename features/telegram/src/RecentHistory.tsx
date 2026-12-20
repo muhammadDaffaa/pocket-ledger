@@ -3,6 +3,7 @@ import {
   getTransactionHistory, type RecentTransaction,
 } from './api'
 import { idr } from './privacy'
+import { fundingLabel, isReimbursementFunding } from './reimbursement'
 
 export const RECENT_PAGE_SIZE = 5
 
@@ -13,9 +14,17 @@ const fmtDate = (iso: string) => {
         day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-const txAmount = (tx: RecentTransaction) => tx.tx_type === 'TRANSFER'
-  ? Math.max(0, ...tx.movements.map((m) => Math.abs(m.balance_delta)))
-  : tx.movements.reduce((a, m) => a + m.balance_delta, 0)
+const txAmount = (tx: RecentTransaction) => {
+  if (tx.tx_type === 'TRANSFER') {
+    return Math.max(0, ...tx.movements.map((m) => Math.abs(m.balance_delta)))
+  }
+  const moved = tx.movements.reduce((a, m) => a + m.balance_delta, 0)
+  if (moved !== 0) return moved
+  // Wife-fronted claim expense: no account movement at purchase;
+  // the item amount is the expense (shown negative).
+  const itemTotal = (tx.items ?? []).reduce((a, i) => a + i.amount, 0)
+  return tx.tx_type === 'EXPENSE' && itemTotal > 0 ? -itemTotal : moved
+}
 
 /** Recent history (Alex 19 Dec 2026): hide/open collapsible so the
  *  Add form is not pushed into a long scroll, max 5 historical rows
@@ -134,9 +143,25 @@ export default function RecentHistory({ initData, initialItems,
             </p>)}
           {items.map((tx) => {
             const amt = txAmount(tx)
-            const label = tx.description || tx.tx_type
+            const badge = fundingLabel(tx.funding)
+            const label = badge && tx.funding !== 'wife_reimburse'
+              ? badge : (tx.description || tx.tx_type)
+            const locked = isReimbursementFunding(tx.funding)
             return (
               <div className="tma-grid-row" key={tx.id}>
+                {locked ? (
+                  <span className="tma-name">
+                    {tx.funding === 'wife_reimburse_gift' ? '🎁'
+                      : tx.funding === 'wife_reimburse_repay' ? '↩️'
+                      : '🔴'}{' '}
+                    {label}
+                    {badge && tx.funding === 'wife_reimburse' && (
+                      <span className="tma-reimb-badge">{badge}</span>)}
+                    <small className="tma-muted">
+                      {' '}· {fmtDate(tx.tx_date)}
+                      {' '}· kelola dari Reimburse istri</small>
+                  </span>
+                ) : (
                 <button type="button" className="tma-name tma-tx-open"
                   aria-label={`Edit transaction ${label}`}
                   onClick={() => onEdit(tx, amt)}>
@@ -146,12 +171,15 @@ export default function RecentHistory({ initData, initialItems,
                   <small className="tma-muted">
                     {' '}· {fmtDate(tx.tx_date)} · tap to edit</small>
                 </button>
+                )}
                 <span className="tma-actions">
                   <strong className={`tma-amt ${amt < 0 ? 'tma-neg' : 'tma-pos'}`}>
                     {idr(amt)}</strong>
+                  {!locked && (
                   <button type="button" className="tma-del"
                     aria-label={`Delete transaction ${label}`}
                     onClick={() => remove(tx, amt)}>🗑️</button>
+                  )}
                 </span>
               </div>
             )
