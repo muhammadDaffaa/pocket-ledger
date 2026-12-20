@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, type FormData, type MiniAppSummary } from './api'
+import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
 import { useToast } from './toast'
 import { idr, idrRaw } from './privacy'
 
@@ -17,16 +17,19 @@ async function post(initData: string, path: string, body: unknown) {
 }
 
 // Display balances masked via privacy.ts; toasts stay raw.
-export default function Settings({ initData, accounts, liabilities, onDone }: {
+type AccountRow = MiniAppSummary['position']['asset_accounts'][number]
+
+export default function Settings({ initData, accounts, liabilities, goals, onDone }: {
   initData: string
   accounts: MiniAppSummary['position']['asset_accounts']
   liabilities: MiniAppSummary['position']['liability_accounts']
+  goals?: MiniAppSummary['goals']
   onDone: () => void
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    const fallback = { accounts: false, categories: false, addCat: false, addAcc: false, addGoal: false }
+    const fallback = { accounts: false, categories: false, addCat: false, addAcc: false, addGoal: false, goals: false }
     try {
       const raw = sessionStorage.getItem('pl-ui-settings')
       return raw ? { ...fallback, ...JSON.parse(raw) } : fallback
@@ -155,6 +158,47 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   )
   const activeAccounts = accounts.filter((a) => a.active !== false)
 
+  const [editingAcc, setEditingAcc] = useState<{
+    id: number; kind: string; name: string; subtype: string;
+    reserved: boolean; active: boolean } | null>(null)
+  function openAccEditor(a: AccountRow, kind: string) {
+    setEditingAcc({ id: a.account_id, kind, name: a.name,
+      subtype: a.subtype ?? (kind === 'LIABILITY' ? 'LOAN' : 'CASH'),
+      reserved: !!a.reserved, active: a.active !== false })
+  }
+  async function saveAccEdit() {
+    if (!editingAcc || busy) return
+    if (!editingAcc.name.trim()) {
+      toast.error('Failed: account name is empty. Nothing was saved.'); return
+    }
+    const acc = editingAcc
+    setBusy('editacc')
+    try {
+      const r = await updateAccount(initData, acc.id, {
+        name: acc.name.trim(), subtype: acc.subtype,
+        ...(acc.kind === 'ASSET' ? { is_reserved: acc.reserved } : {}),
+        active: acc.active,
+      })
+      toast.success(`Account ${r.name} updated (${r.subtype.replaceAll('_', ' ')}${r.is_reserved ? ', reserved 🔒' : ''}${r.active ? '' : ', inactive'}). Balance and history unchanged.`)
+      setEditingAcc(null); onDone()
+    } catch (e) {
+      toast.error(`Failed to edit account ${acc.name}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
+    } finally { setBusy('') }
+  }
+  async function removeGoal(id: number, name: string) {
+    if (busy) return
+    if (!confirm(`Delete savings goal "${name}"?\n\nIf it has no history: permanently deleted. If it has allocations/history: deactivated, account balance stays safe.`)) return
+    setBusy(`delgoal-${id}`)
+    try {
+      const r = await deleteSavingsGoal(initData, id)
+      toast.success(r.deleted
+        ? `Savings goal ${name} deleted. Linked account unreserved.`
+        : `Savings goal ${name} deactivated (it has history). Linked account unreserved, balance unchanged.`)
+      onDone()
+    } catch (e) {
+      toast.error(`Failed to delete savings goal ${name}: ${e instanceof Error ? e.message : 'unknown error'}`)
+    } finally { setBusy('') }
+  }
   async function removeAccount(id: number, name: string) {
     if (busy) return
     if (!confirm(`Delete account "${name}"?\n\nIf it has no history: permanently deleted. If it has transactions/goals: deactivated (hidden), history stays safe.`)) return
@@ -271,11 +315,13 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       <div className="tma-card">
         {head('accounts', '🏦 My Accounts', `${activeAccounts.length} asset · ${liabilities.length} liability`)}
                 {open.accounts && (<div className="tma-collapse-body">
-          {activeAccounts.map((a) => (
+          {accounts.map((a) => (
             <div className="tma-recent-row" key={a.account_id}>
               <span className="tma-name">🏦 {a.name}
-                <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}</small></span>
+                <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}{a.active === false ? ' · inactive' : ''}</small></span>
               <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{idr(a.balance_as_of)}</strong>
+              <button type="button" className="tma-del" aria-label={`Edit account ${a.name}`}
+                onClick={() => openAccEditor(a, 'ASSET')}>✏️</button>
               <button type="button" className="tma-del" aria-label={`Delete account ${a.name}`}
                 onClick={() => removeAccount(a.account_id, a.name)}>🗑️</button>
             </div>
@@ -286,6 +332,8 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
                 <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small></span>
               <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
                 {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
+              <button type="button" className="tma-del" aria-label={`Edit account ${l.name}`}
+                onClick={() => openAccEditor(l, 'LIABILITY')}>✏️</button>
               <button type="button" className="tma-del" aria-label={`Delete account ${l.name}`}
                 onClick={() => removeAccount(l.account_id, l.name)}>🗑️</button>
             </div>
@@ -305,6 +353,23 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
           </div>))}
           {wifeGift && !roots.some((c) => c.id === wifeGift.parent_category_id) && giftRow}
           {visibleCats.length === 0 && <p className="tma-muted tma-hint">No categories yet.</p>}
+        </div>)}
+      </div>
+
+      <div className="tma-card">
+        {head('goals', '🎯 My Savings Goals', `${(goals ?? []).length} goal`)}
+        {open.goals && (<div className="tma-collapse-body">
+          {(goals ?? []).map((g) => (
+            <div className="tma-recent-row" key={g.id}>
+              <span className="tma-name">🎯 {g.name}
+                <small className="tma-muted"> · {idr(g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
+              <button type="button" className="tma-del"
+                aria-label={`Delete savings goal ${g.name}`}
+                onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
+            </div>
+          ))}
+          {(goals ?? []).length === 0 &&
+            <p className="tma-muted tma-hint">No savings goals yet.</p>}
         </div>)}
       </div>
 
@@ -371,6 +436,59 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       <button className="tma-submit" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : '🎯 Add Savings Goal'}</button>
       </>)}
       </div>
+
+      {editingAcc && (
+        <div className="tma-sheet-backdrop" onClick={() => !busy && setEditingAcc(null)}>
+          <div className="tma-sheet" role="dialog" aria-modal="true"
+            aria-label={`Edit account ${editingAcc.name}`}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="tma-sheet-head">
+              <strong>✏️ Edit account</strong>
+              <button type="button" className="tma-del" aria-label="Close"
+                onClick={() => setEditingAcc(null)}>✕</button>
+            </div>
+            <label>Account name
+              <input value={editingAcc.name}
+                onChange={(e) => setEditingAcc({ ...editingAcc, name: e.target.value })} /></label>
+            <label>Subtype
+              <select value={editingAcc.subtype}
+                onChange={(e) => setEditingAcc({ ...editingAcc, subtype: e.target.value })}>
+                {editingAcc.kind === 'LIABILITY' ? (<>
+                  <option value="CREDIT_CARD">Credit Card</option>
+                  <option value="PERSONAL_DEBT">Personal Debt</option>
+                  <option value="PAYLATER">Paylater</option>
+                  <option value="LOAN">Loan</option>
+                </>) : (<>
+                  <option>CASH</option><option>CHECKING</option>
+                  <option>SAVINGS</option><option>EWALLET</option>
+                  <option value="SAVINGS_FUND">Savings Fund</option>
+                </>)}
+                {!['CASH','CHECKING','SAVINGS','EWALLET','SAVINGS_FUND',
+                   'CREDIT_CARD','PERSONAL_DEBT','PAYLATER','LOAN']
+                   .includes(editingAcc.subtype) &&
+                  <option value={editingAcc.subtype}>{editingAcc.subtype}</option>}
+              </select></label>
+            {editingAcc.kind === 'ASSET' && (
+              <label className="tma-check-row">
+                <input type="checkbox" checked={editingAcc.reserved}
+                  onChange={(e) => setEditingAcc({ ...editingAcc, reserved: e.target.checked })} />
+                <span className="tma-name">🔒 Reserved (excluded from available)</span>
+              </label>)}
+            <label className="tma-check-row">
+              <input type="checkbox" checked={editingAcc.active}
+                onChange={(e) => setEditingAcc({ ...editingAcc, active: e.target.checked })} />
+              <span className="tma-name">Active</span>
+            </label>
+            <p className="tma-muted tma-hint">Balance and history stay unchanged.</p>
+            <button type="button" className="tma-submit"
+              disabled={busy === 'editacc'} onClick={saveAccEdit}>
+              {busy === 'editacc' ? 'Saving…' : 'Save account'}</button>
+            <button type="button" className="tma-sheet-cancel"
+              disabled={busy === 'editacc'}
+              onClick={() => setEditingAcc(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="tma-sheet-backdrop" onClick={() => !busy && setEditing(null)}>
