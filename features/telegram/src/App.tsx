@@ -581,7 +581,7 @@ export default function App() {
                 onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
             </div>
             {g.target_amount ? (
-              <div className="tma-bar tma-bar-goal"><div style={{ width: `${pct}%` }} /></div>
+              <div className="tma-bar tma-bar-goal"><div style={{ transform: `scaleX(${(pct)/100})` }} /></div>
             ) : null}
           </div>
         )
@@ -616,7 +616,7 @@ export default function App() {
                   : <span className="tma-muted"> · no budget</span>}</strong>
             </div>
             {r.planned > 0 && (
-              <div className="tma-bar tma-bar-goal"><div style={{ width: `${pct}%` }} /></div>
+              <div className="tma-bar tma-bar-goal"><div style={{ transform: `scaleX(${(pct)/100})` }} /></div>
             )}
           </div>
         )
@@ -977,7 +977,7 @@ export default function App() {
                       <div className="tma-bar" role="progressbar" aria-valuenow={Math.round(usedPct)}
                         aria-valuemin={0} aria-valuemax={100}
                         aria-label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`}>
-                        <div className={actualTotal > basis ? 'over' : ''} style={{ width: `${usedPct}%` }} />
+                        <div className={actualTotal > basis ? 'over' : ''} style={{ transform: `scaleX(${(usedPct)/100})` }} />
                       </div>
                     )}
                     <p className="tma-muted tma-hint">
@@ -1049,7 +1049,7 @@ export default function App() {
                         </div>
                         {b.ceiling > 0 ? (<>
                           <div className="tma-bar tma-bar-mini">
-                            <div className={over ? 'over' : ''} style={{ width: `${pct}%` }} />
+                            <div className={over ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} />
                           </div>
                           <p className="tma-muted tma-hint tma-budget-left">
                             {over
@@ -1204,7 +1204,7 @@ export default function App() {
                     return (
                       <div>
                         <div className="tma-stack" title={`Allocated ${idr(allocated)} of ${idr(limit)}`}>
-                          <div className={allocated > limit ? 'over' : ''} style={{ width: `${pct}%` }} />
+                          <div className={allocated > limit ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} />
                         </div>
                         <p className="tma-muted tma-hint">Allocated {pct.toFixed(0)}% · unallocated {idr(Math.max(0, limit - allocated))}</p>
                       </div>

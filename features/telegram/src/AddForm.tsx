@@ -543,7 +543,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                     {b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
                 </div>
                 {b.ceiling > 0 && (
-                  <div className="tma-bar"><div className={over ? 'over' : ''} style={{ width: `${pct}%` }} /></div>
+                  <div className="tma-bar"><div className={over ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} /></div>
                 )}
                 {over && <p className="tma-warn">⚠️ Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
               </div>

@@ -64,7 +64,7 @@ export default function SetupChecklist({ data, onOpenBudget,
       <div className="tma-bar tma-setup-bar" role="progressbar"
         aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
         aria-label={`Setup ${pct} percent complete, ${setup.left} items left`}>
-        <div style={{ width: `${pct}%` }} />
+        <div style={{ transform: `scaleX(${(pct)/100})` }} />
       </div>
       {setup.groups.map((g) => (
         <button type="button" key={g.id} className="tma-setup-row"
