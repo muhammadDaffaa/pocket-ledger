@@ -27,6 +27,7 @@ from features.telegram.authorization import (
 )
 from features.telegram.write_api import (
     api_base_url,
+    full_feature_enabled,
     mode_label,
     reimbursement_writes_enabled,
     writes_enabled,
@@ -60,8 +61,9 @@ def load_bot_token(env_file: str | Path | None = None) -> str:
 
 
 def _claim_available(user_id=None, ordered_user_ids=None) -> bool:
-    return reimbursement_writes_enabled() and is_wife_user(
-        user_id, ordered_user_ids)
+    return reimbursement_writes_enabled() and (
+        full_feature_enabled()
+        or is_wife_user(user_id, ordered_user_ids))
 
 
 def _start_text(user_id=None, ordered_user_ids=None) -> str:
@@ -69,19 +71,29 @@ def _start_text(user_id=None, ordered_user_ids=None) -> str:
         "🧺 Claim Reimburse Istri — nominal, untuk apa, kategori\n"
         if _claim_available(user_id, ordered_user_ids) else ""
     )
+    full = full_feature_enabled()
+    features = (
+        "➕ Add Transaction · ⚙️ Settings/categories\n"
+        if full else "")
+    note = (
+        "🧪 DEV/TEST full feature untuk testing.\n"
+        if full else
+        "⌨️ Keyboard Production read-only; input lain lewat Mini App.\n")
     return (
     "💰 Welcome to Pocket Ledger!\n\n"
     "Your personal finance companion,\n"
     "right inside Telegram.\n\n"
     "✨ What would you like to do?\n\n"
+    f"{features}"
     "💰 Check your balance\n"
     "📊 View monthly summary\n"
     "🧾 Explore recent activity\n"
     "🏦 Browse your accounts\n"
     "📊 Budget · 🏷️ Categories\n"
+    "🧾 Show Reimburse\n"
     f"{claim}\n"
     f"{mode_label()}\n\n"
-    "⌨️ Keyboard ini read-only; input transaksi/kategori lewat Mini App.\n"
+    f"{note}"
     "🔄 Refresh re-issues the buttons anytime."
     )
 
@@ -90,6 +102,15 @@ def _help_text(user_id=None, ordered_user_ids=None) -> str:
         "🧺 Claim Reimburse Istri - tap, isi nominal + untuk apa + kategori\n"
         if _claim_available(user_id, ordered_user_ids) else ""
     )
+    full = full_feature_enabled()
+    features = (
+        "➕ Add Transaction - expense/income/transfer\n"
+        "⚙️ Settings - add expense/income/allocation category\n"
+        if full else "")
+    note = (
+        "DEV/TEST full feature untuk testing.\n"
+        if full else
+        "Keyboard Production read-only; input lain lewat Mini App.\n")
     return (
     "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
     "⌨️ Commands\n"
@@ -97,15 +118,17 @@ def _help_text(user_id=None, ordered_user_ids=None) -> str:
     "/help - ❓ Show this help\n"
     "/internal - 🛠️ Internal bot status (owner only)\n\n"
     "👇 Buttons\n"
+    f"{features}"
     "💰 Check Balance - available balance & net worth\n"
     "📊 Monthly Summary - income, expense, surplus\n"
     "🧾 Recent Activity - latest transactions\n"
     "🏦 Accounts - balances per account\n"
     "📊 Budget - ceilings & actuals\n"
     "🏷️ Categories - category list\n"
+    "🧾 Show Reimburse - klaim dan sisa belum dibayar\n"
     f"{claim}"
     "🔄 Refresh - re-issue the reply keyboard\n\n"
-    "Keyboard bot read-only; input transaksi/kategori lewat Mini App.\n\n"
+    f"{note}\n"
     f"{mode_label()}"
     )
 

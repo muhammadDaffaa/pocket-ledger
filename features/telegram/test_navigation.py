@@ -66,10 +66,11 @@ def test_main_labels_and_refresh_on_reply_keyboard(monkeypatch) -> None:
     import features.telegram.menu as telegram_menu
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: False)
+    monkeypatch.setattr(telegram_menu, "full_feature_enabled", lambda: False)
     labels = _labels(main_reply_keyboard())
-    expected = [
-        menu_label(label) for label in MAIN_LABELS if label != CLAIM_LABEL
-    ]
+    expected = [menu_label(label) for label in (
+        "Check Balance", "Monthly Summary", "Recent Activity",
+        "Accounts", "Budget", "Categories", "Show Reimburse")]
     assert labels == expected + ["🔄 Refresh"]
     assert all(any(not ch.isalnum() for ch in text[:2]) for text in expected)
 
@@ -81,7 +82,8 @@ def test_settings_keyboard_is_flattened_readonly_alias(monkeypatch) -> None:
     assert _labels(settings_reply_keyboard(456, [456, 123])) == [
         "💰 Check Balance", "📊 Monthly Summary",
         "🧾 Recent Activity", "🏦 Accounts",
-        "📊 Budget", "🏷️ Categories", "🔄 Refresh",
+        "📊 Budget", "🏷️ Categories", "🧾 Show Reimburse",
+        "🔄 Refresh",
     ]
 
 

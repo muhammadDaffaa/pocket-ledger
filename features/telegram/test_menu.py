@@ -58,7 +58,7 @@ def test_main_reply_keyboard_layout_incl_refresh_and_accounts(monkeypatch) -> No
         ["💰 Check Balance", "📊 Monthly Summary"],
         ["🧾 Recent Activity", "🏦 Accounts"],
         ["📊 Budget", "🏷️ Categories"],
-        ["🔄 Refresh"],
+        ["🧾 Show Reimburse", "🔄 Refresh"],
     ]
     wife_labels = _labels(main_reply_keyboard(123, [456, 123]))
     assert "🧺 Claim Reimburse Istri" in wife_labels
@@ -382,3 +382,81 @@ def test_claim_button_hidden_and_disabled_without_flag(monkeypatch) -> None:
     assert "belum diaktifkan" in body
     assert _labels(markup) == _labels(
         main_reply_keyboard(123, [456, 123]))
+
+
+def test_production_wife_claim_and_show_layout(monkeypatch) -> None:
+    monkeypatch.setattr(telegram_menu, "full_feature_enabled", lambda: False)
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    assert _rows(main_reply_keyboard(123, [456, 123])) == [
+        ["💰 Check Balance", "📊 Monthly Summary"],
+        ["🧾 Recent Activity", "🏦 Accounts"],
+        ["📊 Budget", "🏷️ Categories"],
+        ["🧺 Claim Reimburse Istri", "🧾 Show Reimburse"],
+        ["🔄 Refresh"],
+    ]
+
+
+def test_dev_test_full_feature_layout_and_settings(monkeypatch) -> None:
+    monkeypatch.setattr(telegram_menu, "full_feature_enabled", lambda: True)
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    for user_id in (456, 123):
+        assert _rows(main_reply_keyboard(user_id, [456, 123])) == [
+            ["➕ Add Transaction", "💰 Check Balance"],
+            ["📊 Monthly Summary", "🧾 Recent Activity"],
+            ["🏦 Accounts", "📊 Budget"],
+            ["🏷️ Categories", "⚙️ Settings"],
+            ["🧺 Claim Reimburse Istri", "🧾 Show Reimburse"],
+            ["🔄 Refresh"],
+        ]
+    assert _labels(settings_reply_keyboard(456, [456, 123])) == [
+        "🏷️ Categories", "📊 Budget", "➕ Expense Category",
+        "➕ Income Category", "➕ Allocation Category",
+        "🏠 Main Menu", "🔄 Refresh",
+    ]
+
+
+def test_show_reimburse_reads_claims(monkeypatch) -> None:
+    async def fake_claims(outstanding_only=True):
+        assert outstanding_only is False
+        return {
+            "outstanding_total": 100000, "outstanding_count": 1,
+            "claims": [{
+                "id": 3, "amount": 300000, "outstanding_amount": 100000,
+                "status_label": "Dibayar sebagian",
+                "description": "belanja dapur", "category_name": "Groceries",
+                "purchase_date": "2026-12-19",
+            }],
+        }
+    monkeypatch.setattr(telegram_menu, "full_feature_enabled", lambda: False)
+    monkeypatch.setattr(
+        telegram_menu, "get_reimbursement_claims", fake_claims)
+    body, markup = _last(_send(_context(), "🧾 Show Reimburse", user_id=456))
+    assert "Belum dibayar: Rp100.000 (1 klaim)" in body
+    assert "#3 · Dibayar sebagian · Rp300.000" in body
+    assert "Sisa: Rp100.000" in body
+    assert "🧾 Show Reimburse" in _labels(markup)
+
+
+def test_dev_test_add_transaction_category_and_alex_claim(monkeypatch) -> None:
+    monkeypatch.setattr(telegram_menu, "full_feature_enabled", lambda: True)
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    created = AsyncMock(return_value={"id": 99, "name": "Dummy Cat"})
+    monkeypatch.setattr(telegram_menu, "create_category", created)
+    context = _context()
+    body, markup = _last(_send(context, "➕ Add Transaction", user_id=456))
+    assert "Choose a type" in body
+    assert context.bot_data["wizard_sessions"][456].state == "type"
+    context.bot_data["wizard_sessions"].clear()
+    body, markup = _last(_send(context, "⚙️ Settings", user_id=456))
+    assert "➕ Expense Category" in _labels(markup)
+    body, markup = _last(_send(context, "➕ Expense Category", user_id=456))
+    assert "Ketik nama kategori" in body
+    body, markup = _last(_send(context, "Dummy Cat", user_id=456))
+    assert "Kategori dibuat" in body
+    created.assert_awaited_once_with(name="Dummy Cat", tx_type="EXPENSE")
+    body, markup = _last(_send(
+        context, "🧺 Claim Reimburse Istri", user_id=456))
+    assert "Berapa nominalnya" in body
