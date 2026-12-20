@@ -46,6 +46,17 @@ PROCESS_STARTED = time.time()
 def load_bot_token(env_file: str | Path | None = None) -> str:
     env_file = env_file or os.getenv("POCKET_LEDGER_BOT_ENV_FILE", ".env.telegram.local")
     path = Path(env_file)
+    # Environment isolation: a bot must never load the other
+    # environment's token file (TEST claim -> Production bot leak).
+    bot_env = os.getenv("POCKET_LEDGER_BOT_ENVIRONMENT", "").strip().lower()
+    if bot_env in {"prod", "production"} and \
+            path.name != ".env.telegram.prod.local":
+        raise RuntimeError(
+            "Production bot must use .env.telegram.prod.local")
+    if bot_env in {"dev", "development", "test", "testing"} and \
+            path.name == ".env.telegram.prod.local":
+        raise RuntimeError(
+            "TEST bot must not use the Production bot env file")
     if not path.is_file():
         raise RuntimeError("Telegram bot environment file is missing")
 

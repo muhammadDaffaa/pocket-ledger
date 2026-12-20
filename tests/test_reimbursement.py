@@ -588,3 +588,54 @@ def test_gift_parent_new_name_creates_reuses_and_preserves_gift(
     with pytest.raises(reimb.ReimbursementValidationError):
         reimb.set_wife_gift_parent(
             actor=ACTOR, session_factory=session_factory)
+
+
+def test_notification_routing_is_environment_locked(
+        session_factory, ledger, monkeypatch, tmp_path):
+    """TEST claim must never dispatch via Production bot file/token."""
+    prod_file = tmp_path / ".env.telegram.prod.local"
+    prod_file.write_text(
+        "TELEGRAM_BOT_TOKEN=111:PROD\n"
+        "TELEGRAM_ALLOWED_USER_IDS=1001,1002\n")
+    test_file = tmp_path / ".env.telegram.local"
+    test_file.write_text(
+        "TELEGRAM_BOT_TOKEN=222:TEST\n"
+        "TELEGRAM_ALLOWED_USER_IDS=1001,1002\n")
+    # TEST env + prod env-file configured: fail closed, no sender.
+    monkeypatch.setenv("POCKET_LEDGER_ENV", "test")
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENV_FILE", str(prod_file))
+    assert reimb._bot_env_path("test") is None
+    assert reimb._environment_sender("test") is None
+    claim = make_claim(session_factory, ledger, amount=100)
+    assert all(n["status"] == "intent_recorded"
+               for n in claim["notifications"])
+    # TEST env + TEST file: sender uses TEST token + [TEST] prefix.
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENV_FILE", str(test_file))
+    captured = {}
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"{\"result\": {\"message_id\": 9}}"
+    def fake_urlopen(req, timeout=0):
+        captured["url"] = req.full_url
+        captured["body"] = req.data.decode()
+        return Resp()
+    monkeypatch.setattr(reimb.urllib.request, "urlopen", fake_urlopen)
+    sender = reimb._environment_sender("test")
+    assert sender("1001", "Reimburse istri baru Rp100") == 9
+    assert "222:TEST" in captured["url"]
+    assert "111:PROD" not in captured["url"]
+    assert "[TEST] Reimburse" in captured["body"]
+    # Production env + TEST file: fail closed the other way too.
+    monkeypatch.setenv("POCKET_LEDGER_ENV", "production")
+    assert reimb._bot_env_path("production") is None
+    assert reimb._environment_sender("production") is None
+    # Unknown environment: nothing dispatched even with a sender.
+    monkeypatch.delenv("POCKET_LEDGER_ENV", raising=False)
+    sent = []
+    result = reimb.dispatch_notifications(
+        [n["id"] for n in claim["notifications"]],
+        sender=lambda rid, text: sent.append(rid) or 1,
+        session_factory=session_factory)
+    assert sent == []
+    assert all(r["status"] == "intent_recorded" for r in result)

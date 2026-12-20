@@ -7,10 +7,10 @@ services:
     environment:
       POCKET_LEDGER_MINIAPP_WRITES_ENABLED: "1"
       POCKET_LEDGER_ENV: "production"
+      POCKET_LEDGER_BOT_ENV_FILE: ".env.telegram.prod.local"
       DATABASE_URL: sqlite:////data/pocket_ledger.db
     volumes:
       - ./production-data:/data
-      - ./.env.telegram.local:/app/.env.telegram.local:ro
       - ./.env.telegram.prod.local:/app/.env.telegram.prod.local:ro
     ports:
       - "127.0.0.1:8002:8000"

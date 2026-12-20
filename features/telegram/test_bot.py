@@ -176,3 +176,19 @@ def test_internal_owner_only(monkeypatch) -> None:
         assert other_msg.reply_text.await_args.args[0] == "Access denied."
 
     asyncio.run(exercise())
+
+
+def test_bot_token_env_file_must_match_environment(
+        tmp_path: Path, monkeypatch) -> None:
+    prod_file = tmp_path / ".env.telegram.prod.local"
+    prod_file.write_text("TELEGRAM_BOT_TOKEN=111:PROD\n")
+    test_file = tmp_path / ".env.telegram.local"
+    test_file.write_text("TELEGRAM_BOT_TOKEN=222:TEST\n")
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "test")
+    with pytest.raises(RuntimeError, match="must not use"):
+        load_bot_token(prod_file)
+    assert load_bot_token(test_file) == "222:TEST"
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "production")
+    with pytest.raises(RuntimeError, match="must use"):
+        load_bot_token(test_file)
+    assert load_bot_token(prod_file) == "111:PROD"
