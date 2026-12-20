@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
@@ -16,6 +17,7 @@ from features.telegram.read_api import (
     get_financial_position,
     get_history,
     get_monthly_summary,
+    get_reimbursement_claims,
 )
 from features.telegram.wizard import (
     BACK_LABEL,
@@ -31,11 +33,17 @@ from features.telegram.wizard import (
     wizard_cancel_keyboard,
     wizard_category_keyboard,
     wizard_description_keyboard,
+    wizard_purpose_keyboard,
     wizard_destination_account_keyboard,
     wizard_review_keyboard,
     wizard_type_keyboard,
 )
-from features.telegram.write_api import TestWriteIdempotency, mode_label, writes_enabled
+from features.telegram.write_api import (
+    TestWriteIdempotency,
+    mode_label,
+    reimbursement_writes_enabled,
+    writes_enabled,
+)
 
 
 LOG = logging.getLogger("pocket-ledger.telegram")
@@ -327,8 +335,10 @@ def _budget_body(payload) -> str:
 # expires, so there is no inline menu to go stale. Inline keyboards
 # are not generated anymore; legacy inline callbacks from old
 # messages are retired safely in callback() below.
+CLAIM_LABEL = "Claim Reimburse Istri"
 MENU_ITEMS = (
     ("Add Transaction", "➕"),
+    (CLAIM_LABEL, "🧺"),
     ("Check Balance", "💰"),
     ("Monthly Summary", "📊"),
     ("Recent Activity", "🧾"),
@@ -401,7 +411,10 @@ def _reply_keyboard(rows: list[list[str]]) -> ReplyKeyboardMarkup:
 
 
 def main_reply_keyboard() -> ReplyKeyboardMarkup:
-    labels = [menu_label(label) for label in MAIN_LABELS]
+    labels = [
+        menu_label(label) for label in MAIN_LABELS
+        if label != CLAIM_LABEL or reimbursement_writes_enabled()
+    ]
     rows = [labels[i:i + 2] for i in range(0, len(labels), 2)]
     rows.append([REFRESH_LABEL])
     return _reply_keyboard(rows)
@@ -582,6 +595,306 @@ async def _submit_wizard(message, context, sessions: dict, user_id,
         f"Amount: {format_idr(wizard.amount)}\n"
         f"{'ID' if 'id' in result else 'IDs'}: "
         f"{result.get('id') or result.get('transaction_ids')}",
+        reply_markup=main_reply_keyboard(),
+    )
+
+
+# ------------------------------------------------- wife claim quick flow
+
+def _jakarta_today() -> date:
+    return datetime.now(ZoneInfo("Asia/Jakarta")).date()
+
+
+async def _prompt_claim_amount(message, wizard: TransactionWizard) -> None:
+    wizard.state = "claim_amount"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    await message.reply_text(
+        "🧺 Claim Reimburse Istri\n"
+        f"{DIVIDER}\n"
+        "Berapa nominalnya? Contoh: 300000, 300.000, atau 300rb.",
+        reply_markup=wizard_cancel_keyboard(),
+    )
+
+
+async def _prompt_claim_purpose(message, wizard: TransactionWizard) -> None:
+    wizard.state = "claim_purpose"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    await message.reply_text(
+        f"Nominal: {format_idr(wizard.amount)}\n"
+        "Untuk apa? Tulis singkat, contoh: belanja dapur.",
+        reply_markup=wizard_purpose_keyboard(),
+    )
+
+
+def _claim_category_rows(categories: list[dict]) -> list[tuple[str, dict]]:
+    by_id = {row.get("id"): row for row in categories}
+    labelled = []
+    for row in categories:
+        parent = by_id.get(row.get("parent_category_id"))
+        label = (
+            f"{parent['name']} › {row['name']}" if parent else str(row["name"])
+        )
+        labelled.append((label, row))
+    return sorted(labelled, key=lambda item: item[0].casefold())
+
+
+async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
+    try:
+        categories = await get_categories("EXPENSE")
+    except Exception:
+        await message.reply_text(
+            "Pocket Ledger API belum bisa dihubungi. Coba lagi ya.",
+            reply_markup=wizard_purpose_keyboard(),
+        )
+        return False
+    if not categories:
+        await message.reply_text(
+            "Kategori expense belum tersedia.",
+            reply_markup=main_reply_keyboard(),
+        )
+        return False
+    wizard.state = "claim_category"
+    # Reuse the choice keyboard machinery, with parent-aware labels.
+    from features.telegram.wizard import _choice_keyboard
+    built = _choice_keyboard(
+        _claim_category_rows(categories), extra_rows=[[BACK_LABEL]])
+    await message.reply_text(
+        f"Untuk apa: {wizard.description}\nPilih kategori:",
+        reply_markup=_store_choices(wizard, built),
+    )
+    return True
+
+
+async def _claim_duplicate_warning(wizard: TransactionWizard) -> str | None:
+    try:
+        payload = await get_reimbursement_claims(outstanding_only=True)
+    except Exception:
+        return "Cek duplikat belum tersedia; periksa nominal dan keperluan."
+    today = _jakarta_today().isoformat()
+    purpose = (wizard.description or "").casefold()
+    matches = []
+    for claim in payload.get("claims", []):
+        if not isinstance(claim, dict):
+            continue
+        other = str(claim.get("description") or "").casefold()
+        if (
+            claim.get("amount") == wizard.amount
+            and claim.get("purchase_date") == today
+            and purpose and other
+            and (purpose in other or other in purpose)
+        ):
+            matches.append(claim.get("id"))
+    if matches:
+        return (
+            "⚠️ Klaim mirip sudah ada hari ini "
+            f"(ID {', '.join(str(x) for x in matches)}). "
+            "Confirm hanya kalau ini memang belanja berbeda."
+        )
+    return None
+
+
+def _claim_review_body(wizard: TransactionWizard) -> str:
+    lines = [
+        "🧺 Review Claim Reimburse Istri",
+        DIVIDER,
+        f"Nominal: {format_idr(wizard.amount)}",
+        f"Untuk apa: {wizard.description or '-'}",
+        f"Kategori: {wizard.category_name or '-'}",
+        f"Tanggal: {_jakarta_today().isoformat()}",
+        "Dibayar pakai: Uang istri (reimburse)",
+        "Jadi utang reimburse ke istri. Saldo istri tidak dilacak.",
+    ]
+    if wizard.duplicate_warning:
+        lines.append(wizard.duplicate_warning)
+    return "\n".join(lines)
+
+
+async def _prompt_claim_review(message, wizard: TransactionWizard) -> None:
+    wizard.state = "claim_review"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    wizard.duplicate_warning = await _claim_duplicate_warning(wizard)
+    await message.reply_text(
+        _claim_review_body(wizard),
+        reply_markup=wizard_review_keyboard(
+            confirm_enabled=reimbursement_writes_enabled(),
+            include_back=True),
+    )
+
+
+async def _notify_claim(context, actor_id, text: str) -> list[int]:
+    """Notify the other allowlisted household member(s). Failure never
+    rolls back a recorded claim; caller reports it in the popup."""
+    bot = getattr(context, "bot", None)
+    send = getattr(bot, "send_message", None)
+    if send is None:
+        return []
+    allowed = context.bot_data.get("allowed_user_ids", set())
+    message_ids = []
+    for recipient_id in sorted(allowed):
+        if recipient_id == actor_id:
+            continue
+        sent = await send(chat_id=recipient_id, text=text)
+        message_id = getattr(sent, "message_id", None)
+        if isinstance(message_id, int):
+            message_ids.append(message_id)
+    return message_ids
+
+
+async def _submit_claim(message, context, sessions: dict, user_id,
+                        wizard: TransactionWizard) -> None:
+    if not reimbursement_writes_enabled():
+        await message.reply_text(
+            "Claim reimburse belum diaktifkan di bot ini. "
+            "Belum ada yang tercatat.",
+            reply_markup=wizard_review_keyboard(
+                confirm_enabled=False, include_back=True),
+        )
+        return
+    if wizard.confirmed:
+        sessions.pop(user_id, None)
+        await message.reply_text(
+            "Konfirmasi ini sudah diproses.",
+            reply_markup=main_reply_keyboard(),
+        )
+        return
+    if wizard.amount is None or wizard.category_id is None \
+            or not wizard.description:
+        await message.reply_text(
+            "Data klaim belum lengkap. Periksa lagi ya.",
+            reply_markup=wizard_review_keyboard(
+                confirm_enabled=True, include_back=True),
+        )
+        return
+    gate = context.bot_data.setdefault(
+        "write_idempotency", TestWriteIdempotency())
+    wizard.confirmed = True
+    try:
+        result = await gate.submit_reimbursement_claim(
+            wizard.confirmation_key,
+            amount=wizard.amount,
+            purchase_date=_jakarta_today().isoformat(),
+            category_id=wizard.category_id,
+            description=wizard.description,
+            actor_telegram_id=user_id,
+        )
+    except Exception:
+        wizard.confirmed = False
+        await message.reply_text(
+            "⚠️ Klaim gagal dicatat. Belum ada yang tersimpan — "
+            "input tetap ada, tap Confirm lagi atau Cancel.",
+            reply_markup=wizard_review_keyboard(
+                confirm_enabled=True, include_back=True),
+        )
+        return
+    sessions.pop(user_id, None)
+    outstanding_total = result.get("outstanding_total")
+    outstanding_count = result.get("outstanding_count")
+    total_line = (
+        f"Total belum dibayar: {format_idr(outstanding_total)} "
+        f"({outstanding_count} klaim)\n"
+        if isinstance(outstanding_total, int)
+        and isinstance(outstanding_count, int) else ""
+    )
+    duplicate = result.get("duplicate_warning")
+    duplicate_line = (
+        "⚠️ Backend menemukan klaim mirip yang masih terbuka.\n"
+        if duplicate else ""
+    )
+    notify_text = (
+        "🧺 Claim reimburse istri baru\n"
+        f"{format_idr(wizard.amount)} · {wizard.description}\n"
+        f"Kategori: {wizard.category_name}\n"
+        f"{total_line}".rstrip()
+    )
+    notification_line = ""
+    try:
+        message_ids = await _notify_claim(context, user_id, notify_text)
+        if message_ids:
+            notification_line = "Notifikasi terkirim.\n"
+    except Exception:
+        notification_line = (
+            "⚠️ Klaim tercatat, tapi notifikasi gagal terkirim.\n")
+    await message.reply_text(
+        "✅ Klaim reimburse istri tercatat!\n"
+        f"{DIVIDER}\n"
+        f"Nominal: {format_idr(wizard.amount)}\n"
+        f"Untuk apa: {wizard.description}\n"
+        f"Kategori: {wizard.category_name}\n"
+        f"{total_line}{duplicate_line}{notification_line}"
+        f"ID klaim: {result.get('id')}",
+        reply_markup=main_reply_keyboard(),
+    )
+
+
+async def _handle_claim_text(update, context, sessions: dict, user_id,
+                             wizard: TransactionWizard, text: str) -> None:
+    message = update.message
+    if text in (CANCEL_LABEL, "Cancel"):
+        await _cancel_wizard(message, sessions, user_id)
+        return
+    if wizard.state == "claim_amount":
+        try:
+            wizard.amount = parse_positive_amount(text)
+        except ValueError as cause:
+            await message.reply_text(
+                str(cause), reply_markup=wizard_cancel_keyboard())
+            return
+        await _prompt_claim_purpose(message, wizard)
+        return
+    if wizard.state == "claim_purpose":
+        if text in (BACK_LABEL, "Back"):
+            await _prompt_claim_amount(message, wizard)
+            return
+        purpose = " ".join(text.split())
+        if not purpose or len(purpose) > 200:
+            await message.reply_text(
+                "Tulis untuk apa, maksimal 200 karakter.",
+                reply_markup=wizard_purpose_keyboard(),
+            )
+            return
+        wizard.description = purpose
+        if not await _prompt_claim_category(message, wizard):
+            wizard.state = "claim_purpose"
+        return
+    if wizard.state == "claim_category":
+        if text in (BACK_LABEL, "Back"):
+            await _prompt_claim_purpose(message, wizard)
+            return
+        if text not in wizard.choices:
+            await message.reply_text(
+                "Pilih kategori pakai tombol di bawah ya.",
+                reply_markup=_choice_reprompt_keyboard(wizard),
+            )
+            return
+        row = wizard.choices[text]
+        wizard.category_id = int(row["id"])
+        wizard.category_name = text
+        await _prompt_claim_review(message, wizard)
+        return
+    if wizard.state == "claim_review":
+        if text in (BACK_LABEL, "Back"):
+            if not await _prompt_claim_category(message, wizard):
+                wizard.state = "claim_review"
+            return
+        if text in ("✏️ Edit", "Edit"):
+            await _prompt_claim_amount(message, wizard)
+            return
+        if text in ("✅ Confirm", "🔒 Confirm (disabled)", "Confirm"):
+            await _submit_claim(message, context, sessions, user_id, wizard)
+            return
+        await message.reply_text(
+            "Tap Edit, Back, Confirm, atau Cancel di bawah ya.",
+            reply_markup=wizard_review_keyboard(
+                confirm_enabled=reimbursement_writes_enabled(),
+                include_back=True),
+        )
+        return
+    sessions.pop(user_id, None)
+    await message.reply_text(
+        "Sesi klaim kedaluwarsa. Belum ada yang tercatat.",
         reply_markup=main_reply_keyboard(),
     )
 
@@ -847,8 +1160,12 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=main_reply_keyboard(),
             )
             return
-        await _handle_wizard_text(
-            update, context, sessions, user_id, wizard, raw_text)
+        if wizard.type == "reimbursement_claim":
+            await _handle_claim_text(
+                update, context, sessions, user_id, wizard, raw_text)
+        else:
+            await _handle_wizard_text(
+                update, context, sessions, user_id, wizard, raw_text)
         return
 
     settings_action = normalize_settings_text(raw_text)
@@ -905,6 +1222,18 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if text == "Settings":
         await update.message.reply_text(
             _settings_body(), reply_markup=settings_reply_keyboard())
+        return
+    if text == CLAIM_LABEL:
+        if not reimbursement_writes_enabled():
+            await update.message.reply_text(
+                "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
+                "Fitur ini belum diaktifkan di bot ini.",
+                reply_markup=main_reply_keyboard(),
+            )
+            return
+        wizard = TransactionWizard(type="reimbursement_claim")
+        sessions[user_id] = wizard
+        await _prompt_claim_amount(update.message, wizard)
         return
     if text == "Add Transaction":
         sessions[user_id] = TransactionWizard()

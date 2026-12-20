@@ -453,3 +453,53 @@ def test_edit_delete_settlement_with_idempotency_key(
         rec = db.scalar(select(IdempotencyRecord).where(
             IdempotencyRecord.key == "reimb-edit-idem-0001"))
         assert rec.transaction_id is None
+
+
+def test_v1_bot_claim_endpoint_actor_allowlist(session_factory, ledger,
+                                               monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.api import v1
+    from app.api.dependencies import get_session_factory
+    from app.main import app
+    from app.security.middleware import required_permission_for_route
+    from app.security.auth import Permission
+
+    assert required_permission_for_route(
+        "POST", "/api/v1/reimbursement/claims") is Permission.REIMBURSEMENT_WRITE
+    monkeypatch.setattr(
+        v1, "_telegram_allowed_user_ids", lambda: {ACTOR})
+    app.dependency_overrides[get_session_factory] = \
+        lambda: session_factory
+    today = date.today()
+    payload = {
+        "amount": 3_000,
+        "purchase_date": today.isoformat(),
+        "category_id": ledger["food"],
+        "description": "belanja dapur",
+        "actor_telegram_id": ACTOR,
+        "idempotency_key": "bot-claim-test-key-123",
+    }
+    try:
+        with TestClient(app) as client:
+            denied = client.post(
+                "/api/v1/reimbursement/claims",
+                json={**payload, "actor_telegram_id": 999})
+            assert denied.status_code == 403
+            created = client.post(
+                "/api/v1/reimbursement/claims", json=payload)
+            assert created.status_code == 201, created.text
+            claim = created.json()
+            assert claim["created_by_actor"] == str(ACTOR)
+            assert claim["outstanding_total"] == 3_000
+            assert claim["outstanding_count"] == 1
+            replay = client.post(
+                "/api/v1/reimbursement/claims", json=payload)
+            assert replay.status_code == 201, replay.text
+            assert replay.json()["id"] == claim["id"]
+            listed = client.get(
+                "/api/v1/reimbursement/claims",
+                params={"outstanding_only": True})
+            assert listed.json()["outstanding_count"] == 1
+    finally:
+        app.dependency_overrides.pop(get_session_factory, None)

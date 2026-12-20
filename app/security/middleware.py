@@ -53,6 +53,7 @@ _V1_WRITE_PATHS = {
     "/api/v1/liabilities/repayments",
     "/api/v1/liabilities/disbursements",
     "/api/v1/valuations",
+    "/api/v1/reimbursement/claims",
 }
 _AUDIT_RE = re.compile(r"^/api/v1/transactions/\d+/activity$")
 _V1_TRANSACTION_RE = re.compile(r"^/api/v1/transactions/\d+$")
@@ -81,6 +82,8 @@ def required_permission_for_route(method: str, path: str) -> Permission | None:
 
     # API v1
     if path.startswith("/api/v1/"):
+        if verb == "POST" and path == "/api/v1/reimbursement/claims":
+            return Permission.REIMBURSEMENT_WRITE
         if verb == "GET":
             return Permission.FINANCIAL_READ
         if path in _V1_WRITE_PATHS:

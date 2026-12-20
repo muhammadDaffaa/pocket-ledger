@@ -63,6 +63,7 @@ class AuthMode(str, Enum):
 
 class Role(str, Enum):
     VIEWER = "viewer"
+    CLAIM_OPERATOR = "claim_operator"
     OPERATOR = "operator"
     ADMIN = "admin"
 
@@ -71,6 +72,7 @@ class Permission(str, Enum):
     HEALTH_READ = "health:read"
     FINANCIAL_READ = "financial:read"
     FINANCIAL_WRITE = "financial:write"
+    REIMBURSEMENT_WRITE = "reimbursement:write"
     FINANCIAL_EDIT_DELETE = "financial:edit_delete"
     MASTER_DATA_MANAGE = "master_data:manage"
     BUDGETS_MANAGE = "budgets:manage"
@@ -83,8 +85,13 @@ class Permission(str, Enum):
 # to denied until an explicit configuration decision grants them.
 ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.VIEWER: frozenset({Permission.HEALTH_READ, Permission.FINANCIAL_READ}),
+    Role.CLAIM_OPERATOR: frozenset(
+        {Permission.HEALTH_READ, Permission.FINANCIAL_READ,
+         Permission.REIMBURSEMENT_WRITE}
+    ),
     Role.OPERATOR: frozenset(
-        {Permission.HEALTH_READ, Permission.FINANCIAL_READ, Permission.FINANCIAL_WRITE}
+        {Permission.HEALTH_READ, Permission.FINANCIAL_READ, Permission.FINANCIAL_WRITE,
+         Permission.REIMBURSEMENT_WRITE}
     ),
     Role.ADMIN: frozenset(Permission),
 }

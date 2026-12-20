@@ -78,3 +78,36 @@ def test_writes_disabled_by_default(monkeypatch) -> None:
     assert writes_enabled() is False
     monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
     assert writes_enabled() is True
+
+
+def test_reimbursement_write_flag_is_separate(monkeypatch) -> None:
+    monkeypatch.delenv("POCKET_LEDGER_TEST_WRITES_ENABLED", raising=False)
+    monkeypatch.delenv("POCKET_LEDGER_WRITES_ENABLED", raising=False)
+    monkeypatch.setenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", "1")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8013")
+    assert write_api.reimbursement_writes_enabled() is True
+    write_api.assert_reimbursement_write_allowed()
+    with pytest.raises(write_api.TestWriteDisabledError):
+        write_api.assert_test_write_allowed()
+
+
+def test_double_claim_confirmation_posts_once(monkeypatch) -> None:
+    async def exercise() -> None:
+        monkeypatch.setenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", "1")
+        poster = AsyncMock(return_value={"id": 44})
+        monkeypatch.setattr(
+            write_api, "create_reimbursement_claim", poster)
+        gate = WriteIdempotency()
+        claim = {
+            "amount": 300000,
+            "purchase_date": "2026-12-20",
+            "category_id": 11,
+            "description": "belanja dapur",
+            "actor_telegram_id": 456,
+        }
+        first = await gate.submit_reimbursement_claim("claim-key-1", **claim)
+        second = await gate.submit_reimbursement_claim("claim-key-1", **claim)
+        assert first == second == {"id": 44}
+        assert poster.await_count == 1
+
+    asyncio.run(exercise())

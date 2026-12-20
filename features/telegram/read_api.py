@@ -126,6 +126,14 @@ async def get_current_budget_period_id() -> int | None:
     return period.get("id") if isinstance(period, dict) else None
 
 
+async def get_reimbursement_claims(
+    *, outstanding_only: bool = True,
+) -> dict:
+    suffix = "?outstanding_only=true" if outstanding_only else ""
+    payload = await _get(f"/api/v1/reimbursement/claims{suffix}")
+    return payload if isinstance(payload, dict) else {"claims": []}
+
+
 async def get_current_budget() -> dict | None:
     try:
         payload = await _get("/api/v1/budgets/current")

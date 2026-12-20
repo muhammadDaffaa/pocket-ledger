@@ -41,9 +41,29 @@ def assert_test_write_allowed() -> None:
     api_base_url()
 
 
+def reimbursement_writes_enabled() -> bool:
+    """Wife-claim writes can be enabled in TEST without enabling the
+    generic transaction wizard. Generic write enablement also covers
+    claims for the eventual approved Production rollout."""
+    return (
+        os.getenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED") == "1"
+        or writes_enabled()
+    )
+
+
+def assert_reimbursement_write_allowed() -> None:
+    if not reimbursement_writes_enabled():
+        raise TestWriteDisabledError("Reimbursement claim writes are disabled")
+    api_base_url()
+
+
 async def post_json(path: str, payload: dict[str, Any],
-                    idempotency_key: str | None = None) -> dict[str, Any]:
-    assert_test_write_allowed()
+                    idempotency_key: str | None = None,
+                    *, reimbursement: bool = False) -> dict[str, Any]:
+    if reimbursement:
+        assert_reimbursement_write_allowed()
+    else:
+        assert_test_write_allowed()
     async with httpx.AsyncClient(
         base_url=api_base_url(),
         timeout=10.0,
@@ -169,6 +189,18 @@ class TestWriteIdempotency:
         self._results[confirmation_key] = result
         return result
 
+    async def submit_reimbursement_claim(
+        self,
+        confirmation_key: str,
+        **claim: Any,
+    ) -> dict[str, Any]:
+        if confirmation_key in self._results:
+            return self._results[confirmation_key]
+        result = await create_reimbursement_claim(
+            idempotency_key=confirmation_key, **claim)
+        self._results[confirmation_key] = result
+        return result
+
     async def submit_transfer(
         self,
         confirmation_key: str,
@@ -179,6 +211,30 @@ class TestWriteIdempotency:
         result = await create_test_transfer(idempotency_key=confirmation_key, **transfer)
         self._results[confirmation_key] = result
         return result
+
+
+async def create_reimbursement_claim(
+    *,
+    idempotency_key: str | None = None,
+    amount: int,
+    purchase_date: str,
+    category_id: int,
+    description: str,
+    actor_telegram_id: int,
+) -> dict[str, Any]:
+    return await post_json(
+        "/api/v1/reimbursement/claims",
+        {
+            "amount": amount,
+            "purchase_date": purchase_date,
+            "category_id": category_id,
+            "description": description,
+            "actor_telegram_id": actor_telegram_id,
+            "idempotency_key": idempotency_key,
+        },
+        idempotency_key=idempotency_key,
+        reimbursement=True,
+    )
 
 
 async def create_category(*, name: str, tx_type: str) -> dict[str, Any]:
