@@ -14,6 +14,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import urllib.request
+from pathlib import Path
 from datetime import date, datetime
 
 from sqlalchemy import func, select, update
@@ -252,12 +255,60 @@ def serialize_claim(db, claim: ReimbursementClaim,
 
 # --- notifications ---------------------------------------------------
 # Injectable sender: callable(recipient_telegram_id, text) -> message_id.
-# Default None = record intent only (TEST never spams real users;
-# production wiring supplies recipient ids + sender in a later phase).
+# Production default sender reads the prod bot env file (mounted into
+# the API container); TEST/non-production stays intent-only so dummy
+# work never spams real users. Bot-created claims are notified by the
+# bot itself, so create_claim(source="TELEGRAM_BOT") skips API dispatch.
+
+def _bot_env_values() -> dict:
+    path = Path(os.getenv("POCKET_LEDGER_BOT_ENV_FILE",
+                          ".env.telegram.prod.local"))
+    values = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, raw = line.partition("=")
+        raw = raw.strip().strip("\"'")
+        values[key.strip()] = raw
+    return values
+
+
+def _allowed_ids() -> list:
+    raw = _bot_env_values().get("TELEGRAM_ALLOWED_USER_IDS", "")
+    return [x for x in re.split(r"[,\s;]+", raw.strip()) if x.isdigit()]
+
 
 def _recipient_id(role: str):
     raw = os.getenv(f"POCKET_LEDGER_{role.upper()}_TELEGRAM_ID", "").strip()
-    return raw or None
+    if raw:
+        return raw
+    if os.getenv("POCKET_LEDGER_ENV", "").strip().lower() != "production":
+        return None
+    ids = _allowed_ids()
+    # Ordered allowlist: Alex first, wife second (household convention).
+    idx = 0 if role == "alex" else 1
+    return ids[idx] if len(ids) > idx else None
+
+
+def _production_sender():
+    token = _bot_env_values().get("TELEGRAM_BOT_TOKEN", "")
+    if not token:
+        return None
+    def send(recipient_id, text):
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=json.dumps({"chat_id": int(recipient_id),
+                             "text": text}).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = json.loads(resp.read().decode())
+        return body["result"]["message_id"]
+    return send
 
 
 def _record_notifications(db, *, claim, settlement_id, event, text,
@@ -284,12 +335,14 @@ def dispatch_notifications(notification_ids, *, sender=None,
     Failure is recorded, never raised into the financial write."""
     results = []
     env = os.getenv("POCKET_LEDGER_ENV", "").strip().lower()
+    if sender is None and env == "production":
+        sender = _production_sender()
     for nid in notification_ids or []:
         with session_factory.begin() as db:
             row = db.get(ReimbursementNotification, nid)
             if row is None:
                 continue
-            if sender is None or env != "production":
+            if not sender or env != "production":
                 row.status = "intent_recorded"
                 results.append({"id": nid, "status": row.status,
                                 "message_id": None})
@@ -400,6 +453,8 @@ def create_claim(*, amount, purchase_date, category_id, description=None,
         result["outstanding_total"] = sum(
             claim_outstanding(db, c) for c in open_claims)
         result["outstanding_count"] = len(open_claims)
+    if source == "TELEGRAM_BOT" and sender is None:
+        sender = False
     return _finish(result, nids, sender, session_factory)
 
 
