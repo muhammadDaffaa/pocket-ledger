@@ -132,12 +132,21 @@ def test_unauthorized_and_group_updates_are_rejected() -> None:
     asyncio.run(exercise())
 
 
-def test_start_and_help_describe_reply_keyboard_and_refresh() -> None:
-    assert "reply keyboard" in _start_text()
+def test_start_and_help_describe_readonly_keyboard_and_refresh(monkeypatch) -> None:
+    monkeypatch.delenv(
+        "POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", raising=False)
+    assert "read-only" in _start_text()
     assert "Refresh" in _start_text()
     assert "🔄 Refresh" in _help_text()
-    assert "reply keyboard" in _help_text()
+    assert "read-only" in _help_text()
+    assert "Add Transaction" not in _help_text()
+    assert "Settings" not in _help_text()
+    assert "Claim Reimburse" not in _help_text()
     assert "inline" not in _help_text().lower()
+
+    monkeypatch.setenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", "1")
+    assert "Claim Reimburse" in _help_text(123, [456, 123])
+    assert "Claim Reimburse" not in _help_text(456, [456, 123])
 
 
 def test_internal_owner_only(monkeypatch) -> None:

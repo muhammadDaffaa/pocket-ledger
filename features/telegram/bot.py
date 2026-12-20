@@ -20,11 +20,17 @@ from telegram.ext import (
     filters,
 )
 from features.telegram.authorization import (
+    is_wife_user,
     load_allowed_user_ids,
     load_allowed_user_ids_ordered,
     reject_if_unauthorized,
 )
-from features.telegram.write_api import api_base_url, mode_label, writes_enabled
+from features.telegram.write_api import (
+    api_base_url,
+    mode_label,
+    reimbursement_writes_enabled,
+    writes_enabled,
+)
 from features.telegram.menu import (
     callback,
     main_reply_keyboard,
@@ -53,7 +59,16 @@ def load_bot_token(env_file: str | Path | None = None) -> str:
     return token
 
 
-def _start_text() -> str:
+def _claim_available(user_id=None, ordered_user_ids=None) -> bool:
+    return reimbursement_writes_enabled() and is_wife_user(
+        user_id, ordered_user_ids)
+
+
+def _start_text(user_id=None, ordered_user_ids=None) -> str:
+    claim = (
+        "🧺 Claim Reimburse Istri — nominal, untuk apa, kategori\n"
+        if _claim_available(user_id, ordered_user_ids) else ""
+    )
     return (
     "💰 Welcome to Pocket Ledger!\n\n"
     "Your personal finance companion,\n"
@@ -63,13 +78,18 @@ def _start_text() -> str:
     "📊 View monthly summary\n"
     "🧾 Explore recent activity\n"
     "🏦 Browse your accounts\n"
-    "🧺 Claim Reimburse Istri — nominal, untuk apa, kategori\n\n"
+    "📊 Budget · 🏷️ Categories\n"
+    f"{claim}\n"
     f"{mode_label()}\n\n"
-    "👇 Use the reply keyboard below — it never expires.\n"
+    "⌨️ Keyboard ini read-only; input transaksi/kategori lewat Mini App.\n"
     "🔄 Refresh re-issues the buttons anytime."
     )
 
-def _help_text() -> str:
+def _help_text(user_id=None, ordered_user_ids=None) -> str:
+    claim = (
+        "🧺 Claim Reimburse Istri - tap, isi nominal + untuk apa + kategori\n"
+        if _claim_available(user_id, ordered_user_ids) else ""
+    )
     return (
     "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
     "⌨️ Commands\n"
@@ -81,13 +101,21 @@ def _help_text() -> str:
     "📊 Monthly Summary - income, expense, surplus\n"
     "🧾 Recent Activity - latest transactions\n"
     "🏦 Accounts - balances per account\n"
-    "➕ Add Transaction - guided by the buttons below\n"
-    "🧺 Claim Reimburse Istri - tap, isi nominal + untuk apa + kategori\n"
-    "⚙️ Settings - categories & budget\n"
+    "📊 Budget - ceilings & actuals\n"
+    "🏷️ Categories - category list\n"
+    f"{claim}"
     "🔄 Refresh - re-issue the reply keyboard\n\n"
-    "All navigation uses the reply keyboard below.\n\n"
+    "Keyboard bot read-only; input transaksi/kategori lewat Mini App.\n\n"
     f"{mode_label()}"
     )
+
+
+def _ordered(context) -> list[int]:
+    ordered = (
+        context.bot_data.get("ordered_allowed_user_ids")
+        or context.bot_data.get("allowed_user_ids_ordered")
+    )
+    return [int(x) for x in ordered] if ordered else load_allowed_user_ids_ordered()
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -98,9 +126,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     # One message only: the persistent reply keyboard is the only
     # navigation surface; inline keyboards are retired.
+    user_id = getattr(getattr(update, "effective_user", None), "id", None)
+    ordered = _ordered(context)
     await update.message.reply_text(
-        _start_text(),
-        reply_markup=main_reply_keyboard(),
+        _start_text(user_id, ordered),
+        reply_markup=main_reply_keyboard(user_id, ordered),
     )
 
 
@@ -110,8 +140,11 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     if update.message is None:
         return
+    user_id = getattr(getattr(update, "effective_user", None), "id", None)
+    ordered = _ordered(context)
     await update.message.reply_text(
-        _help_text(), reply_markup=main_reply_keyboard())
+        _help_text(user_id, ordered),
+        reply_markup=main_reply_keyboard(user_id, ordered))
 
 
 
@@ -152,13 +185,14 @@ async def internal_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     # Owner only: first allowlisted ID is Alex; other allowlisted
     # household members never see internal status.
-    ordered = load_allowed_user_ids_ordered()
+    ordered = _ordered(context)
     user_id = getattr(getattr(update, "effective_user", None), "id", None)
     if not ordered or user_id != ordered[0]:
         await update.message.reply_text("Access denied.")
         return
     await update.message.reply_text(
-        _internal_text(), reply_markup=main_reply_keyboard())
+        _internal_text(),
+        reply_markup=main_reply_keyboard(user_id, ordered))
 
 
 async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -189,6 +223,7 @@ async def telegram_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> 
 def build_application(token: str) -> Application:
     application = ApplicationBuilder().token(token).build()
     application.bot_data["allowed_user_ids"] = set()
+    application.bot_data["ordered_allowed_user_ids"] = []
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("whoami", whoami))
@@ -215,6 +250,8 @@ def run() -> None:
     token = load_bot_token()
     application = build_application(token)
     application.bot_data["allowed_user_ids"] = load_allowed_user_ids()
+    application.bot_data["ordered_allowed_user_ids"] = (
+        load_allowed_user_ids_ordered())
     application.add_error_handler(telegram_error)
     LOG.info("Starting Pocket Ledger Telegram bot")
     try:

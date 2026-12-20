@@ -59,3 +59,26 @@ def load_allowed_user_ids_ordered(env_file: str | Path | None = None) -> list[in
     if not isinstance(raw, str):
         return []
     return [int(x.strip()) for x in raw.split(",") if x.strip().isdigit()]
+
+
+def wife_user_id(ordered_user_ids=None) -> int | None:
+    """Wife identity for the claim shortcut.
+
+    An explicit POCKET_LEDGER_WIFE_TELEGRAM_ID wins. Otherwise the
+    household allowlist convention applies: first entry is Alex
+    (owner), second entry is his wife. No ID is ever displayed.
+    """
+    raw = os.getenv("POCKET_LEDGER_WIFE_TELEGRAM_ID", "").strip()
+    if raw.isdigit():
+        return int(raw)
+    ordered = (
+        list(ordered_user_ids)
+        if ordered_user_ids is not None
+        else load_allowed_user_ids_ordered()
+    )
+    return ordered[1] if len(ordered) > 1 else None
+
+
+def is_wife_user(user_id, ordered_user_ids=None) -> bool:
+    wife_id = wife_user_id(ordered_user_ids)
+    return isinstance(user_id, int) and wife_id is not None and user_id == wife_id

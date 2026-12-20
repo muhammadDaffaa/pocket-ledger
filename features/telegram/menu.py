@@ -7,7 +7,11 @@ from decimal import Decimal, InvalidOperation
 from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
-from features.telegram.authorization import reject_if_unauthorized
+from features.telegram.authorization import (
+    is_wife_user,
+    load_allowed_user_ids_ordered,
+    reject_if_unauthorized,
+)
 from features.telegram.formatting import format_idr, format_money
 from features.telegram.read_api import (
     get_accounts,
@@ -336,18 +340,32 @@ def _budget_body(payload) -> str:
 # are not generated anymore; legacy inline callbacks from old
 # messages are retired safely in callback() below.
 CLAIM_LABEL = "Claim Reimburse Istri"
+# Read-only reply keyboard (Alex, 20 Dec 2026): transaction/category
+# writes live in the Mini App, where confirmation, ceilings, dates,
+# and audit are complete. The wife claim shortcut is the sole write
+# exception and is shown only to the wife.
 MENU_ITEMS = (
-    ("Add Transaction", "➕"),
-    (CLAIM_LABEL, "🧺"),
     ("Check Balance", "💰"),
     ("Monthly Summary", "📊"),
     ("Recent Activity", "🧾"),
     ("Accounts", "🏦"),
-    ("Settings", "⚙️"),
+    ("Budget", "📊"),
+    ("Categories", "🏷️"),
+    (CLAIM_LABEL, "🧺"),
 )
 MAIN_LABELS = tuple(label for label, _icon in MENU_ITEMS)
 REFRESH_LABEL = "🔄 Refresh"
 
+# Legacy labels from keyboards already on phones. They are still
+# recognised so the handler can reject them explicitly and re-issue
+# the read-only keyboard instead of falling into a write wizard.
+LEGACY_WRITE_LABELS = (
+    "Add Transaction",
+    "Add Expense Category",
+    "Add Income Category",
+    "Add Allocation Category",
+)
+LEGACY_MENU_LABELS = LEGACY_WRITE_LABELS + ("Settings", "Main Menu")
 SETTINGS_ITEMS = (
     ("Categories", "🏷️ Categories"),
     ("Budget", "📊 Budget"),
@@ -355,6 +373,8 @@ SETTINGS_ITEMS = (
     ("Add Income Category", "➕ Income Category"),
     ("Add Allocation Category", "➕ Allocation Category"),
     ("Main Menu", "🏠 Main Menu"),
+    ("Settings", "⚙️ Settings"),
+    ("Add Transaction", "➕ Add Transaction"),
 )
 
 
@@ -377,7 +397,7 @@ def _strip_leading_symbols(text: str) -> str:
 def normalize_menu_text(text: str) -> str | None:
     """Map icon or legacy plain menu text to the plain label, else None."""
     cleaned = (text or "").strip()
-    labels = MAIN_LABELS + ("Refresh",)
+    labels = MAIN_LABELS + LEGACY_MENU_LABELS + ("Refresh",)
     if cleaned in labels:
         return cleaned
     if cleaned == REFRESH_LABEL:
@@ -385,6 +405,9 @@ def normalize_menu_text(text: str) -> str | None:
     for label, icon in MENU_ITEMS:
         if cleaned == f"{icon} {label}":
             return label
+    for plain, labelled in SETTINGS_ITEMS:
+        if cleaned == labelled:
+            return plain
     stripped = _strip_leading_symbols(cleaned)
     return stripped if stripped in labels else None
 
@@ -410,19 +433,33 @@ def _reply_keyboard(rows: list[list[str]]) -> ReplyKeyboardMarkup:
     )
 
 
-def main_reply_keyboard() -> ReplyKeyboardMarkup:
+def _ordered_user_ids(context=None) -> list[int]:
+    bot_data = getattr(context, "bot_data", {}) or {}
+    ordered = (
+        bot_data.get("ordered_allowed_user_ids")
+        or bot_data.get("allowed_user_ids_ordered")
+    )
+    if ordered:
+        return [int(user_id) for user_id in ordered]
+    return load_allowed_user_ids_ordered()
+
+
+def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMarkup:
     labels = [
         menu_label(label) for label in MAIN_LABELS
-        if label != CLAIM_LABEL or reimbursement_writes_enabled()
+        if label != CLAIM_LABEL
+        or (reimbursement_writes_enabled()
+            and is_wife_user(user_id, ordered_user_ids))
     ]
     rows = [labels[i:i + 2] for i in range(0, len(labels), 2)]
     rows.append([REFRESH_LABEL])
     return _reply_keyboard(rows)
 
 
-def settings_reply_keyboard() -> ReplyKeyboardMarkup:
-    labels = [labelled for _plain, labelled in SETTINGS_ITEMS]
-    return _reply_keyboard([labels[i:i + 2] for i in range(0, len(labels), 2)])
+def settings_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMarkup:
+    """Compatibility alias: Settings is flattened into the main
+    read-only keyboard (Budget/Categories are direct buttons)."""
+    return main_reply_keyboard(user_id, ordered_user_ids)
 
 
 def _main_menu_body(refreshed: bool = False) -> str:
@@ -512,7 +549,7 @@ async def _cancel_wizard(message, sessions: dict, user_id) -> None:
     sessions.pop(user_id, None)
     await message.reply_text(
         "Wizard cancelled. No transaction was changed.",
-        reply_markup=main_reply_keyboard(),
+        reply_markup=main_reply_keyboard(user_id),
     )
 
 
@@ -528,7 +565,7 @@ async def _submit_wizard(message, context, sessions: dict, user_id,
         sessions.pop(user_id, None)
         await message.reply_text(
             "This confirmation was already processed.",
-            reply_markup=main_reply_keyboard(),
+            reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
         )
         return
     incomplete = (
@@ -595,7 +632,7 @@ async def _submit_wizard(message, context, sessions: dict, user_id,
         f"Amount: {format_idr(wizard.amount)}\n"
         f"{'ID' if 'id' in result else 'IDs'}: "
         f"{result.get('id') or result.get('transaction_ids')}",
-        reply_markup=main_reply_keyboard(),
+        reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
 
@@ -716,7 +753,7 @@ async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
     if not categories:
         await message.reply_text(
             "Kategori expense belum tersedia.",
-            reply_markup=main_reply_keyboard(),
+            reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
         )
         return False
     wizard.state = "claim_category"
@@ -822,7 +859,7 @@ async def _submit_claim(message, context, sessions: dict, user_id,
         sessions.pop(user_id, None)
         await message.reply_text(
             "Konfirmasi ini sudah diproses.",
-            reply_markup=main_reply_keyboard(),
+            reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
         )
         return
     if wizard.amount is None or wizard.category_id is None \
@@ -895,7 +932,7 @@ async def _submit_claim(message, context, sessions: dict, user_id,
         f"{wizard.purchase_date or _jakarta_today().isoformat()}\n"
         f"{total_line}{duplicate_line}{notification_line}"
         f"ID klaim: {result.get('id')}",
-        reply_markup=main_reply_keyboard(),
+        reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
 
@@ -977,7 +1014,7 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
     sessions.pop(user_id, None)
     await message.reply_text(
         "Sesi klaim kedaluwarsa. Belum ada yang tercatat.",
-        reply_markup=main_reply_keyboard(),
+        reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
 
@@ -1019,7 +1056,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
             sessions.pop(user_id, None)
             await message.reply_text(
                 "No accounts are available.",
-                reply_markup=main_reply_keyboard(),
+                reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
             )
             return
         wizard.state = "account"
@@ -1059,7 +1096,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
                 sessions.pop(user_id, None)
                 await message.reply_text(
                     "No destination account is available.",
-                    reply_markup=main_reply_keyboard(),
+                    reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
                 )
                 return
             wizard.state = "destination"
@@ -1081,7 +1118,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
             sessions.pop(user_id, None)
             await message.reply_text(
                 "No categories are available.",
-                reply_markup=main_reply_keyboard(),
+                reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
             )
             return
         wizard.state = "category"
@@ -1189,7 +1226,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
     sessions.pop(user_id, None)
     await message.reply_text(
         "Wizard session expired. No transaction was changed.",
-        reply_markup=main_reply_keyboard(),
+        reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
 
@@ -1203,34 +1240,30 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     user_id = getattr(getattr(update, "effective_user", None), "id", 0)
+    ordered = _ordered_user_ids(context)
+    keyboard = main_reply_keyboard(user_id, ordered)
     sessions = context.bot_data.setdefault("wizard_sessions", {})
     pending = context.bot_data.setdefault("settings_pending", {})
     raw_text = (update.message.text or "").strip()
+    text = normalize_menu_text(raw_text)
 
-    if user_id in pending:
-        if normalize_settings_text(raw_text) == "Main Menu" or raw_text in (
-                CANCEL_LABEL, "Cancel"):
-            pending.pop(user_id, None)
-            await update.message.reply_text(
-                _main_menu_body(), reply_markup=main_reply_keyboard())
-            return
-        tx_type = pending.pop(user_id)
-        if not writes_enabled():
-            await update.message.reply_text(
-                "⚙️ Settings\n" + DIVIDER + "\n"
-                f"{mode_label()} · writes disabled.\n"
-                "Category creation opens with Production writes.",
-                reply_markup=settings_reply_keyboard(),
-            )
-            return
-        try:
-            from features.telegram.write_api import create_category
-            await create_category(name=raw_text, tx_type=tx_type)
-            body = f"✅ {tx_type.title()} category added: {raw_text}"
-        except Exception:
-            body = "⚠️ Could not add category. Please try again."
+    async def reject_write() -> None:
         await update.message.reply_text(
-            body, reply_markup=settings_reply_keyboard())
+            "⌨️ Keyboard bot sekarang read-only.\n"
+            "Input transaksi/kategori lewat Mini App ya — "
+            "confirmation, ceiling, dan auditnya lengkap di sana.",
+            reply_markup=keyboard,
+        )
+
+    # A pending category-name prompt is a legacy write session: clear
+    # it and never create the category from chat text.
+    if user_id in pending:
+        pending.pop(user_id, None)
+        if text == "Main Menu" or raw_text in (CANCEL_LABEL, "Cancel"):
+            await update.message.reply_text(
+                _main_menu_body(), reply_markup=keyboard)
+        else:
+            await reject_write()
         return
 
     wizard = sessions.get(user_id)
@@ -1239,90 +1272,74 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             sessions.pop(user_id, None)
             await update.message.reply_text(
                 "Wizard session expired. No transaction was changed.",
-                reply_markup=main_reply_keyboard(),
+                reply_markup=keyboard,
             )
             return
         if wizard.type == "reimbursement_claim":
+            # Preserve only a legitimate wife claim session. Alex (or a
+            # disabled claim gate) can never continue/submit it.
+            if not is_wife_user(user_id, ordered):
+                sessions.pop(user_id, None)
+                await update.message.reply_text(
+                    "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
+                    "Tombol ini khusus istri. "
+                    "Input lain lewat Mini App ya.",
+                    reply_markup=keyboard,
+                )
+                return
+            if not reimbursement_writes_enabled():
+                sessions.pop(user_id, None)
+                await update.message.reply_text(
+                    "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
+                    "Fitur ini belum diaktifkan di bot ini.",
+                    reply_markup=keyboard,
+                )
+                return
             await _handle_claim_text(
                 update, context, sessions, user_id, wizard, raw_text)
-        else:
-            await _handle_wizard_text(
-                update, context, sessions, user_id, wizard, raw_text)
-        return
-
-    settings_action = normalize_settings_text(raw_text)
-    if settings_action is not None:
-        if settings_action == "Main Menu":
-            await update.message.reply_text(
-                _main_menu_body(), reply_markup=main_reply_keyboard())
             return
-        try:
-            if settings_action == "Categories":
-                cats = (await get_categories("EXPENSE")
-                        + await get_categories("INCOME")
-                        + await get_categories("ALLOCATION"))
-                body = _categories_body(cats)
-            elif settings_action == "Budget":
-                body = _budget_body(await get_current_budget())
-            else:
-                tx_type = {
-                    "Add Expense Category": "EXPENSE",
-                    "Add Income Category": "INCOME",
-                    "Add Allocation Category": "ALLOCATION",
-                }[settings_action]
-                if not writes_enabled():
-                    body = ("⚙️ Settings\n" + DIVIDER + "\n"
-                            f"{mode_label()} · writes disabled.\n"
-                            "Category creation opens with Production writes.")
-                else:
-                    pending[user_id] = tx_type
-                    await update.message.reply_text(
-                        f"Send the new {tx_type.title()} category name, "
-                        "or tap Main Menu to cancel.",
-                        reply_markup=_reply_keyboard([["🏠 Main Menu"]]),
-                    )
-                    return
-        except Exception:
-            body = "Pocket Ledger API is unavailable. Please try again."
-        await update.message.reply_text(
-            body, reply_markup=settings_reply_keyboard())
+        # Generic transaction wizard is retired from chat: clear the
+        # stale session instead of letting old keyboards continue it.
+        sessions.pop(user_id, None)
+        await reject_write()
         return
 
-    text = normalize_menu_text(raw_text)
     if text is None:
         await update.message.reply_text(
             "Unknown menu action. Use the buttons below.",
-            reply_markup=main_reply_keyboard(),
+            reply_markup=keyboard,
         )
+        return
+    if text in LEGACY_WRITE_LABELS:
+        await reject_write()
         return
     if text == "Refresh":
         await update.message.reply_text(
-            _main_menu_body(refreshed=True),
-            reply_markup=main_reply_keyboard(),
-        )
+            _main_menu_body(refreshed=True), reply_markup=keyboard)
         return
-    if text == "Settings":
+    if text in ("Settings", "Main Menu"):
         await update.message.reply_text(
-            _settings_body(), reply_markup=settings_reply_keyboard())
+            _main_menu_body(), reply_markup=keyboard)
         return
     if text == CLAIM_LABEL:
+        if not is_wife_user(user_id, ordered):
+            await update.message.reply_text(
+                "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
+                "Tombol ini khusus istri. "
+                "Input lain lewat Mini App ya.",
+                reply_markup=keyboard,
+            )
+            return
         if not reimbursement_writes_enabled():
             await update.message.reply_text(
                 "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
                 "Fitur ini belum diaktifkan di bot ini.",
-                reply_markup=main_reply_keyboard(),
+                reply_markup=keyboard,
             )
             return
         wizard = TransactionWizard(type="reimbursement_claim")
         sessions[user_id] = wizard
         await _prompt_claim_amount(update.message, wizard)
-        return
-    if text == "Add Transaction":
-        sessions[user_id] = TransactionWizard()
-        await update.message.reply_text(
-            "Choose transaction type.",
-            reply_markup=wizard_type_keyboard(),
-        )
         return
     try:
         if text == "Accounts":
@@ -1335,11 +1352,18 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         elif text == "Monthly Summary":
             summary = await get_monthly_summary()
             body = _monthly_body(summary["cash_flow"].get("buckets", [{}])[-1])
+        elif text == "Categories":
+            cats = (await get_categories("EXPENSE")
+                    + await get_categories("INCOME")
+                    + await get_categories("ALLOCATION"))
+            body = _categories_body(cats)
+        elif text == "Budget":
+            body = _budget_body(await get_current_budget())
         else:
             body = "Unknown menu action. Use the buttons below."
     except Exception:
         body = "Pocket Ledger API is unavailable. Please try again."
-    await update.message.reply_text(body, reply_markup=main_reply_keyboard())
+    await update.message.reply_text(body, reply_markup=keyboard)
 
 
 async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1358,6 +1382,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if query is None:
         return
+    user_id = getattr(getattr(update, "effective_user", None), "id", 0)
     data = query.data or ""
     LOG.info("callback outcome=legacy-inline data_prefix=%s",
              data.split(":", 1)[0])
@@ -1371,7 +1396,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await reply_text(
                 "🏠 Main Menu\n" + DIVIDER + "\n"
                 "Inline buttons are retired — use the reply keyboard below.",
-                reply_markup=main_reply_keyboard(),
+                reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
             )
             sent = True
         except Exception:

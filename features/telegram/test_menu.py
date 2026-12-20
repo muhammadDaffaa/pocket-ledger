@@ -22,16 +22,21 @@ def _rows(markup):
 
 
 def _context(**extra):
-    bot_data = {"allowed_user_ids": {123}, "callbacks": {}}
+    # Ordered allowlist convention: 456 = Alex (owner), 123 = wife.
+    bot_data = {
+        "allowed_user_ids": {123, 456},
+        "ordered_allowed_user_ids": [456, 123],
+        "callbacks": {},
+    }
     bot_data.update(extra)
     return SimpleNamespace(bot_data=bot_data)
 
 
-def _send(context, text):
+def _send(context, text, user_id=123):
     message = SimpleNamespace(text=text, reply_text=AsyncMock())
     update = SimpleNamespace(
         message=message,
-        effective_user=SimpleNamespace(id=123),
+        effective_user=SimpleNamespace(id=user_id),
         effective_chat=SimpleNamespace(type="private"),
     )
     asyncio.run(menu_text(update, context))
@@ -43,21 +48,28 @@ def _last(message):
     return call.args[0], call.kwargs.get("reply_markup")
 
 
-def test_main_reply_keyboard_layout_incl_refresh_and_accounts() -> None:
-    markup = main_reply_keyboard()
+def test_main_reply_keyboard_layout_incl_refresh_and_accounts(monkeypatch) -> None:
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    markup = main_reply_keyboard(456, [456, 123])
     assert isinstance(markup, ReplyKeyboardMarkup)
     assert not isinstance(markup, InlineKeyboardMarkup)
     assert _rows(markup) == [
-        ["➕ Add Transaction", "💰 Check Balance"],
-        ["📊 Monthly Summary", "🧾 Recent Activity"],
-        ["🏦 Accounts", "⚙️ Settings"],
+        ["💰 Check Balance", "📊 Monthly Summary"],
+        ["🧾 Recent Activity", "🏦 Accounts"],
+        ["📊 Budget", "🏷️ Categories"],
         ["🔄 Refresh"],
     ]
+    wife_labels = _labels(main_reply_keyboard(123, [456, 123]))
+    assert "🧺 Claim Reimburse Istri" in wife_labels
+    assert "➕ Add Transaction" not in wife_labels
     assert markup.one_time_keyboard is False
     assert markup.is_persistent is True
 
 
-def test_refresh_routing_reissues_reply_keyboard() -> None:
+def test_refresh_routing_reissues_reply_keyboard(monkeypatch) -> None:
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
     context = _context()
     for text in ("🔄 Refresh", "Refresh"):
         body, markup = _last(_send(context, text))
@@ -85,6 +97,8 @@ def test_readonly_screens_use_reply_keyboard_not_inline(monkeypatch) -> None:
              "items": [{"amount": 15000}]},
         ]}
 
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
     monkeypatch.setattr(telegram_menu, "get_financial_position", fake_position)
     monkeypatch.setattr(telegram_menu, "get_history", fake_history)
     context = _context()
@@ -101,7 +115,7 @@ def test_readonly_screens_use_reply_keyboard_not_inline(monkeypatch) -> None:
     assert _labels(markup) == _labels(main_reply_keyboard())
 
 
-def test_settings_submenu_routing(monkeypatch) -> None:
+def test_settings_flattened_into_readonly_keyboard(monkeypatch) -> None:
     async def fake_categories(tx_type):
         return [{"id": 1, "name": f"{tx_type} Cat", "tx_type": tx_type}]
 
@@ -114,29 +128,34 @@ def test_settings_submenu_routing(monkeypatch) -> None:
 
     monkeypatch.setattr(telegram_menu, "get_categories", fake_categories)
     monkeypatch.setattr(telegram_menu, "get_current_budget", fake_budget)
-    monkeypatch.setattr(telegram_menu, "writes_enabled", lambda: False)
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
     context = _context()
+    expected = _labels(main_reply_keyboard(123, [456, 123]))
 
-    body, markup = _last(_send(context, "⚙️ Settings"))
-    assert "⚙️ Settings" in body
-    assert _rows(markup) == _rows(settings_reply_keyboard())
-    assert "🏠 Main Menu" in _labels(markup)
+    for legacy in ("⚙️ Settings", "Settings", "🏠 Main Menu"):
+        body, markup = _last(_send(context, legacy))
+        assert "Main Menu" in body
+        assert _labels(markup) == expected
 
     body, markup = _last(_send(context, "🏷️ Categories"))
     assert "EXPENSE Cat" in body and "ALLOCATION Cat" in body
-    assert _labels(markup) == _labels(settings_reply_keyboard())
+    assert _labels(markup) == expected
 
     body, markup = _last(_send(context, "📊 Budget"))
     assert "📊 Budget" in body
-    assert _labels(markup) == _labels(settings_reply_keyboard())
+    assert _labels(markup) == expected
 
-    body, markup = _last(_send(context, "➕ Expense Category"))
-    assert "writes disabled" in body
-    assert _labels(markup) == _labels(settings_reply_keyboard())
-
-    body, markup = _last(_send(context, "🏠 Main Menu"))
-    assert "Main Menu" in body
-    assert _labels(markup) == _labels(main_reply_keyboard())
+    for legacy_write in (
+            "➕ Add Transaction", "Add Transaction",
+            "➕ Expense Category", "Add Income Category",
+            "➕ Allocation Category"):
+        body, markup = _last(_send(context, legacy_write))
+        assert "read-only" in body
+        assert "Mini App" in body
+        assert _labels(markup) == expected
+    assert context.bot_data.get("wizard_sessions", {}) == {}
+    assert context.bot_data.get("settings_pending", {}) == {}
 
 
 def test_legacy_inline_callback_recovers_without_executing() -> None:
@@ -192,172 +211,64 @@ def test_unauthorized_legacy_callback_rejected() -> None:
     asyncio.run(exercise())
 
 
-def test_wizard_expense_text_journey_with_duplicate_names(monkeypatch) -> None:
-    async def fake_accounts():
-        return [{"id": 1, "name": "Cash"}, {"id": 2, "name": "Cash"}]
-
-    async def fake_categories(tx_type):
-        assert tx_type == "EXPENSE"
-        return [{"id": 10, "name": "Food"}]
-
-    async def fake_period():
-        return 42
-
-    monkeypatch.setattr(telegram_menu, "get_accounts", fake_accounts)
-    monkeypatch.setattr(telegram_menu, "get_categories", fake_categories)
+def test_legacy_generic_wizard_session_cleared_without_write(monkeypatch) -> None:
+    monkeypatch.setattr(telegram_menu, "writes_enabled", lambda: True)
     monkeypatch.setattr(
-        telegram_menu, "get_current_budget_period_id", fake_period)
-    monkeypatch.setattr(telegram_menu, "writes_enabled", lambda: True)
-    gate = SimpleNamespace(submit_expense=AsyncMock(return_value={"id": 99}))
-    context = _context(write_idempotency=gate)
-
-    body, markup = _last(_send(context, "➕ Add Transaction"))
-    assert "Choose transaction type" in body
-    assert "💸 Expense" in _labels(markup)
-    assert isinstance(markup, ReplyKeyboardMarkup)
-
-    body, markup = _last(_send(context, "💸 Expense"))
-    assert "Enter a positive whole-Rupiah amount" in body
-    assert _labels(markup) == ["❌ Cancel"]
-
-    body, markup = _last(_send(context, "50.000"))
-    assert "Choose an account" in body
-    # Duplicate account names are disambiguated by id.
-    assert "Cash #1" in _labels(markup)
-    assert "Cash #2" in _labels(markup)
-
-    body, markup = _last(_send(context, "Cash #2"))
-    assert "Choose a category" in body
-    assert "Food" in _labels(markup)
-
-    body, markup = _last(_send(context, "Food"))
-    assert "description" in body
-    assert "⏭️ Skip" in _labels(markup)
-
-    body, markup = _last(_send(context, "⏭️ Skip"))
-    assert "Review Transaction" in body
-    assert "Account: Cash" in body
-    assert "Category: Food" in body
-    assert "✅ Confirm" in _labels(markup)
-
-    body, markup = _last(_send(context, "✅ Confirm"))
-    assert "Transaction submitted" in body
-    assert _labels(markup) == _labels(main_reply_keyboard())
-    gate.submit_expense.assert_awaited_once()
-    kwargs = gate.submit_expense.await_args.kwargs
-    assert kwargs["payment_account_id"] == 2
-    assert kwargs["item_category_id"] == 10
-    assert kwargs["item_amount"] == 50000
-    assert kwargs["budget_period_id"] == 42
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
+    gate = SimpleNamespace(
+        submit_expense=AsyncMock(), submit_income=AsyncMock(),
+        submit_transfer=AsyncMock())
+    wizard = telegram_menu.TransactionWizard(type="expense", state="review")
+    context = _context(
+        write_idempotency=gate, wizard_sessions={456: wizard})
+    body, markup = _last(_send(context, "✅ Confirm", user_id=456))
+    assert "read-only" in body
+    assert "Mini App" in body
     assert context.bot_data["wizard_sessions"] == {}
-
-
-def test_wizard_transfer_allocation_journey(monkeypatch) -> None:
-    async def fake_accounts():
-        return [{"id": 1, "name": "BCA"}, {"id": 3, "name": "Calm Fund"}]
-
-    async def fake_categories(tx_type):
-        assert tx_type == "ALLOCATION"
-        return [
-            {"id": 20, "name": "Debt Car", "suggested_accounts": []},
-            {"id": 21, "name": "Saving",
-             "suggested_accounts": [{"id": 3}]},
-        ]
-
-    monkeypatch.setattr(telegram_menu, "get_accounts", fake_accounts)
-    monkeypatch.setattr(telegram_menu, "get_categories", fake_categories)
-    monkeypatch.setattr(telegram_menu, "writes_enabled", lambda: True)
-    gate = SimpleNamespace(submit_transfer=AsyncMock(return_value={"id": 100}))
-    context = _context(write_idempotency=gate)
-
-    _send(context, "➕ Add Transaction")
-    _send(context, "🔁 Transfer")
-    body, markup = _last(_send(context, "1000000"))
-    assert "source account" in body
-
-    # Invalid choice re-prompts with the same keyboard, no state change.
-    body, markup = _last(_send(context, "Nope"))
-    assert "choose an account" in body.lower()
-    assert "BCA" in _labels(markup) and "Calm Fund" in _labels(markup)
-
-    body, markup = _last(_send(context, "BCA"))
-    assert "destination" in body
-    assert "Calm Fund" in _labels(markup)
-    assert "BCA" not in _labels(markup)
-
-    body, markup = _last(_send(context, "Calm Fund"))
-    assert "Allocation" in body
-    labels = _labels(markup)
-    assert "— none —" in labels
-    assert "⭐ Saving" in labels
-    assert labels.index("⭐ Saving") < labels.index("🟣 Debt Car")
-
-    _send(context, "⭐ Saving")
-    body, markup = _last(_send(context, "monthly saving"))
-    assert "Review Transaction" in body
-    assert "Allocation: Saving" in body
-    assert "Destination: Calm Fund" in body
-
-    body, markup = _last(_send(context, "✅ Confirm"))
-    assert "Transaction submitted" in body
-    gate.submit_transfer.assert_awaited_once()
-    kwargs = gate.submit_transfer.await_args.kwargs
-    assert kwargs["source_account_id"] == 1
-    assert kwargs["destination_account_id"] == 3
-    assert kwargs["allocation_category_id"] == 21
-    assert kwargs["description"] == "monthly saving"
-    assert context.bot_data["wizard_sessions"] == {}
-
-
-def test_wizard_cancel_at_any_step_returns_main_keyboard(monkeypatch) -> None:
-    async def fake_accounts():
-        return [{"id": 1, "name": "BCA"}, {"id": 3, "name": "Calm Fund"}]
-
-    monkeypatch.setattr(telegram_menu, "get_accounts", fake_accounts)
-    context = _context()
-
-    _send(context, "➕ Add Transaction")
-    body, markup = _last(_send(context, "❌ Cancel"))
-    assert "cancelled" in body.lower()
-    assert _labels(markup) == _labels(main_reply_keyboard())
-    assert context.bot_data["wizard_sessions"] == {}
-
-    _send(context, "➕ Add Transaction")
-    _send(context, "🔁 Transfer")
-    _send(context, "500000")
-    _send(context, "BCA")
-    body, markup = _last(_send(context, "❌ Cancel"))
-    assert "cancelled" in body.lower()
-    assert _labels(markup) == _labels(main_reply_keyboard())
-    assert context.bot_data["wizard_sessions"] == {}
-
-
-def test_wizard_confirm_disabled_when_writes_off(monkeypatch) -> None:
-    async def fake_accounts():
-        return [{"id": 1, "name": "Cash"}]
-
-    async def fake_categories(tx_type):
-        return [{"id": 10, "name": "Food"}]
-
-    monkeypatch.setattr(telegram_menu, "get_accounts", fake_accounts)
-    monkeypatch.setattr(telegram_menu, "get_categories", fake_categories)
-    monkeypatch.setattr(telegram_menu, "writes_enabled", lambda: False)
-    gate = SimpleNamespace(submit_expense=AsyncMock())
-    context = _context(write_idempotency=gate)
-
-    _send(context, "➕ Add Transaction")
-    _send(context, "💸 Expense")
-    _send(context, "10000")
-    _send(context, "Cash")
-    _send(context, "Food")
-    body, markup = _last(_send(context, "⏭️ Skip"))
-    assert "🔒 Confirm (disabled)" in _labels(markup)
-
-    body, markup = _last(_send(context, "🔒 Confirm (disabled)"))
-    assert "preview-only" in body
     gate.submit_expense.assert_not_awaited()
-    # Wizard survives so Edit/Cancel still work.
-    assert 123 in context.bot_data["wizard_sessions"]
+    gate.submit_income.assert_not_awaited()
+    gate.submit_transfer.assert_not_awaited()
+    assert "➕ Add Transaction" not in _labels(markup)
+
+
+def test_legacy_settings_pending_cleared_without_category_write() -> None:
+    context = _context(settings_pending={456: "EXPENSE"})
+    body, markup = _last(_send(context, "Kategori Baru", user_id=456))
+    assert "read-only" in body
+    assert context.bot_data["settings_pending"] == {}
+    assert "➕ Expense Category" not in _labels(markup)
+
+
+def test_alex_cannot_start_or_continue_claim(monkeypatch) -> None:
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    context = _context()
+    assert "🧺 Claim Reimburse Istri" not in _labels(
+        main_reply_keyboard(456, [456, 123]))
+    body, markup = _last(_send(
+        context, "🧺 Claim Reimburse Istri", user_id=456))
+    assert "khusus istri" in body
+    assert context.bot_data.get("wizard_sessions", {}) == {}
+    assert "🧺 Claim Reimburse Istri" not in _labels(markup)
+
+    stale = telegram_menu.TransactionWizard(
+        type="reimbursement_claim", state="claim_amount")
+    context = _context(wizard_sessions={456: stale})
+    body, _markup = _last(_send(context, "300000", user_id=456))
+    assert "khusus istri" in body
+    assert context.bot_data["wizard_sessions"] == {}
+
+
+def test_wife_claim_session_preserved_across_inputs(monkeypatch) -> None:
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    context = _context()
+    body, _markup = _last(_send(context, "🧺 Claim Reimburse Istri"))
+    assert "Berapa nominalnya" in body
+    wizard = context.bot_data["wizard_sessions"][123]
+    body, _markup = _last(_send(context, "bukan angka"))
+    assert "Masukkan nominal positif" in body
+    assert context.bot_data["wizard_sessions"][123] is wizard
 
 
 def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
@@ -394,11 +305,13 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
         bot=bot,
         bot_data={
             "allowed_user_ids": {123, 456},
+            "ordered_allowed_user_ids": [456, 123],
             "callbacks": {},
             "write_idempotency": gate,
         })
 
-    assert "🧺 Claim Reimburse Istri" in _labels(main_reply_keyboard())
+    assert "🧺 Claim Reimburse Istri" in _labels(
+        main_reply_keyboard(123, [456, 123]))
     body, markup = _last(_send(context, "🧺 Claim Reimburse Istri"))
     assert "Berapa nominalnya" in body
     assert _labels(markup) == ["❌ Cancel"]
@@ -445,7 +358,8 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     assert f"Tanggal transaksi: {yesterday.isoformat()}" in body
     assert "Total belum dibayar: Rp600.000 (2 klaim)" in body
     assert "Notifikasi terkirim" in body
-    assert _labels(markup) == _labels(main_reply_keyboard())
+    assert _labels(markup) == _labels(
+        main_reply_keyboard(123, [456, 123]))
     gate.submit_reimbursement_claim.assert_awaited_once()
     kwargs = gate.submit_reimbursement_claim.await_args.kwargs
     assert kwargs["amount"] == 300000
@@ -462,7 +376,9 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
 def test_claim_button_hidden_and_disabled_without_flag(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: False)
-    assert "🧺 Claim Reimburse Istri" not in _labels(main_reply_keyboard())
+    assert "🧺 Claim Reimburse Istri" not in _labels(
+        main_reply_keyboard(123, [456, 123]))
     body, markup = _last(_send(_context(), "🧺 Claim Reimburse Istri"))
     assert "belum diaktifkan" in body
-    assert _labels(markup) == _labels(main_reply_keyboard())
+    assert _labels(markup) == _labels(
+        main_reply_keyboard(123, [456, 123]))
