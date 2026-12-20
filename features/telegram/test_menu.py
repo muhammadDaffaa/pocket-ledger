@@ -358,3 +358,89 @@ def test_wizard_confirm_disabled_when_writes_off(monkeypatch) -> None:
     gate.submit_expense.assert_not_awaited()
     # Wizard survives so Edit/Cancel still work.
     assert 123 in context.bot_data["wizard_sessions"]
+
+
+def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
+    async def fake_categories(tx_type):
+        assert tx_type == "EXPENSE"
+        return [
+            {"id": 10, "name": "Food", "parent_category_id": None},
+            {"id": 11, "name": "Groceries", "parent_category_id": 10},
+        ]
+
+    async def fake_claims(outstanding_only=True):
+        return {"claims": [{
+            "id": 7, "amount": 300000,
+            "purchase_date": telegram_menu._jakarta_today().isoformat(),
+            "description": "belanja dapur",
+        }]}
+
+    monkeypatch.setattr(telegram_menu, "get_categories", fake_categories)
+    monkeypatch.setattr(
+        telegram_menu, "get_reimbursement_claims", fake_claims)
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: True)
+    gate = SimpleNamespace(submit_reimbursement_claim=AsyncMock(
+        return_value={
+            "id": 8, "outstanding_total": 600000,
+            "outstanding_count": 2, "duplicate_warning": {"claim_ids": [7]},
+        }))
+    bot = SimpleNamespace(send_message=AsyncMock(
+        return_value=SimpleNamespace(message_id=99)))
+    context = SimpleNamespace(
+        bot=bot,
+        bot_data={
+            "allowed_user_ids": {123, 456},
+            "callbacks": {},
+            "write_idempotency": gate,
+        })
+
+    assert "🧺 Claim Reimburse Istri" in _labels(main_reply_keyboard())
+    body, markup = _last(_send(context, "🧺 Claim Reimburse Istri"))
+    assert "Berapa nominalnya" in body
+    assert _labels(markup) == ["❌ Cancel"]
+
+    body, markup = _last(_send(context, "bukan angka"))
+    assert "Masukkan nominal positif" in body
+    body, markup = _last(_send(context, "300rb"))
+    assert "Untuk apa" in body
+    assert "⬅️ Back" in _labels(markup)
+
+    body, markup = _last(_send(context, "⬅️ Back"))
+    assert "Berapa nominalnya" in body
+    _send(context, "Rp300.000")
+    body, markup = _last(_send(context, "belanja dapur"))
+    assert "Pilih kategori" in body
+    assert "Food › Groceries" in _labels(markup)
+
+    body, markup = _last(_send(context, "Food › Groceries"))
+    assert "Review Claim Reimburse Istri" in body
+    assert "Nominal: Rp300.000" in body
+    assert "Untuk apa: belanja dapur" in body
+    assert "Klaim mirip sudah ada" in body
+    assert "Saldo istri tidak dilacak" in body
+    assert "✅ Confirm" in _labels(markup)
+
+    body, markup = _last(_send(context, "✅ Confirm"))
+    assert "Klaim reimburse istri tercatat" in body
+    assert "Total belum dibayar: Rp600.000 (2 klaim)" in body
+    assert "Notifikasi terkirim" in body
+    assert _labels(markup) == _labels(main_reply_keyboard())
+    gate.submit_reimbursement_claim.assert_awaited_once()
+    kwargs = gate.submit_reimbursement_claim.await_args.kwargs
+    assert kwargs["amount"] == 300000
+    assert kwargs["category_id"] == 11
+    assert kwargs["description"] == "belanja dapur"
+    assert kwargs["actor_telegram_id"] == 123
+    bot.send_message.assert_awaited_once()
+    assert bot.send_message.await_args.kwargs["chat_id"] == 456
+    assert context.bot_data["wizard_sessions"] == {}
+
+
+def test_claim_button_hidden_and_disabled_without_flag(monkeypatch) -> None:
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
+    assert "🧺 Claim Reimburse Istri" not in _labels(main_reply_keyboard())
+    body, markup = _last(_send(_context(), "🧺 Claim Reimburse Istri"))
+    assert "belum diaktifkan" in body
+    assert _labels(markup) == _labels(main_reply_keyboard())

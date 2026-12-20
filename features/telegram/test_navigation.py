@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock
 from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from features.telegram.menu import (
+    CLAIM_LABEL,
     MAIN_LABELS,
     MENU_ITEMS,
     callback,
@@ -57,9 +58,14 @@ def test_wizard_type_keyboard_is_reply_with_cancel() -> None:
     assert "❌ Cancel" in _labels(markup)
 
 
-def test_main_labels_and_refresh_on_reply_keyboard() -> None:
+def test_main_labels_and_refresh_on_reply_keyboard(monkeypatch) -> None:
+    import features.telegram.menu as telegram_menu
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
     labels = _labels(main_reply_keyboard())
-    expected = [menu_label(label) for label in MAIN_LABELS]
+    expected = [
+        menu_label(label) for label in MAIN_LABELS if label != CLAIM_LABEL
+    ]
     assert labels == expected + ["🔄 Refresh"]
     assert all(any(not ch.isalnum() for ch in text[:2]) for text in expected)
 

@@ -40,7 +40,7 @@ class WizardPayment:
 @dataclass
 class TransactionWizard:
     # type is None while the user is still on the type-picker step.
-    type: Literal["expense", "income", "transfer"] | None = None
+    type: Literal["expense", "income", "transfer", "reimbursement_claim"] | None = None
     state: str = "type"
     amount: int | None = None
     account_id: int | None = None
@@ -66,6 +66,7 @@ class TransactionWizard:
     # Reply-keyboard choice mapping for the current picker step:
     # exact button label -> source row (or None for "— none —").
     # Labels are disambiguated with #id only when names collide.
+    duplicate_warning: str | None = None
     choices: dict[str, dict | None] = field(default_factory=dict)
     choice_rows: list[list[str]] = field(default_factory=list)
 
@@ -74,12 +75,23 @@ class TransactionWizard:
 
 
 def parse_positive_amount(value: str) -> int:
-    normalized = value.strip().replace(".", "").replace(",", "")
+    normalized = value.strip().lower().replace(" ", "")
+    if normalized.startswith("rp"):
+        normalized = normalized[2:]
+    multiplier = 1
+    for suffix in ("ribu", "rb", "k"):
+        if normalized.endswith(suffix):
+            multiplier = 1_000
+            normalized = normalized[:-len(suffix)]
+            break
+    normalized = normalized.replace(".", "").replace(",", "")
     if not normalized.isdigit():
-        raise ValueError("Enter a positive whole-Rupiah amount.")
-    amount = int(normalized)
+        raise ValueError(
+            "Masukkan nominal positif, contoh 300000, 300.000, atau 300rb.")
+    amount = int(normalized) * multiplier
     if amount <= 0:
-        raise ValueError("Enter a positive whole-Rupiah amount.")
+        raise ValueError(
+            "Masukkan nominal positif, contoh 300000, 300.000, atau 300rb.")
     return amount
 
 
@@ -121,13 +133,19 @@ def wizard_description_keyboard() -> ReplyKeyboardMarkup:
     return _reply_keyboard([[SKIP_LABEL], [CANCEL_LABEL]])
 
 
-def wizard_review_keyboard(confirm_enabled: bool = False) -> ReplyKeyboardMarkup:
+def wizard_purpose_keyboard() -> ReplyKeyboardMarkup:
+    return _reply_keyboard([[BACK_LABEL], [CANCEL_LABEL]])
+
+
+def wizard_review_keyboard(
+    confirm_enabled: bool = False, *, include_back: bool = False,
+) -> ReplyKeyboardMarkup:
     confirm_label = "✅ Confirm" if confirm_enabled else "🔒 Confirm (disabled)"
-    return _reply_keyboard([
-        ["✏️ Edit"],
-        [confirm_label],
-        [CANCEL_LABEL],
-    ])
+    rows = [["✏️ Edit"]]
+    if include_back:
+        rows.append([BACK_LABEL])
+    rows.extend([[confirm_label], [CANCEL_LABEL]])
+    return _reply_keyboard(rows)
 
 
 def _choice_keyboard(

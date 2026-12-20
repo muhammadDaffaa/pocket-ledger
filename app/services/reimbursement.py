@@ -51,9 +51,9 @@ def _actor(actor) -> str:
 
 
 def _audit(db, *, operation, actor, claim_id, transaction_id=None,
-           reason=None, payload=None):
+           reason=None, payload=None, source="MINIAPP"):
     db.add(AuditEvent(
-        operation=operation, source="MINIAPP", actor=_actor(actor),
+        operation=operation, source=source, actor=_actor(actor),
         entity_type="ReimbursementClaim", entity_id=claim_id,
         related_transaction_id=transaction_id, reason=reason,
         payload=json.dumps(payload, sort_keys=True, default=str)
@@ -322,7 +322,7 @@ def _finish(result: dict, notification_ids, sender, session_factory):
 
 def create_claim(*, amount, purchase_date, category_id, description=None,
                  actor=None, idempotency_key=None, sender=None,
-                 session_factory=SessionLocal) -> dict:
+                 source="MINIAPP", session_factory=SessionLocal) -> dict:
     if not isinstance(amount, int) or amount <= 0:
         raise ReimbursementValidationError("Claim amount must be positive")
     description = (description or "").strip() or None
@@ -378,7 +378,7 @@ def create_claim(*, amount, purchase_date, category_id, description=None,
             record.transaction_id = tx.id
             record.actor = _actor(actor)
         _audit(db, operation="REIMBURSEMENT_CLAIM_CREATED", actor=actor,
-               claim_id=claim.id, transaction_id=tx.id,
+               claim_id=claim.id, transaction_id=tx.id, source=source,
                payload={"amount": amount, "category_id": category_id,
                         "purchase_date": str(purchase_date)})
         text = (f"Reimburse istri baru Rp{amount:,} · {category.name} · "
@@ -392,6 +392,13 @@ def create_claim(*, amount, purchase_date, category_id, description=None,
              "message": "Klaim mirip sudah ada (nominal+tanggal sama)"}
             if dup_ids else None)
         result["budget_period_id"] = period.id
+        open_claims = [
+            c for c in db.scalars(select(ReimbursementClaim)).all()
+            if claim_outstanding(db, c) > 0
+        ]
+        result["outstanding_total"] = sum(
+            claim_outstanding(db, c) for c in open_claims)
+        result["outstanding_count"] = len(open_claims)
     return _finish(result, nids, sender, session_factory)
 
 

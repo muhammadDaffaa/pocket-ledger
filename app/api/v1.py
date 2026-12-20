@@ -1,9 +1,12 @@
 from datetime import date
 import json
+from calendar import monthrange
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import BaseModel
+from dotenv import dotenv_values
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.dependencies import get_session_factory
@@ -1124,3 +1127,81 @@ def api_v1_audit_events(
         offset=offset,
         session_factory=session_factory,
     )
+
+
+# --- Wife reimbursement via Telegram reply keyboard -----------------
+# The bot has already authenticated the private-chat user against its
+# allowlist; this endpoint re-checks the actor against the same server
+# allowlist files before recording. Wife is never an account and no
+# wife balance/source is accepted or returned.
+
+class ReimbursementClaimRequest(BaseModel):
+    amount: int = Field(gt=0)
+    purchase_date: date
+    category_id: int
+    description: str = Field(min_length=1, max_length=200)
+    actor_telegram_id: int
+    idempotency_key: str | None = Field(
+        default=None, min_length=16, max_length=128)
+
+
+def _telegram_allowed_user_ids() -> set[int]:
+    allowed: set[int] = set()
+    for name in (".env.telegram.local", ".env.telegram.prod.local"):
+        values = dotenv_values(Path(name))
+        raw_ids = values.get("TELEGRAM_ALLOWED_USER_IDS") or ""
+        allowed |= {
+            int(x) for x in raw_ids.replace(";", ",").split(",")
+            if x.strip().isdigit()
+        }
+    return allowed
+
+
+def _check_reimbursement_date(value: date) -> None:
+    today = date.today()
+    if value > today:
+        raise HTTPException(422, "Date cannot be in the future")
+    month_index = today.year * 12 + today.month - 1 - 2
+    year, month = month_index // 12, month_index % 12 + 1
+    min_date = date(year, month, min(today.day, monthrange(year, month)[1]))
+    if value < min_date:
+        raise HTTPException(
+            422,
+            f"Backdating is limited to 2 months — earliest {min_date.isoformat()}")
+
+
+@router.get("/reimbursement/claims", tags=["Reimbursement"])
+def api_v1_reimbursement_claims(
+    outstanding_only: bool = False,
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    from app.services import reimbursement as reimb
+    return reimb.list_claims(
+        outstanding_only=outstanding_only,
+        session_factory=session_factory)
+
+
+@router.post("/reimbursement/claims", tags=["Reimbursement"],
+             status_code=201)
+def api_v1_create_reimbursement_claim(
+    payload: ReimbursementClaimRequest,
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    if payload.actor_telegram_id not in _telegram_allowed_user_ids():
+        raise HTTPException(403, "Access denied")
+    _check_reimbursement_date(payload.purchase_date)
+    from app.services import reimbursement as reimb
+    try:
+        return reimb.create_claim(
+            amount=payload.amount,
+            purchase_date=payload.purchase_date,
+            category_id=payload.category_id,
+            description=payload.description.strip(),
+            actor=payload.actor_telegram_id,
+            idempotency_key=payload.idempotency_key,
+            source="TELEGRAM_BOT",
+            session_factory=session_factory)
+    except reimb.ReimbursementConflictError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except reimb.ReimbursementValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
