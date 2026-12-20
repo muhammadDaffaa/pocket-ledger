@@ -29,6 +29,9 @@ class WizardItem:
     category_id: int
     amount: int
     description: str | None = None
+    # Wife claim transaction (purchase) date, ISO yyyy-mm-dd.
+    # Separate from when the claim is recorded (created_at).
+    purchase_date: str | None = None
 
 
 @dataclass

@@ -25,7 +25,10 @@ const fmtDate = (iso: string) => {
     : d.toLocaleDateString('en-GB',
         { day: 'numeric', month: 'short', year: 'numeric' })
 }
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit',
+  day: '2-digit',
+}).format(new Date())
 const newKey = () => crypto.randomUUID().replaceAll('-', '')
 const errText = (e: unknown) =>
   e instanceof Error && e.message ? e.message : 'unknown error'
@@ -262,7 +265,11 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
         onClick={onBack}>‹ Daftar klaim</button>
       <h2>🧾 {claim.description || claim.category_name || 'Klaim reimburse'}</h2>
       <p className="tma-muted tma-hint">
-        {claim.category_name ?? '—'} · {fmtDate(claim.purchase_date)}
+        {claim.category_name ?? '—'} · transaksi{' '}
+        {fmtDate(claim.purchase_date)}
+        {claim.created_at
+          ? ` · dicatat ${fmtDate(claim.created_at.slice(0, 10))}`
+          : ''}
         {' '}· via istri{' '}
         <span className={claimStatusClass(claim.status)}>
           {claimStatusLabel(claim)}</span>

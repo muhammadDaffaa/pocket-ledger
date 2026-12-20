@@ -35,6 +35,12 @@ type QueueItem = {
 // amount Alex typed/queued/confirms and transient toasts/results.
 const signed = signedIdr
 const newKey = () => crypto.randomUUID().replaceAll('-', '')
+/** Today in Asia/Jakarta (yyyy-mm-dd), not UTC — a claim entered
+ * after midnight WIB must default to the Jakarta date. */
+export const jakartaTodayIso = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit',
+  day: '2-digit',
+}).format(new Date())
 const chip = (t: TxType) =>
   t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income'
   : t === 'TRANSFER' ? '🔁 Transfer' : '💳 Repay'
@@ -71,7 +77,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     Boolean(initial?.amount))
   const [category, setCategory] = useState(initial?.categoryId ?? 0)
   const [desc, setDesc] = useState(initial?.description ?? '')
-  const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(initial?.date ?? jakartaTodayIso())
   const [busy, setBusy] = useState(false)
   const [loadMsg, setLoadMsg] = useState('')
   const [queue, setQueue] = useState<QueueItem[]>([])
@@ -430,7 +436,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </small>
         </label>
       )}
-      <label>Date<input type="date" value={date} max={new Date().toISOString().slice(0, 10)}
+      <label>{wifeMode ? 'Tanggal transaksi' : 'Date'}<input type="date" value={date} max={jakartaTodayIso()}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       {type === 'EXPENSE' && !wifeMode && periods.length > 0 && (
@@ -597,7 +603,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <span>🧾 Jadi utang reimburse istri</span>
                 <strong>{idrRaw(single.amount)}</strong></div>
               <p className="tma-muted tma-hint">
-                Expense tercatat sekali di tanggal belanja dan
+                Expense tercatat sekali di tanggal transaksi
+                {single.date} dan
                 mengurangi ceiling kategori. Tidak ada saldo akun
                 yang berubah; saldo istri tidak dilacak.</p>
             </>) : (
