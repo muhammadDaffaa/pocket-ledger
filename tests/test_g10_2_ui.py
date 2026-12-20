@@ -1375,13 +1375,13 @@ def test_savings_goal_edit_route_updates_master_data_only(
     assert 'name="target_date"' in edit_form
     assert 'name="planned_amount"' not in edit_form
     assert 'name="account_id"' in edit_form
-    assert "Linked asset is locked" in edit_form
+    assert "No linked account (unlink)" in edit_form
 
     updated = planning_client.post(
         f"/budgeting/goals/{goal_id}/edit",
         data={
             "name": "Renamed Goal",
-            "account_id": str(ledger["reserved"]),
+            "account_id": "",
             "target_amount": "400",
             "target_date": "2028-02-03",
         },
@@ -1395,7 +1395,7 @@ def test_savings_goal_edit_route_updates_master_data_only(
             400,
             date(2028, 2, 3),
         )
-        assert goal.account_id == ledger["reserved"]
+        assert goal.account_id is None
         assert db.get(Account, ledger["reserved"]).opening_balance == before_bank_balance
         allocation = db.get(SavingsGoalAllocation, (goal_id, ledger["period"]))
         assert allocation is not None and allocation.planned_amount == 125
@@ -1405,8 +1405,7 @@ def test_savings_goal_edit_route_updates_master_data_only(
             AccountMovement: db.scalar(select(func.count()).select_from(AccountMovement)),
         } == before_counts
     updated_page = planning_client.get("/budgeting")
-    assert "Goal reached" in updated_page.text
-    assert "Exceeded target by Rp 100" in updated_page.text
+    assert "No linked account" in updated_page.text
 
 
 def test_get_settings_and_budgeting_do_not_mutate_goal_history(

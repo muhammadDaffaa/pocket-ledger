@@ -2,7 +2,7 @@
 
 No history -> hard delete. Allocation/account history -> deactivate
 (hide) instead. Linked account and transactions always preserved;
-reserved flag released when no other active goal remains.
+reserved flag is account-owned and preserved.
 """
 from datetime import date
 
@@ -30,7 +30,7 @@ def _account(session_factory, *, opening=0):
         return acc.id
 
 
-def test_delete_unused_goal_releases_account(session_factory):
+def test_delete_unused_goal_preserves_reserved(session_factory):
     acc_id = _account(session_factory)
     goal_id = create_savings_goal(
         name="Dummy", account_id=acc_id, target_amount=1_000_000,
@@ -39,14 +39,15 @@ def test_delete_unused_goal_releases_account(session_factory):
         goal_id, x_telegram_init_data="x",
         session_factory=session_factory)
     assert result == {"deleted": True, "deactivated": False,
-                      "account_released": True}
+                      "account_released": False,
+                      "account_reserved_unchanged": True}
     with session_factory() as db:
         assert db.get(SavingsGoal, goal_id) is None
         acc = db.get(Account, acc_id)
-        assert acc is not None and acc.is_reserved is False
+        assert acc is not None and acc.is_reserved is True
 
 
-def test_delete_goal_with_history_deactivates_and_preserves(
+def test_delete_goal_with_history_deactivates_and_preserves_reserved(
         session_factory):
     acc_id = _account(session_factory, opening=500_000)
     goal_id = create_savings_goal(
@@ -56,13 +57,14 @@ def test_delete_goal_with_history_deactivates_and_preserves(
         goal_id, x_telegram_init_data="x",
         session_factory=session_factory)
     assert result == {"deleted": False, "deactivated": True,
-                      "account_released": True}
+                      "account_released": False,
+                      "account_reserved_unchanged": True}
     with session_factory() as db:
         goal = db.get(SavingsGoal, goal_id)
         assert goal is not None and goal.active is False
         acc = db.get(Account, acc_id)
         assert acc is not None and acc.opening_balance == 500_000
-        assert acc.is_reserved is False
+        assert acc.is_reserved is True
 
 
 def test_delete_missing_goal_404(session_factory):

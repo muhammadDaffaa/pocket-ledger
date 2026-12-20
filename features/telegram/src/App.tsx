@@ -5,6 +5,7 @@ import { getTelegramWebApp } from './telegram'
 import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
+import SavingsGoalEditor from './SavingsGoalEditor'
 import RecurringCard from './RecurringCard'
 import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
@@ -263,6 +264,7 @@ export default function App() {
   }
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [reimbOpen, setReimbOpen] = useState(false)
+  const [editingGoal, setEditingGoal] = useState<MiniAppSummary['goals'][number] | null>(null)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
   const draftToastShown = useRef<Set<string>>(new Set())
@@ -541,13 +543,13 @@ export default function App() {
 
   async function removeGoal(id: number, name: string) {
     if (busy) return
-    if (!confirm(`Delete savings goal "${name}"?\n\nIf it has no allocation or account history: permanently deleted. If it has history: deactivated (hidden). The linked account and its transactions stay safe; the account is released from reserved so its balance counts as available again.`)) return
+    if (!confirm(`Delete savings goal "${name}"?\n\nIf it is empty (no allocations and no linked-account history): permanently deleted. If it has history: deactivated (hidden). Account balance, reserved status and transactions stay unchanged.`)) return
     setBusy(`delgoal-${id}`)
     try {
       const r = await deleteSavingsGoal(initData, id)
       toast.success(r.deleted
-        ? `Savings goal ${name} deleted. Linked account kept${r.account_released ? ' and released from reserved' : ''}.`
-        : `Savings goal ${name} deactivated (it has history, so it is hidden instead of deleted). Account and transactions kept${r.account_released ? '; account released from reserved' : ''}.`)
+        ? `Savings goal ${name} deleted. Account balance and reserved status unchanged.`
+        : `Savings goal ${name} deactivated (it has history, so it is hidden instead of deleted). Account balance and reserved status unchanged.`)
       load(initData)
     } catch (e) {
       toast.error(saveError(`Failed to delete savings goal ${name}`, e, ''))
@@ -555,17 +557,27 @@ export default function App() {
   }
 
   const goalsCard = data && data.goals.length > 0 && (
-    <Collapsible title="🎯 Savings Goals" open={openCards.goals} onToggle={() => toggleCard('goals')}>
+    <div className="tma-card">
+      <div className="tma-collapse-head" aria-label="Savings Goals">
+        <span className="tma-card-title">🎯 Savings Goals</span>
+      </div>
+      <div className="tma-collapse-body">
       {data.goals.map((g) => {
+        const current = g.current_saved ?? g.current_amount ?? 0
         const pct = g.target_amount
-          ? Math.min(100, ((g.current_amount ?? 0) / g.target_amount) * 100) : 0
+          ? Math.min(100, (current / g.target_amount) * 100) : 0
         return (
           <div key={g.id} className="tma-grid-block">
-            <div className="tma-grid-row">
-              <span className="tma-name">{g.name}</span>
-              <strong className="tma-amt">{idr(g.current_amount ?? 0)}
+            <div className="tma-grid-row tma-goal-row">
+              <span className="tma-name">{g.name}
+                <small className="tma-muted"> · {g.account_name ?? 'No linked account'}</small></span>
+              <strong className="tma-amt">{idr(current)}
                 {g.target_amount ? <span className="tma-muted"> / {idr(g.target_amount)}</span> : ''}</strong>
-              <button className="tma-del" aria-label={`Delete savings goal ${g.name}`}
+              <button type="button" className="tma-del"
+                aria-label={`Edit savings goal ${g.name}`}
+                onClick={() => setEditingGoal(g)}>✏️</button>
+              <button type="button" className="tma-del"
+                aria-label={`Delete savings goal ${g.name}`}
                 onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
             </div>
             {g.target_amount ? (
@@ -574,7 +586,8 @@ export default function App() {
           </div>
         )
       })}
-    </Collapsible>
+      </div>
+    </div>
   )
 
   const allocationRows = (data?.budget?.parents ?? []).flatMap((b) => [
@@ -1286,6 +1299,13 @@ export default function App() {
           </div>
         )}
       </section>
+
+      {editingGoal && data && (
+        <SavingsGoalEditor initData={initData} goal={editingGoal}
+          accounts={data.position.asset_accounts}
+          onClose={() => setEditingGoal(null)}
+          onDone={() => load(initData)} />
+      )}
 
       <nav className="tma-tabbar" aria-label="Main">
         {TABS.slice(0, 2).map((t) => (

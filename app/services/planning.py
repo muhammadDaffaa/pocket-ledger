@@ -1008,7 +1008,7 @@ def delete_budget_period(
 def create_savings_goal(
     *,
     name: str,
-    account_id: int,
+    account_id: int | None,
     target_amount: int,
     target_date: date | None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -1019,16 +1019,17 @@ def create_savings_goal(
     if target_amount <= 0:
         raise SettingsValidationError("Target amount must be positive")
     with session_factory.begin() as db:
-        account = db.get(Account, account_id)
-        if (
-            account is None
-            or not account.active
-            or account.kind is not AccountKind.ASSET
-        ):
-            raise SettingsValidationError(
-                "Savings goals must link to an active Asset account"
-            )
-        account.is_reserved = True
+        if account_id is not None:
+            account = db.get(Account, account_id)
+            if (
+                account is None
+                or not account.active
+                or account.kind is not AccountKind.ASSET
+            ):
+                raise SettingsValidationError(
+                    "Savings goals must link to an active Asset account"
+                )
+            account.is_reserved = True
         goal = SavingsGoal(
                     name=normalized_name,
             account_id=account_id,
@@ -1142,21 +1143,31 @@ def get_savings_goal_lifecycle_permissions(
         goal = db.get(SavingsGoal, savings_goal_id)
         if goal is None:
             return {"can_delete": False, "can_reassign_account": False}
-        account = db.get(Account, goal.account_id)
         has_allocations = db.scalar(
             select(SavingsGoalAllocation.savings_goal_id)
             .where(SavingsGoalAllocation.savings_goal_id == savings_goal_id)
             .limit(1)
         ) is not None
-        has_account_movements = db.scalar(
-            select(AccountMovement.id)
-            .where(AccountMovement.account_id == goal.account_id)
-            .limit(1)
-        ) is not None
-        has_opening_value = account is None or account.opening_balance != 0
-        permitted = not (has_allocations or has_account_movements or has_opening_value)
-        return {"can_delete": permitted, "can_reassign_account": permitted}
-
+        linked_history = False
+        if goal.account_id is not None:
+            account = db.get(Account, goal.account_id)
+            has_account_movements = db.scalar(
+                select(AccountMovement.id)
+                .where(AccountMovement.account_id == goal.account_id)
+                .limit(1)
+            ) is not None
+            linked_history = (
+                account is None
+                or account.opening_balance != 0
+                or has_account_movements
+            )
+        return {
+            "can_delete": not (has_allocations or linked_history),
+            # Alex 20 Dec 2026: goal master data is editable even when
+            # the linked account has balance/history. Unlinking or
+            # relinking never moves money or rewrites ledger history.
+            "can_reassign_account": True,
+        }
 
 def update_savings_goal(
     savings_goal_id: int,
@@ -1167,6 +1178,13 @@ def update_savings_goal(
     target_date: date | None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> None:
+    """Edit goal master data, including unlink/relink.
+
+    ``account_id=None`` deliberately unlinks the goal. Account
+    balances, reserved flags, transactions and allocations are never
+    changed by unlinking/reassigning; linking an account marks that
+    destination reserved, matching goal creation.
+    """
     normalized_name = name.strip()
     if not normalized_name:
         raise SettingsValidationError("Savings goal name is required")
@@ -1178,28 +1196,7 @@ def update_savings_goal(
         if goal is None:
             raise SettingsValidationError("Savings goal does not exist")
 
-        if account_id is not None and account_id != goal.account_id:
-            current_account = db.get(Account, goal.account_id)
-            has_allocations = db.scalar(
-                select(SavingsGoalAllocation.savings_goal_id)
-                .where(SavingsGoalAllocation.savings_goal_id == savings_goal_id)
-                .limit(1)
-            ) is not None
-            has_account_movements = db.scalar(
-                select(AccountMovement.id)
-                .where(AccountMovement.account_id == goal.account_id)
-                .limit(1)
-            ) is not None
-            if (
-                current_account is None
-                or current_account.opening_balance != 0
-                or has_allocations
-                or has_account_movements
-            ):
-                raise SettingsValidationError(
-                    "Linked Savings Asset cannot be changed after opening value, allocation, or account history exists; deactivate the goal instead"
-                )
-
+        if account_id != goal.account_id and account_id is not None:
             destination = db.get(Account, account_id)
             if (
                 destination is None
@@ -1209,34 +1206,25 @@ def update_savings_goal(
                 raise SettingsValidationError(
                     "Savings goals must link to an active Asset account"
                 )
-            destination_has_movements = db.scalar(
-                select(AccountMovement.id)
-                .where(AccountMovement.account_id == account_id)
-                .limit(1)
-            ) is not None
-            if destination.opening_balance != 0 or destination_has_movements:
-                raise SettingsValidationError(
-                    "Savings Asset reassignment requires a zero-balance account with no movement history"
-                )
             other_goal = db.scalar(
                 select(SavingsGoal.id)
                 .where(
                     SavingsGoal.account_id == account_id,
                     SavingsGoal.id != savings_goal_id,
+                    SavingsGoal.active.is_(True),
                 )
                 .limit(1)
             )
             if other_goal is not None:
                 raise SettingsValidationError(
-                    "Savings Asset is already linked to another Savings Goal"
+                    "Savings Asset is already linked to another active Savings Goal"
                 )
             destination.is_reserved = True
-            goal.account_id = account_id
 
+        goal.account_id = account_id
         goal.name = normalized_name
         goal.target_amount = target_amount
         goal.target_date = target_date
-
 
 def delete_savings_goal(
     savings_goal_id: int,
@@ -1252,19 +1240,24 @@ def delete_savings_goal(
             .where(SavingsGoalAllocation.savings_goal_id == savings_goal_id)
             .limit(1)
         )
-        has_account_movements = db.scalar(
-            select(AccountMovement.id)
-            .where(AccountMovement.account_id == goal.account_id)
-            .limit(1)
-        )
-        linked_account = db.get(Account, goal.account_id)
-        has_opening_value = linked_account is None or linked_account.opening_balance != 0
-        if has_allocations or has_account_movements or has_opening_value:
+        linked_history = False
+        if goal.account_id is not None:
+            has_account_movements = db.scalar(
+                select(AccountMovement.id)
+                .where(AccountMovement.account_id == goal.account_id)
+                .limit(1)
+            )
+            linked_account = db.get(Account, goal.account_id)
+            linked_history = (
+                has_account_movements is not None
+                or linked_account is None
+                or linked_account.opening_balance != 0
+            )
+        if has_allocations or linked_history:
             raise SettingsValidationError(
                 "Savings goal has allocation or linked-account history; deactivate it instead of deleting it"
             )
         db.delete(goal)
-
 
 def _periods_until_target(
     *,
@@ -1314,7 +1307,7 @@ def list_savings_goals(
             return []
 
         goal_ids = {goal.id for goal in goals}
-        account_ids = {goal.account_id for goal in goals}
+        account_ids = {goal.account_id for goal in goals if goal.account_id is not None}
         accounts = {
             account.id: account
             for account in db.scalars(
@@ -1371,11 +1364,15 @@ def list_savings_goals(
         }
         result = []
         for goal in goals:
-            account = accounts[goal.account_id]
-            current_saved = account.opening_balance + movement_totals.get(
-                goal.account_id, 0
+            account = accounts.get(goal.account_id) if goal.account_id else None
+            current_saved = (
+                account.opening_balance + movement_totals.get(goal.account_id, 0)
+                if account is not None else 0
             )
-            actual_this_cycle = actual_totals.get(goal.account_id, 0)
+            actual_this_cycle = (
+                actual_totals.get(goal.account_id, 0)
+                if goal.account_id is not None else 0
+            )
             allocation = allocations_by_goal.get(goal.id)
             planned_this_cycle = allocation.planned_amount if allocation else 0
             remaining_target = max(goal.target_amount - current_saved, 0)
@@ -1413,11 +1410,12 @@ def list_savings_goals(
                     "id": goal.id,
                     "name": goal.name,
                     "active": goal.active,
-                    "account_id": account.id,
-                    "account_name": account.name,
+                    "account_id": account.id if account is not None else None,
+                    "account_name": account.name if account is not None else None,
                     "target_amount": goal.target_amount,
                     "target_date": goal.target_date,
                     "current_saved": current_saved,
+                    "current_amount": current_saved,
                     "remaining_to_target": remaining_target,
                     "progress_percent": progress,
                     "planned_this_cycle": planned_this_cycle,

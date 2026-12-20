@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
+import SavingsGoalEditor from './SavingsGoalEditor'
 import { useToast } from './toast'
 import { idr, idrRaw } from './privacy'
 
@@ -69,7 +70,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
   const [accSubtype, setAccSubtype] = useState('CASH')
   const [accBalance, setAccBalance] = useState('0')
   const [goalName, setGoalName] = useState('')
-  const [goalAccount, setGoalAccount] = useState(accounts[0]?.account_id ?? 0)
+  const [goalAccount, setGoalAccount] = useState(0) // 0 = no linked account
   const [goalTarget, setGoalTarget] = useState('')
   const [goalDate, setGoalDate] = useState('')
 
@@ -125,17 +126,16 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
     if (busy) return
     const target = Number(goalTarget.replace(/\D/g, '')) || 0
     if (!goalName.trim()) { toast.error('Failed: enter a goal name first. Nothing was saved.'); return }
-    if (!goalAccount) { toast.error('Failed: pick an account for the goal. Nothing was saved.'); return }
     if (!target) { toast.error('Failed: enter a target amount above Rp0. Nothing was saved.'); return }
     const accName2 = accounts.find((a) => a.account_id === goalAccount)?.name
     setBusy('goal')
     try {
       await createSavingsGoal(initData, {
-        name: goalName.trim(), account_id: goalAccount,
+        name: goalName.trim(), account_id: goalAccount || null,
         target_amount: target, target_date: goalDate || null,
       })
-      toast.success(`Savings goal ${goalName.trim()} added: target ${idrRaw(target)}${accName2 ? ` linked to ${accName2} (now reserved)` : ''}${goalDate ? ` by ${goalDate}` : ''}.`)
-      setGoalName(''); setGoalTarget(''); setGoalDate(''); onDone()
+      toast.success(`Savings goal ${goalName.trim()} added: target ${idrRaw(target)}${accName2 ? ` linked to ${accName2} (now reserved)` : ' with no linked account'}${goalDate ? ` by ${goalDate}` : ''}.`)
+      setGoalName(''); setGoalAccount(0); setGoalTarget(''); setGoalDate(''); onDone()
     } catch (e) {
       toast.error(`Failed to add savings goal ${goalName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
     } finally { setBusy('') }
@@ -185,15 +185,16 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       toast.error(`Failed to edit account ${acc.name}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
     } finally { setBusy('') }
   }
+  const [editingGoal, setEditingGoal] = useState<MiniAppSummary['goals'][number] | null>(null)
   async function removeGoal(id: number, name: string) {
     if (busy) return
-    if (!confirm(`Delete savings goal "${name}"?\n\nIf it has no history: permanently deleted. If it has allocations/history: deactivated, account balance stays safe.`)) return
+    if (!confirm(`Delete savings goal "${name}"?\n\nIf it is empty (no allocations and no linked-account history): permanently deleted. If it has history: deactivated (hidden). Account balance, reserved status and transactions stay unchanged.`)) return
     setBusy(`delgoal-${id}`)
     try {
       const r = await deleteSavingsGoal(initData, id)
       toast.success(r.deleted
-        ? `Savings goal ${name} deleted. Linked account unreserved.`
-        : `Savings goal ${name} deactivated (it has history). Linked account unreserved, balance unchanged.`)
+        ? `Savings goal ${name} deleted. Account balance and reserved status unchanged.`
+        : `Savings goal ${name} deactivated (it has history). Account balance and reserved status unchanged.`)
       onDone()
     } catch (e) {
       toast.error(`Failed to delete savings goal ${name}: ${e instanceof Error ? e.message : 'unknown error'}`)
@@ -360,9 +361,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         {head('goals', '🎯 My Savings Goals', `${(goals ?? []).length} goal`)}
         {open.goals && (<div className="tma-collapse-body">
           {(goals ?? []).map((g) => (
-            <div className="tma-recent-row" key={g.id}>
+            <div className="tma-grid-row tma-goal-row" key={g.id}>
               <span className="tma-name">🎯 {g.name}
-                <small className="tma-muted"> · {idr(g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
+                <small className="tma-muted"> · {g.account_name ?? 'No linked account'} · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
+              <button type="button" className="tma-del"
+                aria-label={`Edit savings goal ${g.name}`}
+                onClick={() => setEditingGoal(g)}>✏️</button>
               <button type="button" className="tma-del"
                 aria-label={`Delete savings goal ${g.name}`}
                 onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
@@ -422,12 +426,13 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
       {open.addGoal && (<>
-      <p className="tma-muted tma-hint">🔒 Linked account = reserved.</p>
+      <p className="tma-muted tma-hint">Linked account is optional. Linking marks it 🔒 reserved.</p>
       <label>Goal name
         <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Emergency fund" /></label>
       <label>Linked account
         <select value={goalAccount} onChange={(e) => setGoalAccount(Number(e.target.value))}>
-          {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
+          <option value={0}>— No linked account —</option>
+          {activeAccounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
         </select></label>
       <label>Target amount (Rp)
         <input inputMode="numeric" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value.replace(/\D/g, ''))} placeholder="10000000" /></label>
@@ -436,6 +441,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       <button className="tma-submit" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : '🎯 Add Savings Goal'}</button>
       </>)}
       </div>
+
+      {editingGoal && (
+        <SavingsGoalEditor initData={initData} goal={editingGoal}
+          accounts={accounts} onClose={() => setEditingGoal(null)}
+          onDone={onDone} />
+      )}
 
       {editingAcc && (
         <div className="tma-sheet-backdrop" onClick={() => !busy && setEditingAcc(null)}>
