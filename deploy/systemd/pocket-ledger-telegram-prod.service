@@ -8,6 +8,7 @@ WorkingDirectory=/home/raspi/pocket-ledger
 Environment=POCKET_LEDGER_BOT_ENV_FILE=.env.telegram.prod.local
 Environment=POCKET_LEDGER_API_URL=http://127.0.0.1:8002
 Environment=POCKET_LEDGER_WRITES_ENABLED=1
+Environment=POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED=1
 ExecStart=/home/raspi/pocket-ledger/.venv/bin/python -m features.telegram.bot
 Restart=on-failure
 RestartSec=5
