@@ -33,11 +33,15 @@ MAX_AUTH_AGE_SECONDS = 3600
 
 
 def _bot_config() -> tuple[list[str], set[int]]:
-    """Tokens for every bot that may open this Mini App (dev + prod),
-    plus the shared numeric allowlist."""
+    """Environment-locked bot config: Production API accepts only
+    Production-bot initData, TEST API only TEST-bot initData. A
+    cross-environment session must never write the other ledger."""
     tokens: list[str] = []
     allowed: set[int] = set()
-    for name in (".env.telegram.local", ".env.telegram.prod.local"):
+    env = os.getenv("POCKET_LEDGER_ENV", "").strip().lower()
+    name = (".env.telegram.prod.local" if env in {"prod", "production"}
+            else ".env.telegram.local")
+    for name in (name,):
         values = dotenv_values(Path(name))
         token = values.get("TELEGRAM_BOT_TOKEN") or ""
         if token and "PASTE" not in token:

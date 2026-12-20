@@ -1,4 +1,5 @@
 from datetime import date
+import os
 import json
 from calendar import monthrange
 from pathlib import Path
@@ -1147,7 +1148,10 @@ class ReimbursementClaimRequest(BaseModel):
 
 def _telegram_allowed_user_ids() -> set[int]:
     allowed: set[int] = set()
-    for name in (".env.telegram.local", ".env.telegram.prod.local"):
+    env = os.getenv("POCKET_LEDGER_ENV", "").strip().lower()
+    name = (".env.telegram.prod.local" if env in {"prod", "production"}
+            else ".env.telegram.local")
+    for name in (name,):
         values = dotenv_values(Path(name))
         raw_ids = values.get("TELEGRAM_ALLOWED_USER_IDS") or ""
         allowed |= {
