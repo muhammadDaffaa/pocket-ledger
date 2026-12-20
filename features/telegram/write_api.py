@@ -20,9 +20,35 @@ class TestWriteBaseUrlError(RuntimeError):
 
 
 def writes_enabled() -> bool:
-    """Writes are disabled by default: only explicit "1" enables."""
+    """Generic writes are disabled by default: only explicit "1"."""
     return (os.getenv("POCKET_LEDGER_WRITES_ENABLED")
             or os.getenv("POCKET_LEDGER_TEST_WRITES_ENABLED")) == "1"
+
+
+def bot_environment() -> str:
+    """Explicit bot environment, defaulting safely from API target.
+
+    DEV/TEST are full-feature testing surfaces. Anything else is
+    Production, where generic chat writes stay read-only and the
+    wife reimbursement claim is the sole write exception.
+    """
+    raw = os.getenv("POCKET_LEDGER_BOT_ENVIRONMENT", "").strip().lower()
+    if raw in {"dev", "development"}:
+        return "dev"
+    if raw in {"test", "testing"}:
+        return "test"
+    if raw in {"prod", "production"}:
+        return "production"
+    return "production" if api_base_url().endswith(":8002") else "test"
+
+
+def full_feature_enabled() -> bool:
+    """Full reply-keyboard writes only on DEV/TEST API :8013."""
+    return (
+        bot_environment() in {"dev", "test"}
+        and writes_enabled()
+        and api_base_url() == TEST_API_BASE_URL
+    )
 
 
 ALLOWED_API_BASE_URLS = {TEST_API_BASE_URL, "http://127.0.0.1:8002"}
@@ -36,8 +62,9 @@ def api_base_url() -> str:
 
 
 def assert_test_write_allowed() -> None:
-    if not writes_enabled():
-        raise TestWriteDisabledError("TEST transaction writes are disabled")
+    if not full_feature_enabled():
+        raise TestWriteDisabledError(
+            "Generic writes are DEV/TEST-only and disabled here")
     api_base_url()
 
 
@@ -60,7 +87,8 @@ def assert_reimbursement_write_allowed() -> None:
 
 async def post_json(path: str, payload: dict[str, Any],
                     idempotency_key: str | None = None,
-                    *, reimbursement: bool = False) -> dict[str, Any]:
+                    *, reimbursement: bool = False,
+                    auth_scope: str | None = None) -> dict[str, Any]:
     if reimbursement:
         assert_reimbursement_write_allowed()
     else:
@@ -69,7 +97,8 @@ async def post_json(path: str, payload: dict[str, Any],
         base_url=api_base_url(),
         timeout=10.0,
     ) as client:
-        headers = service_auth_headers()
+        scope = auth_scope or ("viewer" if reimbursement else "operator")
+        headers = service_auth_headers(scope)
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         response = await client.post(path, json=payload, headers=headers)
@@ -240,10 +269,14 @@ async def create_reimbursement_claim(
 
 async def create_category(*, name: str, tx_type: str) -> dict[str, Any]:
     return await post_json(
-        "/api/v1/categories", {"name": name, "tx_type": tx_type}
+        "/api/v1/categories", {"name": name, "tx_type": tx_type},
+        auth_scope="admin",
     )
 
 
 def mode_label() -> str:
     """Human label for the environment this bot instance serves."""
-    return "🚀 PRODUCTION" if api_base_url().endswith(":8002") else "🧪 TEST MODE"
+    env = bot_environment()
+    if env == "production":
+        return "🚀 PRODUCTION"
+    return "🧪 DEV MODE" if env == "dev" else "🧪 TEST MODE"

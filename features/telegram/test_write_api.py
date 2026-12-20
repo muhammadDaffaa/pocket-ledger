@@ -122,3 +122,21 @@ def test_generic_writes_do_not_enable_reimbursement(monkeypatch) -> None:
     assert write_api.reimbursement_writes_enabled() is False
     with pytest.raises(write_api.TestWriteDisabledError):
         write_api.assert_reimbursement_write_allowed()
+
+
+def test_full_feature_only_dev_test(monkeypatch) -> None:
+    monkeypatch.setenv("POCKET_LEDGER_WRITES_ENABLED", "1")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8013")
+    for env in ("dev", "test"):
+        monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", env)
+        assert write_api.bot_environment() == env
+        assert write_api.full_feature_enabled() is True
+        write_api.assert_test_write_allowed()
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "production")
+    assert write_api.full_feature_enabled() is False
+    with pytest.raises(write_api.TestWriteDisabledError):
+        write_api.assert_test_write_allowed()
+    # Even a mislabelled DEV bot cannot generic-write to Production API.
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "dev")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8002")
+    assert write_api.full_feature_enabled() is False
