@@ -773,7 +773,9 @@ from sqlalchemy import select
 
 from app.models.domain import BudgetChildAllocation
 from app.services.budgets import BudgetValidationError
-from app.services.planning import create_savings_goal, update_parent_spending_plan
+from app.services.planning import (
+    create_savings_goal, delete_savings_goal,
+    update_parent_spending_plan, update_savings_goal_active)
 
 
 def _resolve_budget_period_id(requested: int | None, session_factory) -> int:
@@ -1025,6 +1027,50 @@ def miniapp_create_savings_goal(
     return {"id": goal_id}
 
 
+@router.delete("/savings-goals/{goal_id}")
+def miniapp_delete_savings_goal(
+    goal_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Hard-delete when the goal has no allocation or linked-account
+    history; otherwise deactivate (hide) it. The linked account and
+    its transactions are always preserved. The account's reserved
+    flag is released when no other active goal remains on it, so
+    its balance counts as available again instead of being trapped.
+    """
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.models.domain import Account, SavingsGoal
+    with session_factory() as db:
+        goal = db.get(SavingsGoal, goal_id)
+        if goal is None:
+            raise HTTPException(404, "Savings goal not found")
+        account_id = goal.account_id
+    deleted = True
+    try:
+        delete_savings_goal(goal_id, session_factory=session_factory)
+    except SettingsValidationError as exc:
+        if "does not exist" in str(exc):
+            raise HTTPException(404, "Savings goal not found") from exc
+        update_savings_goal_active(
+            goal_id, active=False, session_factory=session_factory)
+        deleted = False
+    released = False
+    with session_factory.begin() as db:
+        other_active = db.scalar(
+            select(SavingsGoal.id).where(
+                SavingsGoal.account_id == account_id,
+                SavingsGoal.active.is_(True)).limit(1))
+        account = db.get(Account, account_id)
+        if (other_active is None and account is not None
+                and account.is_reserved):
+            account.is_reserved = False
+            released = True
+    return {"deleted": deleted, "deactivated": not deleted,
+            "account_released": released}
+
+
 from app.models.domain import BudgetCycleType, BudgetPeriod
 from app.services.budgets import ensure_active_budget_period
 from app.services.planning import create_next_planning_period
@@ -1137,6 +1183,85 @@ def miniapp_delete_account(
         account.active = False
         account.is_reserved = False
     return {"deleted": False, "deactivated": True}
+
+
+class MiniAppAccountEdit(BaseModel):
+    name: str | None = None
+    subtype: str | None = None
+    is_reserved: bool | None = None
+    active: bool | None = None
+
+
+@router.patch("/accounts/{account_id}")
+def miniapp_edit_account(
+    account_id: int,
+    payload: MiniAppAccountEdit,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Edit name/subtype/reserved/active; history and balance untouched."""
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.settings import update_account_details
+    try:
+        update_account_details(
+            account_id, name=payload.name, subtype=payload.subtype,
+            is_reserved=payload.is_reserved, active=payload.active,
+            session_factory=session_factory)
+    except SettingsValidationError as exc:
+        status = 404 if "does not exist" in str(exc) else 422
+        raise HTTPException(status, str(exc)) from exc
+    from app.models.domain import Account
+    with session_factory() as db:
+        account = db.get(Account, account_id)
+        return {"id": account.id, "name": account.name,
+                "subtype": account.subtype,
+                "is_reserved": account.is_reserved,
+                "active": account.active}
+
+
+@router.delete("/savings-goals/{goal_id}")
+def miniapp_delete_savings_goal(
+    goal_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Hard-delete a goal with no history; otherwise deactivate it.
+
+    The linked account is unreserved once no active goal remains on
+    it. Account balance and ledger history are never touched.
+    """
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.models.domain import Account, SavingsGoal
+    from app.services.planning import delete_savings_goal
+    with session_factory() as db:
+        goal = db.get(SavingsGoal, goal_id)
+        if goal is None:
+            raise HTTPException(404, "Savings goal not found")
+        account_id = goal.account_id
+    deleted = True
+    try:
+        delete_savings_goal(goal_id, session_factory=session_factory)
+    except SettingsValidationError:
+        deleted = False
+        with session_factory.begin() as db:
+            goal = db.get(SavingsGoal, goal_id)
+            if goal is None:
+                raise HTTPException(404, "Savings goal not found")
+            goal.active = False
+    with session_factory.begin() as db:
+        remaining = db.scalar(
+            select(SavingsGoal.id)
+            .where(SavingsGoal.account_id == account_id,
+                   SavingsGoal.active.is_(True))
+            .limit(1))
+        if remaining is None:
+            account = db.get(Account, account_id)
+            if account is not None:
+                account.is_reserved = False
+    return {"deleted": deleted, "deactivated": not deleted,
+            "account_released": True}
 
 
 @router.delete("/budget-period/{period_id}")

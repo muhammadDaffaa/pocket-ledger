@@ -524,6 +524,69 @@ def update_account_settings(
             account.is_emergency_eligible = is_emergency_eligible
 
 
+ASSET_SUBTYPES = {"CASH", "CHECKING", "SAVINGS", "EWALLET", "SAVINGS_FUND"}
+LIABILITY_SUBTYPES = {"CREDIT_CARD", "PERSONAL_DEBT", "PAYLATER", "LOAN"}
+
+
+def update_account_details(
+    account_id: int,
+    *,
+    name: str | None = None,
+    subtype: str | None = None,
+    is_reserved: bool | None = None,
+    active: bool | None = None,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> None:
+    """Edit an account in place (Alex 20 Dec 2026).
+
+    Name/subtype/reserved/active only — kind, currency, opening
+    balance and all ledger history are never touched, so balances
+    and audit history survive an edit unchanged.
+    """
+    with session_factory.begin() as db:
+        account = db.get(Account, account_id)
+        if account is None:
+            raise SettingsValidationError("Account does not exist")
+        if name is not None:
+            normalized = name.strip()
+            if not normalized:
+                raise SettingsValidationError("Account name is required")
+            clash = db.scalar(
+                select(Account.id)
+                .where(Account.name == normalized, Account.id != account_id)
+                .limit(1)
+            )
+            if clash is not None:
+                raise SettingsValidationError(
+                    "Another account already uses that name")
+            account.name = normalized
+        if subtype is not None:
+            allowed = (ASSET_SUBTYPES if account.kind is AccountKind.ASSET
+                       else LIABILITY_SUBTYPES)
+            if subtype not in allowed and subtype != account.subtype:
+                raise SettingsValidationError(
+                    "Subtype does not match the account kind")
+            account.subtype = subtype
+        if is_reserved is not None:
+            if is_reserved and account.kind is AccountKind.LIABILITY:
+                raise SettingsValidationError(
+                    "Only asset accounts can be reserved")
+            if is_reserved is False:
+                has_goals = db.scalar(
+                    select(SavingsGoal.id)
+                    .where(SavingsGoal.account_id == account_id,
+                           SavingsGoal.active.is_(True))
+                    .limit(1)
+                )
+                if has_goals:
+                    raise SettingsValidationError(
+                        "Account is linked to a savings goal; remove the "
+                        "goal before unreserving it")
+            account.is_reserved = is_reserved
+        if active is not None:
+            account.active = active
+
+
 def update_category_active(
     category_id: int,
     *,

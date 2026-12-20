@@ -210,6 +210,17 @@ export function createSavingsGoal(initData: string, body: {
   return postMiniApp(initData, '/api/miniapp/savings-goals', body)
 }
 
+export async function deleteSavingsGoal(initData: string, id: number):
+    Promise<{ deleted: boolean; deactivated: boolean;
+              account_released: boolean }> {
+  const r = await fetch(`/api/miniapp/savings-goals/${id}`, {
+    method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw await miniAppError(r, 'Delete savings goal failed')
+  return r.json() as Promise<{ deleted: boolean; deactivated: boolean;
+                               account_released: boolean }>
+}
+
 export function setBudgetConfig(initData: string, cycleType: string, anchor: number | null) {
   return postMiniApp(initData, '/api/miniapp/budget-config',
     { cycle_type: cycleType, payday_anchor: anchor })
@@ -262,6 +273,20 @@ export async function deleteCategory(initData: string, id: number):
   })
   if (!r.ok) throw await miniAppError(r, 'Delete category failed')
   return r.json() as Promise<{ deleted: boolean; deactivated: boolean }>
+}
+
+export async function updateAccount(initData: string, id: number, body: {
+  name?: string; subtype?: string; is_reserved?: boolean; active?: boolean
+}): Promise<{ id: number; name: string; subtype: string;
+              is_reserved: boolean; active: boolean }> {
+  const r = await fetch(`/api/miniapp/accounts/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json',
+               'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw await miniAppError(r, 'Edit account failed')
+  return r.json()
 }
 
 export async function deleteAccount(initData: string, id: number):
