@@ -563,16 +563,46 @@ def get_wife_gift_setting(*, session_factory=SessionLocal) -> dict:
         return wife_gift_setting(db)
 
 
-def set_wife_gift_parent(parent_category_id, *, actor=None,
+def set_wife_gift_parent(parent_category_id=None, *, new_parent_name=None,
+                         actor=None,
                          session_factory=SessionLocal) -> dict:
     """Move the existing gift subcategory (same category id, so
     transactions, child ceilings and audit history are preserved)
-    under a configurable active Expense root category."""
+    under a configurable active Expense root category.
+
+    Either an existing parent_category_id, or new_parent_name to
+    create the parent inline in the same transaction. A new name
+    matching an existing Expense root (case-insensitive) reuses it,
+    so retries/double-taps never create duplicate parents."""
     with session_factory.begin() as db:
-        parent = _valid_gift_parent(db, parent_category_id)
-        if parent is None:
-            raise ReimbursementValidationError(
-                "Gift parent must be an active main Expense category")
+        created_parent = False
+        if new_parent_name is not None and str(new_parent_name).strip():
+            name = str(new_parent_name).strip()
+            if len(name) > 80:
+                raise ReimbursementValidationError(
+                    "New parent category name is too long (max 80)")
+            if name.casefold() == GIFT_CATEGORY_NAME.casefold():
+                raise ReimbursementValidationError(
+                    "New parent cannot use the gift subcategory name")
+            parent = db.scalar(select(Category).where(
+                func.lower(Category.name) == name.casefold(),
+                Category.tx_type == CategoryType.EXPENSE,
+                Category.parent_category_id.is_(None)))
+            if parent is None:
+                parent = Category(
+                    name=name, tx_type=CategoryType.EXPENSE,
+                    expense_classification=(
+                        ExpenseClassification.UNCLASSIFIED))
+                db.add(parent)
+                db.flush()
+                created_parent = True
+            elif not parent.active:
+                parent.active = True
+        else:
+            parent = _valid_gift_parent(db, parent_category_id)
+            if parent is None:
+                raise ReimbursementValidationError(
+                    "Gift parent must be an active main Expense category")
         config = db.get(BudgetConfig, 1)
         if config is None:
             raise ReimbursementValidationError(
@@ -604,9 +634,12 @@ def set_wife_gift_parent(parent_category_id, *, actor=None,
                 "new_parent_category_id": parent.id,
                 "new_parent_category_name": parent.name,
                 "moved_existing_category": moved,
+                "created_parent_category": created_parent,
             }, sort_keys=True)))
         db.flush()
-        return {**wife_gift_setting(db), "moved_existing_category": moved}
+        return {**wife_gift_setting(db),
+                "moved_existing_category": moved,
+                "created_parent_category": created_parent}
 
 
 def _ensure_gift_category(db) -> tuple[Category, bool]:

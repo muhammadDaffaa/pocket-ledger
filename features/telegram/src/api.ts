@@ -153,11 +153,13 @@ export async function getFormData(initData: string): Promise<FormData> {
   if (!r.ok) throw await miniAppError(r, 'Form data failed')
   return r.json() as Promise<FormData>
 }
-export async function setWifeGiftParent(initData: string, parentCategoryId: number): Promise<NonNullable<FormData['wife_gift']> & { moved_existing_category: boolean }> {
+export async function setWifeGiftParent(initData: string, input: { parentCategoryId: number } | { newParentName: string }): Promise<NonNullable<FormData['wife_gift']> & { moved_existing_category: boolean; created_parent_category?: boolean }> {
   const r = await fetch('/api/miniapp/settings/wife-gift-parent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
-    body: JSON.stringify({ parent_category_id: parentCategoryId }),
+    body: JSON.stringify('newParentName' in input
+      ? { new_parent_name: input.newParentName }
+      : { parent_category_id: input.parentCategoryId }),
   })
   if (!r.ok) throw await miniAppError(r, 'Failed to save gift category',
     'Pick an active main Expense category for Hadiah / uang saku istri.')

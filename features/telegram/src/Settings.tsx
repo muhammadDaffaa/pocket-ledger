@@ -43,6 +43,7 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   const [allCats, setAllCats] = useState<FormData['categories']>([])
   const [catRefresh, setCatRefresh] = useState(0)
   const [giftParent, setGiftParent] = useState(0)
+  const [giftNewParent, setGiftNewParent] = useState('')
   useEffect(() => {
     getFormData(initData).then((d) => {
       setAllCats(d.categories)
@@ -86,13 +87,18 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   }
   async function saveGiftParent() {
     if (busy) return
-    if (!giftParent) { toast.error('Failed: pick a main Expense category for Hadiah / uang saku istri first. Nothing was saved.'); return }
-    const parentName = expenseParents.find((c) => c.id === giftParent)?.name
+    const creating = giftParent === -1
+    const newName = giftNewParent.trim()
+    if (creating && !newName) { toast.error('Failed: type the new parent category name first. Nothing was saved.'); return }
+    if (!creating && !giftParent) { toast.error('Failed: pick a main Expense category for Hadiah / uang saku istri first. Nothing was saved.'); return }
+    const parentName = creating ? newName : expenseParents.find((c) => c.id === giftParent)?.name
     setBusy('giftParent')
     try {
-      const r = await setWifeGiftParent(initData, giftParent)
-      toast.success(`Hadiah / uang saku istri is now under ${r.parent_category_name}${r.moved_existing_category ? ' (existing category and history moved)' : ''}.`)
+      const r = await setWifeGiftParent(initData,
+        creating ? { newParentName: newName } : { parentCategoryId: giftParent })
+      toast.success(`Hadiah / uang saku istri is now under ${r.parent_category_name}${r.created_parent_category ? ' (new parent category created)' : ''}${r.moved_existing_category ? ' (existing category and history moved)' : ''}.`)
       setGiftParent(r.parent_category_id ?? giftParent)
+      setGiftNewParent('')
       setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
       toast.error(`Failed to move Hadiah / uang saku istri${parentName ? ` under ${parentName}` : ''}: ${e instanceof Error ? e.message : 'unknown error'} Your selection is kept.`)
@@ -292,12 +298,18 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
 
       <div className="tma-form tma-card">
         <div className="tma-card-title">🧺 Hadiah istri</div>
-        <p className="tma-muted tma-hint">Subcategory “Hadiah / uang saku istri” sits under this main Expense category. Default: Charity. Need a new parent? Add it below first, then pick it here.</p>
+        <p className="tma-muted tma-hint">Subcategory “Hadiah / uang saku istri” sits under this main Expense category. Default: Charity. Pick an existing parent or create a new one right here.</p>
         <label>Parent category
           <select value={giftParent} onChange={(e) => setGiftParent(Number(e.target.value))}>
             <option value={0}>— pick parent —</option>
             {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value={-1}>➕ New parent category</option>
           </select></label>
+        {giftParent === -1 && (
+          <label>New parent category name
+            <input value={giftNewParent} maxLength={80}
+              onChange={(e) => setGiftNewParent(e.target.value)}
+              placeholder="Keluarga" /></label>)}
         <button className="tma-submit" disabled={busy === 'giftParent'} onClick={saveGiftParent}>{busy === 'giftParent' ? 'Saving…' : 'Save gift parent'}</button>
       </div>
 

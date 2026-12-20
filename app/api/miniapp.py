@@ -638,7 +638,8 @@ def miniapp_create_category(
 
 
 class MiniAppWifeGiftParent(BaseModel):
-    parent_category_id: int
+    parent_category_id: int | None = None
+    new_parent_name: str | None = Field(default=None, max_length=80)
 
 
 @router.post("/settings/wife-gift-parent")
@@ -652,8 +653,14 @@ def miniapp_set_wife_gift_parent(
     from app.services.reimbursement import (
         ReimbursementValidationError, set_wife_gift_parent)
     try:
+        if not payload.parent_category_id and not (
+                payload.new_parent_name or "").strip():
+            raise HTTPException(
+                422, "Pick a parent category or type a new parent name")
         return set_wife_gift_parent(
-            payload.parent_category_id, actor=user.get("id"),
+            payload.parent_category_id,
+            new_parent_name=payload.new_parent_name,
+            actor=user.get("id"),
             session_factory=session_factory)
     except ReimbursementValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
