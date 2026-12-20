@@ -86,7 +86,10 @@ export type MiniAppSummary = {
   }
   budget_config: { cycle_type: string; payday_anchor: number | null } | null
   goals: { id: number; name: string; target_amount?: number;
-           current_amount?: number; progress_percent?: number }[]
+           target_date?: string | null;
+           account_id?: number | null; account_name?: string | null;
+           current_saved?: number; current_amount?: number;
+           progress_percent?: number }[]
   monthly: { label: string; income: number; expense: number; surplus: number
              snapshot_date?: string; is_partial?: boolean
              tracked_assets?: number; tracked_liabilities?: number
@@ -204,21 +207,43 @@ export function setBudgetCeiling(initData: string, categoryId: number, ceiling: 
     { category_id: categoryId, ceiling, budget_period_id: budgetPeriodId ?? null })
 }
 
-export function createSavingsGoal(initData: string, body: {
-  name: string; account_id: number; target_amount: number; target_date: string | null
-}) {
+export type SavingsGoalBody = {
+  name: string; account_id: number | null;
+  target_amount: number; target_date: string | null
+}
+
+export function createSavingsGoal(initData: string, body: SavingsGoalBody) {
   return postMiniApp(initData, '/api/miniapp/savings-goals', body)
+}
+
+export async function updateSavingsGoal(
+    initData: string, id: number, body: SavingsGoalBody):
+    Promise<{ id: number; name: string; account_id: number | null;
+              account_name: string | null;
+              previous_account_id: number | null;
+              previous_account_name: string | null; unlinked: boolean;
+              target_amount: number; target_date: string | null }> {
+  const r = await fetch(`/api/miniapp/savings-goals/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json',
+               'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw await miniAppError(r, 'Edit savings goal failed')
+  return r.json()
 }
 
 export async function deleteSavingsGoal(initData: string, id: number):
     Promise<{ deleted: boolean; deactivated: boolean;
-              account_released: boolean }> {
+              account_released: boolean;
+              account_reserved_unchanged?: boolean }> {
   const r = await fetch(`/api/miniapp/savings-goals/${id}`, {
     method: 'DELETE', headers: { 'X-Telegram-Init-Data': initData },
   })
   if (!r.ok) throw await miniAppError(r, 'Delete savings goal failed')
   return r.json() as Promise<{ deleted: boolean; deactivated: boolean;
-                               account_released: boolean }>
+                               account_released: boolean;
+                               account_reserved_unchanged?: boolean }>
 }
 
 export function setBudgetConfig(initData: string, cycleType: string, anchor: number | null) {

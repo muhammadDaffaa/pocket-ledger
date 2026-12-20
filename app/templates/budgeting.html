@@ -254,9 +254,9 @@
                 <div class="goal-create-fields-row">
                     <div class="field"><label for="goal-name">Name</label><input id="goal-name" name="name" type="text"
                             maxlength="100" required></div>
-                    <div class="field"><label for="goal-account">Linked Savings Asset</label><select id="goal-account"
-                            name="account_id" required>
-                            <option value="">Choose account</option>{% for account in savings_assets %}<option
+                    <div class="field"><label for="goal-account">Linked Savings Asset (optional)</label><select id="goal-account"
+                            name="account_id">
+                            <option value="">No linked account</option>{% for account in savings_assets %}<option
                                 value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
                         </select></div>
                 </div>
@@ -292,7 +292,7 @@
             <div>
                 <h3>{{ goal.name }} {% if not goal.active %}<span class="badge badge-muted">Inactive</span>{% endif %}
                 </h3>
-                <p>{{ goal.account_name }} · {% if goal.target_date %}Target {{ goal.target_date.strftime('%d %b %Y')
+                <p>{{ goal.account_name or 'No linked account' }} · {% if goal.target_date %}Target {{ goal.target_date.strftime('%d %b %Y')
                     }}{%
                     else %}No target date{% endif %}</p>
             </div>
@@ -334,17 +334,13 @@
                                     id="edit-goal-name-{{ goal.id }}" name="name" type="text" maxlength="100"
                                     value="{{ goal.name }}" required></div>
                             <div class="field"><label for="edit-goal-account-{{ goal.id }}">Linked Savings Asset</label>
-                                {% if goal.can_reassign_account %}
-                                <select id="edit-goal-account-{{ goal.id }}" name="account_id" required>
+                                <select id="edit-goal-account-{{ goal.id }}" name="account_id">
+                                    <option value="" {% if not goal.account_id %}selected{% endif %}>No linked account (unlink)</option>
                                     {% for account in goal.reassignment_assets %}<option value="{{ account.id }}" {% if
                                         account.id==goal.account_id %}selected{% endif %}>{{ account.name }}</option>{%
                                     endfor %}
                                 </select>
-                                {% else %}
-                                <input type="hidden" name="account_id" value="{{ goal.account_id }}">
-                                <p class="goal-reassignment-lock">Linked asset is locked because Savings history exists.
-                                </p>
-                                {% endif %}
+                                <p class="goal-edit-helper">Unlink/relink does not move money or change reserved status.</p>
                             </div>
                             <div class="field"><label for="edit-goal-target-{{ goal.id }}">Target Amount</label>
                                 <div class="money-input"><span aria-hidden="true">Rp</span><input

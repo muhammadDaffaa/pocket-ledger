@@ -316,11 +316,13 @@ def get_financial_health(
             .order_by(func.lower(SavingsGoal.name), SavingsGoal.id)
         ).all()
         for goal in goal_rows:
-            account = db.get(Account, goal.account_id)
-            movement_total = db.scalar(
-                select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
-                .where(AccountMovement.account_id == goal.account_id)
-            ) or 0
+            account = db.get(Account, goal.account_id) if goal.account_id else None
+            movement_total = (
+                db.scalar(
+                    select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
+                    .where(AccountMovement.account_id == goal.account_id)
+                ) or 0
+            ) if goal.account_id is not None else 0
             current = (account.opening_balance + movement_total) if account is not None else 0
             target = goal.target_amount
             if target > 0:
@@ -335,6 +337,8 @@ def get_financial_health(
             goals.append({
                 "id": goal.id,
                 "name": goal.name,
+                "account_id": goal.account_id,
+                "account_name": account.name if account is not None else None,
                 "current": current,
                 "target": target,
                 "remaining": remaining,

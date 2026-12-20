@@ -226,6 +226,8 @@ button { font: inherit; }
   padding: .42rem 0; border-bottom: 1px solid var(--border); font-size: .92rem;
 }
 .tma-grid-row { grid-template-columns: minmax(0, 1fr) auto; }
+.tma-goal-row { grid-template-columns: minmax(0, 1fr) auto 36px 36px; }
+.tma-goal-row .tma-del { min-width: 36px; min-height: 40px; padding: 0; justify-self: center; }
 .tma-budget-row { grid-template-columns: minmax(0, 1fr) auto 28px 28px; border-bottom: none; padding-bottom: .15rem; }
 .tma-budget-row .tma-del { padding: 0; justify-self: center; }
 .tma-sub-label-row { display: flex; align-items: center; gap: 4px; }

@@ -1090,11 +1090,7 @@ def _budgeting_context(
     reassignment_assets = [
         account
         for account in list_accounts(include_balance=True, session_factory=session_factory)
-        if (
-            account["kind"] == AccountKind.ASSET.value
-            and account["current_balance"] == 0
-            and not account["has_movements"]
-        )
+        if account["kind"] == AccountKind.ASSET.value
     ]
     for goal in savings_goals:
         goal["reassignment_assets"] = reassignment_assets
@@ -1435,7 +1431,7 @@ async def add_savings_goal(
         raw_target_date = str(form.get("target_date") or "").strip()
         create_savings_goal(
             name=str(form.get("name") or ""),
-            account_id=_form_integer(form, "account_id"),
+            account_id=(_form_integer(form, "account_id") or None),
             target_amount=_form_integer(form, "target_amount"),
             target_date=date.fromisoformat(raw_target_date) if raw_target_date else None,
             session_factory=session_factory,
@@ -1466,7 +1462,7 @@ async def edit_savings_goal(
         update_savings_goal(
             goal_id,
             name=str(form.get("name") or ""),
-            account_id=_form_required_integer(form, "account_id"),
+            account_id=(_form_integer(form, "account_id") or None),
             target_amount=_form_required_integer(form, "target_amount"),
             target_date=date.fromisoformat(raw_target_date) if raw_target_date else None,
             session_factory=session_factory,
@@ -1498,7 +1494,7 @@ async def edit_savings_goal(
         update_savings_goal(
             goal_id,
             name=str(form.get("name") or ""),
-            account_id=_form_required_integer(form, "account_id"),
+            account_id=(_form_integer(form, "account_id") or None),
             target_amount=_form_required_integer(form, "target_amount"),
             target_date=date.fromisoformat(raw_target_date) if raw_target_date else None,
             session_factory=session_factory,

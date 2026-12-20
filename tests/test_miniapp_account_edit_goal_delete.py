@@ -60,7 +60,7 @@ def test_edit_account_rejects_duplicate_name_and_bad_subtype(session_factory):
     assert exc.value.status_code == 404
 
 
-def test_delete_goal_without_history_unreserves(session_factory):
+def test_delete_goal_without_history_preserves_reserved(session_factory):
     acc_id = _account(session_factory, opening=0)
     with session_factory.begin() as db:
         db.get(Account, acc_id).is_reserved = True
@@ -72,10 +72,11 @@ def test_delete_goal_without_history_unreserves(session_factory):
     result = miniapp.miniapp_delete_savings_goal(
         goal_id, x_telegram_init_data="x",
         session_factory=session_factory)
-    assert result == {"deleted": True, "deactivated": False, "account_released": True}
+    assert result == {"deleted": True, "deactivated": False, "account_released": False,
+            "account_reserved_unchanged": True}
     with session_factory() as db:
         assert db.get(SavingsGoal, goal_id) is None
-        assert db.get(Account, acc_id).is_reserved is False
+        assert db.get(Account, acc_id).is_reserved is True
 
 
 def test_delete_goal_with_opening_value_deactivates(session_factory):
@@ -90,11 +91,12 @@ def test_delete_goal_with_opening_value_deactivates(session_factory):
     result = miniapp.miniapp_delete_savings_goal(
         goal_id, x_telegram_init_data="x",
         session_factory=session_factory)
-    assert result == {"deleted": False, "deactivated": True, "account_released": True}
+    assert result == {"deleted": False, "deactivated": True, "account_released": False,
+            "account_reserved_unchanged": True}
     with session_factory() as db:
         assert db.get(SavingsGoal, goal_id).active is False
         acc = db.get(Account, acc_id)
-        assert acc.is_reserved is False
+        assert acc.is_reserved is True
         assert acc.opening_balance == 164943
     with pytest.raises(HTTPException) as exc:
         miniapp.miniapp_delete_savings_goal(

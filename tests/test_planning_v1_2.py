@@ -490,7 +490,7 @@ def test_savings_goal_master_edit_and_safe_account_reassignment_preserve_ledger(
         assert db.scalar(select(func.count()).select_from(AccountMovement)) == 0
 
 
-def test_savings_goal_reassignment_rejects_liability_and_existing_history(
+def test_savings_goal_reassignment_rejects_liability_but_allows_history(
     session_factory, ledger,
 ):
     from app.services.settings import create_account
@@ -545,39 +545,40 @@ def test_savings_goal_reassignment_rejects_liability_and_existing_history(
             target_date=None,
             session_factory=session_factory,
         )
-    with pytest.raises(SettingsValidationError, match="zero-balance account"):
-        update_savings_goal(
-            goal_id,
-            name="Protected Goal",
-            account_id=nonzero_destination_id,
-            target_amount=5_000,
-            target_date=None,
-            session_factory=session_factory,
-        )
-
+    # Nonzero destination and allocation history no longer lock the
+    # master-data link; relinking moves no money and keeps allocations.
+    update_savings_goal(
+        goal_id,
+        name="Protected Goal",
+        account_id=nonzero_destination_id,
+        target_amount=5_000,
+        target_date=None,
+        session_factory=session_factory,
+    )
     set_savings_goal_allocation(
         goal_id, ledger["period"], planned_amount=0, session_factory=session_factory
     )
-    with pytest.raises(SettingsValidationError, match="history exists"):
-        update_savings_goal(
-            goal_id,
-            name="Protected Goal",
-            account_id=destination_id,
-            target_amount=5_000,
-            target_date=None,
-            session_factory=session_factory,
-        )
+    update_savings_goal(
+        goal_id,
+        name="Protected Goal",
+        account_id=destination_id,
+        target_amount=5_000,
+        target_date=None,
+        session_factory=session_factory,
+    )
     with session_factory() as db:
-        assert db.get(SavingsGoal, goal_id).account_id == source_id
+        assert db.get(SavingsGoal, goal_id).account_id == destination_id
         assert db.get(Account, source_id).is_reserved is True
-        assert db.get(Account, destination_id).is_reserved is False
+        assert db.get(Account, nonzero_destination_id).is_reserved is True
+        assert db.get(Account, destination_id).is_reserved is True
+        assert db.get(Account, nonzero_destination_id).opening_balance == 500
         assert db.scalar(select(func.count()).select_from(SavingsGoalAllocation)) == 1
         assert db.scalar(select(func.count()).select_from(Transaction)) == 0
         assert db.scalar(select(func.count()).select_from(TransactionItem)) == 0
         assert db.scalar(select(func.count()).select_from(AccountMovement)) == 0
 
 
-def test_savings_goal_reassignment_is_blocked_by_linked_movement_history(
+def test_savings_goal_unlink_and_reassign_preserve_movement_history(
     session_factory, ledger,
 ):
     from app.services.settings import create_account
@@ -619,18 +620,28 @@ def test_savings_goal_reassignment_is_blocked_by_linked_movement_history(
         source_balance = db.get(Account, source_id).opening_balance
         destination_balance = db.get(Account, destination_id).opening_balance
 
-    with pytest.raises(SettingsValidationError, match="history exists"):
-        update_savings_goal(
-            goal_id,
-            name="Movement Goal",
-            account_id=destination_id,
-            target_amount=5_000,
-            target_date=None,
-            session_factory=session_factory,
-        )
+    update_savings_goal(
+        goal_id,
+        name="Movement Goal",
+        account_id=None,
+        target_amount=5_000,
+        target_date=None,
+        session_factory=session_factory,
+    )
+    with session_factory() as db:
+        assert db.get(SavingsGoal, goal_id).account_id is None
+        assert db.get(Account, source_id).is_reserved is True
+    update_savings_goal(
+        goal_id,
+        name="Movement Goal",
+        account_id=destination_id,
+        target_amount=5_000,
+        target_date=None,
+        session_factory=session_factory,
+    )
 
     with session_factory() as db:
-        assert db.get(SavingsGoal, goal_id).account_id == source_id
+        assert db.get(SavingsGoal, goal_id).account_id == destination_id
         assert db.get(Account, source_id).opening_balance == source_balance
         assert db.get(Account, destination_id).opening_balance == destination_balance
         assert db.scalar(select(func.count()).select_from(Transaction)) == transaction_count

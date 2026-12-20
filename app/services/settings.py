@@ -510,11 +510,14 @@ def update_account_settings(
             raise SettingsValidationError("Only asset accounts can be reserved")
         if is_reserved is False:
             has_goals = db.scalar(
-                select(SavingsGoal.id).where(SavingsGoal.account_id == account_id).limit(1)
+                select(SavingsGoal.id)
+                .where(SavingsGoal.account_id == account_id,
+                       SavingsGoal.active.is_(True))
+                .limit(1)
             )
             if has_goals:
                 raise SettingsValidationError(
-                    "Account is linked to a savings goal; deactivate or remove the goal before unreserving it"
+                    "Account is linked to a savings goal; unlink or deactivate the goal before unreserving it"
                 )
         if active is not None:
             account.active = active
@@ -580,8 +583,8 @@ def update_account_details(
                 )
                 if has_goals:
                     raise SettingsValidationError(
-                        "Account is linked to a savings goal; remove the "
-                        "goal before unreserving it")
+                        "Account is linked to a savings goal; unlink or "
+                        "deactivate the goal before unreserving it")
             account.is_reserved = is_reserved
         if active is not None:
             account.active = active

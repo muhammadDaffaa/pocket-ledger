@@ -775,7 +775,8 @@ from app.models.domain import BudgetChildAllocation
 from app.services.budgets import BudgetValidationError
 from app.services.planning import (
     create_savings_goal, delete_savings_goal,
-    update_parent_spending_plan, update_savings_goal_active)
+    update_parent_spending_plan, update_savings_goal,
+    update_savings_goal_active)
 
 
 def _resolve_budget_period_id(requested: int | None, session_factory) -> int:
@@ -803,7 +804,9 @@ class MiniAppBudgetCeiling(BaseModel):
 
 class MiniAppSavingsGoal(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    account_id: int
+    # None = no linked account. On edit this is an explicit unlink;
+    # it never moves money or changes the account reserved flag.
+    account_id: int | None = None
     target_amount: int = Field(gt=0)
     target_date: date | None = None
 
@@ -1027,17 +1030,18 @@ def miniapp_create_savings_goal(
     return {"id": goal_id}
 
 
-@router.delete("/savings-goals/{goal_id}")
-def miniapp_delete_savings_goal(
+@router.patch("/savings-goals/{goal_id}")
+def miniapp_edit_savings_goal(
     goal_id: int,
+    payload: MiniAppSavingsGoal,
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    """Hard-delete when the goal has no allocation or linked-account
-    history; otherwise deactivate (hide) it. The linked account and
-    its transactions are always preserved. The account's reserved
-    flag is released when no other active goal remains on it, so
-    its balance counts as available again instead of being trapped.
+    """Edit name/target/date/linked account, including unlink.
+
+    Unlink/relink changes only goal master data. Balances, reserved
+    flags, transactions and allocations stay exactly as they were;
+    linking a destination marks it reserved like goal creation.
     """
     _authorize(x_telegram_init_data)
     _require_writes()
@@ -1046,7 +1050,60 @@ def miniapp_delete_savings_goal(
         goal = db.get(SavingsGoal, goal_id)
         if goal is None:
             raise HTTPException(404, "Savings goal not found")
-        account_id = goal.account_id
+        previous_account_id = goal.account_id
+        previous_account = (
+            db.get(Account, previous_account_id)
+            if previous_account_id is not None else None)
+        previous_account_name = (
+            previous_account.name if previous_account is not None else None)
+    try:
+        update_savings_goal(
+            goal_id, name=payload.name.strip(),
+            account_id=payload.account_id,
+            target_amount=payload.target_amount,
+            target_date=payload.target_date,
+            session_factory=session_factory)
+    except SettingsValidationError as exc:
+        status = 404 if "does not exist" in str(exc) else 422
+        raise HTTPException(status, str(exc)) from exc
+    with session_factory() as db:
+        goal = db.get(SavingsGoal, goal_id)
+        account = (
+            db.get(Account, goal.account_id)
+            if goal is not None and goal.account_id is not None else None)
+        return {
+            "id": goal_id,
+            "name": goal.name if goal is not None else payload.name.strip(),
+            "account_id": goal.account_id if goal is not None else None,
+            "account_name": account.name if account is not None else None,
+            "previous_account_id": previous_account_id,
+            "previous_account_name": previous_account_name,
+            "unlinked": previous_account_id is not None and payload.account_id is None,
+            "target_amount": payload.target_amount,
+            "target_date": payload.target_date.isoformat() if payload.target_date else None,
+        }
+
+
+@router.delete("/savings-goals/{goal_id}")
+def miniapp_delete_savings_goal(
+    goal_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Hard-delete an empty goal; otherwise deactivate (hide) it.
+
+    Empty means no allocations and either no linked account or a
+    linked account with no opening value/movement history. The
+    account, balance, reserved flag and transactions are always
+    preserved; reserved is account-owned and can be changed in
+    account edit after unlink/deactivate.
+    """
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.models.domain import SavingsGoal
+    with session_factory() as db:
+        if db.get(SavingsGoal, goal_id) is None:
+            raise HTTPException(404, "Savings goal not found")
     deleted = True
     try:
         delete_savings_goal(goal_id, session_factory=session_factory)
@@ -1056,19 +1113,9 @@ def miniapp_delete_savings_goal(
         update_savings_goal_active(
             goal_id, active=False, session_factory=session_factory)
         deleted = False
-    released = False
-    with session_factory.begin() as db:
-        other_active = db.scalar(
-            select(SavingsGoal.id).where(
-                SavingsGoal.account_id == account_id,
-                SavingsGoal.active.is_(True)).limit(1))
-        account = db.get(Account, account_id)
-        if (other_active is None and account is not None
-                and account.is_reserved):
-            account.is_reserved = False
-            released = True
     return {"deleted": deleted, "deactivated": not deleted,
-            "account_released": released}
+            "account_released": False,
+            "account_reserved_unchanged": True}
 
 
 from app.models.domain import BudgetCycleType, BudgetPeriod

@@ -282,7 +282,9 @@ class SavingsGoal(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    account_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("accounts.id"), nullable=True
+    )
     target_amount: Mapped[int] = mapped_column(Integer, nullable=False)
     target_date: Mapped[Optional[date]] = mapped_column(Date)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -290,7 +292,7 @@ class SavingsGoal(Base):
         DateTime, server_default=func.current_timestamp(), nullable=False
     )
 
-    account: Mapped[Account] = relationship(back_populates="savings_goals")
+    account: Mapped[Optional[Account]] = relationship(back_populates="savings_goals")
     allocations: Mapped[list["SavingsGoalAllocation"]] = relationship(
         back_populates="savings_goal"
     )
