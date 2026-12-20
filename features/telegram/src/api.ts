@@ -143,6 +143,7 @@ export async function getTransactionHistory(
 export type FormData = {
   environment?: 'production' | 'test'
   categories: { id: number; name: string; tx_type: string; parent_category_id?: number | null; active?: boolean; suggested_accounts?: LinkedAccount[]; linked_accounts?: LinkedAccount[] }[]
+  wife_gift?: { parent_category_id: number | null; parent_category_name: string; gift_category_id: number | null; gift_category_name: string }
   budget_period_id: number | null
   budget_periods?: { id: number; start_date: string; end_date: string; overall_limit: number; is_current: boolean }[]
   writes_enabled: boolean
@@ -151,6 +152,16 @@ export async function getFormData(initData: string): Promise<FormData> {
   const r = await fetch('/api/miniapp/form-data', { headers: { 'X-Telegram-Init-Data': initData } })
   if (!r.ok) throw await miniAppError(r, 'Form data failed')
   return r.json() as Promise<FormData>
+}
+export async function setWifeGiftParent(initData: string, parentCategoryId: number): Promise<NonNullable<FormData['wife_gift']> & { moved_existing_category: boolean }> {
+  const r = await fetch('/api/miniapp/settings/wife-gift-parent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+    body: JSON.stringify({ parent_category_id: parentCategoryId }),
+  })
+  if (!r.ok) throw await miniAppError(r, 'Failed to save gift category',
+    'Pick an active main Expense category for Hadiah / uang saku istri.')
+  return r.json()
 }
 export async function createTransaction(initData: string, body: unknown): Promise<{ id: number }> {
   const r = await fetch('/api/miniapp/transactions', {

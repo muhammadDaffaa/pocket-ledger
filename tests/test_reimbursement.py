@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.domain import (
-    AccountMovement, AuditEvent, Category, ReimbursementClaim,
+    AccountMovement, AuditEvent, BudgetChildAllocation, Category,
+    ReimbursementClaim,
     ReimbursementNotification, ReimbursementSettlement, Transaction,
     TransactionItem,
 )
@@ -94,7 +95,7 @@ def test_partial_exact_overpay_split(session_factory, ledger):
     with session_factory() as db:
         gift = db.get(Category, r2["settlement"]["gift_category_id"])
         parent = db.get(Category, gift.parent_category_id)
-        assert parent.name == "Lifestyle"
+        assert parent.name == "Charity"
         # Groceries expense still exactly once; gift separate.
         items = db.execute(select(TransactionItem.category_id,
                                   func.sum(TransactionItem.amount))
@@ -503,3 +504,49 @@ def test_v1_bot_claim_endpoint_actor_allowlist(session_factory, ledger,
             assert listed.json()["outstanding_count"] == 1
     finally:
         app.dependency_overrides.pop(get_session_factory, None)
+
+
+def test_gift_parent_configurable_preserves_history_and_ceiling(
+        session_factory, ledger):
+    claim = make_claim(session_factory, ledger)
+    r = reimb.settle_claim(
+        claim["id"], amount_paid=3_500,
+        source_account_id=ledger["bank"], paid_date=PAY, actor=ACTOR,
+        session_factory=session_factory)
+    gift_id = r["settlement"]["gift_category_id"]
+    gift_tx_id = r["settlement"]["gift_transaction_id"]
+    with session_factory.begin() as db:
+        db.add(BudgetChildAllocation(
+            budget_period_id=ledger["period"], child_category_id=gift_id,
+            planned_amount=1_000))
+        audit_before = db.scalar(select(func.count()).select_from(AuditEvent))
+    changed = reimb.set_wife_gift_parent(
+        ledger["household"], actor=ACTOR,
+        session_factory=session_factory)
+    assert changed["parent_category_name"] == "Household"
+    assert changed["gift_category_id"] == gift_id
+    assert changed["moved_existing_category"] is True
+    with session_factory() as db:
+        gift = db.get(Category, gift_id)
+        assert gift.parent_category_id == ledger["household"]
+        item = db.scalar(select(TransactionItem).where(
+            TransactionItem.transaction_id == gift_tx_id))
+        assert (item.category_id, item.amount) == (gift_id, 500)
+        alloc = db.scalar(select(BudgetChildAllocation).where(
+            BudgetChildAllocation.child_category_id == gift_id))
+        assert alloc.planned_amount == 1_000
+        assert db.scalar(select(func.count()).select_from(
+            AuditEvent)) == audit_before + 1
+        event = db.scalar(select(AuditEvent).where(
+            AuditEvent.operation ==
+            "WIFE_GIFT_CATEGORY_PARENT_CHANGED"))
+        assert event is not None and "Charity" in event.payload
+        assert "Household" in event.payload
+    with pytest.raises(reimb.ReimbursementValidationError):
+        reimb.set_wife_gift_parent(
+            ledger["salary"], actor=ACTOR,
+            session_factory=session_factory)
+    with pytest.raises(reimb.ReimbursementValidationError):
+        reimb.set_wife_gift_parent(
+            ledger["inactive_category"], actor=ACTOR,
+            session_factory=session_factory)

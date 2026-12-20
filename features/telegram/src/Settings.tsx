@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, linkCategoryAccount, miniAppError, unlinkCategoryAccount, type FormData, type MiniAppSummary } from './api'
+import { createSavingsGoal, deleteAccount, deleteCategory, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, type FormData, type MiniAppSummary } from './api'
 import { useToast } from './toast'
 import { idr, idrRaw } from './privacy'
 
@@ -42,8 +42,12 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
   const [catParent, setCatParent] = useState(0)
   const [allCats, setAllCats] = useState<FormData['categories']>([])
   const [catRefresh, setCatRefresh] = useState(0)
+  const [giftParent, setGiftParent] = useState(0)
   useEffect(() => {
-    getFormData(initData).then((d) => setAllCats(d.categories)).catch(() => {})
+    getFormData(initData).then((d) => {
+      setAllCats(d.categories)
+      setGiftParent(d.wife_gift?.parent_category_id ?? 0)
+    }).catch(() => {})
   }, [initData, catRefresh])
   const expenseParents = allCats.filter(
     (c) => c.tx_type === 'EXPENSE' && !c.parent_category_id && c.active !== false)
@@ -78,6 +82,20 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
       setCatName(''); setCatParent(0); setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
       toast.error(`Failed to add category ${catName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
+    } finally { setBusy('') }
+  }
+  async function saveGiftParent() {
+    if (busy) return
+    if (!giftParent) { toast.error('Failed: pick a main Expense category for Hadiah / uang saku istri first. Nothing was saved.'); return }
+    const parentName = expenseParents.find((c) => c.id === giftParent)?.name
+    setBusy('giftParent')
+    try {
+      const r = await setWifeGiftParent(initData, giftParent)
+      toast.success(`Hadiah / uang saku istri is now under ${r.parent_category_name}${r.moved_existing_category ? ' (existing category and history moved)' : ''}.`)
+      setGiftParent(r.parent_category_id ?? giftParent)
+      setCatRefresh((n) => n + 1); onDone()
+    } catch (e) {
+      toast.error(`Failed to move Hadiah / uang saku istri${parentName ? ` under ${parentName}` : ''}: ${e instanceof Error ? e.message : 'unknown error'} Your selection is kept.`)
     } finally { setBusy('') }
   }
   async function addAccount() {
@@ -270,6 +288,17 @@ export default function Settings({ initData, accounts, liabilities, onDone }: {
           </div>))}
           {visibleCats.length === 0 && <p className="tma-muted tma-hint">No categories yet.</p>}
         </div>)}
+      </div>
+
+      <div className="tma-form tma-card">
+        <div className="tma-card-title">🧺 Hadiah istri</div>
+        <p className="tma-muted tma-hint">Subcategory “Hadiah / uang saku istri” sits under this main Expense category. Default: Charity. Need a new parent? Add it below first, then pick it here.</p>
+        <label>Parent category
+          <select value={giftParent} onChange={(e) => setGiftParent(Number(e.target.value))}>
+            <option value={0}>— pick parent —</option>
+            {expenseParents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>
+        <button className="tma-submit" disabled={busy === 'giftParent'} onClick={saveGiftParent}>{busy === 'giftParent' ? 'Saving…' : 'Save gift parent'}</button>
       </div>
 
       <div className="tma-form tma-card">

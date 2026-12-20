@@ -206,6 +206,10 @@ class BudgetConfig(Base):
     cycle_type: Mapped[BudgetCycleType] = mapped_column(SAEnum(BudgetCycleType), nullable=False)
     payday_anchor: Mapped[Optional[int]] = mapped_column(Integer)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Parent category for the wife-reimbursement gift subcategory.
+    # Configurable in Mini App Settings; default Charity (20 Dec 2026).
+    wife_gift_parent_category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("categories.id"))
 
     periods: Mapped[list["BudgetPeriod"]] = relationship(back_populates="config")
 

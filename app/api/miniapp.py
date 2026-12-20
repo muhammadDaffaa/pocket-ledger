@@ -425,9 +425,12 @@ def miniapp_form_data(
         "overall_limit": w["overall_limit"],
         "is_current": w["start_date"] <= today <= w["end_date"],
     } for w in sorted(window, key=lambda w: w["start_date"])]
+    from app.services.reimbursement import get_wife_gift_setting
     return {
         "environment": _environment(),
         "categories": list_categories(session_factory=session_factory),
+        "wife_gift": get_wife_gift_setting(
+            session_factory=session_factory),
         "budget_period_id": periods[0]["id"] if periods else None,
         "budget_periods": budget_periods,
         "writes_enabled": os.getenv(
@@ -632,6 +635,28 @@ def miniapp_create_category(
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"id": cid}
+
+
+class MiniAppWifeGiftParent(BaseModel):
+    parent_category_id: int
+
+
+@router.post("/settings/wife-gift-parent")
+def miniapp_set_wife_gift_parent(
+    payload: MiniAppWifeGiftParent,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_writes()
+    from app.services.reimbursement import (
+        ReimbursementValidationError, set_wife_gift_parent)
+    try:
+        return set_wife_gift_parent(
+            payload.parent_category_id, actor=user.get("id"),
+            session_factory=session_factory)
+    except ReimbursementValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.delete("/categories/{category_id}")
