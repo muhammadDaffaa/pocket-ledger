@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
@@ -640,6 +640,70 @@ def _claim_category_rows(categories: list[dict]) -> list[tuple[str, dict]]:
     return sorted(labelled, key=lambda item: item[0].casefold())
 
 
+CLAIM_DATE_TODAY_LABEL = "📅 Hari ini"
+CLAIM_DATE_YESTERDAY_LABEL = "📅 Kemarin"
+
+
+def _claim_date_keyboard():
+    return _reply_keyboard([
+        [CLAIM_DATE_TODAY_LABEL, CLAIM_DATE_YESTERDAY_LABEL],
+        [BACK_LABEL, CANCEL_LABEL],
+    ])
+
+
+def parse_claim_date(text: str) -> date:
+    """Parse a wife-claim transaction date. Accepts the quick
+    buttons plus typed DD-MM-YYYY / DD/MM/YYYY / YYYY-MM-DD.
+    Future dates and backdating beyond 2 months are rejected
+    (mirrors the backend _check_reimbursement_date rule)."""
+    today = _jakarta_today()
+    value = " ".join(text.split())
+    if value == CLAIM_DATE_TODAY_LABEL:
+        return today
+    if value == CLAIM_DATE_YESTERDAY_LABEL:
+        return today - timedelta(days=1)
+    parsed = None
+    for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            parsed = datetime.strptime(value, fmt).date()
+            break
+        except ValueError:
+            continue
+    if parsed is None:
+        raise ValueError(
+            "Tanggal belum kebaca. Tap Hari ini/Kemarin, atau "
+            "ketik DD-MM-YYYY, contoh 18-12-2026.")
+    if parsed > today:
+        raise ValueError(
+            "Tanggal transaksi tidak boleh di masa depan. "
+            f"Hari ini {today.strftime('%d-%m-%Y')}.")
+    month_index = today.year * 12 + today.month - 1 - 2
+    year, month = month_index // 12, month_index % 12 + 1
+    from calendar import monthrange
+    min_date = date(year, month,
+                    min(today.day, monthrange(year, month)[1]))
+    if parsed < min_date:
+        raise ValueError(
+            "Backdate maksimal 2 bulan — paling awal "
+            f"{min_date.strftime('%d-%m-%Y')}.")
+    return parsed
+
+
+async def _prompt_claim_date(message, wizard: TransactionWizard) -> None:
+    wizard.state = "claim_date"
+    wizard.choices = {}
+    wizard.choice_rows = []
+    today = _jakarta_today()
+    await message.reply_text(
+        f"Untuk apa: {wizard.description}\n"
+        "Tanggal transaksinya kapan? Default hari ini "
+        f"({today.strftime('%d-%m-%Y')}).\n"
+        "Tap tombol, atau ketik DD-MM-YYYY kalau belanjanya "
+        "hari lain.",
+        reply_markup=_claim_date_keyboard(),
+    )
+
+
 async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
     try:
         categories = await get_categories("EXPENSE")
@@ -672,7 +736,7 @@ async def _claim_duplicate_warning(wizard: TransactionWizard) -> str | None:
         payload = await get_reimbursement_claims(outstanding_only=True)
     except Exception:
         return "Cek duplikat belum tersedia; periksa nominal dan keperluan."
-    today = _jakarta_today().isoformat()
+    claim_date = wizard.purchase_date or _jakarta_today().isoformat()
     purpose = (wizard.description or "").casefold()
     matches = []
     for claim in payload.get("claims", []):
@@ -681,14 +745,14 @@ async def _claim_duplicate_warning(wizard: TransactionWizard) -> str | None:
         other = str(claim.get("description") or "").casefold()
         if (
             claim.get("amount") == wizard.amount
-            and claim.get("purchase_date") == today
+            and claim.get("purchase_date") == claim_date
             and purpose and other
             and (purpose in other or other in purpose)
         ):
             matches.append(claim.get("id"))
     if matches:
         return (
-            "⚠️ Klaim mirip sudah ada hari ini "
+            "⚠️ Klaim mirip sudah ada di tanggal itu "
             f"(ID {', '.join(str(x) for x in matches)}). "
             "Confirm hanya kalau ini memang belanja berbeda."
         )
@@ -702,7 +766,8 @@ def _claim_review_body(wizard: TransactionWizard) -> str:
         f"Nominal: {format_idr(wizard.amount)}",
         f"Untuk apa: {wizard.description or '-'}",
         f"Kategori: {wizard.category_name or '-'}",
-        f"Tanggal: {_jakarta_today().isoformat()}",
+        "Tanggal transaksi: "
+        f"{wizard.purchase_date or _jakarta_today().isoformat()}",
         "Dibayar pakai: Uang istri (reimburse)",
         "Jadi utang reimburse ke istri. Saldo istri tidak dilacak.",
     ]
@@ -775,7 +840,8 @@ async def _submit_claim(message, context, sessions: dict, user_id,
         result = await gate.submit_reimbursement_claim(
             wizard.confirmation_key,
             amount=wizard.amount,
-            purchase_date=_jakarta_today().isoformat(),
+            purchase_date=(wizard.purchase_date
+                           or _jakarta_today().isoformat()),
             category_id=wizard.category_id,
             description=wizard.description,
             actor_telegram_id=user_id,
@@ -807,6 +873,8 @@ async def _submit_claim(message, context, sessions: dict, user_id,
         "🧺 Claim reimburse istri baru\n"
         f"{format_idr(wizard.amount)} · {wizard.description}\n"
         f"Kategori: {wizard.category_name}\n"
+        "Tanggal transaksi: "
+        f"{wizard.purchase_date or _jakarta_today().isoformat()}\n"
         f"{total_line}".rstrip()
     )
     notification_line = ""
@@ -823,6 +891,8 @@ async def _submit_claim(message, context, sessions: dict, user_id,
         f"Nominal: {format_idr(wizard.amount)}\n"
         f"Untuk apa: {wizard.description}\n"
         f"Kategori: {wizard.category_name}\n"
+        "Tanggal transaksi: "
+        f"{wizard.purchase_date or _jakarta_today().isoformat()}\n"
         f"{total_line}{duplicate_line}{notification_line}"
         f"ID klaim: {result.get('id')}",
         reply_markup=main_reply_keyboard(),
@@ -856,12 +926,24 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
             )
             return
         wizard.description = purpose
+        await _prompt_claim_date(message, wizard)
+        return
+    if wizard.state == "claim_date":
+        if text in (BACK_LABEL, "Back"):
+            await _prompt_claim_purpose(message, wizard)
+            return
+        try:
+            wizard.purchase_date = parse_claim_date(text).isoformat()
+        except ValueError as cause:
+            await message.reply_text(
+                str(cause), reply_markup=_claim_date_keyboard())
+            return
         if not await _prompt_claim_category(message, wizard):
-            wizard.state = "claim_purpose"
+            wizard.state = "claim_date"
         return
     if wizard.state == "claim_category":
         if text in (BACK_LABEL, "Back"):
-            await _prompt_claim_purpose(message, wizard)
+            await _prompt_claim_date(message, wizard)
             return
         if text not in wizard.choices:
             await message.reply_text(

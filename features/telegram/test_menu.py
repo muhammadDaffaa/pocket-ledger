@@ -371,7 +371,10 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     async def fake_claims(outstanding_only=True):
         return {"claims": [{
             "id": 7, "amount": 300000,
-            "purchase_date": telegram_menu._jakarta_today().isoformat(),
+            "purchase_date": (telegram_menu._jakarta_today()
+                              .fromordinal(
+                                  telegram_menu._jakarta_today()
+                                  .toordinal() - 1)).isoformat(),
             "description": "belanja dapur",
         }]}
 
@@ -410,6 +413,21 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     assert "Berapa nominalnya" in body
     _send(context, "Rp300.000")
     body, markup = _last(_send(context, "belanja dapur"))
+    assert "Tanggal transaksinya kapan" in body
+    assert "📅 Hari ini" in _labels(markup)
+    assert "📅 Kemarin" in _labels(markup)
+
+    # Future and garbage dates are rejected, session survives.
+    body, markup = _last(_send(context, "01-01-2099"))
+    assert "tidak boleh di masa depan" in body
+    body, markup = _last(_send(context, "kemarin sore"))
+    assert "Tanggal belum kebaca" in body
+
+    # Backdated typed date (yesterday) is accepted.
+    from datetime import timedelta
+    yesterday = telegram_menu._jakarta_today() - timedelta(days=1)
+    body, markup = _last(_send(
+        context, yesterday.strftime("%d-%m-%Y")))
     assert "Pilih kategori" in body
     assert "Food › Groceries" in _labels(markup)
 
@@ -417,12 +435,14 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     assert "Review Claim Reimburse Istri" in body
     assert "Nominal: Rp300.000" in body
     assert "Untuk apa: belanja dapur" in body
+    assert f"Tanggal transaksi: {yesterday.isoformat()}" in body
     assert "Klaim mirip sudah ada" in body
     assert "Saldo istri tidak dilacak" in body
     assert "✅ Confirm" in _labels(markup)
 
     body, markup = _last(_send(context, "✅ Confirm"))
     assert "Klaim reimburse istri tercatat" in body
+    assert f"Tanggal transaksi: {yesterday.isoformat()}" in body
     assert "Total belum dibayar: Rp600.000 (2 klaim)" in body
     assert "Notifikasi terkirim" in body
     assert _labels(markup) == _labels(main_reply_keyboard())
@@ -432,8 +452,10 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     assert kwargs["category_id"] == 11
     assert kwargs["description"] == "belanja dapur"
     assert kwargs["actor_telegram_id"] == 123
+    assert kwargs["purchase_date"] == yesterday.isoformat()
     bot.send_message.assert_awaited_once()
     assert bot.send_message.await_args.kwargs["chat_id"] == 456
+    assert yesterday.isoformat() in bot.send_message.await_args.kwargs["text"]
     assert context.bot_data["wizard_sessions"] == {}
 
 
