@@ -1453,6 +1453,10 @@ def _guard_editable_transaction(
         raise TransactionValidationError(
             "Balance corrections and transactions referenced by corrections cannot be edited"
         )
+    if getattr(transaction, "reimbursement_claim_id", None) is not None:
+        raise TransactionValidationError(
+            "Reimbursement transactions are edited via the "
+            "reimbursement claim/settlement endpoints")
     referenced_corrections = db.scalar(
         select(func.count())
         .select_from(BalanceCorrection)
@@ -1948,6 +1952,12 @@ def delete_transaction(
         correction = linked[0] if linked else None
 
         if mode is TransactionDeleteMode.NORMAL:
+            if getattr(transaction, "reimbursement_claim_id", None) \
+                    is not None:
+                raise TransactionDeleteConflictError(
+                    "Reimbursement transactions are deleted via the "
+                    "reimbursement settlement endpoint (both legs "
+                    "reverse atomically)")
             if correction is not None:
                 raise TransactionDeleteConflictError(
                     "Transaction is linked to a balance correction"

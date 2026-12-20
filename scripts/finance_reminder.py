@@ -97,6 +97,17 @@ def _scalar(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> int:
     return int(row[0] or 0) if row else 0
 
 
+def payday_reimbursement_line(today: date, outstanding: int,
+                              claim_count: int) -> str | None:
+    """Pure: payday-25 wife-reimbursement reminder (Alex, 20 Dec 2026).
+    Only on the 25th and only when a claim is still outstanding."""
+    if today.day != 25 or outstanding <= 0:
+        return None
+    return (f"🧾 <b>Reimburse istri</b> belum dibayar "
+            f"<b>{format_rupiah(outstanding)}</b> · {claim_count} klaim "
+            f"— payday, sekalian dibayar ya bro")
+
+
 def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
     """Collect the reminder snapshot using hero (kpis.py) definitions.
 
@@ -256,6 +267,27 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
         cycle_type, anchor = config_row
         payday_anchor = int(anchor) if str(cycle_type).upper() == "PAYDAY" and anchor else None
 
+    # Wife reimbursement payable: separate liability line in the
+    # snapshot totals (matches kpis hero); absent table = old DB.
+    reimbursement_outstanding = 0
+    reimbursement_claim_count = 0
+    has_reimb = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' "
+        "AND name='reimbursement_claims'").fetchone()
+    if has_reimb:
+        rows = conn.execute(
+            "SELECT c.amount - c.waived_amount - c.cancelled_amount "
+            "- COALESCE((SELECT SUM(s.repay_amount) "
+            "  FROM reimbursement_settlements s "
+            "  WHERE s.claim_id = c.id AND s.paid_date <= ?), 0) "
+            "FROM reimbursement_claims c WHERE c.purchase_date <= ?",
+            (today_iso, today_iso)).fetchall()
+        for (outstanding,) in rows:
+            if outstanding and int(outstanding) > 0:
+                reimbursement_outstanding += int(outstanding)
+                reimbursement_claim_count += 1
+        total_liabilities += reimbursement_outstanding
+
     fx_estimate = None
     usd_cents = int(foreign_assets.get("USD") or 0)
     if usd_cents:
@@ -299,6 +331,8 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
         "expense_today": expense_today,
         "period": period,
         "payday_anchor": payday_anchor,
+        "reimbursement_outstanding": reimbursement_outstanding,
+        "reimbursement_claim_count": reimbursement_claim_count,
     }
 
 
@@ -324,6 +358,10 @@ def build_message(snapshot: dict, prefix: str = "") -> str:
     lines.append(f"💵 Available <b>{format_rupiah(snapshot['available_balance'])}</b>")
     lines.append(f"🏦 Aset <b>{format_rupiah(snapshot['total_assets'])}</b>")
     lines.append(f"💳 Liabilitas <b>{format_rupiah(snapshot['total_liabilities'])}</b>")
+    if snapshot.get("reimbursement_outstanding"):
+        lines.append(
+            f"🧾 Reimburse istri <b>{format_rupiah(snapshot['reimbursement_outstanding'])}</b>"
+            f" · {snapshot.get('reimbursement_claim_count', 0)} klaim")
     nw_icon = "📈" if snapshot["net_worth"] >= 0 else "📉"
     lines.append(f"{nw_icon} Net worth <b>{format_rupiah(snapshot['net_worth'])}</b>")
     fx = snapshot.get("fx_estimate")
@@ -397,6 +435,13 @@ def build_message(snapshot: dict, prefix: str = "") -> str:
     if anchor is not None and today.day == anchor:
         lines.append("")
         lines.append("🎉 <b>Hari payday</b> — cek overall + ceiling period baru")
+    reimb_line = payday_reimbursement_line(
+        today, int(snapshot.get("reimbursement_outstanding") or 0),
+        int(snapshot.get("reimbursement_claim_count") or 0))
+    if reimb_line:
+        if not (anchor is not None and today.day == anchor):
+            lines.append("")
+        lines.append(reimb_line)
     lines.append("")
     lines.append("👉 Buka Mini App buat catat sekarang ya bro")
     message = "\n".join(lines)

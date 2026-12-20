@@ -390,6 +390,9 @@ def list_transactions(
                     transaction.allocation_category_id
                 ),
                 "allocation_amount": transaction.allocation_amount,
+                "funding": getattr(transaction, "funding", None),
+                "reimbursement_claim_id": getattr(
+                    transaction, "reimbursement_claim_id", None),
                 "allocation_category": (
                     f"{transaction.allocation_category.parent.name} / "
                     f"{transaction.allocation_category.name}"

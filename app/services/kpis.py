@@ -669,12 +669,27 @@ def get_financial_position(
                 if row.fetched_at else None,
             }
 
+    # Wife reimbursement payable (Model A): separate liability line,
+    # included in tracked liabilities/net worth; liquid unchanged
+    # until settlement moves money out of a source account.
+    try:
+        with session_factory() as _db:
+            from app.services.reimbursement import (
+                reimbursement_payable_as_of,
+            )
+            reimbursement_payable = reimbursement_payable_as_of(_db, as_of)
+    except Exception:
+        # Pre-migration database: no payable, no crash.
+        reimbursement_payable = {"label": "Reimburse istri",
+                                 "amount": 0, "claim_count": 0}
+    tracked_liabilities += reimbursement_payable["amount"]
     tracked_net_worth = tracked_assets - tracked_liabilities
     return {
         "as_of": as_of,
         "available_balance": available_balance,
         "tracked_assets": tracked_assets,
         "tracked_liabilities": tracked_liabilities,
+        "reimbursement_payable": reimbursement_payable,
         "tracked_net_worth": tracked_net_worth,
         "asset_accounts": asset_accounts,
         "liability_accounts": liability_accounts,
@@ -828,6 +843,7 @@ class KPIResult:
     income: int = 0
     expense: int = 0
     net_cash_flow: int = 0
+    reimbursement_payable: int = 0
 
 
 def get_account_balance(
@@ -977,8 +993,18 @@ def get_kpis(
             )
         )
 
+    try:
+        with session_factory() as _db:
+            from app.services.reimbursement import (
+                reimbursement_payable_as_of,
+            )
+            _payable = reimbursement_payable_as_of(
+                _db, as_of or end_date)["amount"]
+    except Exception:
+        _payable = 0
     return KPIResult(
-        net_worth=net_worth,
+        net_worth=net_worth - _payable,
+        reimbursement_payable=_payable,
         cashflow=cashflow,
         spending=spending,
         available_money=available_money,
