@@ -42,13 +42,14 @@ def assert_test_write_allowed() -> None:
 
 
 def reimbursement_writes_enabled() -> bool:
-    """Wife-claim writes can be enabled in TEST without enabling the
-    generic transaction wizard. Generic write enablement also covers
-    claims for the eventual approved Production rollout."""
-    return (
-        os.getenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED") == "1"
-        or writes_enabled()
-    )
+    """Wife-claim writes have their own explicit gate.
+
+    Generic transaction writes deliberately do NOT enable claims:
+    restarting a bot with generic writes on must never surface or
+    accept the claim shortcut before reimbursement itself is
+    approved for that environment.
+    """
+    return os.getenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED") == "1"
 
 
 def assert_reimbursement_write_allowed() -> None:

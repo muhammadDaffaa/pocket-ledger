@@ -31,7 +31,11 @@ def _labels(markup):
 
 
 def _context():
-    return SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
+    return SimpleNamespace(bot_data={
+        "allowed_user_ids": {123, 456},
+        "ordered_allowed_user_ids": [456, 123],
+        "callbacks": {},
+    })
 
 
 def _text_update(text, user_id=123, chat_type="private"):
@@ -70,11 +74,14 @@ def test_main_labels_and_refresh_on_reply_keyboard(monkeypatch) -> None:
     assert all(any(not ch.isalnum() for ch in text[:2]) for text in expected)
 
 
-def test_settings_keyboard_labels() -> None:
-    assert _labels(settings_reply_keyboard()) == [
-        "🏷️ Categories", "📊 Budget",
-        "➕ Expense Category", "➕ Income Category",
-        "➕ Allocation Category", "🏠 Main Menu",
+def test_settings_keyboard_is_flattened_readonly_alias(monkeypatch) -> None:
+    import features.telegram.menu as telegram_menu
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
+    assert _labels(settings_reply_keyboard(456, [456, 123])) == [
+        "💰 Check Balance", "📊 Monthly Summary",
+        "🧾 Recent Activity", "🏦 Accounts",
+        "📊 Budget", "🏷️ Categories", "🔄 Refresh",
     ]
 
 
@@ -99,26 +106,35 @@ def test_normalize_settings_text() -> None:
     assert normalize_settings_text("random") is None
 
 
-def test_menu_text_settings_emoji_and_legacy_route_same() -> None:
+def test_menu_text_settings_emoji_and_legacy_route_same(monkeypatch) -> None:
+    import features.telegram.menu as telegram_menu
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
+
     async def exercise():
         for text in ("⚙️ Settings", "Settings"):
             update = _text_update(text)
             await menu_text(update, _context())
             body = update.message.reply_text.await_args.args[0]
-            assert "⚙️ Settings" in body
+            assert "Main Menu" in body
             markup = update.message.reply_text.await_args.kwargs["reply_markup"]
-            assert _labels(markup) == _labels(settings_reply_keyboard())
+            assert _labels(markup) == _labels(
+                main_reply_keyboard(123, [456, 123]))
 
     asyncio.run(exercise())
 
 
-def test_menu_text_unknown_and_unauthorized_safe() -> None:
+def test_menu_text_unknown_and_unauthorized_safe(monkeypatch) -> None:
+    import features.telegram.menu as telegram_menu
+    monkeypatch.setattr(
+        telegram_menu, "reimbursement_writes_enabled", lambda: False)
     async def exercise():
         update = _text_update("random text")
         await menu_text(update, _context())
         assert "Unknown menu action" in update.message.reply_text.await_args.args[0]
         markup = update.message.reply_text.await_args.kwargs["reply_markup"]
-        assert _labels(markup) == _labels(main_reply_keyboard())
+        assert _labels(markup) == _labels(
+            main_reply_keyboard(123, [456, 123]))
 
         for user_id, chat_type in [(999, "private"), (123, "group")]:
             update = _text_update("💰 Check Balance", user_id, chat_type)

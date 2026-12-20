@@ -111,3 +111,14 @@ def test_double_claim_confirmation_posts_once(monkeypatch) -> None:
         assert poster.await_count == 1
 
     asyncio.run(exercise())
+
+
+def test_generic_writes_do_not_enable_reimbursement(monkeypatch) -> None:
+    monkeypatch.setenv("POCKET_LEDGER_WRITES_ENABLED", "1")
+    monkeypatch.setenv("POCKET_LEDGER_TEST_WRITES_ENABLED", "1")
+    monkeypatch.delenv(
+        "POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", raising=False)
+    assert write_api.writes_enabled() is True
+    assert write_api.reimbursement_writes_enabled() is False
+    with pytest.raises(write_api.TestWriteDisabledError):
+        write_api.assert_reimbursement_write_allowed()
