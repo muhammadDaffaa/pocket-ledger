@@ -5,7 +5,8 @@ Claim expense hits its category ceiling at purchase date with no
 account movement. Settlement moves money out of Alex's chosen source
 account (asset -, liability/CC +): repay leg is a non-expense
 TRANSFER, overpay excess is a gift EXPENSE in subcategory
-"Hadiah / uang saku istri" under Lifestyle at payment date.
+"Hadiah / uang saku istri" under the configured parent category
+(default Charity) at payment date.
 Backend derives the repay/gift split; client split is never trusted.
 """
 from __future__ import annotations
@@ -28,7 +29,7 @@ from app.models.domain import (
 )
 
 GIFT_CATEGORY_NAME = "Hadiah / uang saku istri"
-GIFT_PARENT_NAME = "Lifestyle"
+GIFT_PARENT_NAME = "Charity"
 LIQUID_SUBTYPES = {"CASH", "CHECKING", "E_WALLET", "BANK"}
 
 
@@ -429,34 +430,144 @@ def get_claim(claim_id, *, session_factory=SessionLocal) -> dict:
 
 # --- settlement legs --------------------------------------------------
 
-def _ensure_gift_category(db) -> tuple[Category, bool]:
+def _gift_classification(parent: Category) -> ExpenseClassification:
+    if parent.expense_classification is not ExpenseClassification.UNCLASSIFIED:
+        return parent.expense_classification
+    return ExpenseClassification.OTHER
+
+
+def _valid_gift_parent(db, category_id) -> Category | None:
+    if not category_id:
+        return None
+    parent = db.get(Category, category_id)
+    if (parent is None or not parent.active
+            or parent.tx_type is not CategoryType.EXPENSE
+            or parent.parent_category_id is not None):
+        return None
+    return parent
+
+
+def _configured_gift_parent(db) -> Category:
+    config = db.get(BudgetConfig, 1)
+    parent = _valid_gift_parent(
+        db, config.wife_gift_parent_category_id if config else None)
+    if parent is not None:
+        return parent
     parent = db.scalar(select(Category).where(
         Category.name == GIFT_PARENT_NAME,
         Category.tx_type == CategoryType.EXPENSE,
         Category.parent_category_id.is_(None)))
-    if parent is not None:
-        gift = db.scalar(select(Category).where(
-            Category.name == GIFT_CATEGORY_NAME,
-            Category.parent_category_id == parent.id))
-        if gift is not None:
-            if not gift.active:
-                gift.active = True
-            return gift, False
-    else:
-        gift = db.scalar(select(Category).where(
-            Category.name == GIFT_CATEGORY_NAME,
-            Category.tx_type == CategoryType.EXPENSE))
-        if gift is not None:
-            return gift, False
+    if parent is None:
         parent = Category(
             name=GIFT_PARENT_NAME, tx_type=CategoryType.EXPENSE,
-            expense_classification=ExpenseClassification.LIFESTYLE)
+            expense_classification=ExpenseClassification.UNCLASSIFIED)
         db.add(parent)
         db.flush()
+    elif not parent.active:
+        parent.active = True
+    if config is not None:
+        config.wife_gift_parent_category_id = parent.id
+    return parent
+
+
+def _find_gift_category(db, parent: Category) -> Category | None:
+    gift = db.scalar(select(Category).where(
+        Category.name == GIFT_CATEGORY_NAME,
+        Category.parent_category_id == parent.id))
+    if gift is not None:
+        return gift
+    return db.scalar(select(Category).where(
+        Category.name == GIFT_CATEGORY_NAME,
+        Category.tx_type == CategoryType.EXPENSE)
+        .order_by(Category.id))
+
+
+def wife_gift_setting(db) -> dict:
+    config = db.get(BudgetConfig, 1)
+    parent = _valid_gift_parent(
+        db, config.wife_gift_parent_category_id if config else None)
+    if parent is None:
+        parent = db.scalar(select(Category).where(
+            Category.name == GIFT_PARENT_NAME,
+            Category.tx_type == CategoryType.EXPENSE,
+            Category.parent_category_id.is_(None)))
+    gift = _find_gift_category(db, parent) if parent else db.scalar(
+        select(Category).where(
+            Category.name == GIFT_CATEGORY_NAME,
+            Category.tx_type == CategoryType.EXPENSE).order_by(Category.id))
+    return {
+        "parent_category_id": parent.id if parent else None,
+        "parent_category_name": parent.name if parent else GIFT_PARENT_NAME,
+        "gift_category_id": gift.id if gift else None,
+        "gift_category_name": GIFT_CATEGORY_NAME,
+    }
+
+
+def get_wife_gift_setting(*, session_factory=SessionLocal) -> dict:
+    with session_factory() as db:
+        return wife_gift_setting(db)
+
+
+def set_wife_gift_parent(parent_category_id, *, actor=None,
+                         session_factory=SessionLocal) -> dict:
+    """Move the existing gift subcategory (same category id, so
+    transactions, child ceilings and audit history are preserved)
+    under a configurable active Expense root category."""
+    with session_factory.begin() as db:
+        parent = _valid_gift_parent(db, parent_category_id)
+        if parent is None:
+            raise ReimbursementValidationError(
+                "Gift parent must be an active main Expense category")
+        config = db.get(BudgetConfig, 1)
+        if config is None:
+            raise ReimbursementValidationError(
+                "Budget config is not set up yet")
+        old_parent = _valid_gift_parent(
+            db, config.wife_gift_parent_category_id)
+        gift = _find_gift_category(db, parent)
+        if gift is not None and old_parent is None:
+            old_parent = db.get(Category, gift.parent_category_id) \
+                if gift.parent_category_id else None
+        config.wife_gift_parent_category_id = parent.id
+        moved = False
+        if gift is not None:
+            moved = gift.parent_category_id != parent.id
+            gift.parent_category_id = parent.id
+            gift.active = True
+            gift.expense_classification = _gift_classification(parent)
+        db.add(AuditEvent(
+            operation="WIFE_GIFT_CATEGORY_PARENT_CHANGED",
+            source="MINIAPP", actor=_actor(actor),
+            entity_type="Category",
+            entity_id=gift.id if gift else parent.id,
+            reason="Wife gift subcategory parent configured",
+            payload=json.dumps({
+                "gift_category_id": gift.id if gift else None,
+                "gift_category_name": GIFT_CATEGORY_NAME,
+                "old_parent_category_id": old_parent.id if old_parent else None,
+                "old_parent_category_name": old_parent.name if old_parent else None,
+                "new_parent_category_id": parent.id,
+                "new_parent_category_name": parent.name,
+                "moved_existing_category": moved,
+            }, sort_keys=True)))
+        db.flush()
+        return {**wife_gift_setting(db), "moved_existing_category": moved}
+
+
+def _ensure_gift_category(db) -> tuple[Category, bool]:
+    parent = _configured_gift_parent(db)
+    gift = _find_gift_category(db, parent)
+    if gift is not None:
+        # Preserve the category id/history; align it with the
+        # configured parent (default Charity).
+        gift.parent_category_id = parent.id
+        gift.active = True
+        gift.expense_classification = _gift_classification(parent)
+        return gift, False
     gift = Category(
         name=GIFT_CATEGORY_NAME, tx_type=CategoryType.EXPENSE,
         parent_category_id=parent.id,
-        expense_classification=ExpenseClassification.LIFESTYLE)
+        expense_classification=_gift_classification(parent))
     db.add(gift)
     db.flush()
     return gift, True
