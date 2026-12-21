@@ -310,6 +310,20 @@ export async function unlinkCategoryAccount(initData: string,
   return r.json() as Promise<{ unlinked: boolean }>
 }
 
+export async function updateCategory(initData: string, id: number, body: {
+  name: string; tx_type: string; parent_category_id: number | null
+}): Promise<{ id: number; name: string; tx_type: string;
+              parent_category_id: number | null }> {
+  const r = await fetch(`/api/miniapp/categories/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json',
+               'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw await miniAppError(r, 'Edit category failed')
+  return r.json()
+}
+
 export async function deleteCategory(initData: string, id: number):
     Promise<{ deleted: boolean; deactivated: boolean }> {
   const r = await fetch(`/api/miniapp/categories/${id}`, {

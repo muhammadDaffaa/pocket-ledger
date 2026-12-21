@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
+import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, updateCategory, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
 import SavingsGoalEditor, { formatTargetInput } from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
@@ -66,6 +66,31 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
     : expenseParents
   const [editing, setEditing] = useState<FormData['categories'][number] | null>(null)
   const [draft, setDraft] = useState<number[]>([])
+  const [editingCat, setEditingCat] = useState<{
+    id: number; name: string; tx_type: string; parent: number } | null>(null)
+  function openCatEditor(c: FormData['categories'][number]) {
+    setEditingCat({ id: c.id, name: c.name, tx_type: c.tx_type,
+      parent: c.parent_category_id ?? 0 })
+  }
+  async function saveCatEdit() {
+    if (!editingCat || busy) return
+    if (!editingCat.name.trim()) {
+      toast.error('Failed: category name is empty. Nothing was saved.'); return
+    }
+    const cat = editingCat
+    setBusy('editcat')
+    try {
+      const r = await updateCategory(initData, cat.id, {
+        name: cat.name.trim(), tx_type: cat.tx_type,
+        parent_category_id: cat.tx_type !== 'INCOME' && cat.parent
+          ? cat.parent : null,
+      })
+      toast.success(`Category ${r.name} updated (${r.tx_type.toLowerCase()}). History unchanged.`)
+      setEditingCat(null); setCatRefresh((n) => n + 1); onDone()
+    } catch (e) {
+      toast.error(`Failed to edit category ${cat.name}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
+    } finally { setBusy('') }
+  }
   const [accName, setAccName] = useState('')
   const [accKind, setAccKind] = useState('ASSET')
   const [accSubtype, setAccSubtype] = useState('CASH')
@@ -290,7 +315,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
   )
   const catRow = (c: FormData['categories'][number], sub: boolean) => (
     <div key={c.id}>
-      <div className={`tma-recent-row${sub ? ' tma-sub-row' : ''}`}>
+      <div className={`tma-cat-row${sub ? ' tma-sub-row' : ''}`}>
         {c.tx_type === 'ALLOCATION' ? (
           <button type="button" className="tma-name tma-cat-open"
             aria-label={`Edit suggestion for ${c.name}`}
@@ -303,6 +328,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         <span className="tma-muted">{sub
           ? (c.tx_type === 'ALLOCATION' ? 'Allocation sub' : 'Sub')
           : (c.tx_type === 'INCOME' ? 'Income' : c.tx_type === 'ALLOCATION' ? 'Allocation' : 'Expense')}</span>
+        <button type="button" className="tma-del"
+          aria-label={`Edit ${sub ? 'subcategory' : 'category'} ${c.name}`}
+          onClick={() => openCatEditor(c)}>✏️</button>
         <button type="button" className="tma-del"
           aria-label={`Delete ${sub ? 'subcategory' : 'category'} ${c.name}`}
           onClick={() => removeCat(c.id, c.name)}>🗑️</button>
@@ -324,7 +352,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         {head('accounts', '🏦 My Accounts', `${activeAccounts.length} asset · ${liabilities.length} liability`)}
                 {open.accounts && (<div className="tma-collapse-body">
           {accounts.map((a) => (
-            <div className="tma-recent-row" key={a.account_id}>
+            <div className="tma-account-row" key={a.account_id}>
               <span className="tma-name">🏦 {a.name}
                 <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}{a.active === false ? ' · inactive' : ''}</small>
                 {a.description && <small className="tma-muted tma-account-description">{a.description}</small>}</span>
@@ -336,7 +364,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             </div>
           ))}
           {liabilities.map((l) => (
-            <div className="tma-recent-row" key={l.account_id}>
+            <div className="tma-account-row" key={l.account_id}>
               <span className="tma-name">💳 {l.name}
                 <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small>
                 {l.description && <small className="tma-muted tma-account-description">{l.description}</small>}</span>
@@ -529,6 +557,52 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <button type="button" className="tma-sheet-cancel"
               disabled={busy === 'editacc'}
               onClick={() => setEditingAcc(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {editingCat && (
+        <div className="tma-sheet-backdrop" onClick={() => !busy && setEditingCat(null)}>
+          <div className="tma-sheet" role="dialog" aria-modal="true"
+            aria-label={`Edit category ${editingCat.name}`}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="tma-sheet-head">
+              <strong>✏️ Edit category</strong>
+              <button type="button" className="tma-del" aria-label="Close"
+                onClick={() => setEditingCat(null)}>✕</button>
+            </div>
+            <label>Category name
+              <input value={editingCat.name} maxLength={80}
+                onChange={(e) => setEditingCat({ ...editingCat, name: e.target.value })} /></label>
+            <label>Type
+              <select value={editingCat.tx_type}
+                onChange={(e) => setEditingCat({ ...editingCat,
+                  tx_type: e.target.value,
+                  parent: e.target.value === 'INCOME' ? 0 : editingCat.parent })}>
+                <option value="EXPENSE">🔴 Expense</option>
+                <option value="INCOME">🟢 Income</option>
+                <option value="ALLOCATION">🟣 Allocation</option>
+              </select></label>
+            {editingCat.tx_type !== 'INCOME' && (
+              <label>Parent (optional)
+                <select value={editingCat.parent}
+                  onChange={(e) => setEditingCat({ ...editingCat,
+                    parent: Number(e.target.value) })}>
+                  <option value={0}>— main category —</option>
+                  {allCats.filter((c) => c.id !== editingCat.id
+                    && !c.parent_category_id && c.active !== false
+                    && (editingCat.tx_type === 'ALLOCATION'
+                      ? (c.tx_type === 'EXPENSE' || c.tx_type === 'ALLOCATION')
+                      : c.tx_type === 'EXPENSE'))
+                    .map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
+                </select></label>)}
+            <p className="tma-muted tma-hint">Rename anytime. Type/parent change is blocked when transaction or budget history exists — history stays safe.</p>
+            <button type="button" className="tma-submit"
+              disabled={busy === 'editcat'} onClick={saveCatEdit}>
+              {busy === 'editcat' ? 'Saving…' : 'Save category'}</button>
+            <button type="button" className="tma-sheet-cancel"
+              disabled={busy === 'editcat'}
+              onClick={() => setEditingCat(null)}>Cancel</button>
           </div>
         </div>
       )}
