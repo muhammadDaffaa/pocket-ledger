@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 import app.api.miniapp as miniapp
-from app.models.domain import Account, AccountKind, SavingsGoal
+from app.models.domain import Account, AccountKind, SavingsGoal, SavingsGoalAccount
 
 
 @pytest.fixture(autouse=True)
@@ -34,7 +34,8 @@ def test_edit_account_name_subtype_reserved_active(session_factory):
         x_telegram_init_data="x", session_factory=session_factory)
     assert result == {"id": acc_id, "name": "Hamzah Saving",
                       "subtype": "SAVINGS", "is_reserved": True,
-                      "active": True}
+                      "active": True, "description": None,
+                      "currency": "IDR"}
     with session_factory() as db:
         acc = db.get(Account, acc_id)
         assert acc.opening_balance == 164943  # balance untouched
@@ -64,10 +65,12 @@ def test_delete_goal_without_history_preserves_reserved(session_factory):
     acc_id = _account(session_factory, opening=0)
     with session_factory.begin() as db:
         db.get(Account, acc_id).is_reserved = True
-        goal = SavingsGoal(name="Education", account_id=acc_id,
+        goal = SavingsGoal(name="Education",
                            target_amount=500000000, active=True)
         db.add(goal)
         db.flush()
+        db.add(SavingsGoalAccount(
+            savings_goal_id=goal.id, account_id=acc_id))
         goal_id = goal.id
     result = miniapp.miniapp_delete_savings_goal(
         goal_id, x_telegram_init_data="x",
@@ -83,10 +86,12 @@ def test_delete_goal_with_opening_value_deactivates(session_factory):
     acc_id = _account(session_factory, opening=164943)
     with session_factory.begin() as db:
         db.get(Account, acc_id).is_reserved = True
-        goal = SavingsGoal(name="Education", account_id=acc_id,
+        goal = SavingsGoal(name="Education",
                            target_amount=500000000, active=True)
         db.add(goal)
         db.flush()
+        db.add(SavingsGoalAccount(
+            savings_goal_id=goal.id, account_id=acc_id))
         goal_id = goal.id
     result = miniapp.miniapp_delete_savings_goal(
         goal_id, x_telegram_init_data="x",

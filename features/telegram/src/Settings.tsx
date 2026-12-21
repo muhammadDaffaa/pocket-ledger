@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
 import SavingsGoalEditor from './SavingsGoalEditor'
+import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
-import { idr, idrRaw } from './privacy'
+import { idr, idrRaw, money } from './privacy'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -69,8 +70,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
   const [accKind, setAccKind] = useState('ASSET')
   const [accSubtype, setAccSubtype] = useState('CASH')
   const [accBalance, setAccBalance] = useState('0')
+  const [accDescription, setAccDescription] = useState('')
   const [goalName, setGoalName] = useState('')
-  const [goalAccount, setGoalAccount] = useState(0) // 0 = no linked account
+  const [goalAccounts, setGoalAccounts] = useState<number[]>([])
   const [goalTarget, setGoalTarget] = useState('')
   const [goalDate, setGoalDate] = useState('')
 
@@ -115,9 +117,10 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       await post(initData, '/api/miniapp/accounts', {
         name: accName.trim(), kind: accKind, subtype: accSubtype,
         opening_balance: opening,
+        description: accDescription.trim() || null,
       })
       toast.success(`Account ${accName.trim()} added (${accKind === 'LIABILITY' ? 'liability' : 'asset'}, ${accSubtype.replaceAll('_', ' ')}, ${accKind === 'LIABILITY' ? 'owed' : 'opening balance'} ${idrRaw(opening)}).`)
-      setAccName(''); setAccBalance('0'); onDone()
+      setAccName(''); setAccBalance('0'); setAccDescription(''); onDone()
     } catch (e) {
       toast.error(`Failed to add account ${accName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
     } finally { setBusy('') }
@@ -127,15 +130,17 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
     const target = Number(goalTarget.replace(/\D/g, '')) || 0
     if (!goalName.trim()) { toast.error('Failed: enter a goal name first. Nothing was saved.'); return }
     if (!target) { toast.error('Failed: enter a target amount above Rp0. Nothing was saved.'); return }
-    const accName2 = accounts.find((a) => a.account_id === goalAccount)?.name
+    const linkedNames = accounts
+      .filter((a) => goalAccounts.includes(a.account_id))
+      .map((a) => a.name)
     setBusy('goal')
     try {
       await createSavingsGoal(initData, {
-        name: goalName.trim(), account_id: goalAccount || null,
+        name: goalName.trim(), account_ids: goalAccounts,
         target_amount: target, target_date: goalDate || null,
       })
-      toast.success(`Savings goal ${goalName.trim()} added: target ${idrRaw(target)}${accName2 ? ` linked to ${accName2} (now reserved)` : ' with no linked account'}${goalDate ? ` by ${goalDate}` : ''}.`)
-      setGoalName(''); setGoalAccount(0); setGoalTarget(''); setGoalDate(''); onDone()
+      toast.success(`Savings goal ${goalName.trim()} added: target ${idrRaw(target)}${linkedNames.length ? ` linked to ${linkedNames.join(', ')} (now reserved)` : ' with no linked account'}${goalDate ? ` by ${goalDate}` : ''}.`)
+      setGoalName(''); setGoalAccounts([]); setGoalTarget(''); setGoalDate(''); onDone()
     } catch (e) {
       toast.error(`Failed to add savings goal ${goalName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
     } finally { setBusy('') }
@@ -160,11 +165,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
 
   const [editingAcc, setEditingAcc] = useState<{
     id: number; kind: string; name: string; subtype: string;
-    reserved: boolean; active: boolean } | null>(null)
+    reserved: boolean; active: boolean; description: string } | null>(null)
   function openAccEditor(a: AccountRow, kind: string) {
     setEditingAcc({ id: a.account_id, kind, name: a.name,
       subtype: a.subtype ?? (kind === 'LIABILITY' ? 'LOAN' : 'CASH'),
-      reserved: !!a.reserved, active: a.active !== false })
+      reserved: !!a.reserved, active: a.active !== false,
+      description: a.description ?? '' })
   }
   async function saveAccEdit() {
     if (!editingAcc || busy) return
@@ -178,6 +184,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         name: acc.name.trim(), subtype: acc.subtype,
         ...(acc.kind === 'ASSET' ? { is_reserved: acc.reserved } : {}),
         active: acc.active,
+        description: acc.description.trim() || null,
       })
       toast.success(`Account ${r.name} updated (${r.subtype.replaceAll('_', ' ')}${r.is_reserved ? ', reserved 🔒' : ''}${r.active ? '' : ', inactive'}). Balance and history unchanged.`)
       setEditingAcc(null); onDone()
@@ -319,8 +326,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
           {accounts.map((a) => (
             <div className="tma-recent-row" key={a.account_id}>
               <span className="tma-name">🏦 {a.name}
-                <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}{a.active === false ? ' · inactive' : ''}</small></span>
-              <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{idr(a.balance_as_of)}</strong>
+                <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}{a.active === false ? ' · inactive' : ''}</small>
+                {a.description && <small className="tma-muted tma-account-description">{a.description}</small>}</span>
+              <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
               <button type="button" className="tma-del" aria-label={`Edit account ${a.name}`}
                 onClick={() => openAccEditor(a, 'ASSET')}>✏️</button>
               <button type="button" className="tma-del" aria-label={`Delete account ${a.name}`}
@@ -330,7 +338,8 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
           {liabilities.map((l) => (
             <div className="tma-recent-row" key={l.account_id}>
               <span className="tma-name">💳 {l.name}
-                <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small></span>
+                <small className="tma-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small>
+                {l.description && <small className="tma-muted tma-account-description">{l.description}</small>}</span>
               <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
                 {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
               <button type="button" className="tma-del" aria-label={`Edit account ${l.name}`}
@@ -363,7 +372,8 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
           {(goals ?? []).map((g) => (
             <div className="tma-grid-row tma-goal-row" key={g.id}>
               <span className="tma-name">🎯 {g.name}
-                <small className="tma-muted"> · {g.account_name ?? 'No linked account'} · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
+                <small className="tma-muted"> · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small>
+                <GoalBreakdown goal={g} /></span>
               <button type="button" className="tma-del"
                 aria-label={`Edit savings goal ${g.name}`}
                 onClick={() => setEditingGoal(g)}>✏️</button>
@@ -422,18 +432,33 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         </select></label>
       <label>{accKind === 'LIABILITY' ? 'Amount owed (Rp)' : 'Opening balance (Rp)'}
         <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
+      <label>Description (optional)
+        <input value={accDescription} maxLength={500}
+          onChange={(e) => setAccDescription(e.target.value)}
+          placeholder="Optional note" /></label>
       <button className="tma-submit" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : '➕ Add Account'}</button>
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
       {open.addGoal && (<>
-      <p className="tma-muted tma-hint">Linked account is optional. Linking marks it 🔒 reserved.</p>
+      <p className="tma-muted tma-hint">Linked accounts are optional; full balance of each counts. Linking marks them 🔒 reserved. One account can belong to one active goal.</p>
       <label>Goal name
         <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Emergency fund" /></label>
-      <label>Linked account
-        <select value={goalAccount} onChange={(e) => setGoalAccount(Number(e.target.value))}>
-          <option value={0}>— No linked account —</option>
-          {activeAccounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name}</option>)}
-        </select></label>
+      <fieldset className="tma-linked-accounts">
+        <legend>Linked accounts</legend>
+        {activeAccounts.map((a) => (
+          <label key={a.account_id} className="tma-check-row">
+            <input type="checkbox"
+              aria-label={`Link ${a.name} to new savings goal`}
+              checked={goalAccounts.includes(a.account_id)}
+              onChange={(e) => setGoalAccounts((ids) => e.target.checked
+                ? [...ids, a.account_id]
+                : ids.filter((id) => id !== a.account_id))} />
+            <span className="tma-name">{a.name}
+              <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small></span>
+          </label>))}
+        {activeAccounts.length === 0 &&
+          <p className="tma-muted tma-hint">No active asset accounts.</p>}
+      </fieldset>
       <label>Target amount (Rp)
         <input inputMode="numeric" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value.replace(/\D/g, ''))} placeholder="10000000" /></label>
       <label>Target date (optional)
@@ -461,6 +486,10 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <label>Account name
               <input value={editingAcc.name}
                 onChange={(e) => setEditingAcc({ ...editingAcc, name: e.target.value })} /></label>
+            <label>Description (optional)
+              <input value={editingAcc.description} maxLength={500}
+                placeholder="Optional note — leave blank to clear"
+                onChange={(e) => setEditingAcc({ ...editingAcc, description: e.target.value })} /></label>
             <label>Subtype
               <select value={editingAcc.subtype}
                 onChange={(e) => setEditingAcc({ ...editingAcc, subtype: e.target.value })}>

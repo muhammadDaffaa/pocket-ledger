@@ -65,9 +65,9 @@ export type MiniAppSummary = {
     tracked_assets: number
     tracked_liabilities: number
     tracked_net_worth: number
-    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; reserved?: boolean; active?: boolean; opening_balance?: number; movement_count?: number }[]
+    asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; description?: string | null; reserved?: boolean; active?: boolean; opening_balance?: number; movement_count?: number }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
-                          balance_as_of: number; active?: boolean; opening_balance?: number; movement_count?: number }[]
+                          balance_as_of: number; description?: string | null; active?: boolean; opening_balance?: number; movement_count?: number }[]
     fx_estimate?: {
       rate: number; rate_date: string; source: string; stale: boolean
       usd_cents: number; estimated_usd_idr: number
@@ -88,6 +88,9 @@ export type MiniAppSummary = {
   goals: { id: number; name: string; target_amount?: number;
            target_date?: string | null;
            account_id?: number | null; account_name?: string | null;
+           account_ids?: number[];
+           linked_accounts?: GoalLinkedAccount[];
+           fx?: GoalFx | null; conversion_missing?: boolean;
            current_saved?: number; current_amount?: number;
            progress_percent?: number }[]
   monthly: { label: string; income: number; expense: number; surplus: number
@@ -207,8 +210,19 @@ export function setBudgetCeiling(initData: string, categoryId: number, ceiling: 
     { category_id: categoryId, ceiling, budget_period_id: budgetPeriodId ?? null })
 }
 
+export type GoalLinkedAccount = {
+  account_id: number; name: string; description: string | null
+  currency: string; balance: number; balance_idr: number | null
+  reserved: boolean; active: boolean
+}
+
+export type GoalFx = {
+  pair: string; rate: number; rate_date: string; source: string
+  fetched_at: string | null; stale: boolean
+}
+
 export type SavingsGoalBody = {
-  name: string; account_id: number | null;
+  name: string; account_ids: number[]
   target_amount: number; target_date: string | null
 }
 
@@ -219,9 +233,14 @@ export function createSavingsGoal(initData: string, body: SavingsGoalBody) {
 export async function updateSavingsGoal(
     initData: string, id: number, body: SavingsGoalBody):
     Promise<{ id: number; name: string; account_id: number | null;
-              account_name: string | null;
+              account_name: string | null; account_ids: number[];
+              account_names: string[];
+              linked_accounts: GoalLinkedAccount[];
               previous_account_id: number | null;
-              previous_account_name: string | null; unlinked: boolean;
+              previous_account_name: string | null;
+              previous_account_ids: number[];
+              previous_account_names: string[];
+              removed_account_ids: number[]; unlinked: boolean;
               target_amount: number; target_date: string | null }> {
   const r = await fetch(`/api/miniapp/savings-goals/${id}`, {
     method: 'PATCH',
@@ -302,8 +321,10 @@ export async function deleteCategory(initData: string, id: number):
 
 export async function updateAccount(initData: string, id: number, body: {
   name?: string; subtype?: string; is_reserved?: boolean; active?: boolean
+  description?: string | null
 }): Promise<{ id: number; name: string; subtype: string;
-              is_reserved: boolean; active: boolean }> {
+              is_reserved: boolean; active: boolean;
+              description: string | null; currency: string }> {
   const r = await fetch(`/api/miniapp/accounts/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json',

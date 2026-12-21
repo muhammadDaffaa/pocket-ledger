@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { updateSavingsGoal, type MiniAppSummary } from './api'
-import { idrRaw } from './privacy'
+import { idrRaw, money } from './privacy'
 import { useToast } from './toast'
 
 type Goal = MiniAppSummary['goals'][number]
@@ -17,7 +17,10 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState(goal.name)
-  const [accountId, setAccountId] = useState(goal.account_id ?? 0)
+  const [accountIds, setAccountIds] = useState<number[]>(
+    goal.account_ids
+      ?? (goal.linked_accounts?.map((a) => a.account_id)
+        ?? (goal.account_id ? [goal.account_id] : [])))
   const [target, setTarget] = useState(String(goal.target_amount ?? ''))
   const [date, setDate] = useState(
     goal.target_date ? String(goal.target_date).slice(0, 10) : '')
@@ -32,16 +35,17 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
     if (!targetAmount) {
       toast.error('Failed: enter a target amount above Rp0. Nothing was saved.'); return
     }
-    const linkedName = accounts.find((a) => a.account_id === accountId)?.name
     setBusy(true)
     try {
       const r = await updateSavingsGoal(initData, goal.id, {
-        name: name.trim(), account_id: accountId || null,
+        name: name.trim(), account_ids: accountIds,
         target_amount: targetAmount, target_date: date || null,
       })
+      const removed = r.previous_account_names.filter(
+        (n) => !r.account_names.includes(n))
       toast.success(r.unlinked
-        ? `Savings goal ${r.name} unlinked from ${r.previous_account_name ?? 'its account'}. Account balance and reserved status unchanged.`
-        : `Savings goal ${r.name} saved: target ${idrRaw(targetAmount)}${linkedName ? ` linked to ${linkedName}` : ' with no linked account'}${date ? ` by ${date}` : ''}. Balances unchanged.`)
+        ? `Savings goal ${r.name} unlinked from ${r.previous_account_name ?? 'its accounts'}. Account balances and reserved status unchanged.`
+        : `Savings goal ${r.name} saved: target ${idrRaw(targetAmount)}${r.account_names.length ? ` linked to ${r.account_names.join(', ')}` : ' with no linked account'}${removed.length ? `; unlinked ${removed.join(', ')}` : ''}${date ? ` by ${date}` : ''}. Balances and reserved status unchanged.`)
       onClose(); onDone()
     } catch (e) {
       toast.error(`Failed to edit savings goal ${name}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
@@ -60,23 +64,29 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
         </div>
         <label>Goal name
           <input value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label>Linked account
-          <select aria-label="Linked account" value={accountId}
-            onChange={(e) => setAccountId(Number(e.target.value))}>
-            <option value={0}>— No linked account (unlink) —</option>
-            {activeAccounts.map((a) => (
-              <option key={a.account_id} value={a.account_id}>{a.name}</option>))}
-            {accountId !== 0 &&
-              !activeAccounts.some((a) => a.account_id === accountId) && (
-              <option value={accountId}>Current linked account</option>)}
-          </select></label>
+        <fieldset className="tma-linked-accounts">
+          <legend>Linked accounts (full balance each)</legend>
+          {activeAccounts.map((a) => (
+            <label key={a.account_id} className="tma-check-row">
+              <input type="checkbox"
+                aria-label={`Link ${a.name} to ${goal.name}`}
+                checked={accountIds.includes(a.account_id)}
+                onChange={(e) => setAccountIds((ids) => e.target.checked
+                  ? [...ids, a.account_id]
+                  : ids.filter((id) => id !== a.account_id))} />
+              <span className="tma-name">{a.name}
+                <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small></span>
+            </label>))}
+          {activeAccounts.length === 0 &&
+            <p className="tma-muted tma-hint">No active asset accounts.</p>}
+        </fieldset>
         <label>Target amount (Rp)
           <input inputMode="numeric" value={target}
             onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} /></label>
         <label>Target date (optional)
           <input type="date" value={date}
             onChange={(e) => setDate(e.target.value)} /></label>
-        <p className="tma-muted tma-hint">Unlink/relink does not move money. Account balance and 🔒 reserved status stay unchanged.</p>
+        <p className="tma-muted tma-hint">Uncheck all to unlink. Unlink/relink does not move money. Account balances and 🔒 reserved status stay unchanged.</p>
         <button type="button" className="tma-submit"
           disabled={busy} onClick={save}>
           {busy ? 'Saving…' : 'Save savings goal'}</button>

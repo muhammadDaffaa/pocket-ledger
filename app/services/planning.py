@@ -18,7 +18,9 @@ from app.models.domain import (
     Category,
     CategoryType,
     MovementRole,
+    FxRate,
     SavingsGoal,
+    SavingsGoalAccount,
     SavingsGoalAllocation,
     Transaction,
     TransactionItem,
@@ -30,6 +32,7 @@ from app.services.budgets import (
     next_budget_period_dates,
 )
 from app.services.allocation import allocation_actuals, suggested_accounts_by_category
+from app.services.fx import STALE_DAYS, estimate_idr
 from app.services.settings import SettingsValidationError
 
 # Categories that participate in ceilings / budget-vs-actual.
@@ -681,30 +684,72 @@ def get_period_history_summaries(
                 .group_by(SavingsGoalAllocation.budget_period_id)
             ).all()
         )
-        actual_saving = dict(
-            db.execute(
-                select(
-                    BudgetPeriod.id,
-                    func.coalesce(func.sum(AccountMovement.balance_delta), 0),
-                )
-                .join(
-                    Transaction,
-                    and_(
-                        Transaction.tx_date >= BudgetPeriod.start_date,
-                        Transaction.tx_date <= BudgetPeriod.end_date,
-                        Transaction.tx_type == TransactionType.TRANSFER,
-                    ),
-                )
-                .join(AccountMovement, AccountMovement.transaction_id == Transaction.id)
-                .join(SavingsGoal, SavingsGoal.account_id == AccountMovement.account_id)
-                .where(
-                    BudgetPeriod.id.in_(period_ids),
-                    AccountMovement.role == MovementRole.DESTINATION,
-                    AccountMovement.balance_delta > 0,
-                )
-                .group_by(BudgetPeriod.id)
-            ).all()
-        )
+        # External transfers into accounts linked to an active goal.
+        # Internal linked->linked transfers (same goal) and USD
+        # destinations never count as new IDR saving.
+        source_movement = AccountMovement.__table__.alias(
+            "actual_saving_source")
+        actual_rows = db.execute(
+            select(
+                BudgetPeriod.id,
+                AccountMovement.id,
+                AccountMovement.balance_delta,
+                SavingsGoalAccount.savings_goal_id,
+                source_movement.c.account_id,
+            )
+            .join(
+                Transaction,
+                and_(
+                    Transaction.tx_date >= BudgetPeriod.start_date,
+                    Transaction.tx_date <= BudgetPeriod.end_date,
+                    Transaction.tx_type == TransactionType.TRANSFER,
+                ),
+            )
+            .join(AccountMovement, AccountMovement.transaction_id == Transaction.id)
+            .join(
+                SavingsGoalAccount,
+                SavingsGoalAccount.account_id == AccountMovement.account_id,
+            )
+            .join(
+                SavingsGoal,
+                and_(
+                    SavingsGoal.id == SavingsGoalAccount.savings_goal_id,
+                    SavingsGoal.active.is_(True),
+                ),
+            )
+            .join(Account, Account.id == AccountMovement.account_id)
+            .outerjoin(
+                source_movement,
+                and_(
+                    source_movement.c.transaction_id == Transaction.id,
+                    source_movement.c.role == MovementRole.SOURCE.value,
+                ),
+            )
+            .where(
+                BudgetPeriod.id.in_(period_ids),
+                AccountMovement.role == MovementRole.DESTINATION,
+                AccountMovement.balance_delta > 0,
+                Account.currency == "IDR",
+            )
+        ).all()
+        linked_by_goal: dict[int, set[int]] = {}
+        for goal_id, account_id in db.execute(
+            select(
+                SavingsGoalAccount.savings_goal_id,
+                SavingsGoalAccount.account_id,
+            )
+        ).all():
+            linked_by_goal.setdefault(goal_id, set()).add(account_id)
+        actual_saving: dict[int, int] = {}
+        seen_movements: set[tuple[int, int]] = set()
+        for period_id, movement_id, delta, goal_id, source_id in actual_rows:
+            key = (period_id, movement_id)
+            if key in seen_movements:
+                continue
+            seen_movements.add(key)
+            if source_id in linked_by_goal.get(goal_id, set()):
+                continue
+            actual_saving[period_id] = actual_saving.get(period_id, 0) + delta
 
     summaries = {}
     for period_id in period_ids:
@@ -1005,10 +1050,112 @@ def delete_budget_period(
         db.delete(period)
 
 
+def _normalize_goal_account_ids(
+    account_ids: list[int] | tuple[int, ...] | None,
+    account_id: int | None,
+) -> list[int]:
+    """Multi-link ids, with the legacy single ``account_id`` merged
+    in for backward-compatible callers. Order preserved, dupes out."""
+    raw: list[int] = []
+    if account_ids is not None:
+        raw.extend(account_ids)
+    if account_id is not None:
+        raw.append(account_id)
+    normalized: list[int] = []
+    for value in raw:
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            raise SettingsValidationError(
+                "Linked accounts must be valid account ids")
+        if value not in normalized:
+            normalized.append(value)
+    return normalized
+
+
+def _validate_goal_accounts(
+    db,
+    account_ids: list[int],
+    *,
+    exclude_goal_id: int | None,
+    goal_active: bool,
+) -> list[Account]:
+    """Every linked account: active Asset, IDR/USD. When the goal
+    is (or becomes) active, an account may sit in at most one
+    active goal — enforced on create, update, and reactivation so
+    a balance can never double-count across goals."""
+    accounts: list[Account] = []
+    for account_id in account_ids:
+        account = db.get(Account, account_id)
+        if (
+            account is None
+            or not account.active
+            or account.kind is not AccountKind.ASSET
+        ):
+            raise SettingsValidationError(
+                "Savings goals must link to active Asset accounts"
+            )
+        if (account.currency or "IDR") not in ("IDR", "USD"):
+            raise SettingsValidationError(
+                "Savings goals can link IDR or USD accounts only"
+            )
+        if goal_active:
+            other = db.scalar(
+                select(SavingsGoalAccount.savings_goal_id)
+                .join(
+                    SavingsGoal,
+                    SavingsGoal.id
+                    == SavingsGoalAccount.savings_goal_id,
+                )
+                .where(
+                    SavingsGoalAccount.account_id == account_id,
+                    SavingsGoal.active.is_(True),
+                    SavingsGoalAccount.savings_goal_id
+                    != (exclude_goal_id or -1),
+                )
+                .limit(1)
+            )
+            if other is not None:
+                raise SettingsValidationError(
+                    "Savings Asset is already linked to another "
+                    "active Savings Goal"
+                )
+        accounts.append(account)
+    return accounts
+
+
+def _replace_goal_links(db, goal: SavingsGoal, accounts: list[Account]) -> None:
+    """Set the junction rows to exactly ``accounts``. Linking marks
+    each account reserved; unlinking never moves money and never
+    clears the account-owned reserved flag."""
+    wanted = {account.id for account in accounts}
+    existing = db.scalars(
+        select(SavingsGoalAccount).where(
+            SavingsGoalAccount.savings_goal_id == goal.id
+        )
+    ).all()
+    for link in existing:
+        if link.account_id not in wanted:
+            db.delete(link)
+    existing_ids = {link.account_id for link in existing}
+    for account in accounts:
+        account.is_reserved = True
+        if account.id not in existing_ids:
+            db.add(SavingsGoalAccount(
+                savings_goal_id=goal.id, account_id=account.id))
+
+
+def _goal_linked_account_ids(db, goal_id: int) -> list[int]:
+    return list(db.scalars(
+        select(SavingsGoalAccount.account_id)
+        .where(SavingsGoalAccount.savings_goal_id == goal_id)
+        .order_by(SavingsGoalAccount.account_id)
+    ).all())
+
+
 def create_savings_goal(
     *,
     name: str,
-    account_id: int | None,
+    account_id: int | None = None,
+    account_ids: list[int] | None = None,
     target_amount: int,
     target_date: date | None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -1018,27 +1165,19 @@ def create_savings_goal(
         raise SettingsValidationError("Savings goal name is required")
     if target_amount <= 0:
         raise SettingsValidationError("Target amount must be positive")
+    linked_ids = _normalize_goal_account_ids(account_ids, account_id)
     with session_factory.begin() as db:
-        if account_id is not None:
-            account = db.get(Account, account_id)
-            if (
-                account is None
-                or not account.active
-                or account.kind is not AccountKind.ASSET
-            ):
-                raise SettingsValidationError(
-                    "Savings goals must link to an active Asset account"
-                )
-            account.is_reserved = True
+        accounts = _validate_goal_accounts(
+            db, linked_ids, exclude_goal_id=None, goal_active=True)
         goal = SavingsGoal(
-                    name=normalized_name,
-            account_id=account_id,
+            name=normalized_name,
             target_amount=target_amount,
             target_date=target_date,
             active=True,
         )
         db.add(goal)
         db.flush()
+        _replace_goal_links(db, goal, accounts)
         goal_id = goal.id
     return goal_id
 
@@ -1131,6 +1270,15 @@ def update_savings_goal_active(
         goal = db.get(SavingsGoal, savings_goal_id)
         if goal is None:
             raise SettingsValidationError("Savings goal does not exist")
+        if active and not goal.active:
+            # Reactivation must not double-count an account that
+            # another active goal has since claimed.
+            _validate_goal_accounts(
+                db,
+                _goal_linked_account_ids(db, savings_goal_id),
+                exclude_goal_id=savings_goal_id,
+                goal_active=True,
+            )
         goal.active = active
 
 
@@ -1149,82 +1297,68 @@ def get_savings_goal_lifecycle_permissions(
             .limit(1)
         ) is not None
         linked_history = False
-        if goal.account_id is not None:
-            account = db.get(Account, goal.account_id)
+        for account_id in _goal_linked_account_ids(db, savings_goal_id):
+            account = db.get(Account, account_id)
             has_account_movements = db.scalar(
                 select(AccountMovement.id)
-                .where(AccountMovement.account_id == goal.account_id)
+                .where(AccountMovement.account_id == account_id)
                 .limit(1)
             ) is not None
-            linked_history = (
+            if (
                 account is None
                 or account.opening_balance != 0
                 or has_account_movements
-            )
+            ):
+                linked_history = True
+                break
         return {
             "can_delete": not (has_allocations or linked_history),
             # Alex 20 Dec 2026: goal master data is editable even when
-            # the linked account has balance/history. Unlinking or
+            # a linked account has balance/history. Unlinking or
             # relinking never moves money or rewrites ledger history.
             "can_reassign_account": True,
         }
+
 
 def update_savings_goal(
     savings_goal_id: int,
     *,
     name: str,
-    account_id: int | None,
+    account_id: int | None = None,
+    account_ids: list[int] | None = None,
     target_amount: int,
     target_date: date | None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> None:
-    """Edit goal master data, including unlink/relink.
+    """Edit goal master data, including multi-account link/unlink.
 
-    ``account_id=None`` deliberately unlinks the goal. Account
-    balances, reserved flags, transactions and allocations are never
-    changed by unlinking/reassigning; linking an account marks that
-    destination reserved, matching goal creation.
+    ``account_ids=[]`` (or legacy ``account_id=None`` with no
+    ``account_ids``) deliberately unlinks every account. Account
+    balances, reserved flags, transactions and allocations are
+    never changed by unlinking; linking marks each destination
+    reserved, matching goal creation.
     """
     normalized_name = name.strip()
     if not normalized_name:
         raise SettingsValidationError("Savings goal name is required")
     if target_amount <= 0:
         raise SettingsValidationError("Target amount must be positive")
+    linked_ids = _normalize_goal_account_ids(account_ids, account_id)
 
     with session_factory.begin() as db:
         goal = db.get(SavingsGoal, savings_goal_id)
         if goal is None:
             raise SettingsValidationError("Savings goal does not exist")
-
-        if account_id != goal.account_id and account_id is not None:
-            destination = db.get(Account, account_id)
-            if (
-                destination is None
-                or not destination.active
-                or destination.kind is not AccountKind.ASSET
-            ):
-                raise SettingsValidationError(
-                    "Savings goals must link to an active Asset account"
-                )
-            other_goal = db.scalar(
-                select(SavingsGoal.id)
-                .where(
-                    SavingsGoal.account_id == account_id,
-                    SavingsGoal.id != savings_goal_id,
-                    SavingsGoal.active.is_(True),
-                )
-                .limit(1)
-            )
-            if other_goal is not None:
-                raise SettingsValidationError(
-                    "Savings Asset is already linked to another active Savings Goal"
-                )
-            destination.is_reserved = True
-
-        goal.account_id = account_id
+        accounts = _validate_goal_accounts(
+            db, linked_ids,
+            exclude_goal_id=savings_goal_id,
+            goal_active=goal.active,
+        )
+        _replace_goal_links(db, goal, accounts)
         goal.name = normalized_name
         goal.target_amount = target_amount
         goal.target_date = target_date
+
 
 def delete_savings_goal(
     savings_goal_id: int,
@@ -1241,23 +1375,28 @@ def delete_savings_goal(
             .limit(1)
         )
         linked_history = False
-        if goal.account_id is not None:
+        for account_id in _goal_linked_account_ids(db, savings_goal_id):
             has_account_movements = db.scalar(
                 select(AccountMovement.id)
-                .where(AccountMovement.account_id == goal.account_id)
+                .where(AccountMovement.account_id == account_id)
                 .limit(1)
             )
-            linked_account = db.get(Account, goal.account_id)
-            linked_history = (
+            linked_account = db.get(Account, account_id)
+            if (
                 has_account_movements is not None
                 or linked_account is None
                 or linked_account.opening_balance != 0
-            )
+            ):
+                linked_history = True
+                break
         if has_allocations or linked_history:
             raise SettingsValidationError(
                 "Savings goal has allocation or linked-account history; deactivate it instead of deleting it"
             )
+        # Junction rows cascade with the goal; accounts, balances,
+        # reserved flags and transactions are preserved.
         db.delete(goal)
+
 
 def _periods_until_target(
     *,
@@ -1292,6 +1431,16 @@ def list_savings_goals(
     include_inactive: bool = False,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> list[dict]:
+    """Goals with full-balance multi-account breakdown.
+
+    ``current_saved`` is IDR: IDR linked balances plus each USD
+    linked balance converted at the latest stored USDIDR rate
+    (estimate, rate/date/source exposed). With no stored rate the
+    USD part is excluded and flagged ``conversion_missing`` —
+    never invented. ``actual_this_cycle`` counts external transfers
+    into linked IDR accounts; a transfer between two accounts
+    linked to the same goal is internal and does not count.
+    """
     with session_factory() as db:
         period = (
             db.get(BudgetPeriod, budget_period_id)
@@ -1307,13 +1456,24 @@ def list_savings_goals(
             return []
 
         goal_ids = {goal.id for goal in goals}
-        account_ids = {goal.account_id for goal in goals if goal.account_id is not None}
+        links = db.scalars(
+            select(SavingsGoalAccount)
+            .where(SavingsGoalAccount.savings_goal_id.in_(goal_ids))
+            .order_by(
+                SavingsGoalAccount.savings_goal_id,
+                SavingsGoalAccount.account_id,
+            )
+        ).all()
+        links_by_goal: dict[int, list[int]] = {goal.id: [] for goal in goals}
+        for link in links:
+            links_by_goal[link.savings_goal_id].append(link.account_id)
+        account_ids = {link.account_id for link in links}
         accounts = {
             account.id: account
             for account in db.scalars(
                 select(Account).where(Account.id.in_(account_ids))
             ).all()
-        }
+        } if account_ids else {}
         movement_totals = dict(
             db.execute(
                 select(
@@ -1323,31 +1483,52 @@ def list_savings_goals(
                 .where(AccountMovement.account_id.in_(account_ids))
                 .group_by(AccountMovement.account_id)
             ).all()
-        )
-        actual_totals = (
-            dict(
-                db.execute(
-                    select(
-                        AccountMovement.account_id,
-                        func.coalesce(func.sum(AccountMovement.balance_delta), 0),
-                    )
-                    .join(
-                        Transaction,
-                        Transaction.id == AccountMovement.transaction_id,
-                    )
-                    .where(
-                        AccountMovement.account_id.in_(account_ids),
-                        AccountMovement.role == MovementRole.DESTINATION,
-                        AccountMovement.balance_delta > 0,
-                        Transaction.tx_type == TransactionType.TRANSFER,
-                        Transaction.tx_date >= period.start_date,
-                        Transaction.tx_date <= period.end_date,
-                    )
-                    .group_by(AccountMovement.account_id)
-                ).all()
-            )
-            if period is not None
-            else {}
+        ) if account_ids else {}
+
+        # Destination movements this cycle with their source account,
+        # so internal linked->linked transfers can be excluded.
+        cycle_movements: list[tuple[int, int, int | None]] = []
+        if period is not None and account_ids:
+            source = AccountMovement.__table__.alias("source_movement")
+            rows = db.execute(
+                select(
+                    AccountMovement.id,
+                    AccountMovement.account_id,
+                    AccountMovement.balance_delta,
+                    source.c.account_id,
+                )
+                .join(
+                    Transaction,
+                    Transaction.id == AccountMovement.transaction_id,
+                )
+                .outerjoin(
+                    source,
+                    and_(
+                        source.c.transaction_id == Transaction.id,
+                        source.c.role == MovementRole.SOURCE.value,
+                    ),
+                )
+                .where(
+                    AccountMovement.account_id.in_(account_ids),
+                    AccountMovement.role == MovementRole.DESTINATION,
+                    AccountMovement.balance_delta > 0,
+                    Transaction.tx_type == TransactionType.TRANSFER,
+                    Transaction.tx_date >= period.start_date,
+                    Transaction.tx_date <= period.end_date,
+                )
+            ).all()
+            seen: set[int] = set()
+            for movement_id, dest_id, delta, source_id in rows:
+                if movement_id in seen:
+                    continue
+                seen.add(movement_id)
+                cycle_movements.append((dest_id, delta, source_id))
+
+        fx_row = db.scalar(
+            select(FxRate)
+            .where(FxRate.pair == "USDIDR")
+            .order_by(FxRate.rate_date.desc(), FxRate.fetched_at.desc())
+            .limit(1)
         )
         allocations = (
             db.scalars(
@@ -1364,14 +1545,64 @@ def list_savings_goals(
         }
         result = []
         for goal in goals:
-            account = accounts.get(goal.account_id) if goal.account_id else None
-            current_saved = (
-                account.opening_balance + movement_totals.get(goal.account_id, 0)
-                if account is not None else 0
-            )
-            actual_this_cycle = (
-                actual_totals.get(goal.account_id, 0)
-                if goal.account_id is not None else 0
+            linked_ids = links_by_goal.get(goal.id, [])
+            linked_set = set(linked_ids)
+            breakdown = []
+            current_saved = 0
+            has_usd = False
+            conversion_missing = False
+            for account_id in linked_ids:
+                account = accounts.get(account_id)
+                if account is None:
+                    continue
+                currency = account.currency or "IDR"
+                balance = (
+                    account.opening_balance
+                    + movement_totals.get(account_id, 0)
+                )
+                if currency == "USD":
+                    has_usd = True
+                    balance_idr = (
+                        estimate_idr(balance, fx_row.rate)
+                        if fx_row is not None else None
+                    )
+                    if balance_idr is None:
+                        conversion_missing = True
+                else:
+                    balance_idr = balance
+                if balance_idr is not None:
+                    current_saved += balance_idr
+                breakdown.append({
+                    "account_id": account.id,
+                    "name": account.name,
+                    "description": account.description,
+                    "currency": currency,
+                    "balance": balance,
+                    "balance_idr": balance_idr,
+                    "reserved": account.is_reserved,
+                    "active": account.active,
+                })
+            breakdown.sort(key=lambda row: (row["name"].lower(), row["account_id"]))
+            fx = None
+            if has_usd and fx_row is not None:
+                fx = {
+                    "pair": "USDIDR",
+                    "rate": fx_row.rate,
+                    "rate_date": fx_row.rate_date.isoformat(),
+                    "source": fx_row.source,
+                    "fetched_at": (
+                        fx_row.fetched_at.isoformat()
+                        if fx_row.fetched_at else None
+                    ),
+                    "stale": (date.today() - fx_row.rate_date).days > STALE_DAYS,
+                }
+            actual_this_cycle = sum(
+                delta
+                for dest_id, delta, source_id in cycle_movements
+                if dest_id in linked_set
+                and source_id not in linked_set
+                and (accounts.get(dest_id) is not None)
+                and (accounts[dest_id].currency or "IDR") == "IDR"
             )
             allocation = allocations_by_goal.get(goal.id)
             planned_this_cycle = allocation.planned_amount if allocation else 0
@@ -1405,13 +1636,21 @@ def list_savings_goals(
                                 payday_anchor=config.payday_anchor,
                                 reference_date=estimated_completion + timedelta(days=1),
                             )
+            names = [row["name"] for row in breakdown]
             result.append(
                 {
                     "id": goal.id,
                     "name": goal.name,
                     "active": goal.active,
-                    "account_id": account.id if account is not None else None,
-                    "account_name": account.name if account is not None else None,
+                    # Backward-compatible first link; junction rows in
+                    # linked_accounts are the source of truth.
+                    "account_id": breakdown[0]["account_id"] if breakdown else None,
+                    "account_name": ", ".join(names) if names else None,
+                    "account_ids": [row["account_id"] for row in breakdown],
+                    "linked_accounts": breakdown,
+                    "fx": fx,
+                    "conversion_missing": conversion_missing,
+                    "conversion_partial": conversion_missing,
                     "target_amount": goal.target_amount,
                     "target_date": goal.target_date,
                     "current_saved": current_saved,

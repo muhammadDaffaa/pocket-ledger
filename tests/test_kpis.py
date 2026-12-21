@@ -9,6 +9,7 @@ from app.models.domain import (
     Category,
     CategoryType,
     SavingsGoal,
+    SavingsGoalAccount,
 )
 from app.services.kpis import (
     KPIQueryError,
@@ -793,9 +794,15 @@ def test_financial_health_negative_zero_surplus_and_no_income(session_factory, l
 
 def test_financial_health_savings_goal_progress_normal_completed_and_over(session_factory, ledger):
     with session_factory.begin() as db:
+        normal = SavingsGoal(name="Goal Normal", target_amount=1_000, target_date=None)
+        zero = SavingsGoal(name="Goal Zero", target_amount=1_000, target_date=None)
+        db.add_all([normal, zero])
+        db.flush()
         db.add_all([
-            SavingsGoal(name="Goal Normal", account_id=ledger["reserved"], target_amount=1_000, target_date=None),
-            SavingsGoal(name="Goal Zero", account_id=ledger["cash"], target_amount=1_000, target_date=None),
+            SavingsGoalAccount(savings_goal_id=normal.id,
+                               account_id=ledger["reserved"]),
+            SavingsGoalAccount(savings_goal_id=zero.id,
+                               account_id=ledger["cash"]),
         ])
     with session_factory.begin() as db:
         reserved = db.get(Account, ledger["reserved"])
@@ -817,7 +824,11 @@ def test_financial_health_goal_zero_current_and_no_goals(session_factory, ledger
     assert empty["goal_summary"] == {"count": 0, "completed": 0, "in_progress": 0}
 
     with session_factory.begin() as db:
-        db.add(SavingsGoal(name="Goal In Progress", account_id=ledger["reserved"], target_amount=1_000, target_date=None))
+        goal = SavingsGoal(name="Goal In Progress", target_amount=1_000, target_date=None)
+        db.add(goal)
+        db.flush()
+        db.add(SavingsGoalAccount(savings_goal_id=goal.id,
+                                  account_id=ledger["reserved"]))
     result = get_financial_health(as_of=date(2026, 12, 31), session_factory=session_factory)
     goal = result["goals"][0]
     assert goal["current"] == 500
@@ -828,7 +839,11 @@ def test_financial_health_goal_zero_current_and_no_goals(session_factory, ledger
 
 def test_financial_health_budget_and_goal_summary(session_factory, ledger):
     with session_factory.begin() as db:
-        db.add(SavingsGoal(name="Complete Goal", account_id=ledger["reserved"], target_amount=500, target_date=None))
+        goal = SavingsGoal(name="Complete Goal", target_amount=500, target_date=None)
+        db.add(goal)
+        db.flush()
+        db.add(SavingsGoalAccount(savings_goal_id=goal.id,
+                                  account_id=ledger["reserved"]))
     result = get_financial_health(as_of=date(2026, 12, 31), session_factory=session_factory)
     assert result["goal_summary"]["count"] == 1
     assert result["goal_summary"]["completed"] == 1

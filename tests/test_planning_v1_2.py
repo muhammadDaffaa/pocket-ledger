@@ -13,6 +13,7 @@ from app.models.domain import (
     BudgetCycleType,
     BudgetPeriod,
     SavingsGoal,
+    SavingsGoalAccount,
     SavingsGoalAllocation,
     Transaction,
     TransactionItem,
@@ -91,10 +92,12 @@ def test_budget_period_conditional_delete(session_factory, ledger):
             SavingsGoal(
                 id=1,
                 name="Plan-only Goal",
-                account_id=ledger["reserved"],
                 target_amount=1_000,
             )
         )
+        db.flush()
+        db.add(SavingsGoalAccount(
+            savings_goal_id=1, account_id=ledger["reserved"]))
         db.add(
             SavingsGoalAllocation(
                 savings_goal_id=1,
@@ -476,12 +479,14 @@ def test_savings_goal_master_edit_and_safe_account_reassignment_preserve_ledger(
         goal = db.get(SavingsGoal, goal_id)
         original_account = db.get(Account, original_account_id)
         replacement_account = db.get(Account, replacement_account_id)
-        assert (goal.name, goal.target_amount, goal.target_date, goal.account_id) == (
+        assert (goal.name, goal.target_amount, goal.target_date) == (
             "Updated Name",
             3_000,
             date(2028, 11, 17),
-            replacement_account_id,
         )
+        assert db.scalars(select(SavingsGoalAccount.account_id).where(
+            SavingsGoalAccount.savings_goal_id == goal_id)).all() == [
+            replacement_account_id]
         assert original_account.is_reserved is True
         assert replacement_account.is_reserved is True
         assert original_account.opening_balance == replacement_account.opening_balance == 0
@@ -567,7 +572,9 @@ def test_savings_goal_reassignment_rejects_liability_but_allows_history(
         session_factory=session_factory,
     )
     with session_factory() as db:
-        assert db.get(SavingsGoal, goal_id).account_id == destination_id
+        assert db.scalars(select(SavingsGoalAccount.account_id).where(
+            SavingsGoalAccount.savings_goal_id == goal_id)).all() == [
+            destination_id]
         assert db.get(Account, source_id).is_reserved is True
         assert db.get(Account, nonzero_destination_id).is_reserved is True
         assert db.get(Account, destination_id).is_reserved is True
@@ -629,7 +636,8 @@ def test_savings_goal_unlink_and_reassign_preserve_movement_history(
         session_factory=session_factory,
     )
     with session_factory() as db:
-        assert db.get(SavingsGoal, goal_id).account_id is None
+        assert db.scalars(select(SavingsGoalAccount.account_id).where(
+            SavingsGoalAccount.savings_goal_id == goal_id)).all() == []
         assert db.get(Account, source_id).is_reserved is True
     update_savings_goal(
         goal_id,
@@ -641,7 +649,9 @@ def test_savings_goal_unlink_and_reassign_preserve_movement_history(
     )
 
     with session_factory() as db:
-        assert db.get(SavingsGoal, goal_id).account_id == destination_id
+        assert db.scalars(select(SavingsGoalAccount.account_id).where(
+            SavingsGoalAccount.savings_goal_id == goal_id)).all() == [
+            destination_id]
         assert db.get(Account, source_id).opening_balance == source_balance
         assert db.get(Account, destination_id).opening_balance == destination_balance
         assert db.scalar(select(func.count()).select_from(Transaction)) == transaction_count

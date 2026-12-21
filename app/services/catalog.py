@@ -66,6 +66,7 @@ def list_accounts(
                 "is_reserved": account.is_reserved,
                 "is_emergency_eligible": account.is_emergency_eligible,
                 "currency": account.currency or "IDR",
+                "description": account.description,
                 "opening_balance": account.opening_balance,
                 "opening_date": account.opening_date,
                 "active": account.active,

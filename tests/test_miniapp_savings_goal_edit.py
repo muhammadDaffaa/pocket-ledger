@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 import app.api.miniapp as miniapp
-from app.models.domain import Account, AccountKind, SavingsGoal
+from app.models.domain import Account, AccountKind, SavingsGoal, SavingsGoalAccount
 from app.services.planning import list_savings_goals
 
 
@@ -32,10 +32,12 @@ def test_edit_goal_unlinks_and_preserves_account(session_factory):
         session_factory, "Hamzah’s Saving", opening=164943, reserved=True)
     with session_factory.begin() as db:
         goal = SavingsGoal(
-            name="Education", account_id=hamzah_id,
+            name="Education",
             target_amount=500_000_000, active=True)
         db.add(goal)
         db.flush()
+        db.add(SavingsGoalAccount(
+            savings_goal_id=goal.id, account_id=hamzah_id))
         goal_id = goal.id
 
     result = miniapp.miniapp_edit_savings_goal(
@@ -51,7 +53,8 @@ def test_edit_goal_unlinks_and_preserves_account(session_factory):
     assert result["previous_account_name"] == "Hamzah’s Saving"
     assert result["unlinked"] is True
     with session_factory() as db:
-        assert db.get(SavingsGoal, goal_id).account_id is None
+        assert db.query(SavingsGoalAccount).filter_by(
+            savings_goal_id=goal_id).count() == 0
         account = db.get(Account, hamzah_id)
         assert account.opening_balance == 164943
         assert account.is_reserved is True
@@ -68,12 +71,14 @@ def test_edit_goal_relinks_and_rejects_other_active_goal(session_factory):
     second_id = _account(session_factory, "Second", opening=10)
     with session_factory.begin() as db:
         goal = SavingsGoal(
-            name="Goal", account_id=None, target_amount=1000, active=True)
+            name="Goal", target_amount=1000, active=True)
         other = SavingsGoal(
-            name="Other", account_id=second_id, target_amount=1000,
+            name="Other", target_amount=1000,
             active=True)
         db.add_all([goal, other])
         db.flush()
+        db.add(SavingsGoalAccount(
+            savings_goal_id=other.id, account_id=second_id))
         goal_id = goal.id
 
     with pytest.raises(HTTPException) as exc:
@@ -104,7 +109,7 @@ def test_edit_goal_relinks_and_rejects_other_active_goal(session_factory):
 def test_unlinked_empty_goal_deletes_and_missing_edit_404(session_factory):
     with session_factory.begin() as db:
         goal = SavingsGoal(
-            name="Empty", account_id=None, target_amount=1000, active=True)
+            name="Empty", target_amount=1000, active=True)
         db.add(goal)
         db.flush()
         goal_id = goal.id

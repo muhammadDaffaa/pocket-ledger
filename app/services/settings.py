@@ -19,6 +19,7 @@ from app.models.domain import (
     CategoryType,
     BudgetChildAllocation,
     SavingsGoal,
+    SavingsGoalAccount,
     Transaction,
     TransactionItem,
 )
@@ -42,6 +43,28 @@ def _valid_parent_type(child_type: CategoryType, parent_type: CategoryType) -> b
     return False
 
 
+ACCOUNT_DESCRIPTION_MAX = 500
+
+
+def normalize_account_description(
+    description: str | None,
+) -> str | None:
+    """Optional account note: trim, blank -> None, cap length."""
+    if description is None:
+        return None
+    if not isinstance(description, str):
+        raise SettingsValidationError("Account description must be text")
+    normalized = description.strip()
+    if not normalized:
+        return None
+    if len(normalized) > ACCOUNT_DESCRIPTION_MAX:
+        raise SettingsValidationError(
+            f"Account description must be at most "
+            f"{ACCOUNT_DESCRIPTION_MAX} characters"
+        )
+    return normalized
+
+
 @dataclass(frozen=True)
 class AccountInput:
     name: str
@@ -52,6 +75,7 @@ class AccountInput:
     is_reserved: bool = False
     is_emergency_eligible: bool = False
     currency: str = "IDR"
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,6 +126,8 @@ def create_accounts(
                 "is_reserved": row.is_reserved,
                 "is_emergency_eligible": row.is_emergency_eligible,
                 "currency": currency,
+                "description": normalize_account_description(
+                    row.description),
             }
         )
 
@@ -134,6 +160,7 @@ def create_account(
     is_reserved: bool = False,
     is_emergency_eligible: bool = False,
     currency: str = "IDR",
+    description: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     return create_accounts(
@@ -147,6 +174,7 @@ def create_account(
                 is_reserved=is_reserved,
                 is_emergency_eligible=is_emergency_eligible,
                 currency=currency,
+                description=description,
             )
         ],
         session_factory=session_factory,
@@ -425,7 +453,9 @@ def delete_account(
             select(AccountMovement.id).where(AccountMovement.account_id == account_id).limit(1)
         )
         has_goals = db.scalar(
-            select(SavingsGoal.id).where(SavingsGoal.account_id == account_id).limit(1)
+            select(SavingsGoalAccount.savings_goal_id)
+            .where(SavingsGoalAccount.account_id == account_id)
+            .limit(1)
         )
         has_category_links = db.scalar(
             select(CategoryAccountLink.id)
@@ -500,8 +530,14 @@ def update_account_settings(
     active: bool | None = None,
     is_reserved: bool | None = None,
     is_emergency_eligible: bool | None = None,
+    description: str | None = None,
+    update_description: bool = False,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> None:
+    normalized_description = (
+        normalize_account_description(description)
+        if update_description else None
+    )
     with session_factory.begin() as db:
         account = db.get(Account, account_id)
         if account is None:
@@ -510,8 +546,13 @@ def update_account_settings(
             raise SettingsValidationError("Only asset accounts can be reserved")
         if is_reserved is False:
             has_goals = db.scalar(
-                select(SavingsGoal.id)
-                .where(SavingsGoal.account_id == account_id,
+                select(SavingsGoalAccount.savings_goal_id)
+                .join(
+                    SavingsGoal,
+                    SavingsGoal.id
+                    == SavingsGoalAccount.savings_goal_id,
+                )
+                .where(SavingsGoalAccount.account_id == account_id,
                        SavingsGoal.active.is_(True))
                 .limit(1)
             )
@@ -525,6 +566,8 @@ def update_account_settings(
             account.is_reserved = is_reserved
         if is_emergency_eligible is not None:
             account.is_emergency_eligible = is_emergency_eligible
+        if update_description:
+            account.description = normalized_description
 
 
 ASSET_SUBTYPES = {"CASH", "CHECKING", "SAVINGS", "EWALLET", "SAVINGS_FUND"}
@@ -538,14 +581,22 @@ def update_account_details(
     subtype: str | None = None,
     is_reserved: bool | None = None,
     active: bool | None = None,
+    description: str | None = None,
+    update_description: bool = False,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> None:
     """Edit an account in place (Alex 20 Dec 2026).
 
-    Name/subtype/reserved/active only — kind, currency, opening
-    balance and all ledger history are never touched, so balances
-    and audit history survive an edit unchanged.
+    Name/subtype/reserved/active plus the optional description —
+    kind, currency, opening balance and all ledger history are
+    never touched, so balances and audit history survive an edit
+    unchanged. ``update_description`` distinguishes "leave as is"
+    from an explicit clear (blank -> None).
     """
+    normalized_description = (
+        normalize_account_description(description)
+        if update_description else None
+    )
     with session_factory.begin() as db:
         account = db.get(Account, account_id)
         if account is None:
@@ -576,8 +627,13 @@ def update_account_details(
                     "Only asset accounts can be reserved")
             if is_reserved is False:
                 has_goals = db.scalar(
-                    select(SavingsGoal.id)
-                    .where(SavingsGoal.account_id == account_id,
+                    select(SavingsGoalAccount.savings_goal_id)
+                    .join(
+                        SavingsGoal,
+                        SavingsGoal.id
+                        == SavingsGoalAccount.savings_goal_id,
+                    )
+                    .where(SavingsGoalAccount.account_id == account_id,
                            SavingsGoal.active.is_(True))
                     .limit(1)
                 )
@@ -588,6 +644,8 @@ def update_account_details(
             account.is_reserved = is_reserved
         if active is not None:
             account.active = active
+        if update_description:
+            account.description = normalized_description
 
 
 def update_category_active(
