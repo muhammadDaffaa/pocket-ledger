@@ -370,16 +370,18 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         {head('goals', '🎯 My Savings Goals', `${(goals ?? []).length} goal`)}
         {open.goals && (<div className="tma-collapse-body">
           {(goals ?? []).map((g) => (
-            <div className="tma-grid-row tma-goal-row" key={g.id}>
+            <div className="tma-goal-block" key={g.id}>
+            <div className="tma-grid-row tma-goal-row">
               <span className="tma-name">🎯 {g.name}
-                <small className="tma-muted"> · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small>
-                <GoalBreakdown goal={g} /></span>
+                <small className="tma-muted"> · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
               <button type="button" className="tma-del"
                 aria-label={`Edit savings goal ${g.name}`}
                 onClick={() => setEditingGoal(g)}>✏️</button>
               <button type="button" className="tma-del"
                 aria-label={`Delete savings goal ${g.name}`}
                 onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
+            </div>
+            <GoalBreakdown goal={g} />
             </div>
           ))}
           {(goals ?? []).length === 0 &&
