@@ -569,9 +569,8 @@ export default function App() {
           ? Math.min(100, (current / g.target_amount) * 100) : 0
         return (
           <div key={g.id} className="tma-grid-block">
-            <div className="tma-grid-row tma-goal-row">
-              <span className="tma-name">{g.name}
-                <GoalBreakdown goal={g} /></span>
+            <div className="tma-grid-row tma-goal-row tma-goal-row-home">
+              <span className="tma-name">{g.name}</span>
               <strong className="tma-amt">{idr(current)}
                 {g.target_amount ? <span className="tma-muted"> / {idr(g.target_amount)}</span> : ''}</strong>
               <button type="button" className="tma-del"
@@ -581,6 +580,7 @@ export default function App() {
                 aria-label={`Delete savings goal ${g.name}`}
                 onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
             </div>
+            <GoalBreakdown goal={g} />
             {g.target_amount ? (
               <div className="tma-bar tma-bar-goal"><div style={{ transform: `scaleX(${(pct)/100})` }} /></div>
             ) : null}

@@ -1092,3 +1092,13 @@ img, svg { max-width: 100%; }
   margin-top: 2px; overflow-wrap: anywhere; }
 .tma-account-description { display: block; overflow-wrap: anywhere;
   white-space: normal; }
+.tma-goal-breakdown small { display: block; }
+.tma-grid-block > .tma-goal-breakdown,
+.tma-goal-block > .tma-goal-breakdown { padding: 2px 0 8px; }
+
+.tma-goal-row-home { grid-template-columns: minmax(0, 1fr) 36px 36px;
+  grid-template-areas: "name edit del" "amt amt amt"; row-gap: 2px; }
+.tma-goal-row-home > .tma-name { grid-area: name; }
+.tma-goal-row-home > .tma-amt { grid-area: amt; }
+.tma-goal-row-home > .tma-del:nth-of-type(1) { grid-area: edit; }
+.tma-goal-row-home > .tma-del:nth-of-type(2) { grid-area: del; }
