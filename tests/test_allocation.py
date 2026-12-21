@@ -518,6 +518,15 @@ def test_migration_converts_and_links_by_name(tmp_path):
         CREATE TABLE account_movements (id INTEGER PRIMARY KEY,
             transaction_id INTEGER NOT NULL REFERENCES transactions(id),
             account_id INTEGER, role VARCHAR(20), balance_delta INTEGER);
+        CREATE TABLE savings_goals (id INTEGER PRIMARY KEY,
+            name VARCHAR(100) NOT NULL, account_id INTEGER,
+            target_amount INTEGER NOT NULL, target_date DATE,
+            active BOOLEAN NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL);
+        CREATE TABLE savings_goal_allocations (
+            savings_goal_id INTEGER NOT NULL, budget_period_id INTEGER NOT NULL,
+            planned_amount INTEGER NOT NULL,
+            PRIMARY KEY (savings_goal_id, budget_period_id));
         INSERT INTO accounts VALUES
             (1,'BCA','ASSET','SAVINGS',0,0,0,'2026-11-01',1),
             (2,'Car Debt','LIABILITY','LOAN',0,0,0,'2026-11-01',1),

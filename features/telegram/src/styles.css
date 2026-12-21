@@ -1082,3 +1082,13 @@ img, svg { max-width: 100%; }
   .tma-pill:active { transform: none; }
   .tma-bar > div, .tma-stack > div { transition: none; }
 }
+
+/* Multi-account goals + optional account description */
+.tma-linked-accounts { border: 1px solid var(--line); border-radius: 14px;
+  padding: 10px 12px; margin: 0; min-width: 0; display: flex;
+  flex-direction: column; }
+.tma-linked-accounts legend { font-weight: 650; padding: 0 6px; }
+.tma-goal-breakdown { display: flex; flex-direction: column; gap: 2px;
+  margin-top: 2px; overflow-wrap: anywhere; }
+.tma-account-description { display: block; overflow-wrap: anywhere;
+  white-space: normal; }

@@ -254,11 +254,14 @@
                 <div class="goal-create-fields-row">
                     <div class="field"><label for="goal-name">Name</label><input id="goal-name" name="name" type="text"
                             maxlength="100" required></div>
-                    <div class="field"><label for="goal-account">Linked Savings Asset (optional)</label><select id="goal-account"
-                            name="account_id">
-                            <option value="">No linked account</option>{% for account in savings_assets %}<option
-                                value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
-                        </select></div>
+                    <fieldset class="field goal-linked-accounts">
+                        <legend>Linked Savings Assets (optional, full balance each)</legend>
+                        {% for account in savings_assets %}
+                        <label><input type="checkbox" name="account_ids" value="{{ account.id }}">
+                            {{ account.name }}{% if account.currency %} · {{ account.currency }}{% endif %}</label>
+                        {% endfor %}
+                        <p class="goal-edit-helper">Linking marks each account reserved. One account can belong to one active goal.</p>
+                    </fieldset>
                 </div>
                 <div class="goal-create-fields-row">
                     <div class="field"><label for="goal-target">Target Amount</label>
@@ -292,10 +295,11 @@
             <div>
                 <h3>{{ goal.name }} {% if not goal.active %}<span class="badge badge-muted">Inactive</span>{% endif %}
                 </h3>
-                <p>{{ goal.account_name or 'No linked account' }} · {% if goal.target_date %}Target {{ goal.target_date.strftime('%d %b %Y')
+                <p>{% if goal.linked_accounts %}{% for linked in goal.linked_accounts %}{{ linked.name }} · {% if linked.currency == 'USD' %}${{ '%.2f'|format(linked.balance / 100) }}{% if linked.balance_idr is not none %} ≈ {{ linked.balance_idr|idr }} est.{% else %} · IDR conversion MISSING{% endif %}{% else %}{{ linked.balance|idr }}{% endif %}{% if not loop.last %} + {% endif %}{% endfor %}{% else %}No linked account{% endif %} · {% if goal.target_date %}Target {{ goal.target_date.strftime('%d %b %Y')
                     }}{%
                     else %}No target date{% endif %}</p>
             </div>
+            {% if goal.fx %}<p class="table-secondary">USD converted at Rp{{ '{:,.0f}'.format(goal.fx.rate).replace(',', '.') }}/USD · {{ goal.fx.rate_date }} · {{ goal.fx.source }}{% if goal.fx.stale %} · stale rate{% endif %} (estimate)</p>{% elif goal.conversion_missing %}<p class="table-secondary">USD balance excluded from Current Saved: FX rate MISSING.</p>{% endif %}
             <div class="savings-goal-actions">
                 <form class="goal-lifecycle-form" method="post" action="/budgeting/goals/{{ goal.id }}/active">
                     <label class="goal-active-toggle"><input type="hidden" name="active" value="false"><input
@@ -333,15 +337,15 @@
                             <div class="field"><label for="edit-goal-name-{{ goal.id }}">Name</label><input
                                     id="edit-goal-name-{{ goal.id }}" name="name" type="text" maxlength="100"
                                     value="{{ goal.name }}" required></div>
-                            <div class="field"><label for="edit-goal-account-{{ goal.id }}">Linked Savings Asset</label>
-                                <select id="edit-goal-account-{{ goal.id }}" name="account_id">
-                                    <option value="" {% if not goal.account_id %}selected{% endif %}>No linked account (unlink)</option>
-                                    {% for account in goal.reassignment_assets %}<option value="{{ account.id }}" {% if
-                                        account.id==goal.account_id %}selected{% endif %}>{{ account.name }}</option>{%
-                                    endfor %}
-                                </select>
-                                <p class="goal-edit-helper">Unlink/relink does not move money or change reserved status.</p>
-                            </div>
+                            <fieldset class="field goal-linked-accounts">
+                                <legend>Linked Savings Assets (full balance each)</legend>
+                                {% for account in goal.reassignment_assets %}
+                                <label><input type="checkbox" name="account_ids" value="{{ account.id }}"
+                                        {% if account.id in goal.account_ids %}checked{% endif %}>
+                                    {{ account.name }}{% if account.currency %} · {{ account.currency }}{% endif %}</label>
+                                {% endfor %}
+                                <p class="goal-edit-helper">Uncheck all to unlink. Unlink/relink does not move money or change reserved status.</p>
+                            </fieldset>
                             <div class="field"><label for="edit-goal-target-{{ goal.id }}">Target Amount</label>
                                 <div class="money-input"><span aria-hidden="true">Rp</span><input
                                         id="edit-goal-target-{{ goal.id }}" data-idr-visible type="text"

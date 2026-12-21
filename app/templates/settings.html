@@ -45,6 +45,9 @@
                 <div class="field"><label data-batch-label="opening_date">Opening Date</label><input
                         data-batch-field="opening_date" name="opening_date" type="date" value="{{ today.isoformat() }}"
                         required></div>
+                <div class="field"><label data-batch-label="description">Description (optional)</label><input
+                        data-batch-field="description" name="description" type="text" maxlength="500"
+                        placeholder="Optional note"></div>
                 <button class="row-action row-action-delete" type="button" data-batch-remove
                     aria-label="Remove unsaved account row" title="Remove row">
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -78,6 +81,9 @@
                 <div class="field"><label data-batch-label="opening_date">Opening Date</label><input
                         data-batch-field="opening_date" name="opening_date" type="date" value="{{ today.isoformat() }}"
                         required></div>
+                <div class="field"><label data-batch-label="description">Description (optional)</label><input
+                        data-batch-field="description" name="description" type="text" maxlength="500"
+                        placeholder="Optional note"></div>
                 <button class="row-action row-action-delete" type="button" data-batch-remove
                     aria-label="Remove unsaved account row" title="Remove row">
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -99,7 +105,7 @@
             <div class="account-identity"><strong>{{ account.name }}</strong><span class="table-secondary">{{
                     account.kind|title }} · {{ account.subtype|replace('_', ' ')|title }}</span>{% if
                 account.kind == 'ASSET' and account.is_reserved %}<span class="table-secondary">Savings Account</span>{%
-                endif %}</div>
+                endif %}{% if account.description %}<span class="table-secondary account-description">{{ account.description }}</span>{% endif %}</div>
             <dl class="account-balance-facts">
                 <div>
                     <dt>Current Balance</dt>
@@ -132,6 +138,17 @@
                 </button>
             </form>
         </div>
+        <details class="account-description-editor">
+            <summary>{{ 'Edit' if account.description else 'Add' }} Description (optional)</summary>
+            <form method="post" action="/settings/accounts/{{ account.id }}">
+                <input type="hidden" name="active" value="{{ 'true' if account.active else 'false' }}">
+                <div class="field"><label for="account-description-{{ account.id }}">Description</label>
+                    <input id="account-description-{{ account.id }}" name="description" type="text"
+                        maxlength="500" value="{{ account.description or '' }}"
+                        placeholder="Optional note — leave blank to clear"></div>
+                <button class="button button-secondary" type="submit">Save Description</button>
+            </form>
+        </details>
         {% if account.has_movements %}
         <p class="account-opening-lock table-secondary">Opening Balance and Date are locked because this account has
             ledger movements.</p>

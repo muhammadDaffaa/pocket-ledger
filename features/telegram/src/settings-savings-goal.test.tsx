@@ -6,64 +6,196 @@ import { ToastProvider } from './toast'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); sessionStorage.clear() })
 
+const json = (body: unknown, status = 200) => new Response(
+  JSON.stringify(body),
+  { status, headers: { 'Content-Type': 'application/json' } })
+
+const anakAccounts = [
+  { account_id: 4, name: 'Anak’s Saving RDPU', balance_as_of: 150000,
+    subtype: 'SAVINGS_FUND', currency: 'IDR', description: null,
+    reserved: true, active: true },
+  { account_id: 8, name: 'Anak’s Saving IDX', balance_as_of: 4000000,
+    subtype: 'SAVINGS_FUND', currency: 'IDR', description: null,
+    reserved: true, active: true },
+  { account_id: 9, name: 'Anak’s Saving US', balance_as_of: 4999,
+    subtype: 'SAVINGS_FUND', currency: 'USD', description: null,
+    reserved: true, active: true },
+] as never[]
+
+const educationGoal = {
+  id: 1, name: 'Education', account_id: 4,
+  account_name: 'Anak’s Saving RDPU, Anak’s Saving IDX, Anak’s Saving US',
+  account_ids: [4, 8, 9],
+  linked_accounts: [
+    { account_id: 4, name: 'Anak’s Saving RDPU', description: null,
+      currency: 'IDR', balance: 150000, balance_idr: 150000,
+      reserved: true, active: true },
+    { account_id: 8, name: 'Anak’s Saving IDX', description: null,
+      currency: 'IDR', balance: 4000000, balance_idr: 4000000,
+      reserved: true, active: true },
+    { account_id: 9, name: 'Anak’s Saving US', description: null,
+      currency: 'USD', balance: 4999, balance_idr: 900000,
+      reserved: true, active: true },
+  ],
+  fx: { pair: 'USDIDR', rate: 18420, rate_date: '2026-12-18',
+        source: 'Frankfurter (ECB)', fetched_at: null, stale: true },
+  conversion_missing: false,
+  target_amount: 500000000, target_date: null, current_saved: 5050000,
+}
+
 describe('savings goal edit/delete in Settings', () => {
-  it('edits a goal and unlinks its account', async () => {
+  it('shows breakdown and unlinks one of many accounts', async () => {
     const calls: { url: string; method: string; body: string }[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const u = String(url)
       if (u.includes('/form-data')) {
-        return new Response(JSON.stringify({
-          categories: [], budget_period_id: 1, writes_enabled: true }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } })
+        return json({ categories: [], budget_period_id: 1,
+                      writes_enabled: true })
       }
       calls.push({ url: u, method: String(init?.method ?? 'GET'),
                    body: String(init?.body ?? '') })
-      return new Response(JSON.stringify({
-        id: 1, name: 'Education', account_id: null, account_name: null,
+      return json({
+        id: 1, name: 'Education', account_id: 8,
+        account_name: 'Anak’s Saving IDX, Anak’s Saving US',
+        account_ids: [8, 9],
+        account_names: ['Anak’s Saving IDX', 'Anak’s Saving US'],
+        linked_accounts: educationGoal.linked_accounts.slice(1),
         previous_account_id: 4,
-        previous_account_name: 'Anak’s Saving', unlinked: true,
-        target_amount: 500000000, target_date: null }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } })
+        previous_account_name: educationGoal.account_name,
+        previous_account_ids: [4, 8, 9],
+        previous_account_names: ['Anak’s Saving RDPU',
+          'Anak’s Saving IDX', 'Anak’s Saving US'],
+        removed_account_ids: [4], unlinked: false,
+        target_amount: 500000000, target_date: null })
     }))
 
     render(<ToastProvider><Settings initData="x"
-      accounts={[{ account_id: 4, name: 'Anak’s Saving',
-                   balance_as_of: 150000, subtype: 'SAVINGS',
-                   reserved: true, active: true } as never]}
-      liabilities={[]}
-      goals={[{ id: 1, name: 'Education', account_id: 4,
-                account_name: 'Anak’s Saving',
-                target_amount: 500000000, target_date: null,
-                current_saved: 164943 }]}
-      onDone={() => {}} /></ToastProvider>)
+      accounts={anakAccounts} liabilities={[]}
+      goals={[educationGoal]} onDone={() => {}} /></ToastProvider>)
 
     fireEvent.click(await screen.findByRole('button', { name: /My Savings Goals/ }))
-    expect(await screen.findByText(/Anak’s Saving/)).toBeInTheDocument()
+    expect(await screen.findByText(/Anak’s Saving RDPU · Rp164\.943/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Anak’s Saving US · \$49\.99 ≈ Rp920\.816 est\./))
+      .toBeInTheDocument()
+    expect(screen.getByText(/stale rate/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
       { name: 'Edit savings goal Education' }))
     expect(screen.getByRole('dialog',
       { name: 'Edit savings goal Education' })).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Linked account'),
-      { target: { value: '0' } })
+    const rdpu = screen.getByLabelText('Link Anak’s Saving RDPU to Education')
+    expect(rdpu).toBeChecked()
+    expect(screen.getByLabelText('Link Anak’s Saving IDX to Education'))
+      .toBeChecked()
+    expect(screen.getByLabelText('Link Anak’s Saving US to Education'))
+      .toBeChecked()
+    fireEvent.click(rdpu)
     fireEvent.click(screen.getByRole('button', { name: 'Save savings goal' }))
 
-    expect(await screen.findByText(/unlinked from Anak’s Saving/))
+    expect(await screen.findByText(
+      /linked to Anak’s Saving IDX, Anak’s Saving US; unlinked Anak’s Saving RDPU/))
       .toBeInTheDocument()
     expect(calls).toEqual([{
       url: '/api/miniapp/savings-goals/1', method: 'PATCH',
       body: JSON.stringify({
-        name: 'Education', account_id: null,
+        name: 'Education', account_ids: [8, 9],
         target_amount: 500000000, target_date: null }),
     }])
     expect(screen.getByRole('button',
       { name: 'Delete savings goal Education' })).toBeInTheDocument()
+  })
+
+  it('creates a goal with multiple linked accounts', async () => {
+    const calls: { url: string; body: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('/form-data')) {
+        return json({ categories: [], budget_period_id: 1,
+                      writes_enabled: true })
+      }
+      calls.push({ url: u, body: String(init?.body ?? '') })
+      return json({ id: 2, account_ids: [4, 9],
+                    linked_accounts: [] }, 201)
+    }))
+    render(<ToastProvider><Settings initData="x"
+      accounts={anakAccounts} liabilities={[]} goals={[]}
+      onDone={() => {}} /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button',
+      { name: /New Savings Goal/ }))
+    fireEvent.change(screen.getByLabelText('Goal name'),
+      { target: { value: 'Education' } })
+    fireEvent.click(screen.getByLabelText(
+      'Link Anak’s Saving RDPU to new savings goal'))
+    fireEvent.click(screen.getByLabelText(
+      'Link Anak’s Saving US to new savings goal'))
+    fireEvent.change(screen.getByLabelText('Target amount (Rp)'),
+      { target: { value: '500000000' } })
+    fireEvent.click(screen.getByRole('button',
+      { name: '🎯 Add Savings Goal' }))
+    expect(await screen.findByText(
+      /linked to Anak’s Saving RDPU, Anak’s Saving US \(now reserved\)/))
+      .toBeInTheDocument()
+    expect(calls).toEqual([{
+      url: '/api/miniapp/savings-goals',
+      body: JSON.stringify({
+        name: 'Education', account_ids: [4, 9],
+        target_amount: 500000000, target_date: null }),
+    }])
+  })
+
+  it('shows, creates and clears optional account description', async () => {
+    const calls: { url: string; method: string; body: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('/form-data')) {
+        return json({ categories: [], budget_period_id: 1,
+                      writes_enabled: true })
+      }
+      calls.push({ url: u, method: String(init?.method ?? 'GET'),
+                   body: String(init?.body ?? '') })
+      if (u.includes('/accounts/4')) {
+        return json({ id: 4, name: 'Anak’s Saving RDPU',
+          subtype: 'SAVINGS_FUND', is_reserved: true, active: true,
+          description: null, currency: 'IDR' })
+      }
+      return json({ id: 10, description: 'dana pendidikan' }, 201)
+    }))
+    const accounts = [
+      { ...anakAccounts[0] as object, description: 'dana pendidikan' },
+    ] as never[]
+    render(<ToastProvider><Settings initData="x"
+      accounts={accounts} liabilities={[]} goals={[]}
+      onDone={() => {}} /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button',
+      { name: /My Accounts/ }))
+    expect(await screen.findByText('dana pendidikan')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',
+      { name: 'Edit account Anak’s Saving RDPU' }))
+    const editDescription = screen.getByLabelText('Description (optional)')
+    expect(editDescription).toHaveValue('dana pendidikan')
+    fireEvent.change(editDescription, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save account' }))
+    expect(await screen.findByText(/Account Anak’s Saving RDPU updated/))
+      .toBeInTheDocument()
+    expect(JSON.parse(calls[0].body).description).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /New Account/ }))
+    fireEvent.change(screen.getByLabelText('New account'),
+      { target: { value: 'Tabungan Baru' } })
+    fireEvent.change(screen.getByLabelText('Description (optional)'),
+      { target: { value: 'dana pendidikan' } })
+    fireEvent.click(screen.getByRole('button', { name: '➕ Add Account' }))
+    expect(await screen.findByText(/Account Tabungan Baru added/))
+      .toBeInTheDocument()
+    expect(JSON.parse(calls[1].body).description)
+      .toBe('dana pendidikan')
   })
 })
 
 import App from './App'
 
 describe('savings goal actions on Home/Budget', () => {
-  it('shows edit and delete directly on the Home goal row', async () => {
+  it('shows breakdown and edit/delete on the Home goal row', async () => {
     ;(window as never as { Telegram: unknown }).Telegram = { WebApp: {
       colorScheme: 'light', themeParams: {}, initData: 'signed-test',
       ready: () => {}, expand: () => {},
@@ -71,30 +203,27 @@ describe('savings goal actions on Home/Budget', () => {
     const summary = {
       environment: 'production', user: { first_name: 'Alex' },
       position: {
-        available_balance: 0, tracked_assets: 150000,
-        tracked_liabilities: 0, tracked_net_worth: 150000,
-        asset_accounts: [{ account_id: 4, name: 'Anak’s Saving',
-          subtype: 'SAVINGS', balance_as_of: 150000, currency: 'IDR',
-          reserved: true, active: true }],
+        available_balance: 0, tracked_assets: 4150000,
+        tracked_liabilities: 0, tracked_net_worth: 4150000,
+        asset_accounts: anakAccounts,
         liability_accounts: [],
       },
       budget: null, budgets: [], budget_periods: [],
-      goals: [{ id: 1, name: 'Education', account_id: 4,
-                account_name: 'Anak’s Saving',
-                target_amount: 500000000, target_date: null,
-                current_saved: 164943 }],
+      goals: [educationGoal],
       monthly: [], recent: [],
     }
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
       String(url).includes('/form-data')
-        ? new Response(JSON.stringify({ environment: 'production',
-            categories: [], budget_period_id: null, budget_periods: [],
-            writes_enabled: true }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } })
-        : new Response(JSON.stringify(summary),
-            { status: 200, headers: { 'Content-Type': 'application/json' } })))
+        ? json({ environment: 'production', categories: [],
+                 budget_period_id: null, budget_periods: [],
+                 writes_enabled: true })
+        : json(summary)))
     render(<ToastProvider><App /></ToastProvider>)
     expect(await screen.findByText('🎯 Savings Goals')).toBeInTheDocument()
+    expect(screen.getByText(/Anak’s Saving IDX · Rp4\.104\.892/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Anak’s Saving US · \$49\.99/))
+      .toBeInTheDocument()
     expect(screen.getByRole('button',
       { name: 'Edit savings goal Education' })).toBeVisible()
     expect(screen.getByRole('button',

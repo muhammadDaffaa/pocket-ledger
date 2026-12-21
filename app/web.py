@@ -20,6 +20,7 @@ from app.models.domain import (
     Category,
     CategoryType,
     SavingsGoal,
+    SavingsGoalAccount,
     TransactionType,
 )
 from app.services.budgets import (
@@ -246,8 +247,13 @@ def _transaction_cycle_context(
         with session_factory() as db:
             goal_name = db.scalar(
                 select(SavingsGoal.name)
+                .join(
+                    SavingsGoalAccount,
+                    SavingsGoalAccount.savings_goal_id == SavingsGoal.id,
+                )
                 .where(
-                    SavingsGoal.account_id == destination_account_id,
+                    SavingsGoalAccount.account_id
+                    == destination_account_id,
                     SavingsGoal.active.is_(True),
                 )
                 .order_by(SavingsGoal.id)
@@ -442,9 +448,13 @@ def _form_account_batch(form) -> list[AccountInput]:
         "opening_balance": form.getlist("opening_balance"),
         "opening_date": form.getlist("opening_date"),
     }
+    descriptions = form.getlist("description")
     row_count = len(fields["name"])
     if row_count == 0 or any(len(values) != row_count for values in fields.values()):
         raise SettingsValidationError("Complete at least one account row")
+    if descriptions and len(descriptions) != row_count:
+        raise SettingsValidationError(
+            "Complete a description field for every account row")
 
     accounts = []
     for index in range(row_count):
@@ -460,6 +470,8 @@ def _form_account_batch(form) -> list[AccountInput]:
                     subtype=fields["subtype"][index],
                     opening_balance=int(raw_balance),
                     opening_date=date.fromisoformat(raw_date),
+                    description=(
+                        descriptions[index] if descriptions else None),
                 )
             )
         except ValueError as exc:
@@ -1431,6 +1443,10 @@ async def add_savings_goal(
         raw_target_date = str(form.get("target_date") or "").strip()
         create_savings_goal(
             name=str(form.get("name") or ""),
+            account_ids=[
+                int(value) for value in form.getlist("account_ids")
+                if str(value).strip()
+            ],
             account_id=(_form_integer(form, "account_id") or None),
             target_amount=_form_integer(form, "target_amount"),
             target_date=date.fromisoformat(raw_target_date) if raw_target_date else None,
@@ -1462,6 +1478,10 @@ async def edit_savings_goal(
         update_savings_goal(
             goal_id,
             name=str(form.get("name") or ""),
+            account_ids=[
+                int(value) for value in form.getlist("account_ids")
+                if str(value).strip()
+            ],
             account_id=(_form_integer(form, "account_id") or None),
             target_amount=_form_required_integer(form, "target_amount"),
             target_date=date.fromisoformat(raw_target_date) if raw_target_date else None,
@@ -1494,6 +1514,10 @@ async def edit_savings_goal(
         update_savings_goal(
             goal_id,
             name=str(form.get("name") or ""),
+            account_ids=[
+                int(value) for value in form.getlist("account_ids")
+                if str(value).strip()
+            ],
             account_id=(_form_integer(form, "account_id") or None),
             target_amount=_form_required_integer(form, "target_amount"),
             target_date=date.fromisoformat(raw_target_date) if raw_target_date else None,
@@ -1765,6 +1789,7 @@ async def add_account(
             opening_balance=_form_integer(form, "opening_balance"),
             opening_date=date.fromisoformat(str(form.get("opening_date") or "")),
             is_reserved=str(form.get("is_reserved", "false")).lower() == "true",
+            description=str(form.get("description") or "") or None,
             session_factory=session_factory,
         )
     except (SettingsValidationError, ValueError) as exc:
@@ -1841,6 +1866,8 @@ async def save_account_settings(
             is_reserved=(
                 str(raw_reserved).lower() == "true" if raw_reserved is not None else None
             ),
+            description=str(form.get("description") or ""),
+            update_description="description" in form,
             session_factory=session_factory,
         )
     except (SettingsValidationError, ValueError) as exc:

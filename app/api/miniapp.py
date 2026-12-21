@@ -616,6 +616,8 @@ class MiniAppAccount(BaseModel):
     kind: Literal["ASSET", "LIABILITY"] = "ASSET"
     subtype: str = "CASH"
     opening_balance: int = Field(default=0, ge=0)
+    # Optional note; blank is stored as null.
+    description: str | None = Field(default=None, max_length=500)
 
 
 def _require_writes() -> None:
@@ -767,10 +769,15 @@ def miniapp_create_account(
                              subtype=payload.subtype,
                              opening_balance=payload.opening_balance,
                              opening_date=date.today(),
+                             description=payload.description,
                              session_factory=session_factory)
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {"id": aid}
+    from app.models.domain import Account as _Account
+    with session_factory() as db:
+        created = db.get(_Account, aid)
+        return {"id": aid,
+                "description": created.description if created else None}
 
 
 from sqlalchemy import select
@@ -808,8 +815,11 @@ class MiniAppBudgetCeiling(BaseModel):
 
 class MiniAppSavingsGoal(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    # None = no linked account. On edit this is an explicit unlink;
-    # it never moves money or changes the account reserved flag.
+    # Multi-account links (full balance each). Empty = no linked
+    # account; on edit that is an explicit unlink of all. Unlinking
+    # never moves money or changes reserved flags. Legacy single
+    # account_id is still accepted and merged in.
+    account_ids: list[int] = Field(default_factory=list)
     account_id: int | None = None
     target_amount: int = Field(gt=0)
     target_date: date | None = None
@@ -1026,12 +1036,21 @@ def miniapp_create_savings_goal(
     try:
         goal_id = create_savings_goal(
             name=payload.name.strip(), account_id=payload.account_id,
+            account_ids=payload.account_ids,
             target_amount=payload.target_amount,
             target_date=payload.target_date,
             session_factory=session_factory)
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {"id": goal_id}
+    from app.services.planning import list_savings_goals
+    created = next(
+        (g for g in list_savings_goals(
+            None, session_factory=session_factory)
+         if g["id"] == goal_id), None)
+    return {"id": goal_id,
+            "account_ids": created["account_ids"] if created else [],
+            "linked_accounts": (
+                created["linked_accounts"] if created else [])}
 
 
 @router.patch("/savings-goals/{goal_id}")
@@ -1041,7 +1060,7 @@ def miniapp_edit_savings_goal(
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    """Edit name/target/date/linked account, including unlink.
+    """Edit name/target/date/linked accounts, including unlink all.
 
     Unlink/relink changes only goal master data. Balances, reserved
     flags, transactions and allocations stay exactly as they were;
@@ -1049,43 +1068,59 @@ def miniapp_edit_savings_goal(
     """
     _authorize(x_telegram_init_data)
     _require_writes()
-    from app.models.domain import Account, SavingsGoal
+    from app.models.domain import SavingsGoal
+    from app.services.planning import list_savings_goals
+
+    def _goal_row():
+        return next(
+            (g for g in list_savings_goals(
+                None, include_inactive=True,
+                session_factory=session_factory)
+             if g["id"] == goal_id), None)
+
     with session_factory() as db:
-        goal = db.get(SavingsGoal, goal_id)
-        if goal is None:
+        if db.get(SavingsGoal, goal_id) is None:
             raise HTTPException(404, "Savings goal not found")
-        previous_account_id = goal.account_id
-        previous_account = (
-            db.get(Account, previous_account_id)
-            if previous_account_id is not None else None)
-        previous_account_name = (
-            previous_account.name if previous_account is not None else None)
+    previous = _goal_row()
+    previous_ids = previous["account_ids"] if previous else []
+    previous_names = (
+        [row["name"] for row in previous["linked_accounts"]]
+        if previous else [])
     try:
         update_savings_goal(
             goal_id, name=payload.name.strip(),
             account_id=payload.account_id,
+            account_ids=payload.account_ids,
             target_amount=payload.target_amount,
             target_date=payload.target_date,
             session_factory=session_factory)
     except SettingsValidationError as exc:
         status = 404 if "does not exist" in str(exc) else 422
         raise HTTPException(status, str(exc)) from exc
-    with session_factory() as db:
-        goal = db.get(SavingsGoal, goal_id)
-        account = (
-            db.get(Account, goal.account_id)
-            if goal is not None and goal.account_id is not None else None)
-        return {
-            "id": goal_id,
-            "name": goal.name if goal is not None else payload.name.strip(),
-            "account_id": goal.account_id if goal is not None else None,
-            "account_name": account.name if account is not None else None,
-            "previous_account_id": previous_account_id,
-            "previous_account_name": previous_account_name,
-            "unlinked": previous_account_id is not None and payload.account_id is None,
-            "target_amount": payload.target_amount,
-            "target_date": payload.target_date.isoformat() if payload.target_date else None,
-        }
+    current = _goal_row()
+    current_ids = current["account_ids"] if current else []
+    current_names = (
+        [row["name"] for row in current["linked_accounts"]]
+        if current else [])
+    return {
+        "id": goal_id,
+        "name": current["name"] if current else payload.name.strip(),
+        "account_id": current_ids[0] if current_ids else None,
+        "account_name": ", ".join(current_names) if current_names else None,
+        "account_ids": current_ids,
+        "account_names": current_names,
+        "linked_accounts": current["linked_accounts"] if current else [],
+        "previous_account_id": previous_ids[0] if previous_ids else None,
+        "previous_account_name": (
+            ", ".join(previous_names) if previous_names else None),
+        "previous_account_ids": previous_ids,
+        "previous_account_names": previous_names,
+        "removed_account_ids": [
+            aid for aid in previous_ids if aid not in current_ids],
+        "unlinked": bool(previous_ids) and not current_ids,
+        "target_amount": payload.target_amount,
+        "target_date": payload.target_date.isoformat() if payload.target_date else None,
+    }
 
 
 @router.delete("/savings-goals/{goal_id}")
@@ -1226,13 +1261,21 @@ def miniapp_delete_account(
     except SettingsValidationError as exc:
         if "does not exist" in str(exc):
             raise HTTPException(404, "Account not found") from exc
-    from app.models.domain import Account
+    from app.models.domain import Account, SavingsGoalAccount
     with session_factory.begin() as db:
         account = db.get(Account, account_id)
         if account is None:
             raise HTTPException(404, "Account not found")
         account.active = False
-        account.is_reserved = False
+        # Reserved stays while a goal still links this account;
+        # otherwise deactivation releases it as before.
+        still_linked = db.scalar(
+            select(SavingsGoalAccount.savings_goal_id)
+            .where(SavingsGoalAccount.account_id == account_id)
+            .limit(1)
+        )
+        if still_linked is None:
+            account.is_reserved = False
     return {"deleted": False, "deactivated": True}
 
 
@@ -1241,6 +1284,8 @@ class MiniAppAccountEdit(BaseModel):
     subtype: str | None = None
     is_reserved: bool | None = None
     active: bool | None = None
+    # Optional note; send ""/null explicitly to clear it.
+    description: str | None = Field(default=None, max_length=500)
 
 
 @router.patch("/accounts/{account_id}")
@@ -1250,7 +1295,8 @@ def miniapp_edit_account(
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    """Edit name/subtype/reserved/active; history and balance untouched."""
+    """Edit name/subtype/reserved/active/description; history and
+    balance untouched."""
     _authorize(x_telegram_init_data)
     _require_writes()
     from app.services.settings import update_account_details
@@ -1258,6 +1304,8 @@ def miniapp_edit_account(
         update_account_details(
             account_id, name=payload.name, subtype=payload.subtype,
             is_reserved=payload.is_reserved, active=payload.active,
+            description=payload.description,
+            update_description="description" in payload.model_fields_set,
             session_factory=session_factory)
     except SettingsValidationError as exc:
         status = 404 if "does not exist" in str(exc) else 422
@@ -1268,7 +1316,9 @@ def miniapp_edit_account(
         return {"id": account.id, "name": account.name,
                 "subtype": account.subtype,
                 "is_reserved": account.is_reserved,
-                "active": account.active}
+                "active": account.active,
+                "description": account.description,
+                "currency": account.currency or "IDR"}
 
 
 @router.delete("/budget-period/{period_id}")

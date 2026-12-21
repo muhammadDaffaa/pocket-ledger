@@ -308,44 +308,40 @@ def get_financial_health(
     else:
         cash_flow_status = "NEUTRAL"
 
+    # Same multi-account/FX math as the goal cards: one definition.
+    from app.services.planning import list_savings_goals
+
     goals = []
-    with session_factory() as db:
-        goal_rows = db.scalars(
-            select(SavingsGoal)
-            .where(SavingsGoal.active.is_(True))
-            .order_by(func.lower(SavingsGoal.name), SavingsGoal.id)
-        ).all()
-        for goal in goal_rows:
-            account = db.get(Account, goal.account_id) if goal.account_id else None
-            movement_total = (
-                db.scalar(
-                    select(func.coalesce(func.sum(AccountMovement.balance_delta), 0))
-                    .where(AccountMovement.account_id == goal.account_id)
-                ) or 0
-            ) if goal.account_id is not None else 0
-            current = (account.opening_balance + movement_total) if account is not None else 0
-            target = goal.target_amount
-            if target > 0:
-                progress = round(current * 100 / target, 2)
-                progress_status = "COMPLETED" if current >= target else "IN_PROGRESS"
-                width_percent = max(0.0, min(100.0, progress))
-            else:
-                progress = None
-                progress_status = "NEUTRAL"
-                width_percent = 0.0
-            remaining = max(target - current, 0) if target > 0 else 0
-            goals.append({
-                "id": goal.id,
-                "name": goal.name,
-                "account_id": goal.account_id,
-                "account_name": account.name if account is not None else None,
-                "current": current,
-                "target": target,
-                "remaining": remaining,
-                "progress": progress,
-                "width_percent": width_percent,
-                "status": progress_status,
-            })
+    for goal in sorted(
+        list_savings_goals(None, session_factory=session_factory),
+        key=lambda row: (row["name"].lower(), row["id"]),
+    ):
+        current = goal["current_saved"]
+        target = goal["target_amount"]
+        if target > 0:
+            progress = round(current * 100 / target, 2)
+            progress_status = "COMPLETED" if current >= target else "IN_PROGRESS"
+            width_percent = max(0.0, min(100.0, progress))
+        else:
+            progress = None
+            progress_status = "NEUTRAL"
+            width_percent = 0.0
+        goals.append({
+            "id": goal["id"],
+            "name": goal["name"],
+            "account_id": goal["account_id"],
+            "account_name": goal["account_name"],
+            "account_ids": goal["account_ids"],
+            "linked_accounts": goal["linked_accounts"],
+            "fx": goal["fx"],
+            "conversion_missing": goal["conversion_missing"],
+            "current": current,
+            "target": target,
+            "remaining": max(target - current, 0) if target > 0 else 0,
+            "progress": progress,
+            "width_percent": width_percent,
+            "status": progress_status,
+        })
 
     budget_summary = {
         "healthy": 0,
@@ -622,6 +618,7 @@ def get_financial_position(
                     "subtype": account.subtype,
                     "balance_as_of": balance,
                     "currency": account.currency or "IDR",
+                    "description": account.description,
                     "active": account.active,
                     "reserved": account.is_reserved,
                     "opening_balance": account.opening_balance,
@@ -646,6 +643,7 @@ def get_financial_position(
                     "subtype": account.subtype,
                     "balance_as_of": balance,
                     "currency": account.currency or "IDR",
+                    "description": account.description,
                     "active": account.active,
                     "reserved": account.is_reserved,
                     "opening_balance": account.opening_balance,

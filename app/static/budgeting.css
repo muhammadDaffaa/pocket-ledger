@@ -688,3 +688,11 @@
         grid-column: auto;
     }
 }
+
+/* Multi-account goals + optional account description */
+.goal-linked-accounts{border:1px solid var(--border,#d8dee6);border-radius:12px;padding:12px;display:grid;gap:8px;min-width:0}
+.goal-linked-accounts legend{font-weight:600;padding:0 6px}
+.goal-linked-accounts label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.goal-linked-accounts input[type="checkbox"]{width:20px;height:20px;flex:0 0 auto}
+.account-description{display:block;overflow-wrap:anywhere;white-space:normal}
+.account-description-editor{margin:8px 0}

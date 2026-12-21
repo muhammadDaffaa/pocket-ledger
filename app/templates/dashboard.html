@@ -82,6 +82,8 @@
                 <strong>{{ goal.name }}</strong>
                 <span>{{ goal.status|replace('_', ' ')|title }}</span>
             </div>
+            {% if goal.linked_accounts %}<p class="table-secondary">{% for linked in goal.linked_accounts %}{{ linked.name }} · {% if linked.currency == 'USD' %}${{ '%.2f'|format(linked.balance / 100) }}{% if linked.balance_idr is not none %} ≈ {{ linked.balance_idr|idr }} est.{% else %} · IDR conversion MISSING{% endif %}{% else %}{{ linked.balance|idr }}{% endif %}{% if not loop.last %} + {% endif %}{% endfor %}</p>{% endif %}
+            {% if goal.fx %}<p class="table-secondary">USD at Rp{{ '{:,.0f}'.format(goal.fx.rate).replace(',', '.') }}/USD · {{ goal.fx.rate_date }} · {{ goal.fx.source }}{% if goal.fx.stale %} · stale{% endif %} (estimate)</p>{% elif goal.conversion_missing %}<p class="table-secondary">USD excluded: FX rate MISSING.</p>{% endif %}
             <dl class="financial-goal-facts">
                 <div><dt>Current</dt><dd>{{ goal.current|idr }}</dd></div>
                 <div><dt>Target</dt><dd>{% if goal.target > 0 %}{{ goal.target|idr }}{% else %}N/A{% endif %}</dd></div>
@@ -240,6 +242,7 @@
             <div class="account-balance-name">
                 <strong>{{ account.name }}</strong>
                 <span class="table-secondary">Active asset{% if account.is_reserved %} · Reserved{% endif %}</span>
+                {% if account.description %}<span class="table-secondary account-description">{{ account.description }}</span>{% endif %}
             </div>
             <div class="account-balance-track" aria-label="{{ account.name }} balance {{ account.current_balance|idr }}">
                 <span class="account-balance-fill" style="width: {{ account.width_percent }}%;"></span>

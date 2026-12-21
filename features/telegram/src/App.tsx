@@ -6,6 +6,7 @@ import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from 
 import AddForm, { type EditInitial } from './AddForm'
 import Settings from './Settings'
 import SavingsGoalEditor from './SavingsGoalEditor'
+import GoalBreakdown from './GoalBreakdown'
 import RecurringCard from './RecurringCard'
 import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
@@ -570,7 +571,7 @@ export default function App() {
           <div key={g.id} className="tma-grid-block">
             <div className="tma-grid-row tma-goal-row">
               <span className="tma-name">{g.name}
-                <small className="tma-muted"> · {g.account_name ?? 'No linked account'}</small></span>
+                <GoalBreakdown goal={g} /></span>
               <strong className="tma-amt">{idr(current)}
                 {g.target_amount ? <span className="tma-muted"> / {idr(g.target_amount)}</span> : ''}</strong>
               <button type="button" className="tma-del"
@@ -824,7 +825,8 @@ export default function App() {
                 {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
                   <div className="tma-grid-row" key={a.account_id}>
                     <span className="tma-name">🏦 {a.name}
-                      <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒 reserved' : ''}</small></span>
+                      <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒 reserved' : ''}</small>
+                      {a.description && <small className="tma-muted tma-account-description">{a.description}</small>}</span>
                     <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
                   </div>
                 ))}

@@ -92,10 +92,15 @@ class Account(Base):
     )
     opening_balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     opening_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Optional free-text note (Alex, 21 Dec 2026). Blank is stored
+    # as NULL by the service layer; never required.
+    description: Mapped[Optional[str]] = mapped_column(String(500))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     movements: Mapped[list["AccountMovement"]] = relationship(back_populates="account")
-    savings_goals: Mapped[list["SavingsGoal"]] = relationship(back_populates="account")
+    savings_goal_links: Mapped[list["SavingsGoalAccount"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
     category_links: Mapped[list["CategoryAccountLink"]] = relationship(
         back_populates="account", passive_deletes="all"
     )
@@ -282,9 +287,6 @@ class SavingsGoal(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    account_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("accounts.id"), nullable=True
-    )
     target_amount: Mapped[int] = mapped_column(Integer, nullable=False)
     target_date: Mapped[Optional[date]] = mapped_column(Date)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -292,9 +294,36 @@ class SavingsGoal(Base):
         DateTime, server_default=func.current_timestamp(), nullable=False
     )
 
-    account: Mapped[Optional[Account]] = relationship(back_populates="savings_goals")
+    # Junction rows are the single source of truth for linked
+    # accounts (v1 full-balance, 21 Dec 2026): one goal may link
+    # many asset accounts; service validation keeps an account in
+    # at most one ACTIVE goal so balances never double-count.
+    account_links: Mapped[list["SavingsGoalAccount"]] = relationship(
+        back_populates="savings_goal", cascade="all, delete-orphan"
+    )
     allocations: Mapped[list["SavingsGoalAllocation"]] = relationship(
         back_populates="savings_goal"
+    )
+
+
+class SavingsGoalAccount(Base):
+    __tablename__ = "savings_goal_accounts"
+    __table_args__ = (
+        Index("ix_savings_goal_accounts_account", "account_id"),
+    )
+
+    savings_goal_id: Mapped[int] = mapped_column(
+        ForeignKey("savings_goals.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+
+    savings_goal: Mapped[SavingsGoal] = relationship(
+        back_populates="account_links"
+    )
+    account: Mapped[Account] = relationship(
+        back_populates="savings_goal_links"
     )
 
 
