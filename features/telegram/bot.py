@@ -139,6 +139,9 @@ def _help_text(user_id=None, ordered_user_ids=None) -> str:
     "🧾 Show Reimburse - klaim dan sisa belum dibayar\n"
     f"{claim}"
     "🔄 Refresh - re-issue the reply keyboard\n\n"
+    "📸 Shortcut intake - share OCR text ke bot, edit draft, Confirm
+
+"
     f"{note}\n"
     f"{mode_label()}"
     )

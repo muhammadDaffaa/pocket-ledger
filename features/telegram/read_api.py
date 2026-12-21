@@ -140,3 +140,31 @@ async def get_current_budget() -> dict | None:
     except Exception:
         return None
     return payload if isinstance(payload, dict) else None
+
+
+async def get_budget_period_id_for_date(target: date) -> int | None:
+    """Period covering target date, probing ids around the current one."""
+    current = await get_current_budget()
+    period = current.get("period") if isinstance(current, dict) else None
+    if not isinstance(period, dict) or not period.get("id"):
+        return None
+    def covers(row) -> bool:
+        try:
+            return (date.fromisoformat(str(row["start_date"])[:10]) <= target
+                    <= date.fromisoformat(str(row["end_date"])[:10]))
+        except Exception:
+            return False
+    if covers(period):
+        return period["id"]
+    base = int(period["id"])
+    for candidate in [base + d for d in (1, -1, 2, -2, 3, -3)]:
+        if candidate < 1:
+            continue
+        try:
+            payload = await _get(f"/api/v1/budgets/{candidate}")
+        except Exception:
+            continue
+        row = payload.get("period") if isinstance(payload, dict) else None
+        if isinstance(row, dict) and covers(row):
+            return row["id"]
+    return None

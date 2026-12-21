@@ -17,6 +17,7 @@ from features.telegram.read_api import (
     get_accounts,
     get_categories,
     get_current_budget,
+    get_budget_period_id_for_date,
     get_current_budget_period_id,
     get_financial_position,
     get_history,
@@ -42,11 +43,25 @@ from features.telegram.wizard import (
     wizard_review_keyboard,
     wizard_type_keyboard,
 )
+from features.telegram.intake import (
+    IntakeDraft,
+    draft_body,
+    draft_keyboard,
+    looks_like_intake,
+    parse_datetime_text,
+    parse_intake,
+    picker_keyboard,
+    resolve_account,
+    resolve_category,
+)
 from features.telegram.write_api import (
     TestWriteIdempotency,
     bot_environment,
     create_category,
+    create_intake_expense,
+    create_intake_income,
     full_feature_enabled,
+    intake_writes_enabled,
     mode_label,
     reimbursement_writes_enabled,
     writes_enabled,
@@ -1328,6 +1343,282 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
     )
 
 
+
+# --------------------------------------- iOS Shortcut intake (non-token)
+# Shortcut OCRs on-device and shares text into this chat. Telegram auth
+# + allowlist replace any device token. Draft is editable (nominal,
+# account, category, subcategory, datetime, description); a write
+# happens only on Confirm, behind its own intake gate.
+
+async def _intake_categories(draft: IntakeDraft) -> list[dict]:
+    tx_type = "INCOME" if draft.direction == "income" else "EXPENSE"
+    return await get_categories(tx_type)
+
+
+async def _intake_duplicate_check(draft: IntakeDraft) -> None:
+    if not draft.amount:
+        return
+    try:
+        history = await get_history(page_size=50)
+    except Exception:
+        return
+    want_date = draft.tx_datetime.date().isoformat()
+    needle = (draft.merchant or draft.description or "").lower()
+    for row in history.get("items", []):
+        if not isinstance(row, dict):
+            continue
+        amounts = [i.get("amount") for i in row.get("items", [])
+                   if isinstance(i, dict)]
+        if draft.amount not in amounts:
+            continue
+        if str(row.get("tx_date") or "")[:10] != want_date:
+            continue
+        desc = str(row.get("description") or "").lower()
+        if needle and needle not in desc and desc not in needle:
+            continue
+        draft.duplicate_warning = (
+            f"Mirip transaksi #{row.get('id')} yang sudah tercatat "
+            f"({format_idr(draft.amount)}, {want_date}).")
+        return
+
+
+async def _show_intake_draft(message, draft: IntakeDraft) -> None:
+    draft.state = "review"
+    await message.reply_text(
+        draft_body(draft, mode_label(), format_idr),
+        reply_markup=draft_keyboard(draft),
+    )
+
+
+async def _start_intake(update, context, user_id, raw_text: str) -> None:
+    draft = parse_intake(raw_text)
+    try:
+        resolve_account(draft, await get_accounts())
+        resolve_category(draft, await _intake_categories(draft))
+    except Exception:
+        pass
+    await _intake_duplicate_check(draft)
+    context.bot_data.setdefault("intake_sessions", {})[user_id] = draft
+    await _show_intake_draft(update.message, draft)
+
+
+async def _handle_intake_edit_text(update, context, user_id,
+                                   draft: IntakeDraft, raw_text: str) -> bool:
+    """Consume typed edits. Returns True when handled."""
+    if draft.state == "review":
+        return False
+    if raw_text in (CANCEL_LABEL, "Cancel"):
+        context.bot_data.get("intake_sessions", {}).pop(user_id, None)
+        await update.message.reply_text(
+            "Draft dibatalkan. Tidak ada transaksi tercatat.",
+            reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
+        return True
+    try:
+        if draft.state == "edit_amount":
+            draft.amount = parse_positive_amount(raw_text)
+        elif draft.state == "edit_datetime":
+            parsed = parse_datetime_text(raw_text)
+            if parsed is None:
+                raise ValueError(
+                    "Format: 21-12-2026 17:30 atau 21-12-2026.")
+            draft.tx_datetime = parsed
+            draft.datetime_defaulted = False
+        elif draft.state == "edit_description":
+            draft.description = raw_text.strip()[:200] or None
+        else:
+            return False
+    except ValueError as exc:
+        await update.message.reply_text(
+            f"⚠️ {exc}", reply_markup=_reply_keyboard([[CANCEL_LABEL]]))
+        return True
+    draft.duplicate_override = False
+    await _intake_duplicate_check(draft)
+    await _show_intake_draft(update.message, draft)
+    return True
+
+
+async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
+    sessions = context.bot_data.setdefault("intake_sessions", {})
+    if draft.missing():
+        await message.reply_text(
+            "✏️ Lengkapi dulu: " + ", ".join(draft.missing()),
+            reply_markup=draft_keyboard(draft))
+        return
+    if draft.duplicate_warning and not draft.duplicate_override:
+        draft.duplicate_override = True
+        await message.reply_text(
+            "⚠️ " + draft.duplicate_warning
+            + "\nTap Confirm sekali lagi kalau ini memang transaksi baru.",
+            reply_markup=draft_keyboard(draft))
+        return
+    if not intake_writes_enabled():
+        await message.reply_text(
+            "🔒 Intake write belum diaktifkan di bot ini. "
+            "Draft tidak tercatat.",
+            reply_markup=draft_keyboard(draft))
+        return
+    if draft.confirmed:
+        sessions.pop(user_id, None)
+        await message.reply_text(
+            "Draft ini sudah diproses.",
+            reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
+        return
+    draft.confirmed = True
+    category_id = draft.subcategory_id or draft.category_id
+    description = draft.description or draft.merchant or "Shortcut intake"
+    try:
+        if draft.direction == "income":
+            result = await create_intake_income(
+                idempotency_key=draft.confirmation_key,
+                tx_date=draft.tx_datetime.date().isoformat(),
+                destination_account_id=draft.account_id,
+                received_amount=draft.amount,
+                item_category_id=category_id,
+                description=description,
+            )
+        else:
+            result = await create_intake_expense(
+                idempotency_key=draft.confirmation_key,
+                tx_date=draft.tx_datetime.date().isoformat(),
+                budget_period_id=await get_budget_period_id_for_date(
+                    draft.tx_datetime.date()),
+                item_category_id=category_id,
+                item_amount=draft.amount,
+                payment_account_id=draft.account_id,
+                description=description,
+            )
+    except Exception:
+        draft.confirmed = False
+        await message.reply_text(
+            "⚠️ Gagal simpan. Tidak ada sukses yang diasumsikan; "
+            "cek Recent Activity sebelum retry.",
+            reply_markup=draft_keyboard(draft))
+        return
+    sessions.pop(user_id, None)
+    balance_line = ""
+    try:
+        accounts = await get_accounts()
+        row = next((a for a in accounts if a.get("id") == draft.account_id),
+                   None)
+        if row is not None:
+            balance_line = (
+                f"\n🏦 {draft.account_name} sisa: "
+                f"{format_money(row.get('current_balance'), row.get('currency'))}")
+        position = await get_financial_position()
+        liquid = position.get("available_balance")
+        if liquid is not None:
+            balance_line += f"\n💧 Total liquid: {format_idr(liquid)}"
+    except Exception:
+        pass
+    await message.reply_text(
+        "✅ Tercatat dari Shortcut!\n" + DIVIDER + "\n"
+        f"{'🔴 Expense' if draft.direction == 'expense' else '🟢 Income'} "
+        f"{format_idr(draft.amount)}\n"
+        f"🏷️ {draft.category_name}"
+        + (f" › {draft.subcategory_name}" if draft.subcategory_name else "")
+        + f"\n🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB"
+        + balance_line
+        + f"\nID: {result.get('id') or result.get('transaction_ids')}",
+        reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
+    )
+
+
+async def _intake_callback(update, context, user_id, data: str) -> None:
+    query = update.callback_query
+    sessions = context.bot_data.setdefault("intake_sessions", {})
+    draft = sessions.get(user_id)
+    message = getattr(query, "message", None)
+    if draft is None or draft.expired():
+        sessions.pop(user_id, None)
+        await query.answer("Draft kedaluwarsa. Kirim ulang dari Shortcut.",
+                           show_alert=True)
+        return
+    action = data.split(":", 1)[1] if ":" in data else ""
+    await query.answer()
+    if message is None:
+        return
+    if action == "cancel":
+        sessions.pop(user_id, None)
+        await message.reply_text(
+            "Draft dibatalkan. Tidak ada transaksi tercatat.",
+            reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
+        return
+    if action == "confirm":
+        await _submit_intake(message, context, user_id, draft)
+        return
+    if action == "back":
+        await _show_intake_draft(message, draft)
+        return
+    if action in ("edit_amount", "edit_datetime", "edit_description"):
+        draft.state = action
+        prompts = {
+            "edit_amount": "💰 Nominal baru? Contoh: 67000, 67.000, 67rb.",
+            "edit_datetime": "🗓️ Datetime baru? Contoh: 21-12-2026 17:30.",
+            "edit_description": "📝 Deskripsi baru?",
+        }
+        await message.reply_text(
+            prompts[action], reply_markup=_reply_keyboard([[CANCEL_LABEL]]))
+        return
+    if action in ("edit_account", "edit_category", "edit_subcategory"):
+        try:
+            if action == "edit_account":
+                rows = [a for a in await get_accounts()
+                        if a.get("active", True)
+                        and str(a.get("currency") or "IDR").upper() == "IDR"]
+                kind, title = "account", "🏦 Pilih account"
+            else:
+                categories = await _intake_categories(draft)
+                if action == "edit_category":
+                    rows = [c for c in categories
+                            if not c.get("parent_category_id")]
+                    kind, title = "category", "🏷️ Pilih category"
+                else:
+                    rows = [c for c in categories
+                            if c.get("parent_category_id") == draft.category_id]
+                    kind, title = "subcategory", "↳ Pilih subcategory"
+        except Exception:
+            await message.reply_text("Pocket Ledger API unavailable.")
+            return
+        if not rows:
+            await message.reply_text(
+                "Tidak ada pilihan (pilih category dulu untuk subcategory).",
+                reply_markup=draft_keyboard(draft))
+            return
+        await message.reply_text(title, reply_markup=picker_keyboard(kind, rows))
+        return
+    if ":" in action:
+        kind, _, raw_id = action.partition(":")
+        try:
+            row_id = int(raw_id)
+        except ValueError:
+            return
+        try:
+            if kind == "account":
+                row = next(a for a in await get_accounts()
+                           if a.get("id") == row_id)
+                draft.account_id, draft.account_name = row_id, row.get("name")
+            else:
+                categories = await _intake_categories(draft)
+                row = next(c for c in categories if c.get("id") == row_id)
+                if kind == "category":
+                    draft.category_id = row_id
+                    draft.category_name = row.get("name")
+                    draft.subcategory_id = None
+                    draft.subcategory_name = None
+                    draft.has_subcategories = any(
+                        c.get("parent_category_id") == row_id
+                        for c in categories)
+                elif kind == "subcategory":
+                    draft.subcategory_id = row_id
+                    draft.subcategory_name = row.get("name")
+        except Exception:
+            await message.reply_text("Pilihan tidak ditemukan, coba lagi.")
+            return
+        draft.duplicate_override = False
+        await _show_intake_draft(message, draft)
+        return
+
+
 # ------------------------------------------------------------------- menu
 
 async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1388,6 +1679,15 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
+    intake_draft = context.bot_data.setdefault(
+        "intake_sessions", {}).get(user_id)
+    if intake_draft is not None:
+        if intake_draft.expired():
+            context.bot_data["intake_sessions"].pop(user_id, None)
+        elif await _handle_intake_edit_text(
+                update, context, user_id, intake_draft, raw_text):
+            return
+
     wizard = sessions.get(user_id)
     if wizard is not None:
         if wizard.expired():
@@ -1428,6 +1728,9 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     if text is None:
+        if looks_like_intake(raw_text):
+            await _start_intake(update, context, user_id, raw_text)
+            return
         await update.message.reply_text(
             "Unknown menu action. Use the buttons below.",
             reply_markup=keyboard,
@@ -1534,6 +1837,9 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     user_id = getattr(getattr(update, "effective_user", None), "id", 0)
     data = query.data or ""
+    if data.startswith("intake:"):
+        await _intake_callback(update, context, user_id, data)
+        return
     LOG.info("callback outcome=legacy-inline data_prefix=%s",
              data.split(":", 1)[0])
     await query.answer(

@@ -1,0 +1,348 @@
+"""Non-token iOS Shortcut intake via Telegram chat.
+
+Shortcut OCRs a screenshot on-device and shares the text to this bot.
+The bot only builds an editable draft; a transaction is written solely
+after the allowlisted user taps Confirm. No device token is involved:
+Telegram's own authenticated chat + the bot allowlist are the auth.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+JAKARTA = ZoneInfo("Asia/Jakarta")
+PREFIX = "PLINTAKE:"
+SESSION_TTL_SECONDS = 30 * 60
+
+_SENSITIVE = re.compile(
+    r"\b(?:\d[ -]?){12,19}\b"
+    r"|\b(?:otp|kode verifikasi|verification code)\D*\d{4,8}\b"
+    r"|\b(?:no\.?\s*(?:rek|rekening|kartu)|account)\D*\d{6,}\b",
+    re.I,
+)
+_AMOUNT = re.compile(
+    r"(?:IDR|Rp\.?)\s*([0-9]{1,3}(?:[.,][0-9]{3})+(?:[.,][0-9]{2})?|[0-9]+(?:[.,][0-9]{2})?)",
+    re.I,
+)
+_AMOUNT_BARE = re.compile(r"\b([0-9]{1,3}(?:\.[0-9]{3})+)\b")
+_BCA_SPENT = re.compile(
+    r"you spent\s+(?:IDR|Rp\.?)\s*([0-9][0-9.,]*)\s+at\s+(.+)",
+    re.I,
+)
+_DATE_TIME = re.compile(
+    r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})"
+    r"(?:[ ,]+(?:pukul\s*)?(\d{1,2})[:.](\d{2}))?\b"
+)
+_DATE_ISO = re.compile(
+    r"\b(\d{4})-(\d{1,2})-(\d{1,2})"
+    r"(?:[ T]+(\d{1,2})[:.](\d{2}))?\b"
+)
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun",
+     "jul", "aug", "sep", "oct", "nov", "dec"])}
+_MONTHS.update({m: i + 1 for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "mei", "jun",
+     "jul", "agu", "sep", "okt", "nov", "des"])})
+_DATE_NAMED = re.compile(
+    r"\b(\d{1,2})\s+([A-Za-z]{3,9})\.?\s+(\d{4})"
+    r"(?:[ ,]+(\d{1,2})[:.](\d{2}))?\b"
+)
+
+_EXPENSE_WORDS = (
+    "you spent", "spent", "pembayaran", "debit", "terpotong",
+    "bayar", "pembelian", "transfer ke", "keluar", "qris",
+)
+_INCOME_WORDS = (
+    "you received", "received", "masuk", "kredit", "diterima",
+    "refund", "top up berhasil", "transfer dari",
+)
+_ACCOUNT_HINTS = (
+    ("bca", "BCA"), ("financial diary", "BCA"),
+    ("jago", "Jago"), ("ovo", "OVO"), ("gopay", "GoPay"),
+    ("dana", "DANA"), ("shopeepay", "ShopeePay"),
+    ("tunai", "KAS FISIK"), ("cash", "KAS FISIK"),
+)
+_CATEGORY_HINTS = (
+    (("food & beverage", "food and beverage", "restaurant",
+      "makan", "warteg", "cafe", "coffee", "kopi"), "Food"),
+    (("grocer", "supermarket", "indomaret", "alfamart"), "Groceries"),
+    (("grab", "gojek", "bensin", "gasoline", "parkir", "tol ",
+      "transport"), "Transport"),
+    (("apotek", "pharmacy", "dokter", "doctor", "hospital",
+      "rumah sakit"), "Health"),
+    (("diaper", "popok", "susu", "milk", "baby"), "Baby Needs"),
+    (("donasi", "donation", "infaq", "sedekah", "sodaqoh"), "Charity"),
+    (("gaji", "salary", "payroll"), "Salary"),
+    (("listrik", "electric", "wifi", "internet", "pulsa"), "Core Living"),
+)
+
+
+def redact(text: str) -> str:
+    return _SENSITIVE.sub("[REDACTED]", text or "")
+
+
+def _parse_amount(raw: str) -> int | None:
+    raw = raw.strip().rstrip(".,")
+    # 67,000.00 / 67.000,00 / 67.000 / 67000
+    if re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{2})?", raw):
+        value = raw.replace(",", "").split(".")[0]
+    elif re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?", raw):
+        value = raw.replace(".", "").split(",")[0]
+    elif re.fullmatch(r"[0-9]+(?:[.,][0-9]{2})?", raw):
+        value = re.split(r"[.,]", raw)[0]
+    else:
+        return None
+    amount = int(value)
+    return amount if amount > 0 else None
+
+
+def jakarta_now() -> datetime:
+    return datetime.now(JAKARTA).replace(second=0, microsecond=0)
+
+
+def parse_datetime_text(text: str) -> datetime | None:
+    """Parse an editable datetime typed by the user (Asia/Jakarta)."""
+    raw = (text or "").strip()
+    for fmt in ("%d-%m-%Y %H:%M", "%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M",
+                "%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d",
+                "%d %b %Y %H:%M", "%d %b %Y"):
+        try:
+            parsed = datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+        if "%H" not in fmt:
+            now = jakarta_now()
+            parsed = parsed.replace(hour=now.hour, minute=now.minute)
+        return parsed.replace(tzinfo=JAKARTA)
+    return None
+
+
+def _extract_datetime(clean: str) -> datetime | None:
+    m = _DATE_ISO.search(clean)
+    if m:
+        y, mo, d, hh, mm = m.groups()
+        try:
+            return datetime(int(y), int(mo), int(d),
+                            int(hh or 0), int(mm or 0), tzinfo=JAKARTA)
+        except ValueError:
+            return None
+    m = _DATE_TIME.search(clean)
+    if m:
+        d, mo, y, hh, mm = m.groups()
+        y = int(y) + (2000 if int(y) < 100 else 0)
+        try:
+            return datetime(y, int(mo), int(d),
+                            int(hh or 0), int(mm or 0), tzinfo=JAKARTA)
+        except ValueError:
+            return None
+    m = _DATE_NAMED.search(clean)
+    if m:
+        d, mon, y, hh, mm = m.groups()
+        month = _MONTHS.get(mon[:3].lower())
+        if month:
+            try:
+                return datetime(int(y), month, int(d),
+                                int(hh or 0), int(mm or 0), tzinfo=JAKARTA)
+            except ValueError:
+                return None
+    return None
+
+
+@dataclass
+class IntakeDraft:
+    direction: str = "expense"          # expense | income
+    amount: int | None = None
+    account_id: int | None = None
+    account_name: str | None = None
+    account_hint: str | None = None
+    category_id: int | None = None     # parent category
+    category_name: str | None = None
+    category_hint: str | None = None
+    subcategory_id: int | None = None
+    subcategory_name: str | None = None
+    has_subcategories: bool = False
+    tx_datetime: datetime = field(default_factory=jakarta_now)
+    datetime_defaulted: bool = True
+    description: str | None = None
+    merchant: str | None = None
+    duplicate_warning: str | None = None
+    duplicate_override: bool = False
+    raw_text_redacted: str = ""
+    state: str = "review"               # review | edit_amount | edit_datetime
+    created_at: float = field(default_factory=time.monotonic)
+    confirmed: bool = False
+    confirmation_key: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    def expired(self) -> bool:
+        return time.monotonic() - self.created_at > SESSION_TTL_SECONDS
+
+    @property
+    def fingerprint(self) -> str:
+        basis = "|".join([
+            str(self.amount), self.tx_datetime.date().isoformat(),
+            (self.merchant or self.description or "").lower(),
+            (self.account_name or self.account_hint or "").lower(),
+        ])
+        return hashlib.sha256(basis.encode()).hexdigest()[:16]
+
+    def missing(self) -> list[str]:
+        gaps = []
+        if not self.amount:
+            gaps.append("nominal")
+        if self.account_id is None:
+            gaps.append("account")
+        if self.category_id is None:
+            gaps.append("category")
+        elif self.has_subcategories and self.subcategory_id is None:
+            gaps.append("subcategory")
+        return gaps
+
+
+def looks_like_intake(text: str) -> bool:
+    raw = (text or "").strip()
+    if raw.upper().startswith(PREFIX):
+        return True
+    low = raw.lower()
+    has_amount = bool(_AMOUNT.search(raw))
+    has_signal = any(w in low for w in _EXPENSE_WORDS + _INCOME_WORDS)
+    return has_amount and has_signal
+
+
+def parse_intake(text: str) -> IntakeDraft:
+    raw = (text or "").strip()
+    if raw.upper().startswith(PREFIX):
+        raw = raw[len(PREFIX):].strip()
+    clean = redact(raw)
+    low = clean.lower()
+    draft = IntakeDraft(raw_text_redacted=clean[:2000])
+
+    bca = _BCA_SPENT.search(clean)
+    if bca:
+        draft.direction = "expense"
+        draft.amount = _parse_amount(bca.group(1))
+        place = bca.group(2).strip(" .\n")
+        draft.merchant = place or None
+        draft.description = place or "Food & Beverage"
+        draft.account_hint = "BCA"
+    else:
+        amounts = [a for a in (_parse_amount(m.group(1))
+                               for m in _AMOUNT.finditer(clean)) if a]
+        if not amounts:
+            amounts = [a for a in (_parse_amount(m.group(1))
+                                   for m in _AMOUNT_BARE.finditer(clean)) if a]
+        draft.amount = amounts[0] if amounts else None
+        if any(w in low for w in _INCOME_WORDS) and not any(
+                w in low for w in ("you spent", "pembayaran", "debit")):
+            draft.direction = "income"
+        merchant = re.search(
+            r"(?:ke|di|at|merchant|toko)\s+([A-Za-z][A-Za-z0-9 .&-]{2,40}?)"
+            r"(?=\s+(?:Rp|IDR)\b|\s+\d|$)", clean)
+        if merchant:
+            draft.merchant = merchant.group(1).strip(" .")
+            draft.description = draft.merchant
+
+    for needle, hint in _ACCOUNT_HINTS:
+        if needle in low:
+            draft.account_hint = draft.account_hint or hint
+            break
+    for needles, category in _CATEGORY_HINTS:
+        if any(n in low for n in needles):
+            draft.category_hint = category
+            break
+    if draft.direction == "income" and not draft.category_hint:
+        draft.category_hint = "Salary"
+
+    found = _extract_datetime(clean)
+    if found is not None:
+        draft.tx_datetime = found
+        draft.datetime_defaulted = False
+    return draft
+
+
+def resolve_account(draft: IntakeDraft, accounts: list[dict]) -> None:
+    if draft.account_id is not None or not draft.account_hint:
+        return
+    hint = draft.account_hint.lower()
+    for row in accounts:
+        if not row.get("active", True):
+            continue
+        if str(row.get("currency") or "IDR").upper() != "IDR":
+            continue
+        name = str(row.get("name") or "")
+        desc = str(row.get("description") or "")
+        if hint in name.lower() or hint in desc.lower():
+            draft.account_id = row.get("id")
+            draft.account_name = name
+            return
+
+
+def resolve_category(draft: IntakeDraft, categories: list[dict]) -> None:
+    """categories: active rows of the draft's tx_type."""
+    parents = [c for c in categories if not c.get("parent_category_id")]
+    if draft.category_id is None and draft.category_hint:
+        for row in parents:
+            if str(row.get("name") or "").lower() == draft.category_hint.lower():
+                draft.category_id = row.get("id")
+                draft.category_name = row.get("name")
+                break
+    if draft.category_id is not None:
+        draft.has_subcategories = any(
+            c.get("parent_category_id") == draft.category_id
+            for c in categories)
+
+
+def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
+    when = draft.tx_datetime.strftime("%d %b %Y %H:%M")
+    defaulted = " (hari ini — edit kalau beda)" if draft.datetime_defaulted else ""
+    lines = [
+        "🧾 Draft dari Shortcut — belum tercatat",
+        "━━━━━━━━━━━━━━━",
+        f"Jenis: {'🔴 Expense' if draft.direction == 'expense' else '🟢 Income'}",
+        f"💰 Nominal: {format_idr(draft.amount) if draft.amount else '— belum terbaca —'}",
+        f"🏦 Account: {draft.account_name or draft.account_hint or '— pilih —'}",
+        f"🏷️ Category: {draft.category_name or draft.category_hint or '— pilih —'}",
+        f"↳ Subcategory: {draft.subcategory_name or ('— pilih —' if draft.has_subcategories else '—')}",
+        f"🗓️ Datetime: {when} WIB{defaulted}",
+        f"📝 Deskripsi: {draft.description or '—'}",
+    ]
+    if draft.duplicate_warning:
+        lines.append(f"⚠️ {draft.duplicate_warning}")
+        if not draft.duplicate_override:
+            lines.append("Tap Confirm sekali untuk override duplikat, "
+                         "tap lagi untuk simpan.")
+    gaps = draft.missing()
+    if gaps:
+        lines.append(f"✏️ Lengkapi dulu: {', '.join(gaps)}")
+    lines.append(mode_label)
+    return "\n".join(lines)
+
+
+def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
+    confirm = "✅ Confirm" if not draft.missing() else "🔒 Confirm (lengkapi dulu)"
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("💰 Nominal", callback_data="intake:edit_amount"),
+         InlineKeyboardButton("🏦 Account", callback_data="intake:edit_account")],
+        [InlineKeyboardButton("🏷️ Category", callback_data="intake:edit_category"),
+         InlineKeyboardButton("↳ Subcategory", callback_data="intake:edit_subcategory")],
+        [InlineKeyboardButton("🗓️ Datetime", callback_data="intake:edit_datetime"),
+         InlineKeyboardButton("📝 Deskripsi", callback_data="intake:edit_description")],
+        [InlineKeyboardButton(confirm, callback_data="intake:confirm")],
+        [InlineKeyboardButton("❌ Cancel", callback_data="intake:cancel")],
+    ])
+
+
+def picker_keyboard(kind: str, rows: list[dict]) -> InlineKeyboardMarkup:
+    buttons = [
+        [InlineKeyboardButton(str(r.get("name") or r.get("id")),
+                              callback_data=f"intake:{kind}:{r.get('id')}")]
+        for r in rows[:30]
+    ]
+    buttons.append([InlineKeyboardButton("⬅️ Back", callback_data="intake:back")])
+    return InlineKeyboardMarkup(buttons)

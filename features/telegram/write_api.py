@@ -79,6 +79,23 @@ def reimbursement_writes_enabled() -> bool:
     return os.getenv("POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED") == "1"
 
 
+def intake_writes_enabled() -> bool:
+    """Shortcut-intake writes have their own explicit gate.
+
+    Generic Production chat writes stay read-only; the only intake
+    write path is an allowlisted user tapping Confirm on a parsed
+    draft. Enabling generic writes never enables intake, and vice
+    versa.
+    """
+    return os.getenv("POCKET_LEDGER_INTAKE_WRITES_ENABLED") == "1"
+
+
+def assert_intake_write_allowed() -> None:
+    if not intake_writes_enabled():
+        raise TestWriteDisabledError("Shortcut intake writes are disabled")
+    api_base_url()
+
+
 def assert_reimbursement_write_allowed() -> None:
     if not reimbursement_writes_enabled():
         raise TestWriteDisabledError("Reimbursement claim writes are disabled")
@@ -88,8 +105,11 @@ def assert_reimbursement_write_allowed() -> None:
 async def post_json(path: str, payload: dict[str, Any],
                     idempotency_key: str | None = None,
                     *, reimbursement: bool = False,
+                    intake: bool = False,
                     auth_scope: str | None = None) -> dict[str, Any]:
-    if reimbursement:
+    if intake:
+        assert_intake_write_allowed()
+    elif reimbursement:
         assert_reimbursement_write_allowed()
     else:
         assert_test_write_allowed()
@@ -280,3 +300,61 @@ def mode_label() -> str:
     if env == "production":
         return "🚀 PRODUCTION"
     return "🧪 DEV MODE" if env == "dev" else "🧪 TEST MODE"
+
+
+async def create_intake_expense(
+    *,
+    idempotency_key: str | None = None,
+    tx_date: str,
+    budget_period_id: int | None,
+    item_category_id: int,
+    item_amount: int,
+    payment_account_id: int,
+    description: str,
+) -> dict[str, Any]:
+    return await post_json(
+        "/api/v1/transactions/expenses",
+        {
+            "tx_date": tx_date,
+            "budget_period_id": budget_period_id,
+            "items": [{
+                "category_id": item_category_id,
+                "amount": item_amount,
+                "description": description,
+            }],
+            "payments": [{
+                "account_id": payment_account_id,
+                "amount": item_amount,
+            }],
+            "description": description,
+        },
+        idempotency_key=idempotency_key,
+        intake=True,
+    )
+
+
+async def create_intake_income(
+    *,
+    idempotency_key: str | None = None,
+    tx_date: str,
+    destination_account_id: int,
+    received_amount: int,
+    item_category_id: int,
+    description: str,
+) -> dict[str, Any]:
+    return await post_json(
+        "/api/v1/transactions/income",
+        {
+            "tx_date": tx_date,
+            "destination_account_id": destination_account_id,
+            "received_amount": received_amount,
+            "items": [{
+                "category_id": item_category_id,
+                "amount": received_amount,
+                "description": description,
+            }],
+            "description": description,
+        },
+        idempotency_key=idempotency_key,
+        intake=True,
+    )
