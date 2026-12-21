@@ -12,13 +12,14 @@ const json = (body: unknown, status = 200) => new Response(
 
 const hamzahAccounts = [
   { account_id: 4, name: 'Hamzah’s Saving RDPU', balance_as_of: 164943,
-    subtype: 'SAVINGS_FUND', currency: 'IDR', description: null,
+    subtype: 'SAVINGS_FUND', currency: 'IDR',
+    description: 'Ajaib · Sucorinvest Sharia Money Market Fund',
     reserved: true, active: true },
   { account_id: 8, name: 'Hamzah’s Saving IDX', balance_as_of: 4104892,
-    subtype: 'SAVINGS_FUND', currency: 'IDR', description: null,
+    subtype: 'SAVINGS_FUND', currency: 'IDR', description: 'Stockbit',
     reserved: true, active: true },
   { account_id: 9, name: 'Hamzah’s Saving US', balance_as_of: 4999,
-    subtype: 'SAVINGS_FUND', currency: 'USD', description: null,
+    subtype: 'SAVINGS_FUND', currency: 'USD', description: 'Ajaib · AMDY',
     reserved: true, active: true },
 ] as never[]
 
@@ -27,13 +28,14 @@ const educationGoal = {
   account_name: 'Hamzah’s Saving RDPU, Hamzah’s Saving IDX, Hamzah’s Saving US',
   account_ids: [4, 8, 9],
   linked_accounts: [
-    { account_id: 4, name: 'Hamzah’s Saving RDPU', description: null,
+    { account_id: 4, name: 'Hamzah’s Saving RDPU',
+      description: 'Ajaib · Sucorinvest Sharia Money Market Fund',
       currency: 'IDR', balance: 164943, balance_idr: 164943,
       reserved: true, active: true },
-    { account_id: 8, name: 'Hamzah’s Saving IDX', description: null,
+    { account_id: 8, name: 'Hamzah’s Saving IDX', description: 'Stockbit',
       currency: 'IDR', balance: 4104892, balance_idr: 4104892,
       reserved: true, active: true },
-    { account_id: 9, name: 'Hamzah’s Saving US', description: null,
+    { account_id: 9, name: 'Hamzah’s Saving US', description: 'Ajaib · AMDY',
       currency: 'USD', balance: 4999, balance_idr: 920816,
       reserved: true, active: true },
   ],
@@ -74,9 +76,9 @@ describe('savings goal edit/delete in Settings', () => {
       goals={[educationGoal]} onDone={() => {}} /></ToastProvider>)
 
     fireEvent.click(await screen.findByRole('button', { name: /My Savings Goals/ }))
-    expect(await screen.findByText(/Hamzah’s Saving RDPU · Rp164\.943/))
+    expect(await screen.findByText(/Hamzah’s Saving RDPU · 📍 Ajaib · Sucorinvest Sharia Money Market Fund · Rp164\.943/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Hamzah’s Saving US · \$49\.99 ≈ Rp920\.816 est\./))
+    expect(screen.getByText(/Hamzah’s Saving US · 📍 Ajaib · AMDY · \$49\.99 ≈ Rp920\.816 est\./))
       .toBeInTheDocument()
     expect(screen.getByText(/stale rate/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
@@ -89,6 +91,10 @@ describe('savings goal edit/delete in Settings', () => {
       .toBeChecked()
     expect(screen.getByLabelText('Link Hamzah’s Saving US to Education'))
       .toBeChecked()
+    expect(screen.getByText('📍 Stockbit')).toBeInTheDocument()
+    expect(screen.getByText('📍 Ajaib · AMDY')).toBeInTheDocument()
+    expect(screen.getByLabelText('Target amount in rupiah'))
+      .toHaveValue('Rp500.000.000')
     fireEvent.click(rdpu)
     fireEvent.click(screen.getByRole('button', { name: 'Save savings goal' }))
 
@@ -128,7 +134,7 @@ describe('savings goal edit/delete in Settings', () => {
       'Link Hamzah’s Saving RDPU to new savings goal'))
     fireEvent.click(screen.getByLabelText(
       'Link Hamzah’s Saving US to new savings goal'))
-    fireEvent.change(screen.getByLabelText('Target amount (Rp)'),
+    fireEvent.change(screen.getByLabelText('Target amount in rupiah'),
       { target: { value: '500000000' } })
     fireEvent.click(screen.getByRole('button',
       { name: '🎯 Add Savings Goal' }))
@@ -171,7 +177,7 @@ describe('savings goal edit/delete in Settings', () => {
     expect(await screen.findByText('dana pendidikan')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
       { name: 'Edit account Hamzah’s Saving RDPU' }))
-    const editDescription = screen.getByLabelText('Description (optional)')
+    const editDescription = screen.getByLabelText('Location / rekening (optional)')
     expect(editDescription).toHaveValue('dana pendidikan')
     fireEvent.change(editDescription, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save account' }))
@@ -182,7 +188,7 @@ describe('savings goal edit/delete in Settings', () => {
     fireEvent.click(screen.getByRole('button', { name: /New Account/ }))
     fireEvent.change(screen.getByLabelText('New account'),
       { target: { value: 'Tabungan Baru' } })
-    fireEvent.change(screen.getByLabelText('Description (optional)'),
+    fireEvent.change(screen.getByLabelText('Location / rekening (optional)'),
       { target: { value: 'dana pendidikan' } })
     fireEvent.click(screen.getByRole('button', { name: '➕ Add Account' }))
     expect(await screen.findByText(/Account Tabungan Baru added/))
@@ -220,9 +226,9 @@ describe('savings goal actions on Home/Budget', () => {
         : json(summary)))
     render(<ToastProvider><App /></ToastProvider>)
     expect(await screen.findByText('🎯 Savings Goals')).toBeInTheDocument()
-    expect(screen.getByText(/Hamzah’s Saving IDX · Rp4\.104\.892/))
+    expect(screen.getByText(/Hamzah’s Saving IDX · 📍 Stockbit · Rp4\.104\.892/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Hamzah’s Saving US · \$49\.99/))
+    expect(screen.getByText(/Hamzah’s Saving US · 📍 Ajaib · AMDY · \$49\.99/))
       .toBeInTheDocument()
     expect(screen.getByRole('button',
       { name: 'Edit savings goal Education' })).toBeVisible()

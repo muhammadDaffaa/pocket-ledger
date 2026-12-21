@@ -6,6 +6,12 @@ import { useToast } from './toast'
 type Goal = MiniAppSummary['goals'][number]
 type Account = MiniAppSummary['position']['asset_accounts'][number]
 
+/** Grouped IDR display for the target input; state stays raw digits. */
+export function formatTargetInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  return digits ? `Rp${Number(digits).toLocaleString('id-ID')}` : ''
+}
+
 export default function SavingsGoalEditor({ initData, goal, accounts,
     onClose, onDone }: {
   initData: string
@@ -75,13 +81,15 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
                   ? [...ids, a.account_id]
                   : ids.filter((id) => id !== a.account_id))} />
               <span className="tma-name">{a.name}
-                <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small></span>
+                <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small>
+                {a.description && <small className="tma-muted tma-account-description">📍 {a.description}</small>}</span>
             </label>))}
           {activeAccounts.length === 0 &&
             <p className="tma-muted tma-hint">No active asset accounts.</p>}
         </fieldset>
-        <label>Target amount (Rp)
-          <input inputMode="numeric" value={target}
+        <label>Target amount
+          <input inputMode="numeric" value={formatTargetInput(target)}
+            placeholder="Rp0" aria-label="Target amount in rupiah"
             onChange={(e) => setTarget(e.target.value.replace(/\D/g, ''))} /></label>
         <label>Target date (optional)
           <input type="date" value={date}
