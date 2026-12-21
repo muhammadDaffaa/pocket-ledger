@@ -16,7 +16,7 @@ export default function GoalBreakdown({ goal }: { goal: Goal }) {
     <span className="tma-goal-breakdown">
       {linked.map((a) => (
         <small className="tma-muted" key={a.account_id}>
-          {a.name} · {money(a.balance, a.currency)}
+          {a.name}{a.description ? ` · 📍 ${a.description}` : ''} · {money(a.balance, a.currency)}
           {a.currency === 'USD' && (a.balance_idr != null
             ? ` ≈ ${idr(a.balance_idr)} est.`
             : ' · IDR conversion MISSING')}

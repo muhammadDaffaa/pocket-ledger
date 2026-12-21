@@ -1102,3 +1102,28 @@ img, svg { max-width: 100%; }
 .tma-goal-row-home > .tma-amt { grid-area: amt; }
 .tma-goal-row-home > .tma-del:nth-of-type(1) { grid-area: edit; }
 .tma-goal-row-home > .tma-del:nth-of-type(2) { grid-area: del; }
+
+/* Sheet fields (Alex 21 Dec 2026): goal name/target/date were tiny
+   because sheet labels missed .tma-form styling. Full-width,
+   stacked, >=48px, 17px text (no iOS zoom), tabular numbers. */
+.tma-sheet > label:not(.tma-check-row) {
+  display: flex; flex-direction: column; gap: 6px;
+  font-size: .875rem; font-weight: 650; color: var(--tma-muted);
+}
+.tma-sheet > label:not(.tma-check-row) input,
+.tma-sheet > label:not(.tma-check-row) select,
+.tma-sheet > label:not(.tma-check-row) textarea {
+  width: 100%; box-sizing: border-box; min-height: 48px;
+  padding: .7rem .8rem; font-size: 1.0625rem; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--input-bg); color: var(--tma-text);
+  border: 1px solid var(--border); border-radius: 14px;
+}
+.tma-sheet > label:not(.tma-check-row) input:focus,
+.tma-sheet > label:not(.tma-check-row) select:focus {
+  outline: 2px solid var(--forest); outline-offset: 1px;
+}
+.tma-sheet .tma-check-row .tma-name { font-size: 1rem; line-height: 1.35; }
+.tma-sheet .tma-account-description { font-size: .8125rem; margin-top: 2px; }
+.tma-form .tma-check-row .tma-name { font-size: 1rem; line-height: 1.35; }
+.tma-form .tma-account-description { font-size: .8125rem; margin-top: 2px; }

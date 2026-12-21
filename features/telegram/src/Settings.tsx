@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
-import SavingsGoalEditor from './SavingsGoalEditor'
+import SavingsGoalEditor, { formatTargetInput } from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
 import { idr, idrRaw, money } from './privacy'
@@ -434,10 +434,10 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         </select></label>
       <label>{accKind === 'LIABILITY' ? 'Amount owed (Rp)' : 'Opening balance (Rp)'}
         <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
-      <label>Description (optional)
+      <label>Location / rekening (optional)
         <input value={accDescription} maxLength={500}
           onChange={(e) => setAccDescription(e.target.value)}
-          placeholder="Optional note" /></label>
+          placeholder="e.g. Stockbit, Ajaib, BCA …" /></label>
       <button className="tma-submit" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : '➕ Add Account'}</button>
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
@@ -456,13 +456,14 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                 ? [...ids, a.account_id]
                 : ids.filter((id) => id !== a.account_id))} />
             <span className="tma-name">{a.name}
-              <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small></span>
+              <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small>
+              {a.description && <small className="tma-muted tma-account-description">📍 {a.description}</small>}</span>
           </label>))}
         {activeAccounts.length === 0 &&
           <p className="tma-muted tma-hint">No active asset accounts.</p>}
       </fieldset>
-      <label>Target amount (Rp)
-        <input inputMode="numeric" value={goalTarget} onChange={(e) => setGoalTarget(e.target.value.replace(/\D/g, ''))} placeholder="10000000" /></label>
+      <label>Target amount
+        <input inputMode="numeric" value={formatTargetInput(goalTarget)} onChange={(e) => setGoalTarget(e.target.value.replace(/\D/g, ''))} placeholder="Rp10.000.000" aria-label="Target amount in rupiah" /></label>
       <label>Target date (optional)
         <input type="date" value={goalDate} onChange={(e) => setGoalDate(e.target.value)} /></label>
       <button className="tma-submit" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : '🎯 Add Savings Goal'}</button>
@@ -488,7 +489,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <label>Account name
               <input value={editingAcc.name}
                 onChange={(e) => setEditingAcc({ ...editingAcc, name: e.target.value })} /></label>
-            <label>Description (optional)
+            <label>Location / rekening (optional)
               <input value={editingAcc.description} maxLength={500}
                 placeholder="Optional note — leave blank to clear"
                 onChange={(e) => setEditingAcc({ ...editingAcc, description: e.target.value })} /></label>
