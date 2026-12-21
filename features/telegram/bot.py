@@ -138,10 +138,8 @@ def _help_text(user_id=None, ordered_user_ids=None) -> str:
     "🏷️ Categories - category list\n"
     "🧾 Show Reimburse - klaim dan sisa belum dibayar\n"
     f"{claim}"
-    "🔄 Refresh - re-issue the reply keyboard\n\n"
-    "📸 Shortcut intake - share OCR text ke bot, edit draft, Confirm
-
-"
+    "🔄 Refresh - re-issue the reply keyboard\n"
+    "📸 Shortcut intake - share OCR text ke bot, edit draft, Confirm\n\n"
     f"{note}\n"
     f"{mode_label()}"
     )
