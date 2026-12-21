@@ -597,6 +597,7 @@ from app.services.settings import (
     create_category,
     delete_account,
     delete_category,
+    update_category,
 )
 
 
@@ -670,6 +671,30 @@ def miniapp_set_wife_gift_parent(
             session_factory=session_factory)
     except ReimbursementValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.patch("/categories/{category_id}")
+def miniapp_update_category(
+    category_id: int,
+    payload: MiniAppCategory,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Edit name/type/parent; service safeguards history/hierarchy."""
+    _authorize(x_telegram_init_data)
+    _require_writes()
+    try:
+        update_category(
+            category_id, name=payload.name.strip(),
+            tx_type=CategoryType(payload.tx_type),
+            parent_category_id=payload.parent_category_id,
+            session_factory=session_factory)
+    except SettingsValidationError as exc:
+        code = 404 if "does not exist" in str(exc) else 422
+        raise HTTPException(code, str(exc)) from exc
+    return {"id": category_id, "name": payload.name.strip(),
+            "tx_type": payload.tx_type,
+            "parent_category_id": payload.parent_category_id}
 
 
 @router.delete("/categories/{category_id}")
