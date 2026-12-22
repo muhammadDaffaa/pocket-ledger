@@ -33,7 +33,7 @@ from app.models.domain import (
 
 GIFT_CATEGORY_NAME = "Hadiah / uang saku istri"
 GIFT_PARENT_NAME = "Charity"
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "E_WALLET", "BANK"}
+LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK"}
 
 
 class ReimbursementValidationError(ValueError):
