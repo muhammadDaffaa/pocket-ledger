@@ -11,6 +11,7 @@ from telegram.ext import ContextTypes
 
 from features.telegram.authorization import (
     is_wife_user,
+    wife_user_id,
     load_allowed_user_ids_ordered,
     reject_if_unauthorized,
 )
@@ -53,6 +54,7 @@ from features.telegram.intake import (
     IntakeDraft,
     draft_body,
     draft_keyboard,
+    edit_prompt_keyboard,
     looks_like_intake,
     parse_datetime_text,
     parse_intake,
@@ -1388,12 +1390,30 @@ async def _intake_duplicate_check(draft: IntakeDraft) -> None:
         return
 
 
-async def _show_intake_draft(message, draft: IntakeDraft) -> None:
+async def _intake_message(message, text, markup, edit=False) -> None:
+    """Edit the bot draft message in place when possible.
+
+    Stacking a new message per tap plus a ReplyKeyboardMarkup is
+    what made the bottom keyboard keep rising over the draft
+    (Alex, 22 Dec 2026). Intake steps are inline-only; the main
+    reply keyboard is restored only on Confirm/Cancel.
+    """
+    edit_text = getattr(message, "edit_text", None)
+    if edit and edit_text is not None:
+        try:
+            await edit_text(text, reply_markup=markup)
+            return
+        except Exception:
+            pass
+    await message.reply_text(text, reply_markup=markup)
+
+
+async def _show_intake_draft(message, draft: IntakeDraft,
+                             edit=False) -> None:
     draft.state = "review"
-    await message.reply_text(
-        draft_body(draft, mode_label(), format_idr),
-        reply_markup=draft_keyboard(draft),
-    )
+    await _intake_message(
+        message, draft_body(draft, mode_label(), format_idr),
+        draft_keyboard(draft), edit=edit)
 
 
 async def _start_intake(update, context, user_id, raw_text: str) -> None:
@@ -1471,7 +1491,12 @@ async def process_gmail_intake_queue(context) -> int:
 async def _handle_intake_edit_text(update, context, user_id,
                                    draft: IntakeDraft, raw_text: str) -> bool:
     """Consume typed edits. Returns True when handled."""
-    if draft.state == "review":
+    if raw_text in (BACK_LABEL, "Back"):
+        # Back out of one field (or a stale reply keyboard) without
+        # cancelling the whole draft.
+        await _show_intake_draft(update.message, draft)
+        return True
+    if draft.state == "review" and raw_text not in (CANCEL_LABEL, "Cancel"):
         return False
     if raw_text in (CANCEL_LABEL, "Cancel"):
         context.bot_data.get("intake_sessions", {}).pop(user_id, None)
@@ -1495,7 +1520,8 @@ async def _handle_intake_edit_text(update, context, user_id,
             return False
     except ValueError as exc:
         await update.message.reply_text(
-            f"⚠️ {exc}", reply_markup=_reply_keyboard([[CANCEL_LABEL]]))
+            f"⚠️ {exc}\n⬅️ Back = balik ke draft, tidak cancel.",
+            reply_markup=edit_prompt_keyboard())
         return True
     draft.duplicate_override = False
     await _intake_duplicate_check(draft)
@@ -1503,25 +1529,71 @@ async def _handle_intake_edit_text(update, context, user_id,
     return True
 
 
+async def _notify_wife_intake_approved(context, user_id,
+                                       draft: IntakeDraft,
+                                       balance_line: str) -> bool | None:
+    """Notify wife after Alex approves an intake draft.
+
+    Production only: wife is Production-only, DEV/TEST is Alex
+    only (Alex, 22 Dec 2026), so a TEST approval never messages
+    her. No reply markup, so her keyboard is not raised. Returns
+    True sent, False failed, None not applicable.
+    """
+    if bot_environment() != "production":
+        return None
+    wife_id = wife_user_id(_ordered_user_ids(context))
+    allowed = context.bot_data.get("allowed_user_ids", set())
+    if wife_id is None or wife_id == user_id or wife_id not in allowed:
+        return None
+    send = getattr(getattr(context, "bot", None), "send_message", None)
+    if send is None:
+        return False
+    kind = "🔴 Expense" if draft.direction == "expense" else "🟢 Income"
+    lines = [
+        "✅ Transaksi tercatat (disetujui Alex)",
+        DIVIDER,
+        f"{kind} {format_idr(draft.amount)}",
+        f"🏷️ {draft.category_name or '-'}"
+        + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""),
+        f"🏦 {draft.account_name or '-'}",
+        f"🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB",
+    ]
+    if draft.description:
+        lines.append(f"📝 {draft.description}")
+    if balance_line.strip():
+        lines.append(balance_line.strip())
+    lines.append(mode_label())
+    try:
+        await send(chat_id=wife_id, text="\n".join(lines))
+        return True
+    except Exception:
+        LOG.exception("wife intake-approved notify failed")
+        return False
+
+
 async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
     sessions = context.bot_data.setdefault("intake_sessions", {})
     if draft.missing():
-        await message.reply_text(
-            "✏️ Lengkapi dulu: " + ", ".join(draft.missing()),
-            reply_markup=draft_keyboard(draft))
+        await _intake_message(
+            message,
+            "✏️ Lengkapi dulu: " + ", ".join(draft.missing())
+            + "\n\n" + draft_body(draft, mode_label(), format_idr),
+            draft_keyboard(draft), edit=True)
         return
     if draft.duplicate_warning and not draft.duplicate_override:
         draft.duplicate_override = True
-        await message.reply_text(
+        await _intake_message(
+            message,
             "⚠️ " + draft.duplicate_warning
             + "\nTap Confirm sekali lagi kalau ini memang transaksi baru.",
-            reply_markup=draft_keyboard(draft))
+            draft_keyboard(draft), edit=True)
         return
     if not intake_writes_enabled():
-        await message.reply_text(
+        await _intake_message(
+            message,
             "🔒 Intake write belum diaktifkan di bot ini. "
             "Draft tidak tercatat.",
-            reply_markup=draft_keyboard(draft))
+            draft_keyboard(draft), edit=True)
         return
     if draft.confirmed:
         sessions.pop(user_id, None)
@@ -1555,10 +1627,11 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             )
     except Exception:
         draft.confirmed = False
-        await message.reply_text(
+        await _intake_message(
+            message,
             "⚠️ Gagal simpan. Tidak ada sukses yang diasumsikan; "
             "cek Recent Activity sebelum retry.",
-            reply_markup=draft_keyboard(draft))
+            draft_keyboard(draft), edit=True)
         return
     sessions.pop(user_id, None)
     balance_line = ""
@@ -1576,6 +1649,12 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             balance_line += f"\n💧 Total liquid: {format_idr(liquid)}"
     except Exception:
         pass
+    wife_notified = await _notify_wife_intake_approved(
+        context, user_id, draft, balance_line)
+    notify_line = (
+        "\n📩 Istri sudah dinotif." if wife_notified is True else
+        "\n⚠️ Notif ke istri gagal; transaksi tetap tercatat."
+        if wife_notified is False else "")
     await message.reply_text(
         "✅ Tercatat dari Shortcut!\n" + DIVIDER + "\n"
         f"{'🔴 Expense' if draft.direction == 'expense' else '🟢 Income'} "
@@ -1584,7 +1663,8 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         + (f" › {draft.subcategory_name}" if draft.subcategory_name else "")
         + f"\n🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB"
         + balance_line
-        + f"\nID: {result.get('id') or result.get('transaction_ids')}",
+        + f"\nID: {result.get('id') or result.get('transaction_ids')}"
+        + notify_line,
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
     await _activate_next_gmail_draft(context, user_id)
@@ -1615,7 +1695,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         await _submit_intake(message, context, user_id, draft)
         return
     if action == "back":
-        await _show_intake_draft(message, draft)
+        await _show_intake_draft(message, draft, edit=True)
         return
     if action in ("edit_amount", "edit_datetime", "edit_description"):
         draft.state = action
@@ -1624,8 +1704,11 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             "edit_datetime": "🗓️ Datetime baru? Contoh: 21-12-2026 17:30.",
             "edit_description": "📝 Deskripsi baru?",
         }
-        await message.reply_text(
-            prompts[action], reply_markup=_reply_keyboard([[CANCEL_LABEL]]))
+        await _intake_message(
+            message,
+            prompts[action]
+            + "\n⬅️ Back = balik ke draft, tidak cancel.",
+            edit_prompt_keyboard(), edit=True)
         return
     if action in ("edit_account", "edit_category", "edit_subcategory"):
         try:
@@ -1648,11 +1731,14 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             await message.reply_text("Pocket Ledger API unavailable.")
             return
         if not rows:
-            await message.reply_text(
-                "Tidak ada pilihan (pilih category dulu untuk subcategory).",
-                reply_markup=draft_keyboard(draft))
+            await _intake_message(
+                message,
+                "Tidak ada pilihan (pilih category dulu untuk subcategory)."
+                "\n⬅️ Back = balik ke draft, tidak cancel.",
+                edit_prompt_keyboard(), edit=True)
             return
-        await message.reply_text(title, reply_markup=picker_keyboard(kind, rows))
+        await _intake_message(
+            message, title, picker_keyboard(kind, rows), edit=True)
         return
     if ":" in action:
         kind, _, raw_id = action.partition(":")
@@ -1683,7 +1769,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             await message.reply_text("Pilihan tidak ditemukan, coba lagi.")
             return
         draft.duplicate_override = False
-        await _show_intake_draft(message, draft)
+        await _show_intake_draft(message, draft, edit=True)
         return
 
 

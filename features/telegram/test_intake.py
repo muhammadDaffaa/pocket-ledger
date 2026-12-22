@@ -155,3 +155,95 @@ def test_duplicate_requires_override():
             await menu._submit_intake(message, context, 111, draft)
             create.assert_awaited_once()          # second tap writes
     asyncio.run(exercise())
+
+
+def _cb_update(data, user_id=111):
+    query = SimpleNamespace(
+        data=data, answer=AsyncMock(),
+        message=SimpleNamespace(reply_text=AsyncMock(),
+                                edit_text=AsyncMock()))
+    return SimpleNamespace(
+        callback_query=query,
+        effective_user=SimpleNamespace(id=user_id),
+        effective_chat=SimpleNamespace(type="private")), query
+
+
+def test_edit_prompt_has_back_inline_and_back_preserves_draft():
+    async def exercise():
+        from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111, 222},
+            "ordered_allowed_user_ids": [111, 222],
+        })
+        update, _ = _fake_update(BCA)
+        with patch.object(menu, "get_accounts",
+                          AsyncMock(return_value=ACCOUNTS)), \
+             patch.object(menu, "get_categories",
+                          AsyncMock(return_value=CATEGORIES)), \
+             patch.object(menu, "get_history",
+                          AsyncMock(return_value={"items": []})):
+            await menu.menu_text(update, context)
+        draft = context.bot_data["intake_sessions"][111]
+        # Tap Datetime: prompt edits in place, inline Back/Cancel,
+        # never a ReplyKeyboardMarkup (that raised the keyboard).
+        cb, query = _cb_update("intake:edit_datetime")
+        await menu.callback(cb, context)
+        assert draft.state == "edit_datetime"
+        query.message.edit_text.assert_awaited_once()
+        markup = query.message.edit_text.await_args.kwargs["reply_markup"]
+        assert isinstance(markup, InlineKeyboardMarkup)
+        assert not isinstance(markup, ReplyKeyboardMarkup)
+        labels = [b.text for row in markup.inline_keyboard for b in row]
+        assert any("Back" in label for label in labels)
+        assert any("Cancel draft" in label for label in labels)
+        # Back returns to review; draft and amount survive.
+        cb, query = _cb_update("intake:back")
+        await menu.callback(cb, context)
+        assert draft.state == "review"
+        assert draft.amount == 67000
+        assert context.bot_data["intake_sessions"][111] is draft
+        # Typed Back from a stale reply keyboard also preserves.
+        draft.state = "edit_amount"
+        back_update, _ = _fake_update("⬅️ Back")
+        handled = await menu._handle_intake_edit_text(
+            back_update, context, 111, draft, "⬅️ Back")
+        assert handled and draft.state == "review"
+        assert context.bot_data["intake_sessions"][111] is draft
+    asyncio.run(exercise())
+
+
+def test_wife_notified_only_in_production_after_approve():
+    async def exercise():
+        draft = parse_intake(BCA)
+        resolve_account(draft, ACCOUNTS)
+        resolve_category(draft, CATEGORIES)
+        draft.subcategory_id, draft.subcategory_name = 11, "Lunch"
+        send = AsyncMock(return_value=SimpleNamespace(message_id=5))
+        context = SimpleNamespace(
+            bot_data={"allowed_user_ids": {111, 222},
+                      "ordered_allowed_user_ids": [111, 222]},
+            bot=SimpleNamespace(send_message=send))
+        # TEST: wife is Production-only, never messaged.
+        with patch.object(menu, "bot_environment", return_value="test"):
+            assert await menu._notify_wife_intake_approved(
+                context, 111, draft, "") is None
+        send.assert_not_awaited()
+        # Production: wife (second allowlist entry) gets one message,
+        # no reply markup so her keyboard is not raised.
+        with patch.object(menu, "bot_environment",
+                          return_value="production"):
+            assert await menu._notify_wife_intake_approved(
+                context, 111, draft, "\nTotal liquid: Rp0") is True
+        send.assert_awaited_once()
+        kwargs = send.await_args.kwargs
+        assert kwargs["chat_id"] == 222
+        assert "67.000" in kwargs["text"]
+        assert "reply_markup" not in kwargs
+        # Wife approving her own draft does not notify herself.
+        send.reset_mock()
+        with patch.object(menu, "bot_environment",
+                          return_value="production"):
+            assert await menu._notify_wife_intake_approved(
+                context, 222, draft, "") is None
+        send.assert_not_awaited()
+    asyncio.run(exercise())
