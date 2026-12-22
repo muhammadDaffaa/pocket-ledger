@@ -267,6 +267,7 @@ def test_notifications_intent_in_test_and_failure_never_rolls_back(
     # Production sender that fails: recorded, write still stands.
     monkeypatch.setenv("POCKET_LEDGER_ENV", "production")
     monkeypatch.setenv("POCKET_LEDGER_WIFE_TELEGRAM_ID", "777")
+    monkeypatch.setenv("POCKET_LEDGER_ALEX_TELEGRAM_ID", "888")
     def boom(rid, text):
         raise RuntimeError("telegram down")
     r = reimb.settle_claim(
@@ -275,8 +276,15 @@ def test_notifications_intent_in_test_and_failure_never_rolls_back(
         sender=boom, session_factory=session_factory)
     assert r["outstanding_after"] == 0
     assert r["notifications"][0]["status"] == "failed"
-    # Successful send records message_id.
-    c2 = make_claim(session_factory, ledger, amount=100)
+    # Successful send records message_id. Fake sender is mandatory here:
+    # POCKET_LEDGER_ENV=production above + no sender would dispatch via
+    # the real prod bot env file in the repo root and message Alex/wife
+    # on every test run (leak seen 22 Dec 2026).
+    c2 = make_claim(session_factory, ledger, amount=100,
+                    sender=lambda rid, text: 556)
+    assert c2["notifications"]
+    assert all(n["status"] == "sent" and n["message_id"] == 556
+               for n in c2["notifications"])
     r2 = reimb.settle_claim(
         c2["id"], amount_paid=100, source_account_id=ledger["bank"],
         paid_date=PAY, actor=ACTOR, sender=lambda rid, text: 555,
