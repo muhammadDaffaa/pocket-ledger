@@ -102,6 +102,7 @@ export type MiniAppSummary = {
   recurring?: RecurringCalendar
   reimbursement?: { label: string; amount: number;
                     claim_count: number } | null
+  dividend?: DividendSummary | null
   recent: RecentTransaction[]
   recent_total?: number
 }
@@ -582,4 +583,66 @@ export function closeReimbursementClaim(
   return reimbRequest(initData,
     `/api/miniapp/reimbursement/claims/${claimId}/${kind}`,
     { method: 'POST', body: JSON.stringify({ reason }) })
+}
+
+export type DividendNext = {
+  id: number; ticker: string; amount_idr: number
+  status: 'EXPECTED' | 'RECEIVED'
+  cum_date: string | null; pay_date: string | null
+  received_date: string | null; note: string | null
+}
+
+export type DividendSummary = {
+  year: number
+  received_ytd_idr: number
+  expected_total_idr: number
+  target_idr: number | null
+  target_percent: number | null
+  estimate_monthly_idr: number
+  estimate_inputs: { received_ytd_idr: number
+                     expected_total_idr: number; months: number }
+  yield_status: 'MISSING'
+  next: DividendNext[]
+  received_count: number
+}
+
+export type DividendBody = {
+  ticker: string; amount_idr: number
+  status: 'EXPECTED' | 'RECEIVED'
+  cum_date: string | null; pay_date: string | null
+  received_date: string | null; note: string | null
+}
+
+async function dividendRequest<T>(
+  initData: string, path: string, method: string, body: unknown,
+  fallback: string,
+): Promise<T> {
+  const r = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json',
+               Accept: 'application/json',
+               'X-Telegram-Init-Data': initData },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw await miniAppError(r, fallback)
+  return r.json() as Promise<T>
+}
+
+export function createDividend(initData: string, body: DividendBody) {
+  return dividendRequest<DividendNext>(
+    initData, '/api/miniapp/dividends', 'POST', body,
+    'Simpan dividen gagal')
+}
+
+export function markDividendReceived(initData: string, id: number) {
+  return dividendRequest<DividendNext & { already_received: boolean }>(
+    initData, `/api/miniapp/dividends/${id}/receive`, 'POST', {},
+    'Tandai diterima gagal')
+}
+
+export function setDividendTarget(initData: string,
+                                  targetIdr: number | null) {
+  return dividendRequest<{ target_idr: number | null }>(
+    initData, '/api/miniapp/dividends/target', 'PUT',
+    { target_idr: targetIdr }, 'Simpan target gagal')
 }

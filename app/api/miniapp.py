@@ -241,6 +241,7 @@ def miniapp_summary(
         "recent": _history_items(history),
         "recent_total": recent_total,
         "reimbursement": position.get("reimbursement_payable"),
+        "dividend": _dividend_summary(session_factory),
     }
 
 
@@ -1672,3 +1673,109 @@ def miniapp_waive_reimbursement_claim(
             session_factory=session_factory)
     except _reimb.ReimbursementValidationError as exc:
         raise _reimb_error(exc) from exc
+
+
+# --- Dividend card Variant A (catatan tabungan saham, 22 Dec 2026) ---
+# DEVTEST first: enabled outside Production, or explicitly via
+# POCKET_LEDGER_DIVIDEND_ENABLED=1 after Alex go. Production stays
+# dark (summary dividend=null, endpoints 404) until then.
+
+def _dividend_enabled() -> bool:
+    return (_environment() != "production"
+            or os.getenv("POCKET_LEDGER_DIVIDEND_ENABLED", "0") == "1")
+
+
+def _dividend_summary(session_factory) -> dict | None:
+    if not _dividend_enabled():
+        return None
+    try:
+        from app.services.dividends import get_dividend_summary
+        return get_dividend_summary(today=date.today(),
+                                    session_factory=session_factory)
+    except Exception:
+        # Table not migrated in this environment yet: hide card,
+        # never break the whole summary.
+        return None
+
+
+def _require_dividend() -> None:
+    if not _dividend_enabled():
+        raise HTTPException(404, "Dividend card not enabled")
+    _require_writes()
+
+
+class MiniAppDividend(BaseModel):
+    ticker: str = Field(max_length=30)
+    amount_idr: int
+    status: str
+    cum_date: date | None = None
+    pay_date: date | None = None
+    received_date: date | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+class MiniAppDividendReceive(BaseModel):
+    received_date: date | None = None
+
+
+class MiniAppDividendTarget(BaseModel):
+    target_idr: int | None = None
+
+
+@router.post("/dividends", status_code=201)
+def miniapp_create_dividend(
+    payload: MiniAppDividend,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    user = _authorize(x_telegram_init_data)
+    _require_dividend()
+    from app.services.dividends import (
+        DividendValidationError, create_dividend)
+    try:
+        return create_dividend(
+            ticker=payload.ticker, amount_idr=payload.amount_idr,
+            status=payload.status, cum_date=payload.cum_date,
+            pay_date=payload.pay_date,
+            received_date=payload.received_date, note=payload.note,
+            actor=str(user.get("id") or "UNKNOWN"),
+            session_factory=session_factory)
+    except DividendValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/dividends/{record_id}/receive")
+def miniapp_receive_dividend(
+    record_id: int,
+    payload: MiniAppDividendReceive,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_dividend()
+    from app.services.dividends import (
+        DividendValidationError, mark_dividend_received)
+    try:
+        return mark_dividend_received(
+            record_id=record_id,
+            received_date=payload.received_date or date.today(),
+            session_factory=session_factory)
+    except DividendValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.put("/dividends/target")
+def miniapp_set_dividend_target(
+    payload: MiniAppDividendTarget,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_dividend()
+    from app.services.dividends import (
+        DividendValidationError, set_dividend_target)
+    try:
+        return set_dividend_target(target_idr=payload.target_idr,
+                                   session_factory=session_factory)
+    except DividendValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc

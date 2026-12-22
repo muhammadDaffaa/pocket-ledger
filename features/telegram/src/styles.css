@@ -1146,3 +1146,35 @@ img, svg { max-width: 100%; }
   min-width: 44px; min-height: 44px; padding: 0; justify-self: center;
 }
 .tma-cat-row .tma-muted { white-space: nowrap; font-size: .8rem; }
+
+/* Dividend card Variant A (22 Dec 2026) */
+.tma-dividend-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tma-dividend-dummy { background: #fff3d6; color: #8a5a00; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+.tma-dividend-hero { background: linear-gradient(135deg, var(--forest) 0%, var(--forest-deep) 70%); color: #fff; border-radius: 18px; padding: 16px; margin: 8px 0 12px; }
+.tma-dividend-hero p { color: var(--lime) !important; margin: 0; font-size: .85rem; font-weight: 600; }
+.tma-dividend-hero > strong { display: block; font-size: 1.9rem; letter-spacing: -.02em; margin: .2rem 0 .5rem; font-variant-numeric: tabular-nums; }
+.tma-dividend-target { display: flex; justify-content: space-between; font-size: .85rem; }
+.tma-dividend-notarget { color: #fff !important; opacity: .85; }
+.tma-dividend-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+.tma-dividend-stats > div { border: 1px solid var(--border); border-radius: 14px; padding: 10px; min-width: 0; }
+.tma-dividend-stats span { display: block; color: var(--tma-muted); font-size: .72rem; }
+.tma-dividend-stats strong { display: block; margin-top: 4px; font-size: .92rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tma-warn-amt { color: #b97a14; }
+.tma-dividend-next { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: .65rem 0; border-bottom: 1px solid var(--border); }
+.tma-dividend-next small { display: block; margin-top: 2px; }
+.tma-dividend-next-amt { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.tma-dividend-next-amt strong { font-variant-numeric: tabular-nums; }
+.tma-dividend-next-amt .tma-secondary { min-height: 44px; padding: .45rem .7rem; font-size: .8rem; }
+.tma-dividend-add { width: 100%; margin-top: 12px; min-height: 48px; }
+.tma-dividend-form { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.tma-dividend-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font-weight: 600; }
+.tma-dividend-form input, .tma-dividend-form select, .tma-dividend-target-form input { min-height: 48px; border: 1px solid var(--border); border-radius: 12px; padding: .6rem .7rem; font: inherit; background: var(--card); color: var(--tma-text); width: 100%; }
+.tma-dividend-actions { display: flex; gap: 8px; }
+.tma-dividend-actions > button { flex: 1; min-height: 48px; }
+.tma-dividend-review { margin-top: 12px; }
+.tma-dividend-target-btn { margin-top: 10px; min-height: 44px; }
+.tma-dividend-target-form { display: flex; gap: 8px; margin-top: 10px; }
+.tma-dividend-target-form input { flex: 1; min-width: 0; }
+.tma-dividend-target-form button { min-height: 48px; }
+.tma-dividend-gate { text-align: center; font-size: .78rem; font-weight: 700; margin: 12px 0 0; }
+@media (prefers-reduced-motion: reduce) { .tma-dividend .tma-bar > div { transition: none; transform: none; } .tma-dividend * { animation: none; } }

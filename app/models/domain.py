@@ -58,6 +58,11 @@ class BudgetCycleType(str, Enum):
     PAYDAY = "PAYDAY"
 
 
+class DividendStatus(str, Enum):
+    EXPECTED = "EXPECTED"
+    RECEIVED = "RECEIVED"
+
+
 class ExpenseClassification(str, Enum):
     ESSENTIAL = "ESSENTIAL"
     LIFESTYLE = "LIFESTYLE"
@@ -763,3 +768,56 @@ class ReimbursementNotification(Base):
     text: Mapped[Optional[str]] = mapped_column(String(1000))
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.now, nullable=False)
+
+
+class DividendRecord(Base):
+    """Stock dividend note (catatan tabungan saham, 22 Dec 2026).
+
+    Received != Expected != Estimate: only RECEIVED rows count toward
+    YTD received; EXPECTED rows are schedule notes until Alex marks
+    them received (idempotent). This is a tracking note only -- it
+    never creates a ledger transaction or moves an account balance;
+    cash landing in an account is recorded separately via intake.
+    Yield stays MISSING until a verified cost basis exists.
+    """
+
+    __tablename__ = "dividend_records"
+    __table_args__ = (
+        CheckConstraint("amount_idr > 0",
+                        name="ck_dividend_amount_positive"),
+        CheckConstraint(
+            "(status = 'RECEIVED' AND received_date IS NOT NULL) OR "
+            "(status = 'EXPECTED' AND received_date IS NULL)",
+            name="ck_dividend_received_date_matches_status"),
+        Index("ix_dividend_status_pay_date", "status", "pay_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(30), nullable=False)
+    amount_idr: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[DividendStatus] = mapped_column(
+        SAEnum(DividendStatus), nullable=False)
+    cum_date: Mapped[Optional[date]] = mapped_column(Date)
+    pay_date: Mapped[Optional[date]] = mapped_column(Date)
+    received_date: Mapped[Optional[date]] = mapped_column(Date)
+    note: Mapped[Optional[str]] = mapped_column(String(500))
+    created_by_actor: Mapped[str] = mapped_column(
+        String(100), default="UNKNOWN", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=False)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class DividendSettings(Base):
+    """Single-row dividend target; NULL = target not set (MISSING)."""
+
+    __tablename__ = "dividend_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_single_dividend_settings"),
+        CheckConstraint("target_idr IS NULL OR target_idr > 0",
+                        name="ck_dividend_target_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    target_idr: Mapped[Optional[int]] = mapped_column(Integer)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)

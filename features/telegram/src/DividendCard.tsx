@@ -1,0 +1,277 @@
+import { useState } from 'react'
+import {
+  createDividend, markDividendReceived, setDividendTarget,
+  type DividendSummary,
+} from './api'
+import { idr, idrRaw } from './privacy'
+import { useToast } from './toast'
+
+/** Dividend card Variant A (catatan tabungan saham, 22 Dec 2026).
+ *  Received != Expected != Estimate: hero counts RECEIVED only,
+ *  expected is schedule, monthly figure is labelled ESTIMATE with
+ *  inputs, yield stays MISSING until cost basis verified.
+ *  Entry is draft -> review -> Confirm; never auto-write. */
+const fmtDate = (iso: string | null) => {
+  if (!iso) return '—'
+  const d = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(d.getTime()) ? iso
+    : d.toLocaleDateString('en-GB',
+        { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+type Draft = {
+  ticker: string; amount: string; status: 'EXPECTED' | 'RECEIVED'
+  cumDate: string; payDate: string; receivedDate: string; note: string
+}
+const EMPTY: Draft = {
+  ticker: '', amount: '', status: 'EXPECTED',
+  cumDate: '', payDate: '', receivedDate: '', note: '',
+}
+
+export default function DividendCard({ initData, dividend, isTest,
+                                       onChanged }: {
+  initData: string
+  dividend: DividendSummary
+  isTest: boolean
+  onChanged: () => void
+}) {
+  const toast = useToast()
+  const [busy, setBusy] = useState('')
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [review, setReview] = useState(false)
+  const [targetInput, setTargetInput] = useState<string | null>(null)
+  const pct = dividend.target_percent
+
+  async function receive(id: number, ticker: string, amount: number) {
+    if (busy) return
+    if (!confirm(`Tandai dividen ${ticker} ${idrRaw(amount)} sebagai diterima hari ini?\n\nCatatan saja — saldo akun tidak berubah. Uang masuk akun tetap dicatat lewat intake.`)) return
+    setBusy(`recv-${id}`)
+    try {
+      const r = await markDividendReceived(initData, id)
+      toast.success(r.already_received
+        ? `Dividen ${ticker} sudah tercatat diterima — tidak dobel.`
+        : `Dividen ${ticker} ${idrRaw(amount)} tercatat diterima.`)
+      onChanged()
+    } catch (e) {
+      toast.error(`Gagal menandai dividen ${ticker}: ${e instanceof Error ? e.message : 'unknown error'}. Tidak ada yang berubah.`)
+    } finally { setBusy('') }
+  }
+
+  async function saveDraft() {
+    if (!draft || busy) return
+    const amount = Number(draft.amount.replace(/[^\d]/g, ''))
+    setBusy('save')
+    try {
+      await createDividend(initData, {
+        ticker: draft.ticker.trim().toUpperCase(),
+        amount_idr: amount,
+        status: draft.status,
+        cum_date: draft.cumDate || null,
+        pay_date: draft.payDate || null,
+        received_date: draft.status === 'RECEIVED'
+          ? (draft.receivedDate || null) : null,
+        note: draft.note.trim() || null,
+      })
+      toast.success(`Dividen ${draft.ticker.trim().toUpperCase()} ${idrRaw(amount)} tercatat (${draft.status}).`)
+      setDraft(null); setReview(false)
+      onChanged()
+    } catch (e) {
+      toast.error(`Gagal menyimpan dividen: ${e instanceof Error ? e.message : 'unknown error'}. Draft tetap di sini.`)
+    } finally { setBusy('') }
+  }
+
+  async function saveTarget() {
+    if (targetInput === null || busy) return
+    const value = Number(targetInput.replace(/[^\d]/g, ''))
+    if (!value) { toast.error('Target harus > 0.'); return }
+    setBusy('target')
+    try {
+      await setDividendTarget(initData, value)
+      toast.success(`Target dividen ${idrRaw(value)} tersimpan.`)
+      setTargetInput(null)
+      onChanged()
+    } catch (e) {
+      toast.error(`Gagal menyimpan target: ${e instanceof Error ? e.message : 'unknown error'}.`)
+    } finally { setBusy('') }
+  }
+
+  const draftAmount = draft
+    ? Number(draft.amount.replace(/[^\d]/g, '')) : 0
+  const draftValid = !!draft && draft.ticker.trim() !== ''
+    && draftAmount > 0
+    && (draft.status === 'EXPECTED' || draft.receivedDate !== '')
+
+  return (
+    <div className="tma-card tma-dividend" aria-label="Dividend">
+      <div className="tma-dividend-head">
+        <span className="tma-card-title">🌱 Dividend</span>
+        {isTest && <span className="tma-dividend-dummy">TEST DUMMY</span>}
+      </div>
+      <p className="tma-muted tma-hint">Catatan tabungan saham</p>
+
+      <div className="tma-dividend-hero">
+        <p>Diterima YTD {dividend.year} (verified)</p>
+        <strong>{idr(dividend.received_ytd_idr)}</strong>
+        {dividend.target_idr ? (
+          <>
+            <div className="tma-dividend-target">
+              <span>Target {idr(dividend.target_idr)}</span>
+              <strong>{pct ?? 0}%</strong>
+            </div>
+            <div className="tma-bar tma-bar-goal" role="progressbar"
+              aria-valuenow={Math.min(100, pct ?? 0)}
+              aria-valuemin={0} aria-valuemax={100}
+              aria-label="Progress target dividen">
+              <div style={{ transform:
+                `scaleX(${Math.min(100, pct ?? 0) / 100})` }} />
+            </div>
+          </>
+        ) : (
+          <p className="tma-dividend-notarget">
+            Target belum diatur</p>
+        )}
+      </div>
+
+      <div className="tma-dividend-stats">
+        <div>
+          <span>Expected</span>
+          <strong className="tma-warn-amt">
+            {idr(dividend.expected_total_idr)}</strong>
+        </div>
+        <div>
+          <span>Estimasi / bln</span>
+          <strong>{idr(dividend.estimate_monthly_idr)}*</strong>
+        </div>
+        <div>
+          <span>Yield</span>
+          <strong className="tma-muted">MISSING</strong>
+        </div>
+      </div>
+      <p className="tma-muted tma-hint">
+        *ESTIMATE — ({idr(dividend.estimate_inputs.received_ytd_idr)}
+        {' + '}{idr(dividend.estimate_inputs.expected_total_idr)})
+        {' / '}{dividend.estimate_inputs.months} bln, bukan janji.
+        Yield MISSING sampai cost basis verified.</p>
+
+      <h3>Dividen berikutnya</h3>
+      {dividend.next.length === 0
+        ? <p className="tma-muted tma-hint">
+            Belum ada jadwal expected.</p>
+        : dividend.next.map((n) => (
+          <div className="tma-dividend-next" key={n.id}>
+            <div>
+              <strong>{n.ticker}</strong>
+              <small className="tma-muted">
+                Cum {fmtDate(n.cum_date)} · Pay {fmtDate(n.pay_date)}
+              </small>
+            </div>
+            <div className="tma-dividend-next-amt">
+              <strong>{idr(n.amount_idr)}</strong>
+              <button type="button" className="tma-secondary"
+                disabled={busy !== ''}
+                onClick={() => receive(n.id, n.ticker, n.amount_idr)}>
+                Tandai diterima</button>
+            </div>
+          </div>
+        ))}
+
+      {!draft && (
+        <button type="button" className="tma-submit tma-dividend-add"
+          onClick={() => { setDraft({ ...EMPTY }); setReview(false) }}>
+          + Catat dividen (draft → Confirm)</button>
+      )}
+
+      {draft && !review && (
+        <form className="tma-form tma-dividend-form"
+          onSubmit={(e) => { e.preventDefault(); if (draftValid) setReview(true) }}>
+          <label>Ticker
+            <input value={draft.ticker} required maxLength={30}
+              placeholder="mis. BBCA"
+              onChange={(e) => setDraft({ ...draft, ticker: e.target.value })} />
+          </label>
+          <label>Nominal (Rp)
+            <input value={draft.amount} required inputMode="numeric"
+              placeholder="250000"
+              onChange={(e) => setDraft({ ...draft, amount: e.target.value })} />
+          </label>
+          <label>Status
+            <select value={draft.status}
+              onChange={(e) => setDraft({
+                ...draft,
+                status: e.target.value as Draft['status'] })}>
+              <option value="EXPECTED">Expected (jadwal)</option>
+              <option value="RECEIVED">Received (sudah diterima)</option>
+            </select>
+          </label>
+          {draft.status === 'EXPECTED' ? (<>
+            <label>Cum date
+              <input type="date" value={draft.cumDate}
+                onChange={(e) => setDraft({ ...draft, cumDate: e.target.value })} />
+            </label>
+            <label>Pay date
+              <input type="date" value={draft.payDate}
+                onChange={(e) => setDraft({ ...draft, payDate: e.target.value })} />
+            </label>
+          </>) : (
+            <label>Tanggal terima
+              <input type="date" value={draft.receivedDate} required
+                onChange={(e) => setDraft({ ...draft, receivedDate: e.target.value })} />
+            </label>
+          )}
+          <label>Catatan (optional)
+            <input value={draft.note} maxLength={500}
+              onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+          </label>
+          <div className="tma-dividend-actions">
+            <button type="button" className="tma-secondary"
+              onClick={() => setDraft(null)}>Cancel draft</button>
+            <button type="submit" className="tma-submit"
+              disabled={!draftValid}>Review draft</button>
+          </div>
+        </form>
+      )}
+
+      {draft && review && (
+        <div className="tma-confirm tma-dividend-review">
+          <p><strong>Confirm catatan dividen</strong></p>
+          <p>{draft.ticker.trim().toUpperCase()} · {idrRaw(draftAmount)}
+            {' · '}{draft.status}
+            {draft.status === 'EXPECTED'
+              ? ` · Cum ${fmtDate(draft.cumDate || null)} · Pay ${fmtDate(draft.payDate || null)}`
+              : ` · Terima ${fmtDate(draft.receivedDate || null)}`}</p>
+          <p className="tma-muted tma-hint">
+            Catatan saja — saldo akun tidak berubah.</p>
+          <div className="tma-dividend-actions">
+            <button type="button" className="tma-secondary"
+              disabled={busy !== ''}
+              onClick={() => setReview(false)}>⬅️ Back</button>
+            <button type="button" className="tma-submit"
+              disabled={busy !== ''} onClick={saveDraft}>
+              {busy === 'save' ? 'Menyimpan…' : 'Confirm simpan'}</button>
+          </div>
+        </div>
+      )}
+
+      {targetInput === null ? (
+        <button type="button" className="tma-secondary tma-dividend-target-btn"
+          onClick={() => setTargetInput(
+            dividend.target_idr ? String(dividend.target_idr) : '')}>
+          {dividend.target_idr ? 'Ubah target' : 'Atur target'}</button>
+      ) : (
+        <div className="tma-dividend-target-form">
+          <input value={targetInput} inputMode="numeric"
+            aria-label="Target dividen (Rp)" placeholder="5000000"
+            onChange={(e) => setTargetInput(e.target.value)} />
+          <button type="button" className="tma-secondary"
+            onClick={() => setTargetInput(null)}>Cancel</button>
+          <button type="button" className="tma-submit"
+            disabled={busy !== ''} onClick={saveTarget}>
+            Simpan target</button>
+        </div>
+      )}
+
+      <p className="tma-muted tma-dividend-gate">
+        Received ≠ Expected ≠ Estimate</p>
+    </div>
+  )
+}

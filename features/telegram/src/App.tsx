@@ -8,6 +8,7 @@ import Settings from './Settings'
 import SavingsGoalEditor from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
 import RecurringCard from './RecurringCard'
+import DividendCard from './DividendCard'
 import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
 import { idr, idrRaw, money, toggleMasked, useMasked } from './privacy'
@@ -866,6 +867,12 @@ export default function App() {
 
               {allocationCard}
               {goalsCard}
+              {data.dividend && (
+                <DividendCard initData={initData}
+                  dividend={data.dividend}
+                  isTest={data.environment !== 'production'}
+                  onChanged={() => load(initData)} />
+              )}
             </>)}
 
             {tab === 'transactions' && (
