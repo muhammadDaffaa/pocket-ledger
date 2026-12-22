@@ -36,7 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO_ROOT / "production-data" / "pocket_ledger.db"
 DEFAULT_ENV_FILE = ".env.telegram.prod.local"
 JAKARTA = ZoneInfo("Asia/Jakarta")
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "E_WALLET", "BANK"}
+LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK"}
 MAX_MESSAGE_LENGTH = 4095  # Telegram hard limit is 4096 characters.
 
 _WEEKDAYS_ID = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
@@ -115,7 +115,7 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
     asset accounts opened on/before today, balance = opening balance +
     movements with tx_date <= today, latest asset valuation on/before
     today overrides that balance; only liquid subtypes
-    (CASH/CHECKING/E_WALLET/BANK) that are not reserved count.
+    (CASH/CHECKING/EWALLET/E_WALLET/BANK) that are not reserved count.
     Tracked assets/liabilities are active accounts only; a negative
     liability balance is an error, same as the hero.
     """

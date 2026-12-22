@@ -26,6 +26,11 @@ class KPIQueryError(ValueError):
     pass
 
 
+# Canonical account subtype is EWALLET (Settings/Mini App); E_WALLET is
+# retained for legacy rows. Both are liquid/available money.
+LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK"}
+
+
 CASH_FLOW_MONTH_NAMES = (
     "Jan",
     "Feb",
@@ -603,12 +608,7 @@ def get_financial_position(
                     )
                 elif account.active:
                     tracked_assets += balance
-                    liquid = account.subtype.upper() in {
-                        "CASH",
-                        "CHECKING",
-                        "E_WALLET",
-                        "BANK",
-                    }
+                    liquid = account.subtype.upper() in LIQUID_SUBTYPES
                     if not account.is_reserved and liquid:
                         available_balance += balance
                 asset_accounts.append({
