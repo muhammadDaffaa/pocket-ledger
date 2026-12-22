@@ -1,0 +1,88 @@
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from features.telegram import menu
+from features.telegram.gmail_intake import (
+    enqueue_payload, gmail_intake_enabled, payload_to_draft, validate_payload,
+)
+from features.telegram.intake import draft_body, draft_keyboard
+from features.telegram.formatting import format_idr
+
+PAYLOAD = {
+    "source": "bca@bca.co.id",
+    "kind": "expense",
+    "message_hash": "abc123",
+    "fingerprint": "fp123",
+    "amount": 67000,
+    "tx_datetime": "2026-12-21T12:56:39+07:00",
+    "merchant": "ESB Restaurant Tech D",
+    "description": "QRIS Payment - ESB Restaurant Tech D",
+    "account_hint": "BCA",
+    "category_hint": "Food",
+    "email_date": "2026-12-21T12:56:44+07:00",
+    "tx_type_label": "QRIS Payment",
+}
+
+
+def test_validate_and_draft():
+    payload = validate_payload(PAYLOAD)
+    draft = payload_to_draft(payload)
+    assert draft.amount == 67000
+    assert draft.source_label.startswith("🧪 TEST — Gmail draft")
+    assert "Gmail draft" in draft_body(draft, "TEST", format_idr)
+
+
+def test_rejects_spoof_source_and_hold_has_no_confirm():
+    with pytest.raises(ValueError):
+        validate_payload({**PAYLOAD, "source": "bca@evil.example"})
+    hold = payload_to_draft(validate_payload({
+        **PAYLOAD, "kind": "hold",
+        "hold_reason": "CC bill payment is Repay, not expense.",
+    }))
+    assert "hold" in hold.missing()
+    labels = [b.text for row in draft_keyboard(hold).inline_keyboard for b in row]
+    assert not any("Confirm" in label for label in labels)
+
+
+def test_gate_fail_closed(monkeypatch):
+    monkeypatch.delenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED", raising=False)
+    assert gmail_intake_enabled() is False
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED", "1")
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "production")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8002")
+    assert gmail_intake_enabled() is False
+
+
+def test_queue_dedupe_and_activate(tmp_path, monkeypatch):
+    inbox = tmp_path / "inbox"
+    state = tmp_path / "state.json"
+    enqueue_payload(PAYLOAD, inbox)
+    enqueue_payload(PAYLOAD, inbox)  # same file/hash
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE", str(state))
+
+    async def exercise():
+        context = SimpleNamespace(
+            bot_data={"ordered_allowed_user_ids": [111]},
+            bot=SimpleNamespace(send_message=AsyncMock()),
+        )
+        with patch.object(menu, "gmail_intake_enabled", return_value=True), \
+             patch.object(menu, "get_accounts", AsyncMock(return_value=[
+                 {"id": 2, "name": "Bank", "active": True, "currency": "IDR"}])), \
+             patch.object(menu, "get_categories", AsyncMock(return_value=[
+                 {"id": 4, "name": "Food", "parent_category_id": None}])), \
+             patch.object(menu, "get_history", AsyncMock(return_value={"items": []})):
+            assert await menu.process_gmail_intake_queue(context) == 1
+            # Re-enqueue same payload: dedupe state blocks second draft.
+            enqueue_payload(PAYLOAD, inbox)
+            assert await menu.process_gmail_intake_queue(context) == 0
+        context.bot.send_message.assert_awaited_once()
+        draft = context.bot_data["intake_sessions"][111]
+        assert draft.amount == 67000
+        assert draft.category_name == "Food"
+        assert json.loads(state.read_text())["message_hashes"] == ["abc123"]
+    asyncio.run(exercise())

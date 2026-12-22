@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import logging
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -42,6 +44,10 @@ from features.telegram.wizard import (
     wizard_destination_account_keyboard,
     wizard_review_keyboard,
     wizard_type_keyboard,
+)
+from features.telegram.gmail_intake import (
+    gmail_intake_enabled, inbox_dir, load_state, payload_to_draft,
+    save_state, validate_payload,
 )
 from features.telegram.intake import (
     IntakeDraft,
@@ -1402,6 +1408,66 @@ async def _start_intake(update, context, user_id, raw_text: str) -> None:
     await _show_intake_draft(update.message, draft)
 
 
+
+async def _activate_next_gmail_draft(context, user_id) -> bool:
+    pending = context.bot_data.setdefault("gmail_pending_drafts", [])
+    sessions = context.bot_data.setdefault("intake_sessions", {})
+    if not pending or user_id in sessions:
+        return False
+    draft = pending.pop(0)
+    try:
+        resolve_account(draft, await get_accounts())
+        resolve_category(draft, await _intake_categories(draft))
+    except Exception:
+        pass
+    await _intake_duplicate_check(draft)
+    sessions[user_id] = draft
+    await context.bot.send_message(
+        chat_id=user_id,
+        text=draft_body(draft, mode_label(), format_idr),
+        reply_markup=draft_keyboard(draft),
+    )
+    return True
+
+
+async def process_gmail_intake_queue(context) -> int:
+    """TEST-only Gmail queue -> one editable draft at a time for Alex."""
+    if not gmail_intake_enabled():
+        return 0
+    ordered = _ordered_user_ids(context)
+    if not ordered:
+        return 0
+    user_id = ordered[0]
+    directory = inbox_dir()
+    if not directory.is_dir():
+        await _activate_next_gmail_draft(context, user_id)
+        return 0
+    state = load_state()
+    seen_hashes = set(state["message_hashes"])
+    seen_fps = set(state["fingerprints"])
+    queued = 0
+    for path in sorted(directory.glob("*.json")):
+        try:
+            payload = validate_payload(json.loads(path.read_text()))
+        except Exception:
+            path.rename(path.with_suffix(".invalid"))
+            continue
+        if payload["message_hash"] in seen_hashes or payload["fingerprint"] in seen_fps:
+            path.unlink(missing_ok=True)
+            continue
+        seen_hashes.add(payload["message_hash"])
+        seen_fps.add(payload["fingerprint"])
+        state["message_hashes"].append(payload["message_hash"])
+        state["fingerprints"].append(payload["fingerprint"])
+        save_state(state)
+        context.bot_data.setdefault("gmail_pending_drafts", []).append(
+            payload_to_draft(payload))
+        path.unlink(missing_ok=True)
+        queued += 1
+    await _activate_next_gmail_draft(context, user_id)
+    return queued
+
+
 async def _handle_intake_edit_text(update, context, user_id,
                                    draft: IntakeDraft, raw_text: str) -> bool:
     """Consume typed edits. Returns True when handled."""
@@ -1521,6 +1587,7 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         + f"\nID: {result.get('id') or result.get('transaction_ids')}",
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
+    await _activate_next_gmail_draft(context, user_id)
 
 
 async def _intake_callback(update, context, user_id, data: str) -> None:
@@ -1542,6 +1609,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         await message.reply_text(
             "Draft dibatalkan. Tidak ada transaksi tercatat.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
+        await _activate_next_gmail_draft(context, user_id)
         return
     if action == "confirm":
         await _submit_intake(message, context, user_id, draft)
