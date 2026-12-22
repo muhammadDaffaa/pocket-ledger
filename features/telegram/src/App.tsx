@@ -262,10 +262,16 @@ export default function App() {
   const showTransactions = (recentOpen: boolean) => {
     setRecentStartOpen(recentOpen)
     setRecentOpenSignal((n) => n + 1)
+    setPage('ledger')
     setTab('transactions')
   }
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [reimbOpen, setReimbOpen] = useState(false)
+  // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
+  // title swaps to the Dividend page and back. Only reachable
+  // when the summary carries dividend data (DEVTEST today;
+  // Production summary dividend=null, title stays plain text).
+  const [page, setPage] = useState<'ledger' | 'dividend'>('ledger')
   const [editingGoal, setEditingGoal] = useState<MiniAppSummary['goals'][number] | null>(null)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
@@ -630,7 +636,25 @@ export default function App() {
   return (
     <main className="tma-shell">
       <header className="tma-header">
-        <p>💰 Pocket Ledger</p>
+        {data?.dividend ? (
+          <button type="button" className="tma-title-btn"
+            aria-pressed={page === 'dividend'}
+            aria-label={page === 'dividend'
+              ? 'Kembali ke halaman Pocket Ledger'
+              : 'Buka halaman Dividend'}
+            title={page === 'dividend'
+              ? 'Tap untuk kembali ke Pocket Ledger'
+              : 'Tap untuk buka Dividend'}
+            onClick={() => {
+              setReimbOpen(false)
+              setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
+            }}>
+            <span>{page === 'dividend'
+              ? '🌱 Dividend' : '💰 Pocket Ledger'}</span>
+            <span className="tma-title-swap" aria-hidden="true">
+              {page === 'dividend' ? '⇄ 💰' : '⇄ 🌱'}</span>
+          </button>
+        ) : <p>💰 Pocket Ledger</p>}
         <div className="tma-header-actions">
           {data?.environment === 'production'
             ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
@@ -659,8 +683,17 @@ export default function App() {
         </div>)}
         {!error && !data && <div className="tma-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
-          <div className="tma-tabpane" key={tab}>
-            {tab === 'home' && reimbOpen && (
+          <div className="tma-tabpane" key={`${page}-${tab}`}>
+            {page === 'dividend' && data.dividend && (<>
+              <button type="button" className="tma-secondary tma-page-back"
+                onClick={() => setPage('ledger')}>
+                ⬅️ Pocket Ledger</button>
+              <DividendCard initData={initData}
+                dividend={data.dividend}
+                isTest={data.environment !== 'production'}
+                onChanged={() => load(initData)} />
+            </>)}
+            {page === 'ledger' && tab === 'home' && reimbOpen && (
               <ReimbursementPanel initData={initData}
                 sources={toSourceAccounts(
                   data.position.asset_accounts, liabilities)}
@@ -668,7 +701,7 @@ export default function App() {
                 onBack={() => setReimbOpen(false)}
                 onChanged={() => load(initData)} />
             )}
-            {tab === 'home' && !reimbOpen && (<>
+            {page === 'ledger' && tab === 'home' && !reimbOpen && (<>
               <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
                 <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
                 <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
@@ -867,15 +900,9 @@ export default function App() {
 
               {allocationCard}
               {goalsCard}
-              {data.dividend && (
-                <DividendCard initData={initData}
-                  dividend={data.dividend}
-                  isTest={data.environment !== 'production'}
-                  onChanged={() => load(initData)} />
-              )}
             </>)}
 
-            {tab === 'transactions' && (
+            {page === 'ledger' && tab === 'transactions' && (
               <div className="tma-card">
                 <h2 className="tma-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
                 <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
@@ -925,7 +952,7 @@ export default function App() {
               </div>
             )}
 
-            {tab === 'budget' && (<>
+            {page === 'ledger' && tab === 'budget' && (<>
               {selectedBudget(data) ? (() => {
                 const sel = selectedBudget(data)!
                 const planning = data.budget_planning
@@ -1300,7 +1327,7 @@ export default function App() {
               {goalsCard}
             </>)}
 
-            {tab === 'settings' && (
+            {page === 'ledger' && tab === 'settings' && (
               <Settings initData={initData} accounts={data.position.asset_accounts}
                 liabilities={liabilities} goals={data.goals}
                 onDone={() => load(initData)} />
@@ -1320,7 +1347,7 @@ export default function App() {
         {TABS.slice(0, 2).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''}
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => { setReimbOpen(false); setTab(t.id) }}>
+            onClick={() => { setReimbOpen(false); setPage('ledger'); setTab(t.id) }}>
             <span className="tma-tab-icon">{t.icon}</span>
             <span>{t.label}</span>
           </button>
@@ -1334,7 +1361,7 @@ export default function App() {
         {TABS.slice(2).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''}
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => { setReimbOpen(false); if (t.id === 'transactions') showTransactions(true); else setTab(t.id) }}>
+            onClick={() => { setReimbOpen(false); setPage('ledger'); if (t.id === 'transactions') showTransactions(true); else setTab(t.id) }}>
             <span className="tma-tab-icon">{t.icon}</span>
             <span>{t.label}</span>
           </button>
