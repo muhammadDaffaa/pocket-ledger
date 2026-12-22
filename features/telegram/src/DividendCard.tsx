@@ -3,7 +3,7 @@ import {
   createDividend, markDividendReceived, setDividendTarget,
   type DividendSummary,
 } from './api'
-import { idr, idrRaw } from './privacy'
+import { idr, idrRaw, isMasked } from './privacy'
 import { useToast } from './toast'
 
 /** Dividend card Variant A (catatan tabungan saham, 22 Dec 2026).
@@ -108,6 +108,7 @@ export default function DividendCard({ initData, dividend, isTest,
         {isTest && <span className="tma-dividend-dummy">TEST DUMMY</span>}
       </div>
       <p className="tma-muted tma-hint">Catatan tabungan saham</p>
+      <HoldingsViz dividend={dividend} />
 
       <div className="tma-dividend-hero">
         <p>Diterima YTD {dividend.year} (verified)</p>
@@ -274,4 +275,44 @@ export default function DividendCard({ initData, dividend, isTest,
         Received ≠ Expected ≠ Estimate</p>
     </div>
   )
+}
+
+
+const moneyNative = (n: number | null, currency: string) => {
+  if (n === null) return 'MISSING'
+  if (isMasked()) return currency === 'USD' ? '$••••' : 'Rp••••••'
+  return currency === 'USD'
+    ? `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : idrRaw(Math.round(n))
+}
+const pctFmt = (n: number | null) => n === null ? 'MISSING' : `${n > 0 ? '+' : ''}${n.toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
+
+function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
+  const groups = dividend.holdings?.groups ?? []
+  if (!groups.length) return null
+  return <section className="tma-holdings" aria-label="Saham yang dibeli, growth, dan dividen">
+    <h3>📈 Saham yang dibeli</h3>
+    <p className="tma-muted tma-hint">Snapshot verified per tanggal harga. IDR dan USD dipisah — tidak dicampur tanpa FX.</p>
+    {groups.map((g) => <div className="tma-holding-group" key={g.currency}>
+      <div className="tma-holding-total">
+        <strong>{g.currency}</strong>
+        <span>Modal priced {moneyNative(g.priced_cost_basis, g.currency)} → Nilai {moneyNative(g.priced_market_value, g.currency)}</span>
+        <strong className={g.growth >= 0 ? 'tma-pos' : 'tma-neg'}>{moneyNative(g.growth, g.currency)} ({pctFmt(g.growth_percent)})</strong>
+      </div>
+      <p className="tma-muted tma-hint">Dividen diterima tercatat: {g.dividend_received === null ? 'MISSING / belum tercatat' : moneyNative(g.dividend_received, g.currency)}{g.missing_price_count ? ` · ${g.missing_price_count} harga MISSING, tidak masuk total priced` : ''}</p>
+      {g.items.map((h) => <article className="tma-holding" key={`${h.market}-${h.ticker}`}>
+        <div className="tma-holding-head"><strong>{h.ticker}</strong><span>{h.allocation_percent === null ? 'alokasi MISSING' : `${h.allocation_percent}% nilai ${g.currency}`}</span></div>
+        <div className="tma-holding-bar" role="img" aria-label={`${h.ticker} alokasi ${h.allocation_percent ?? 'MISSING'} persen`}><div style={{ width: `${Math.min(100, h.allocation_percent ?? 0)}%` }} /></div>
+        <dl>
+          <div><dt>Qty / avg</dt><dd>{h.quantity.toLocaleString('id-ID', { maximumFractionDigits: 9 })} · {moneyNative(h.avg_cost, h.currency)}</dd></div>
+          <div><dt>Harga terakhir</dt><dd>{h.last_price === null ? 'MISSING' : `${moneyNative(h.last_price, h.currency)} · ${fmtDate(h.price_date)}`}</dd></div>
+          <div><dt>Modal → nilai</dt><dd>{moneyNative(h.cost_basis, h.currency)} → {moneyNative(h.market_value, h.currency)}</dd></div>
+          <div><dt>Growth</dt><dd className={(h.growth ?? 0) >= 0 ? 'tma-pos' : 'tma-neg'}>{moneyNative(h.growth, h.currency)} ({pctFmt(h.growth_percent)})</dd></div>
+          <div><dt>Dividen diterima</dt><dd>{h.dividend_received === null ? 'MISSING / belum tercatat' : `${moneyNative(h.dividend_received, h.currency)} · yield on cost ${pctFmt(h.dividend_yield_on_cost_percent)}`}</dd></div>
+          {h.total_return !== null && <div><dt>Total return + dividen</dt><dd className={h.total_return >= 0 ? 'tma-pos' : 'tma-neg'}>{moneyNative(h.total_return, h.currency)} ({pctFmt(h.total_return_percent)})</dd></div>}
+        </dl>
+        {h.source_note && <p className="tma-muted tma-hint">{h.source_note}</p>}
+      </article>)}
+    </div>)}
+  </section>
 }

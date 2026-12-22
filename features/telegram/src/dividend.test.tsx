@@ -22,6 +22,7 @@ const summary: DividendSummary = {
       pay_date: '2027-01-28', received_date: null, note: null },
   ],
   received_count: 2,
+  holdings: { count: 1, groups: [{ currency: 'USD', priced_cost_basis: 49.99, priced_market_value: 53.36, growth: 3.37, growth_percent: 6.74, dividend_received: 0.89, missing_price_count: 0, items: [{ ticker: 'AMDY', market: 'US', currency: 'USD', quantity: 1.414987226, avg_cost: 35.22, cost_basis: 49.99, last_price: 37.71, price_date: '2026-12-18', market_value: 53.36, growth: 3.37, growth_percent: 6.74, dividend_received: 0.89, dividend_yield_on_cost_percent: 1.78, total_return: 4.26, total_return_percent: 8.52, allocation_percent: 100, source_note: 'EOD 18 Dec 2026' }] }] },
 }
 
 describe('DividendCard Variant A', () => {
@@ -36,6 +37,9 @@ describe('DividendCard Variant A', () => {
     expect(screen.getByText('Received ≠ Expected ≠ Estimate'))
       .toBeInTheDocument()
     expect(screen.getByText('25%')).toBeInTheDocument()
+    expect(screen.getByText(/Saham yang dibeli/)).toBeInTheDocument()
+    expect(screen.getByText('AMDY')).toBeInTheDocument()
+    expect(screen.getByText(/Total return \+ dividen/)).toBeInTheDocument()
   })
 
   it('draft requires review before any write', async () => {
