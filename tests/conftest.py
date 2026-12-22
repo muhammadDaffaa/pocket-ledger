@@ -127,3 +127,25 @@ def ledger(session_factory):
             "period": period.id,
         }
     return ids
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_notification_env(monkeypatch, tmp_path):
+    """Tests must never send real Telegram messages.
+
+    Reimbursement dispatch reads POCKET_LEDGER_ENV and, with no sender,
+    the bot env file (.env.telegram.prod.local / .env.telegram.local) in
+    the repo root. On the Pi those files hold real tokens + Alex/wife
+    IDs, so a test that set POCKET_LEDGER_ENV=production (or inherited
+    it) and created a claim without a fake sender messaged them for
+    real (22 Dec 2026). Clear the environment and point the bot env
+    file at a nonexistent, name-mismatched path so dispatch fails
+    closed (intent_recorded). Routing tests set their own env/files
+    via monkeypatch, which overrides this fixture.
+    """
+    monkeypatch.delenv("POCKET_LEDGER_ENV", raising=False)
+    monkeypatch.delenv("POCKET_LEDGER_ALEX_TELEGRAM_ID", raising=False)
+    monkeypatch.delenv("POCKET_LEDGER_WIFE_TELEGRAM_ID", raising=False)
+    monkeypatch.setenv(
+        "POCKET_LEDGER_BOT_ENV_FILE",
+        str(tmp_path / "pytest-no-bot.env"))
