@@ -886,9 +886,11 @@ def api_v1_create_transfer(
 @router.post("/liabilities/repayments", tags=["Liabilities"], status_code=201)
 def api_v1_create_liability_repayment(
     payload: LiabilityRepaymentPayload,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
     transaction_id = create_liability_repayment(
+        idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
         asset_account_id=payload.asset_account_id,
         liability_account_id=payload.liability_account_id,

@@ -247,3 +247,82 @@ def test_wife_notified_only_in_production_after_approve():
                 context, 222, draft, "") is None
         send.assert_not_awaited()
     asyncio.run(exercise())
+
+
+def test_dynamic_type_switch_clears_incompatible_and_compact_keyboard():
+    from features.telegram.intake import draft_keyboard, picker_keyboard
+    draft = parse_intake(BCA)
+    resolve_account(draft, ACCOUNTS)
+    resolve_category(draft, CATEGORIES)
+    draft.subcategory_id, draft.subcategory_name = 11, "Lunch"
+    kb = draft_keyboard(draft)
+    assert len(kb.inline_keyboard) == 3  # compact, not stacked
+    assert all(len(row) == 3 for row in kb.inline_keyboard)
+    draft.set_type("repay")
+    assert draft.category_id is None and draft.subcategory_id is None
+    assert draft.missing() == ["tujuan"]
+    draft.destination_account_id, draft.destination_account_name = 9, "CC BCA"
+    draft.destination_kind = "LIABILITY"
+    assert draft.missing() == []
+    draft.set_type("transfer")  # liability destination incompatible
+    assert draft.destination_account_id is None
+    assert draft.missing() == ["tujuan"]
+    rows = [{"id": i, "name": f"Cat {i}"} for i in range(20)]
+    page0 = picker_keyboard("category", rows, 0)
+    labels = [b.text for row in page0.inline_keyboard for b in row]
+    assert "Cat 7" in labels and "Cat 8" not in labels
+    assert any("1/3" in label for label in labels)
+    assert any("Next" in label for label in labels)
+    page2 = picker_keyboard("category", rows, 2)
+    labels2 = [b.text for row in page2.inline_keyboard for b in row]
+    assert "Cat 19" in labels2 and any("Prev" in label for label in labels2)
+
+
+def test_transfer_and_repay_submit_use_dynamic_write_paths():
+    async def exercise():
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+        })
+        message = SimpleNamespace(reply_text=AsyncMock())
+        for direction, fn_name, kwargs_key in (
+                ("transfer", "create_intake_transfer", "destination_account_id"),
+                ("repay", "create_intake_repay", "liability_account_id")):
+            draft = parse_intake(BCA)
+            draft.set_type(direction)
+            draft.account_id, draft.account_name = 1, "BCA"
+            draft.account_kind = "ASSET"
+            draft.destination_account_id = 9
+            draft.destination_account_name = "Tujuan"
+            draft.allocation_category_id = 5
+            draft.allocation_category_name = "Saving"
+            context.bot_data["intake_sessions"] = {111: draft}
+            create = AsyncMock(return_value={"id": 42})
+            with patch.object(menu, "intake_writes_enabled", return_value=True), \
+                 patch.object(menu, fn_name, create), \
+                 patch.object(menu, "get_accounts",
+                              AsyncMock(return_value=ACCOUNTS)), \
+                 patch.object(menu, "get_financial_position",
+                              AsyncMock(return_value={})):
+                await menu._submit_intake(message, context, 111, draft)
+            create.assert_awaited_once()
+            assert create.await_args.kwargs[kwargs_key] == 9
+            assert create.await_args.kwargs["allocation_category_id"] == 5
+            assert 111 not in context.bot_data["intake_sessions"]
+    asyncio.run(exercise())
+
+
+def test_gmail_legacy_hold_becomes_dynamic_draft():
+    from features.telegram.gmail_intake import payload_to_draft, validate_payload
+    payload = validate_payload({
+        "source": "bca@bca.co.id", "kind": "hold",
+        "message_hash": "h1", "fingerprint": "f1", "amount": 50900,
+        "tx_datetime": "2026-12-22T15:00:00+07:00",
+        "merchant": "Kartu Kredit BCA", "description": "CC payment",
+        "account_hint": "BCA",
+        "hold_reason": "Pembayaran tagihan CC adalah Repay, bukan expense.",
+    })
+    draft = payload_to_draft(payload)
+    assert draft.direction == "repay"
+    assert draft.hold_reason is None
+    assert draft.type_note

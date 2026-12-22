@@ -155,13 +155,30 @@ def _extract_datetime(clean: str) -> datetime | None:
     return None
 
 
+TX_TYPES = {
+    "expense": "🔴 Expense",
+    "income": "🟢 Income",
+    "transfer": "🔁 Transfer",
+    "repay": "💳 Repay",
+}
+PICKER_PAGE_SIZE = 8
+
+
 @dataclass
 class IntakeDraft:
-    direction: str = "expense"          # expense | income
+    direction: str = "expense"  # expense | income | transfer | repay
     amount: int | None = None
     account_id: int | None = None
     account_name: str | None = None
     account_hint: str | None = None
+    account_kind: str | None = None
+    destination_account_id: int | None = None
+    destination_account_name: str | None = None
+    destination_hint: str | None = None
+    destination_kind: str | None = None
+    allocation_category_id: int | None = None
+    allocation_category_name: str | None = None
+    type_note: str | None = None
     category_id: int | None = None     # parent category
     category_name: str | None = None
     category_hint: str | None = None
@@ -202,11 +219,51 @@ class IntakeDraft:
             gaps.append("nominal")
         if self.account_id is None:
             gaps.append("account")
-        if self.category_id is None:
+        if self.direction in ("transfer", "repay"):
+            if self.destination_account_id is None:
+                gaps.append("tujuan")
+            elif self.destination_account_id == self.account_id:
+                gaps.append("tujuan harus beda")
+        elif self.category_id is None:
             gaps.append("category")
         elif self.has_subcategories and self.subcategory_id is None:
             gaps.append("subcategory")
         return gaps
+
+    def set_type(self, direction: str) -> None:
+        """Switch type dynamically, clearing incompatible picks.
+
+        Allocation is an optional intent tag on Transfer/Repay,
+        never a standalone transaction (backend model). Category
+        picks belong to Expense/Income only and never carry across
+        types, so a stale category cannot write the wrong type.
+        """
+        if direction not in TX_TYPES or direction == self.direction:
+            self.direction = direction if direction in TX_TYPES else self.direction
+            return
+        self.direction = direction
+        self.category_id = self.category_name = None
+        self.subcategory_id = self.subcategory_name = None
+        self.has_subcategories = False
+        if direction in ("expense", "income"):
+            self.destination_account_id = None
+            self.destination_account_name = None
+            self.destination_kind = None
+            self.allocation_category_id = None
+            self.allocation_category_name = None
+        # Source must be an asset except Expense (CC-funded spend).
+        if direction != "expense" and self.account_kind == "LIABILITY":
+            self.account_id = self.account_name = self.account_kind = None
+        if direction == "transfer" and self.destination_kind == "LIABILITY":
+            self.destination_account_id = None
+            self.destination_account_name = self.destination_kind = None
+        if direction == "repay" and self.destination_kind == "ASSET":
+            self.destination_account_id = None
+            self.destination_account_name = self.destination_kind = None
+        if self.destination_account_id == self.account_id:
+            self.destination_account_id = None
+            self.destination_account_name = self.destination_kind = None
+        self.duplicate_override = False
 
 
 def looks_like_intake(text: str) -> bool:
@@ -245,6 +302,15 @@ def parse_intake(text: str) -> IntakeDraft:
         if any(w in low for w in _INCOME_WORDS) and not any(
                 w in low for w in ("you spent", "pembayaran", "debit")):
             draft.direction = "income"
+        if ("kartu kredit" in low or "credit card" in low) and any(
+                w in low for w in ("pembayaran", "bayar", "payment", "repay")):
+            draft.direction = "repay"
+            draft.destination_hint = "CC BCA"
+            draft.type_note = "Pembayaran CC = Repay, bukan Expense."
+        elif any(w in low for w in ("transfer antar", "pindah saldo",
+                                     "top up flazz", "flazz top up")):
+            draft.direction = "transfer"
+            draft.type_note = "Transfer antar akun sendiri; cek tujuan."
         merchant = re.search(
             r"(?:ke|di|at|merchant|toko)\s+([A-Za-z][A-Za-z0-9 .&-]{2,40}?)"
             r"(?=\s+(?:Rp|IDR)\b|\s+\d|$)", clean)
@@ -262,6 +328,8 @@ def parse_intake(text: str) -> IntakeDraft:
             break
     if draft.direction == "income" and not draft.category_hint:
         draft.category_hint = "Salary"
+    if draft.direction in ("transfer", "repay"):
+        draft.category_hint = None
 
     found = _extract_datetime(clean)
     if found is not None:
@@ -281,9 +349,33 @@ def resolve_account(draft: IntakeDraft, accounts: list[dict]) -> None:
             continue
         name = str(row.get("name") or "")
         desc = str(row.get("description") or "")
+        if draft.direction != "expense" and row.get("kind") == "LIABILITY":
+            continue
         if hint in name.lower() or hint in desc.lower():
             draft.account_id = row.get("id")
             draft.account_name = name
+            draft.account_kind = row.get("kind")
+            return
+
+
+def resolve_destination(draft: IntakeDraft, accounts: list[dict]) -> None:
+    if draft.destination_account_id is not None or not draft.destination_hint:
+        return
+    want_kind = "LIABILITY" if draft.direction == "repay" else "ASSET"
+    hint = draft.destination_hint.lower()
+    for row in accounts:
+        if not row.get("active", True) or row.get("kind") != want_kind:
+            continue
+        if str(row.get("currency") or "IDR").upper() != "IDR":
+            continue
+        name = str(row.get("name") or "")
+        desc = str(row.get("description") or "")
+        if hint in name.lower() or hint in desc.lower():
+            if row.get("id") == draft.account_id:
+                continue
+            draft.destination_account_id = row.get("id")
+            draft.destination_account_name = name
+            draft.destination_kind = row.get("kind")
             return
 
 
@@ -308,23 +400,37 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
     lines = [
         draft.source_label or "🧾 Draft dari Shortcut — belum tercatat",
         "━━━━━━━━━━━━━━━",
-        f"Jenis: {'🔴 Expense' if draft.direction == 'expense' else '🟢 Income'}",
+        f"Jenis: {TX_TYPES.get(draft.direction, draft.direction)}",
         f"💰 Nominal: {format_idr(draft.amount) if draft.amount else '— belum terbaca —'}",
-        f"🏦 Account: {draft.account_name or draft.account_hint or '— pilih —'}",
-        f"🏷️ Category: {draft.category_name or draft.category_hint or '— pilih —'}",
-        f"↳ Subcategory: {draft.subcategory_name or ('— pilih —' if draft.has_subcategories else '—')}",
+        f"🏦 {'Dari' if draft.direction in ('transfer', 'repay') else 'Account'}: "
+        f"{draft.account_name or draft.account_hint or '— pilih —'}",
+    ]
+    if draft.direction in ("transfer", "repay"):
+        label = "💳 Ke liability" if draft.direction == "repay" else "🎯 Ke account"
+        lines.append(
+            f"{label}: {draft.destination_account_name or draft.destination_hint or '— pilih —'}")
+        lines.append(
+            f"🟣 Allocation: {draft.allocation_category_name or '— opsional —'}")
+    else:
+        lines.append(
+            f"🏷️ Category: {draft.category_name or draft.category_hint or '— pilih —'}")
+        lines.append(
+            f"↳ Subcategory: {draft.subcategory_name or ('— pilih —' if draft.has_subcategories else '—')}")
+    lines += [
         f"🗓️ Datetime: {when} WIB{defaulted}",
         f"📝 Deskripsi: {draft.description or '—'}",
     ]
+    if draft.type_note:
+        lines.append(f"ℹ️ {draft.type_note}")
     if draft.hold_reason:
         lines.append(f"⛔ HOLD: {draft.hold_reason}")
-        lines.append("Tidak ada Confirm untuk draft ini.")
+        lines.append("Ganti Jenis kalau sudah yakin, atau Cancel draft.")
     if draft.duplicate_warning:
         lines.append(f"⚠️ {draft.duplicate_warning}")
         if not draft.duplicate_override:
             lines.append("Tap Confirm sekali untuk override duplikat, "
                          "tap lagi untuk simpan.")
-    gaps = draft.missing()
+    gaps = [g for g in draft.missing() if g != "hold"]
     if gaps:
         lines.append(f"✏️ Lengkapi dulu: {', '.join(gaps)}")
     lines.append(mode_label)
@@ -332,29 +438,77 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
 
 
 def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
-    if draft.hold_reason:
-        return InlineKeyboardMarkup([
-            [InlineKeyboardButton("❌ Tutup", callback_data="intake:cancel")],
-        ])
-    confirm = "✅ Confirm" if not draft.missing() else "🔒 Confirm (lengkapi dulu)"
+    """Compact 3-row draft keyboard (Alex, 22 Dec 2026).
+
+    Field buttons share rows three-across instead of stacking
+    down the screen; pickers page 8-at-a-time, two-across.
+    """
+    confirm = "✅ Confirm" if not draft.missing() else "🔒 Confirm"
+    if draft.direction in ("transfer", "repay"):
+        middle = [
+            InlineKeyboardButton("🎯 Tujuan", callback_data="intake:edit_destination"),
+            InlineKeyboardButton("🟣 Allocation", callback_data="intake:edit_allocation"),
+            InlineKeyboardButton("🗓️ Tanggal", callback_data="intake:edit_datetime"),
+        ]
+    else:
+        middle = [
+            InlineKeyboardButton("🏷️ Category", callback_data="intake:edit_category"),
+            InlineKeyboardButton("↳ Subcat", callback_data="intake:edit_subcategory"),
+            InlineKeyboardButton("🗓️ Tanggal", callback_data="intake:edit_datetime"),
+        ]
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("💰 Nominal", callback_data="intake:edit_amount"),
+        [InlineKeyboardButton(TX_TYPES[draft.direction],
+                              callback_data="intake:edit_type"),
+         InlineKeyboardButton("💰 Nominal", callback_data="intake:edit_amount"),
          InlineKeyboardButton("🏦 Account", callback_data="intake:edit_account")],
-        [InlineKeyboardButton("🏷️ Category", callback_data="intake:edit_category"),
-         InlineKeyboardButton("↳ Subcategory", callback_data="intake:edit_subcategory")],
-        [InlineKeyboardButton("🗓️ Datetime", callback_data="intake:edit_datetime"),
-         InlineKeyboardButton("📝 Deskripsi", callback_data="intake:edit_description")],
-        [InlineKeyboardButton(confirm, callback_data="intake:confirm")],
-        [InlineKeyboardButton("❌ Cancel draft", callback_data="intake:cancel")],
+        middle,
+        [InlineKeyboardButton("📝 Deskripsi", callback_data="intake:edit_description"),
+         InlineKeyboardButton(confirm, callback_data="intake:confirm"),
+         InlineKeyboardButton("❌ Cancel", callback_data="intake:cancel")],
     ])
 
 
-def picker_keyboard(kind: str, rows: list[dict]) -> InlineKeyboardMarkup:
-    buttons = [
-        [InlineKeyboardButton(str(r.get("name") or r.get("id")),
-                              callback_data=f"intake:{kind}:{r.get('id')}")]
-        for r in rows[:30]
-    ]
+def type_keyboard(current: str) -> InlineKeyboardMarkup:
+    rows = []
+    items = list(TX_TYPES.items())
+    for i in range(0, len(items), 2):
+        rows.append([
+            InlineKeyboardButton(
+                ("✓ " if key == current else "") + label,
+                callback_data=f"intake:type:{key}")
+            for key, label in items[i:i + 2]
+        ])
+    rows.append([
+        InlineKeyboardButton("⬅️ Back", callback_data="intake:back"),
+        InlineKeyboardButton("❌ Cancel draft", callback_data="intake:cancel"),
+    ])
+    return InlineKeyboardMarkup(rows)
+
+
+def picker_keyboard(kind: str, rows: list[dict], page: int = 0) -> InlineKeyboardMarkup:
+    """Two-across paged picker: max 8 choices + nav + Back/Cancel."""
+    total_pages = max(1, (len(rows) + PICKER_PAGE_SIZE - 1) // PICKER_PAGE_SIZE)
+    page = min(max(page, 0), total_pages - 1)
+    chunk = rows[page * PICKER_PAGE_SIZE:(page + 1) * PICKER_PAGE_SIZE]
+    buttons = []
+    for i in range(0, len(chunk), 2):
+        buttons.append([
+            InlineKeyboardButton(
+                str(r.get("name") or r.get("id"))[:40],
+                callback_data=f"intake:{kind}:{r.get('id')}")
+            for r in chunk[i:i + 2]
+        ])
+    if total_pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton(
+                "⬅️ Prev", callback_data=f"intake:page:{kind}:{page - 1}"))
+        nav.append(InlineKeyboardButton(
+            f"{page + 1}/{total_pages}", callback_data="intake:noop"))
+        if page < total_pages - 1:
+            nav.append(InlineKeyboardButton(
+                "Next ➡️", callback_data=f"intake:page:{kind}:{page + 1}"))
+        buttons.append(nav)
     buttons.append([
         InlineKeyboardButton("⬅️ Back", callback_data="intake:back"),
         InlineKeyboardButton("❌ Cancel draft", callback_data="intake:cancel"),

@@ -51,6 +51,7 @@ from features.telegram.gmail_intake import (
     save_state, validate_payload,
 )
 from features.telegram.intake import (
+    TX_TYPES,
     IntakeDraft,
     draft_body,
     draft_keyboard,
@@ -61,6 +62,8 @@ from features.telegram.intake import (
     picker_keyboard,
     resolve_account,
     resolve_category,
+    resolve_destination,
+    type_keyboard,
 )
 from features.telegram.write_api import (
     TestWriteIdempotency,
@@ -68,6 +71,8 @@ from features.telegram.write_api import (
     create_category,
     create_intake_expense,
     create_intake_income,
+    create_intake_repay,
+    create_intake_transfer,
     full_feature_enabled,
     intake_writes_enabled,
     mode_label,
@@ -1359,8 +1364,17 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
 # happens only on Confirm, behind its own intake gate.
 
 async def _intake_categories(draft: IntakeDraft) -> list[dict]:
-    tx_type = "INCOME" if draft.direction == "income" else "EXPENSE"
+    tx_type = {"income": "INCOME", "transfer": "ALLOCATION",
+               "repay": "ALLOCATION"}.get(draft.direction, "EXPENSE")
     return await get_categories(tx_type)
+
+
+async def _resolve_intake_draft(draft: IntakeDraft) -> None:
+    accounts = await get_accounts()
+    resolve_account(draft, accounts)
+    resolve_destination(draft, accounts)
+    if draft.direction in ("expense", "income"):
+        resolve_category(draft, await _intake_categories(draft))
 
 
 async def _intake_duplicate_check(draft: IntakeDraft) -> None:
@@ -1419,8 +1433,7 @@ async def _show_intake_draft(message, draft: IntakeDraft,
 async def _start_intake(update, context, user_id, raw_text: str) -> None:
     draft = parse_intake(raw_text)
     try:
-        resolve_account(draft, await get_accounts())
-        resolve_category(draft, await _intake_categories(draft))
+        await _resolve_intake_draft(draft)
     except Exception:
         pass
     await _intake_duplicate_check(draft)
@@ -1436,8 +1449,7 @@ async def _activate_next_gmail_draft(context, user_id) -> bool:
         return False
     draft = pending.pop(0)
     try:
-        resolve_account(draft, await get_accounts())
-        resolve_category(draft, await _intake_categories(draft))
+        await _resolve_intake_draft(draft)
     except Exception:
         pass
     await _intake_duplicate_check(draft)
@@ -1548,13 +1560,19 @@ async def _notify_wife_intake_approved(context, user_id,
     send = getattr(getattr(context, "bot", None), "send_message", None)
     if send is None:
         return False
-    kind = "🔴 Expense" if draft.direction == "expense" else "🟢 Income"
+    kind = TX_TYPES.get(draft.direction, draft.direction)
+    detail = (
+        f"🎯 {draft.destination_account_name or '-'}"
+        + (f" · 🟣 {draft.allocation_category_name}"
+           if draft.allocation_category_name else "")
+        if draft.direction in ("transfer", "repay") else
+        f"🏷️ {draft.category_name or '-'}"
+        + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""))
     lines = [
         "✅ Transaksi tercatat (disetujui Alex)",
         DIVIDER,
         f"{kind} {format_idr(draft.amount)}",
-        f"🏷️ {draft.category_name or '-'}"
-        + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""),
+        detail,
         f"🏦 {draft.account_name or '-'}",
         f"🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB",
     ]
@@ -1614,6 +1632,26 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
                 item_category_id=category_id,
                 description=description,
             )
+        elif draft.direction == "transfer":
+            result = await create_intake_transfer(
+                idempotency_key=draft.confirmation_key,
+                tx_date=draft.tx_datetime.date().isoformat(),
+                source_account_id=draft.account_id,
+                destination_account_id=draft.destination_account_id,
+                amount=draft.amount,
+                description=description,
+                allocation_category_id=draft.allocation_category_id,
+            )
+        elif draft.direction == "repay":
+            result = await create_intake_repay(
+                idempotency_key=draft.confirmation_key,
+                tx_date=draft.tx_datetime.date().isoformat(),
+                asset_account_id=draft.account_id,
+                liability_account_id=draft.destination_account_id,
+                amount=draft.amount,
+                description=description,
+                allocation_category_id=draft.allocation_category_id,
+            )
         else:
             result = await create_intake_expense(
                 idempotency_key=draft.confirmation_key,
@@ -1643,6 +1681,12 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             balance_line = (
                 f"\n🏦 {draft.account_name} sisa: "
                 f"{format_money(row.get('current_balance'), row.get('currency'))}")
+        dest = next((a for a in accounts
+                     if a.get("id") == draft.destination_account_id), None)
+        if dest is not None:
+            balance_line += (
+                f"\n🎯 {draft.destination_account_name} sisa: "
+                f"{format_money(dest.get('current_balance'), dest.get('currency'))}")
         position = await get_financial_position()
         liquid = position.get("available_balance")
         if liquid is not None:
@@ -1657,10 +1701,14 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         if wife_notified is False else "")
     await message.reply_text(
         "✅ Tercatat dari Shortcut!\n" + DIVIDER + "\n"
-        f"{'🔴 Expense' if draft.direction == 'expense' else '🟢 Income'} "
+        f"{TX_TYPES.get(draft.direction, draft.direction)} "
         f"{format_idr(draft.amount)}\n"
-        f"🏷️ {draft.category_name}"
-        + (f" › {draft.subcategory_name}" if draft.subcategory_name else "")
+        + (f"🎯 {draft.destination_account_name}"
+           + (f" · 🟣 {draft.allocation_category_name}"
+              if draft.allocation_category_name else "")
+           if draft.direction in ("transfer", "repay") else
+           f"🏷️ {draft.category_name}"
+           + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""))
         + f"\n🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB"
         + balance_line
         + f"\nID: {result.get('id') or result.get('transaction_ids')}"
@@ -1668,6 +1716,44 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
     await _activate_next_gmail_draft(context, user_id)
+
+
+async def _intake_picker_rows(draft: IntakeDraft, kind: str):
+    """(title, rows) for a paged picker, filtered by draft type."""
+    if kind in ("account", "destination"):
+        accounts = [a for a in await get_accounts()
+                    if a.get("active", True)
+                    and str(a.get("currency") or "IDR").upper() == "IDR"]
+        if kind == "account":
+            if draft.direction != "expense":
+                accounts = [a for a in accounts if a.get("kind") == "ASSET"]
+            return "🏦 Pilih account", accounts
+        want = "LIABILITY" if draft.direction == "repay" else "ASSET"
+        rows = [a for a in accounts if a.get("kind") == want
+                and a.get("id") != draft.account_id]
+        title = ("💳 Pilih liability (CC/cicilan)"
+                 if draft.direction == "repay" else "🎯 Pilih account tujuan")
+        return title, rows
+    categories = await _intake_categories(draft)
+    if kind == "category":
+        return "🏷️ Pilih category", [
+            c for c in categories if not c.get("parent_category_id")]
+    if kind == "subcategory":
+        return "↳ Pilih subcategory", [
+            c for c in categories
+            if c.get("parent_category_id") == draft.category_id]
+    if kind == "allocation":
+        # Optional intent tag; parent + subcategory both valid tags,
+        # shown flat with parent prefix so paging stays compact.
+        by_id = {c.get("id"): c for c in categories}
+        rows = [{"id": 0, "name": "— Tanpa allocation —"}]
+        for c in categories:
+            parent = by_id.get(c.get("parent_category_id"))
+            name = (f"{parent.get('name')} › {c.get('name')}"
+                    if parent else c.get("name"))
+            rows.append({"id": c.get("id"), "name": name})
+        return "🟣 Allocation (opsional)", rows
+    return "", []
 
 
 async def _intake_callback(update, context, user_id, data: str) -> None:
@@ -1710,23 +1796,43 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             + "\n⬅️ Back = balik ke draft, tidak cancel.",
             edit_prompt_keyboard(), edit=True)
         return
-    if action in ("edit_account", "edit_category", "edit_subcategory"):
+    if action == "noop":
+        return
+    if action == "edit_type":
+        await _intake_message(
+            message, "Jenis transaksi? Allocation = tag opsional di "
+            "Transfer/Repay, bukan transaksi sendiri.",
+            type_keyboard(draft.direction), edit=True)
+        return
+    if action.startswith("type:"):
+        new_type = action.split(":", 1)[1]
+        if new_type in TX_TYPES:
+            draft.set_type(new_type)
+            draft.hold_reason = None
+            try:
+                await _resolve_intake_draft(draft)
+            except Exception:
+                pass
+            draft.duplicate_override = False
+            await _intake_duplicate_check(draft)
+        await _show_intake_draft(message, draft, edit=True)
+        return
+    if action.startswith("page:"):
+        _, kind, raw_page = action.split(":", 2)
         try:
-            if action == "edit_account":
-                rows = [a for a in await get_accounts()
-                        if a.get("active", True)
-                        and str(a.get("currency") or "IDR").upper() == "IDR"]
-                kind, title = "account", "🏦 Pilih account"
-            else:
-                categories = await _intake_categories(draft)
-                if action == "edit_category":
-                    rows = [c for c in categories
-                            if not c.get("parent_category_id")]
-                    kind, title = "category", "🏷️ Pilih category"
-                else:
-                    rows = [c for c in categories
-                            if c.get("parent_category_id") == draft.category_id]
-                    kind, title = "subcategory", "↳ Pilih subcategory"
+            title, rows = await _intake_picker_rows(draft, kind)
+            page = int(raw_page)
+        except Exception:
+            await message.reply_text("Pocket Ledger API unavailable.")
+            return
+        await _intake_message(
+            message, title, picker_keyboard(kind, rows, page), edit=True)
+        return
+    if action in ("edit_account", "edit_destination", "edit_category",
+                  "edit_subcategory", "edit_allocation"):
+        kind = action.removeprefix("edit_")
+        try:
+            title, rows = await _intake_picker_rows(draft, kind)
         except Exception:
             await message.reply_text("Pocket Ledger API unavailable.")
             return
@@ -1747,10 +1853,30 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         except ValueError:
             return
         try:
-            if kind == "account":
+            if kind in ("account", "destination"):
                 row = next(a for a in await get_accounts()
                            if a.get("id") == row_id)
-                draft.account_id, draft.account_name = row_id, row.get("name")
+                if kind == "account":
+                    draft.account_id = row_id
+                    draft.account_name = row.get("name")
+                    draft.account_kind = row.get("kind")
+                    if draft.destination_account_id == row_id:
+                        draft.destination_account_id = None
+                        draft.destination_account_name = None
+                        draft.destination_kind = None
+                else:
+                    draft.destination_account_id = row_id
+                    draft.destination_account_name = row.get("name")
+                    draft.destination_kind = row.get("kind")
+            elif kind == "allocation":
+                if row_id == 0:
+                    draft.allocation_category_id = None
+                    draft.allocation_category_name = None
+                else:
+                    categories = await get_categories("ALLOCATION")
+                    row = next(c for c in categories if c.get("id") == row_id)
+                    draft.allocation_category_id = row_id
+                    draft.allocation_category_name = row.get("name")
             else:
                 categories = await _intake_categories(draft)
                 row = next(c for c in categories if c.get("id") == row_id)
