@@ -173,6 +173,8 @@ class IntakeDraft:
     description: str | None = None
     merchant: str | None = None
     duplicate_warning: str | None = None
+    source_label: str | None = None
+    hold_reason: str | None = None
     duplicate_override: bool = False
     raw_text_redacted: str = ""
     state: str = "review"               # review | edit_amount | edit_datetime
@@ -194,6 +196,8 @@ class IntakeDraft:
 
     def missing(self) -> list[str]:
         gaps = []
+        if self.hold_reason:
+            gaps.append("hold")
         if not self.amount:
             gaps.append("nominal")
         if self.account_id is None:
@@ -302,7 +306,7 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
     when = draft.tx_datetime.strftime("%d %b %Y %H:%M")
     defaulted = " (hari ini — edit kalau beda)" if draft.datetime_defaulted else ""
     lines = [
-        "🧾 Draft dari Shortcut — belum tercatat",
+        draft.source_label or "🧾 Draft dari Shortcut — belum tercatat",
         "━━━━━━━━━━━━━━━",
         f"Jenis: {'🔴 Expense' if draft.direction == 'expense' else '🟢 Income'}",
         f"💰 Nominal: {format_idr(draft.amount) if draft.amount else '— belum terbaca —'}",
@@ -312,6 +316,9 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
         f"🗓️ Datetime: {when} WIB{defaulted}",
         f"📝 Deskripsi: {draft.description or '—'}",
     ]
+    if draft.hold_reason:
+        lines.append(f"⛔ HOLD: {draft.hold_reason}")
+        lines.append("Tidak ada Confirm untuk draft ini.")
     if draft.duplicate_warning:
         lines.append(f"⚠️ {draft.duplicate_warning}")
         if not draft.duplicate_override:
@@ -325,6 +332,10 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
 
 
 def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
+    if draft.hold_reason:
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton("❌ Tutup", callback_data="intake:cancel")],
+        ])
     confirm = "✅ Confirm" if not draft.missing() else "🔒 Confirm (lengkapi dulu)"
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("💰 Nominal", callback_data="intake:edit_amount"),

@@ -32,8 +32,10 @@ from features.telegram.write_api import (
     reimbursement_writes_enabled,
     writes_enabled,
 )
+from features.telegram.gmail_intake import gmail_intake_enabled
 from features.telegram.menu import (
     callback,
+    process_gmail_intake_queue,
     main_reply_keyboard,
     menu_text,
 )
@@ -288,6 +290,11 @@ def run() -> None:
     application.bot_data["ordered_allowed_user_ids"] = (
         load_allowed_user_ids_ordered())
     application.add_error_handler(telegram_error)
+    if gmail_intake_enabled() and application.job_queue is not None:
+        application.job_queue.run_repeating(
+            process_gmail_intake_queue, interval=30, first=5,
+            name="gmail-bca-intake-test")
+        LOG.info("Gmail BCA intake TEST queue enabled")
     LOG.info("Starting Pocket Ledger Telegram bot")
     try:
         application.run_polling(
