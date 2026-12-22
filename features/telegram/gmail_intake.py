@@ -20,7 +20,10 @@ from features.telegram.intake import JAKARTA, IntakeDraft, redact
 from features.telegram.write_api import TEST_API_BASE_URL, api_base_url, bot_environment
 
 MAX_PAYLOAD_BYTES = 8192
-ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id"}
+ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id",
+                   "noreply@jago.com", "receipts@gotagihan.gojek.com"}
+# Jago/GoPay pilot is DEVTEST-only until Alex UAT + explicit Production go.
+TEST_ONLY_SOURCES = {"noreply@jago.com", "receipts@gotagihan.gojek.com"}
 ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
 
 
@@ -75,6 +78,8 @@ def validate_payload(raw: dict) -> dict:
     fingerprint = _clean(raw.get("fingerprint"), 80)
     if source not in ALLOWED_SOURCES:
         raise ValueError("source not allowlisted")
+    if source in TEST_ONLY_SOURCES and bot_environment() != "test":
+        raise ValueError("source is DEVTEST-only")
     if kind not in ALLOWED_KINDS:
         raise ValueError("kind not allowed")
     if not message_hash or not fingerprint:

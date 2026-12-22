@@ -106,3 +106,13 @@ def test_queue_dedupe_and_activate(tmp_path, monkeypatch):
         assert draft.category_name == "Food"
         assert json.loads(state.read_text())["message_hashes"] == ["abc123"]
     asyncio.run(exercise())
+
+
+def test_jago_gopay_sources_devtest_only(monkeypatch):
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "test")
+    for src in ("noreply@jago.com", "receipts@gotagihan.gojek.com"):
+        assert validate_payload({**PAYLOAD, "source": src})["source"] == src
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "production")
+    for src in ("noreply@jago.com", "receipts@gotagihan.gojek.com"):
+        with pytest.raises(ValueError):
+            validate_payload({**PAYLOAD, "source": src})
