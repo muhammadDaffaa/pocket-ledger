@@ -90,3 +90,23 @@ def test_validation(session_factory):
                         cum_date=None, pay_date=None, received_date=None,
                         note=None, actor="TEST",
                         session_factory=session_factory)
+
+
+def test_holdings_growth_dividend_and_missing_price(session_factory):
+    from datetime import date as d
+    from app.models.domain import StockHoldingSnapshot
+    with session_factory.begin() as db:
+        db.add_all([
+            StockHoldingSnapshot(ticker="AMDY", market="US", currency="USD", quantity=1.414987226, avg_cost=35.22, cost_basis=49.99, last_price=37.71, price_date=d(2026,12,18), dividend_received=0.89),
+            StockHoldingSnapshot(ticker="BEEF", market="IDX", currency="IDR", quantity=21, avg_cost=142.98),
+        ])
+    s = get_dividend_summary(today=TODAY, session_factory=session_factory)
+    groups = {g["currency"]: g for g in s["holdings"]["groups"]}
+    amdy = groups["USD"]["items"][0]
+    assert amdy["market_value"] == 53.36
+    assert amdy["growth"] == 3.37
+    assert amdy["dividend_received"] == 0.89
+    assert amdy["total_return"] == 4.26
+    beef = groups["IDR"]["items"][0]
+    assert beef["last_price"] is None and beef["market_value"] is None
+    assert groups["IDR"]["missing_price_count"] == 1

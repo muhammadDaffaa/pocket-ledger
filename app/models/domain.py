@@ -821,3 +821,31 @@ class DividendSettings(Base):
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
     target_idr: Mapped[Optional[int]] = mapped_column(Integer)
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class StockHoldingSnapshot(Base):
+    """Verified stock holding snapshot for Dividend page visualization.
+
+    Notes only: never moves ledger balances. last_price/dividend are
+    nullable -- MISSING stays MISSING, never inferred as zero.
+    """
+    __tablename__ = "stock_holding_snapshots"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_holding_quantity_positive"),
+        CheckConstraint("avg_cost > 0", name="ck_holding_avg_cost_positive"),
+        CheckConstraint("last_price IS NULL OR last_price > 0", name="ck_holding_last_price_positive"),
+        CheckConstraint("dividend_received IS NULL OR dividend_received >= 0", name="ck_holding_dividend_nonnegative"),
+        UniqueConstraint("ticker", "market", name="uq_holding_ticker_market"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(30), nullable=False)
+    market: Mapped[str] = mapped_column(String(20), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    quantity: Mapped[float] = mapped_column(Float, nullable=False)
+    avg_cost: Mapped[float] = mapped_column(Float, nullable=False)
+    cost_basis: Mapped[Optional[float]] = mapped_column(Float)
+    last_price: Mapped[Optional[float]] = mapped_column(Float)
+    price_date: Mapped[Optional[date]] = mapped_column(Date)
+    dividend_received: Mapped[Optional[float]] = mapped_column(Float)
+    source_note: Mapped[Optional[str]] = mapped_column(String(500))
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)

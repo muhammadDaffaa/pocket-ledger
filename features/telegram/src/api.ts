@@ -592,6 +592,22 @@ export type DividendNext = {
   received_date: string | null; note: string | null
 }
 
+export type StockHolding = {
+  ticker: string; market: string; currency: string; quantity: number
+  avg_cost: number; cost_basis: number; last_price: number | null
+  price_date: string | null; market_value: number | null
+  growth: number | null; growth_percent: number | null
+  dividend_received: number | null
+  dividend_yield_on_cost_percent: number | null
+  total_return: number | null; total_return_percent: number | null
+  allocation_percent: number | null; source_note: string | null
+}
+export type StockHoldingGroup = {
+  currency: string; items: StockHolding[]; priced_cost_basis: number
+  priced_market_value: number; growth: number
+  growth_percent: number | null; dividend_received: number | null
+  missing_price_count: number
+}
 export type DividendSummary = {
   year: number
   received_ytd_idr: number
@@ -604,6 +620,7 @@ export type DividendSummary = {
   yield_status: 'MISSING'
   next: DividendNext[]
   received_count: number
+  holdings: { groups: StockHoldingGroup[]; count: number }
 }
 
 export type DividendBody = {

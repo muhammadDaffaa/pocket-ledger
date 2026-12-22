@@ -15,7 +15,9 @@ from datetime import date, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models.domain import DividendRecord, DividendSettings, DividendStatus
+from app.models.domain import (
+    DividendRecord, DividendSettings, DividendStatus,
+    StockHoldingSnapshot)
 
 
 class DividendValidationError(ValueError):
@@ -41,6 +43,7 @@ def get_dividend_summary(*, today: date,
     with session_factory() as db:
         rows = db.scalars(select(DividendRecord)).all()
         settings = db.get(DividendSettings, 1)
+        holdings = db.scalars(select(StockHoldingSnapshot)).all()
     received = [r for r in rows if r.status == DividendStatus.RECEIVED
                 and r.received_date and r.received_date.year == today.year]
     expected = sorted(
@@ -65,7 +68,62 @@ def get_dividend_summary(*, today: date,
         "yield_status": "MISSING",
         "next": [_row(r) for r in expected[:5]],
         "received_count": len(received),
+        "holdings": _holdings_summary(holdings),
     }
+
+
+def _holdings_summary(rows) -> dict:
+    groups = {}
+    for r in rows:
+        cost = r.cost_basis if r.cost_basis is not None else r.quantity * r.avg_cost
+        market = (r.quantity * r.last_price
+                  if r.last_price is not None else None)
+        growth = market - cost if market is not None else None
+        total = (market + (r.dividend_received or 0) - cost
+                 if market is not None and r.dividend_received is not None
+                 else None)
+        item = {
+            "ticker": r.ticker, "market": r.market,
+            "currency": r.currency, "quantity": r.quantity,
+            "avg_cost": r.avg_cost, "cost_basis": round(cost, 2),
+            "last_price": r.last_price,
+            "price_date": r.price_date.isoformat() if r.price_date else None,
+            "market_value": round(market, 2) if market is not None else None,
+            "growth": round(growth, 2) if growth is not None else None,
+            "growth_percent": (round(growth * 100 / cost, 2)
+                               if growth is not None and cost else None),
+            "dividend_received": r.dividend_received,
+            "dividend_yield_on_cost_percent": (
+                round(r.dividend_received * 100 / cost, 2)
+                if r.dividend_received is not None and cost else None),
+            "total_return": round(total, 2) if total is not None else None,
+            "total_return_percent": (round(total * 100 / cost, 2)
+                                     if total is not None and cost else None),
+            "source_note": r.source_note,
+        }
+        groups.setdefault(r.currency, []).append(item)
+    out = []
+    for currency in sorted(groups):
+        items = sorted(groups[currency],
+                       key=lambda x: x["market_value"] or -1, reverse=True)
+        priced = [x for x in items if x["market_value"] is not None]
+        cost = sum(x["cost_basis"] for x in priced)
+        market = sum(x["market_value"] for x in priced)
+        for x in items:
+            x["allocation_percent"] = (
+                round(x["market_value"] * 100 / market, 1)
+                if x["market_value"] is not None and market else None)
+        out.append({
+            "currency": currency, "items": items,
+            "priced_cost_basis": round(cost, 2),
+            "priced_market_value": round(market, 2),
+            "growth": round(market - cost, 2),
+            "growth_percent": round((market - cost) * 100 / cost, 2) if cost else None,
+            "dividend_received": (round(sum(x["dividend_received"] for x in items if x["dividend_received"] is not None), 2)
+                                  if any(x["dividend_received"] is not None for x in items) else None),
+            "missing_price_count": len(items) - len(priced),
+        })
+    return {"groups": out, "count": len(rows)}
 
 
 def create_dividend(*, ticker: str, amount_idr: int, status: str,

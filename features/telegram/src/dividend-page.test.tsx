@@ -17,6 +17,7 @@ const dividend: DividendSummary = {
   yield_status: 'MISSING',
   next: [],
   received_count: 2,
+  holdings: { groups: [], count: 0 },
 }
 
 function summary(withDividend: boolean): MiniAppSummary {

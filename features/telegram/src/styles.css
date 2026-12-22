@@ -1203,3 +1203,16 @@ img, svg { max-width: 100%; }
 .tma-dividend-target-form button { min-height: 48px; }
 .tma-dividend-gate { text-align: center; font-size: .78rem; font-weight: 700; margin: 12px 0 0; }
 @media (prefers-reduced-motion: reduce) { .tma-dividend .tma-bar > div { transition: none; transform: none; } .tma-dividend * { animation: none; } }
+
+.tma-holdings { margin: 14px 0; }
+.tma-holding-group { border: 1px solid var(--border); border-radius: 16px; padding: 12px; margin: 10px 0; }
+.tma-holding-total { display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; }
+.tma-holding { padding: 11px 0; border-top: 1px solid var(--border); }
+.tma-holding-head { display: flex; justify-content: space-between; gap: 10px; }
+.tma-holding-bar { height: 9px; border-radius: 999px; background: var(--border); overflow: hidden; margin: 7px 0 9px; }
+.tma-holding-bar > div { height: 100%; border-radius: inherit; background: var(--forest); }
+.tma-holding dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; }
+.tma-holding dt { color: var(--tma-muted); font-size: .72rem; }
+.tma-holding dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tma-pos { color: #067647; } .tma-neg { color: #b42318; }
+@media (max-width: 380px) { .tma-holding dl { grid-template-columns: 1fr; } }
