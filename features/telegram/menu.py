@@ -1417,8 +1417,13 @@ async def _intake_message(message, text, markup, edit=False) -> None:
         try:
             await edit_text(text, reply_markup=markup)
             return
-        except Exception:
-            pass
+        except Exception as exc:
+            # Repeated tap with identical text/markup: Telegram
+            # rejects the edit as not modified. That is success —
+            # resending stacks a duplicate draft (Alex, 22 Dec 2026).
+            if "message is not modified" in str(exc).lower():
+                return
+            LOG.warning("intake edit failed, resending once: %s", exc)
     await message.reply_text(text, reply_markup=markup)
 
 
@@ -1589,13 +1594,50 @@ async def _notify_wife_intake_approved(context, user_id,
         return False
 
 
+async def _revalidate_intake_accounts(draft: IntakeDraft) -> bool:
+    """Confirm-time account validation against live accounts.
+
+    A pick that was deactivated, is non-IDR, or has the wrong kind
+    for the draft type is cleared so Confirm locks again instead of
+    writing to the wrong account. API failure keeps the draft as-is
+    (submit path still surfaces its own error, never assumes success).
+    Returns True when the draft may proceed to submit.
+    """
+    try:
+        accounts = await get_accounts()
+    except Exception:
+        return True
+    by_id = {a.get("id"): a for a in accounts if isinstance(a, dict)}
+    ok = True
+    row = by_id.get(draft.account_id)
+    if draft.account_id is not None and (
+            row is None or not row.get("active", True)
+            or str(row.get("currency") or "IDR").upper() != "IDR"
+            or (draft.direction != "expense"
+                and row.get("kind") not in ("ASSET", None))):
+        draft.account_id = draft.account_name = draft.account_kind = None
+        ok = False
+    if draft.destination_account_id is not None:
+        want = "LIABILITY" if draft.direction == "repay" else "ASSET"
+        dest = by_id.get(draft.destination_account_id)
+        if (dest is None or not dest.get("active", True)
+                or str(dest.get("currency") or "IDR").upper() != "IDR"
+                or dest.get("kind") not in (want, None)
+                or draft.destination_account_id == draft.account_id):
+            draft.destination_account_id = None
+            draft.destination_account_name = None
+            draft.destination_kind = None
+            ok = False
+    return ok and not draft.missing()
+
+
 async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
     sessions = context.bot_data.setdefault("intake_sessions", {})
     if draft.missing():
+        # Body already carries the "Lengkapi dulu" line; prepending
+        # it again duplicated the line on every Confirm tap.
         await _intake_message(
-            message,
-            "✏️ Lengkapi dulu: " + ", ".join(draft.missing())
-            + "\n\n" + draft_body(draft, mode_label(), format_idr),
+            message, draft_body(draft, mode_label(), format_idr),
             draft_keyboard(draft), edit=True)
         return
     if draft.duplicate_warning and not draft.duplicate_override:
@@ -1767,6 +1809,12 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
                            show_alert=True)
         return
     action = data.split(":", 1)[1] if ":" in data else ""
+    if action == "confirm" and draft.missing():
+        await query.answer(
+            "🔒 Lengkapi dulu: " + ", ".join(draft.missing())
+            + ". Tap field-nya untuk memilih.",
+            show_alert=True)
+        return
     await query.answer()
     if message is None:
         return
@@ -1778,6 +1826,9 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         await _activate_next_gmail_draft(context, user_id)
         return
     if action == "confirm":
+        if not await _revalidate_intake_accounts(draft):
+            await _show_intake_draft(message, draft, edit=True)
+            return
         await _submit_intake(message, context, user_id, draft)
         return
     if action == "back":

@@ -159,3 +159,13 @@ def test_confirmation_key_is_session_scoped_uuid() -> None:
     assert len(first.confirmation_key) == 32
     int(first.confirmation_key, 16)  # hex UUID, no user/query identifiers
     assert ":" not in first.confirmation_key
+
+
+def test_parse_positive_amount_sen_not_concatenated():
+    # Alex UAT 22 Dec 2026: sen decimals must drop, not multiply.
+    assert parse_positive_amount("30.000,00") == 30000
+    assert parse_positive_amount("30,000.00") == 30000
+    assert parse_positive_amount("Rp30.000,00") == 30000
+    assert parse_positive_amount("1.500.000,00") == 1500000
+    assert parse_positive_amount("1,5rb") == 1500
+    assert parse_positive_amount("67rb") == 67000

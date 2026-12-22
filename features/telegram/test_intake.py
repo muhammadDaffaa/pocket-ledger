@@ -326,3 +326,63 @@ def test_gmail_legacy_hold_becomes_dynamic_draft():
     assert draft.direction == "repay"
     assert draft.hold_reason is None
     assert draft.type_note
+
+
+def test_unresolved_account_hint_not_shown_as_selected():
+    # Alex UAT 22 Dec 2026: GoPay hint, no GoPay account in TEST.
+    from features.telegram.intake import IntakeDraft
+    draft = IntakeDraft(amount=30000, account_hint="GoPay",
+                        description="dummy")
+    resolve_account(draft, [{"id": 1, "name": "Cash", "kind": "ASSET",
+                             "active": True, "currency": "IDR"}])
+    assert draft.account_id is None
+    assert "account" in draft.missing()
+    body = draft_body(draft, "TEST", format_idr)
+    assert "Account: GoPay" not in body
+    assert "hint: GoPay, belum cocok" in body
+
+
+def test_bca_hint_prefers_asset_over_cc_liability():
+    from features.telegram.intake import IntakeDraft
+    draft = IntakeDraft(amount=1000, account_hint="BCA")
+    resolve_account(draft, [
+        {"id": 9, "name": "CC BCA", "kind": "LIABILITY",
+         "active": True, "currency": "IDR", "description": "BCA"},
+        {"id": 1, "name": "BCA", "kind": "ASSET",
+         "active": True, "currency": "IDR", "description": "Bank BCA"},
+    ])
+    assert draft.account_id == 1 and draft.account_name == "BCA"
+
+
+def test_confirm_missing_alerts_without_resend():
+    async def exercise():
+        from features.telegram.intake import IntakeDraft
+        draft = IntakeDraft(amount=30000, account_hint="GoPay",
+                            description="dummy")
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+            "intake_sessions": {111: draft},
+        })
+        cb, query = _cb_update("intake:confirm")
+        await menu._intake_callback(cb, context, 111, "intake:confirm")
+        query.answer.assert_awaited_once()
+        args, kwargs = query.answer.await_args
+        assert kwargs.get("show_alert") is True
+        assert "account" in args[0] and "category" in args[0]
+        # No edit, no resend: draft message untouched.
+        query.message.edit_text.assert_not_awaited()
+        query.message.reply_text.assert_not_awaited()
+        assert context.bot_data["intake_sessions"][111] is draft
+    asyncio.run(exercise())
+
+
+def test_edit_not_modified_never_resends():
+    async def exercise():
+        message = SimpleNamespace(
+            edit_text=AsyncMock(side_effect=Exception(
+                "Bad Request: message is not modified")),
+            reply_text=AsyncMock())
+        await menu._intake_message(message, "same", None, edit=True)
+        message.reply_text.assert_not_awaited()
+    asyncio.run(exercise())

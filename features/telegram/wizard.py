@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -78,21 +79,31 @@ class TransactionWizard:
 
 
 def parse_positive_amount(value: str) -> int:
+    """Parse a typed IDR amount.
+
+    Sen decimals are dropped, never concatenated: "30.000,00" and
+    "30,000.00" are both 30000, not 3000000 (Alex UAT 22 Dec 2026).
+    Suffix rb/ribu/k multiplies, decimal comma allowed: "1,5rb"=1500.
+    """
     normalized = value.strip().lower().replace(" ", "")
     if normalized.startswith("rp"):
-        normalized = normalized[2:]
+        normalized = normalized[2:].lstrip(".")
     multiplier = 1
     for suffix in ("ribu", "rb", "k"):
         if normalized.endswith(suffix):
             multiplier = 1_000
             normalized = normalized[:-len(suffix)]
             break
-    normalized = normalized.replace(".", "").replace(",", "")
-    if not normalized.isdigit():
-        raise ValueError(
-            "Masukkan nominal positif, contoh 300000, 300.000, atau 300rb.")
-    amount = int(normalized) * multiplier
-    if amount <= 0:
+    amount = None
+    if multiplier > 1 and re.fullmatch(r"[0-9]+(?:[.,][0-9]{1,3})?", normalized):
+        amount = round(float(normalized.replace(",", ".")) * multiplier)
+    elif re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{2})?", normalized):
+        amount = int(normalized.replace(",", "").split(".")[0])
+    elif re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?", normalized):
+        amount = int(normalized.replace(".", "").split(",")[0])
+    elif re.fullmatch(r"[0-9]+(?:[.,][0-9]{2})?", normalized):
+        amount = int(re.split(r"[.,]", normalized)[0])
+    if not amount or amount <= 0:
         raise ValueError(
             "Masukkan nominal positif, contoh 300000, 300.000, atau 300rb.")
     return amount

@@ -338,45 +338,67 @@ def parse_intake(text: str) -> IntakeDraft:
     return draft
 
 
-def resolve_account(draft: IntakeDraft, accounts: list[dict]) -> None:
-    if draft.account_id is not None or not draft.account_hint:
-        return
-    hint = draft.account_hint.lower()
+def _account_rank(hint: str, row: dict) -> int | None:
+    """Lower is better; None = no match. Exact name beats substring,
+    name beats description, so hint "BCA" never resolves to the
+    "CC BCA" liability when a plain "BCA" asset exists."""
+    name = str(row.get("name") or "").lower()
+    desc = str(row.get("description") or "").lower()
+    if name == hint:
+        return 0
+    if name.startswith(hint):
+        return 1
+    if hint in name:
+        return 2
+    if hint in desc:
+        return 3
+    return None
+
+
+def _best_account(hint: str, accounts: list[dict], *,
+                  kind: str | None, exclude_id=None) -> dict | None:
+    best, best_key = None, None
     for row in accounts:
         if not row.get("active", True):
             continue
         if str(row.get("currency") or "IDR").upper() != "IDR":
             continue
-        name = str(row.get("name") or "")
-        desc = str(row.get("description") or "")
-        if draft.direction != "expense" and row.get("kind") == "LIABILITY":
+        if kind and row.get("kind") not in (kind, None):
             continue
-        if hint in name.lower() or hint in desc.lower():
-            draft.account_id = row.get("id")
-            draft.account_name = name
-            draft.account_kind = row.get("kind")
-            return
+        if exclude_id is not None and row.get("id") == exclude_id:
+            continue
+        rank = _account_rank(hint, row)
+        if rank is None:
+            continue
+        # Expense source prefers ASSET over LIABILITY on ties.
+        liability = 1 if row.get("kind") == "LIABILITY" else 0
+        key = (rank, liability)
+        if best_key is None or key < best_key:
+            best, best_key = row, key
+    return best
+
+
+def resolve_account(draft: IntakeDraft, accounts: list[dict]) -> None:
+    if draft.account_id is not None or not draft.account_hint:
+        return
+    kind = None if draft.direction == "expense" else "ASSET"
+    row = _best_account(draft.account_hint.lower(), accounts, kind=kind)
+    if row is not None:
+        draft.account_id = row.get("id")
+        draft.account_name = row.get("name")
+        draft.account_kind = row.get("kind")
 
 
 def resolve_destination(draft: IntakeDraft, accounts: list[dict]) -> None:
     if draft.destination_account_id is not None or not draft.destination_hint:
         return
     want_kind = "LIABILITY" if draft.direction == "repay" else "ASSET"
-    hint = draft.destination_hint.lower()
-    for row in accounts:
-        if not row.get("active", True) or row.get("kind") != want_kind:
-            continue
-        if str(row.get("currency") or "IDR").upper() != "IDR":
-            continue
-        name = str(row.get("name") or "")
-        desc = str(row.get("description") or "")
-        if hint in name.lower() or hint in desc.lower():
-            if row.get("id") == draft.account_id:
-                continue
-            draft.destination_account_id = row.get("id")
-            draft.destination_account_name = name
-            draft.destination_kind = row.get("kind")
-            return
+    row = _best_account(draft.destination_hint.lower(), accounts,
+                        kind=want_kind, exclude_id=draft.account_id)
+    if row is not None:
+        draft.destination_account_id = row.get("id")
+        draft.destination_account_name = row.get("name")
+        draft.destination_kind = row.get("kind")
 
 
 def resolve_category(draft: IntakeDraft, categories: list[dict]) -> None:
@@ -394,6 +416,12 @@ def resolve_category(draft: IntakeDraft, categories: list[dict]) -> None:
             for c in categories)
 
 
+def _hint_label(hint: str | None) -> str:
+    """Unresolved hint must not look selected (Alex UAT 22 Dec 2026:
+    "Account: GoPay" shown while account was still missing)."""
+    return f"— pilih — (hint: {hint}, belum cocok)" if hint else "— pilih —"
+
+
 def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
     when = draft.tx_datetime.strftime("%d %b %Y %H:%M")
     defaulted = " (hari ini — edit kalau beda)" if draft.datetime_defaulted else ""
@@ -403,17 +431,17 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
         f"Jenis: {TX_TYPES.get(draft.direction, draft.direction)}",
         f"💰 Nominal: {format_idr(draft.amount) if draft.amount else '— belum terbaca —'}",
         f"🏦 {'Dari' if draft.direction in ('transfer', 'repay') else 'Account'}: "
-        f"{draft.account_name or draft.account_hint or '— pilih —'}",
+        f"{draft.account_name or _hint_label(draft.account_hint)}",
     ]
     if draft.direction in ("transfer", "repay"):
         label = "💳 Ke liability" if draft.direction == "repay" else "🎯 Ke account"
         lines.append(
-            f"{label}: {draft.destination_account_name or draft.destination_hint or '— pilih —'}")
+            f"{label}: {draft.destination_account_name or _hint_label(draft.destination_hint)}")
         lines.append(
             f"🟣 Allocation: {draft.allocation_category_name or '— opsional —'}")
     else:
         lines.append(
-            f"🏷️ Category: {draft.category_name or draft.category_hint or '— pilih —'}")
+            f"🏷️ Category: {draft.category_name or _hint_label(draft.category_hint)}")
         lines.append(
             f"↳ Subcategory: {draft.subcategory_name or ('— pilih —' if draft.has_subcategories else '—')}")
     lines += [
