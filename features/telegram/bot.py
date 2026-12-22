@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shutil
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 from dotenv import dotenv_values
 from dotenv import load_dotenv
@@ -257,8 +259,36 @@ async def telegram_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> 
     LOG.error("Telegram handler error", exc_info=context.error)
 
 
+
+async def _gmail_intake_loop(application) -> None:
+    while True:
+        try:
+            await process_gmail_intake_queue(
+                SimpleNamespace(bot=application.bot,
+                                bot_data=application.bot_data))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOG.exception("Gmail BCA intake TEST queue failed")
+        await asyncio.sleep(30)
+
+
+async def _post_init(application) -> None:
+    if gmail_intake_enabled():
+        application.bot_data["gmail_intake_task"] = asyncio.create_task(
+            _gmail_intake_loop(application))
+        LOG.info("Gmail BCA intake TEST queue enabled")
+
+
+async def _post_shutdown(application) -> None:
+    task = application.bot_data.pop("gmail_intake_task", None)
+    if task is not None:
+        task.cancel()
+
 def build_application(token: str) -> Application:
-    application = ApplicationBuilder().token(token).build()
+    application = (ApplicationBuilder().token(token)
+                   .post_init(_post_init).post_shutdown(_post_shutdown)
+                   .build())
     application.bot_data["allowed_user_ids"] = set()
     application.bot_data["ordered_allowed_user_ids"] = []
     application.add_handler(CommandHandler("start", start))
@@ -290,11 +320,6 @@ def run() -> None:
     application.bot_data["ordered_allowed_user_ids"] = (
         load_allowed_user_ids_ordered())
     application.add_error_handler(telegram_error)
-    if gmail_intake_enabled() and application.job_queue is not None:
-        application.job_queue.run_repeating(
-            process_gmail_intake_queue, interval=30, first=5,
-            name="gmail-bca-intake-test")
-        LOG.info("Gmail BCA intake TEST queue enabled")
     LOG.info("Starting Pocket Ledger Telegram bot")
     try:
         application.run_polling(
