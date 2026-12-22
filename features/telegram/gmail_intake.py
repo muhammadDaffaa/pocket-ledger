@@ -1,4 +1,4 @@
-"""Gmail BCA intake queue for the Pocket Ledger Telegram bot.
+"""Gmail intake queue (BCA + Jago + GoPay) for the Pocket Ledger Telegram bot.
 
 The Muse-side poller parses allowlisted BCA mail deterministically and
 enqueues a normalized JSON payload over SSH. This module validates that
@@ -22,8 +22,7 @@ from features.telegram.write_api import TEST_API_BASE_URL, api_base_url, bot_env
 MAX_PAYLOAD_BYTES = 8192
 ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id",
                    "noreply@jago.com", "receipts@gotagihan.gojek.com"}
-# Jago/GoPay pilot is DEVTEST-only until Alex UAT + explicit Production go.
-TEST_ONLY_SOURCES = {"noreply@jago.com", "receipts@gotagihan.gojek.com"}
+# Jago/GoPay promoted to Production 22 Dec 2026 after DEVTEST UAT + Alex go.
 ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
 
 
@@ -78,8 +77,6 @@ def validate_payload(raw: dict) -> dict:
     fingerprint = _clean(raw.get("fingerprint"), 80)
     if source not in ALLOWED_SOURCES:
         raise ValueError("source not allowlisted")
-    if source in TEST_ONLY_SOURCES and bot_environment() != "test":
-        raise ValueError("source is DEVTEST-only")
     if kind not in ALLOWED_KINDS:
         raise ValueError("kind not allowed")
     if not message_hash or not fingerprint:
@@ -143,7 +140,7 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
         datetime_defaulted=False,
         description=payload.get("description") or payload.get("merchant"),
         merchant=payload.get("merchant"),
-        raw_text_redacted="Gmail BCA normalized payload (raw email not stored)",
+        raw_text_redacted="Gmail normalized payload (raw email not stored)",
         source_label=(
             f"🚀 PRODUCTION — Gmail draft · {payload['source']}"
             if bot_environment() == "production" else
