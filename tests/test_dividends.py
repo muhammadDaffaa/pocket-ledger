@@ -1,0 +1,92 @@
+"""Dividend card Variant A gates: Received != Expected != Estimate."""
+from datetime import date
+
+import pytest
+
+from app.services.dividends import (
+    DividendValidationError,
+    create_dividend,
+    get_dividend_summary,
+    mark_dividend_received,
+    set_dividend_target,
+)
+
+TODAY = date(2026, 12, 22)
+
+
+def _seed(session_factory):
+    create_dividend(ticker="dummy-c", amount_idr=600_000,
+                    status="RECEIVED", cum_date=None, pay_date=None,
+                    received_date=date(2026, 6, 10), note=None,
+                    actor="TEST", session_factory=session_factory)
+    create_dividend(ticker="DUMMY-D", amount_idr=650_000,
+                    status="RECEIVED", cum_date=None, pay_date=None,
+                    received_date=date(2026, 9, 10), note=None,
+                    actor="TEST", session_factory=session_factory)
+    a = create_dividend(ticker="DUMMY-A", amount_idr=250_000,
+                        status="EXPECTED", cum_date=date(2027, 1, 10),
+                        pay_date=date(2027, 1, 28), received_date=None,
+                        note=None, actor="TEST",
+                        session_factory=session_factory)
+    create_dividend(ticker="DUMMY-B", amount_idr=170_000,
+                    status="EXPECTED", cum_date=date(2027, 2, 14),
+                    pay_date=date(2027, 3, 5), received_date=None,
+                    note=None, actor="TEST",
+                    session_factory=session_factory)
+    return a
+
+
+def test_summary_separates_received_expected_estimate(session_factory):
+    _seed(session_factory)
+    set_dividend_target(target_idr=5_000_000,
+                        session_factory=session_factory)
+    s = get_dividend_summary(today=TODAY,
+                             session_factory=session_factory)
+    assert s["received_ytd_idr"] == 1_250_000
+    assert s["expected_total_idr"] == 420_000
+    assert s["target_percent"] == 25
+    assert s["estimate_monthly_idr"] == round(1_670_000 / 12)
+    assert s["yield_status"] == "MISSING"
+    assert [n["ticker"] for n in s["next"]] == ["DUMMY-A", "DUMMY-B"]
+
+
+def test_target_missing_until_set(session_factory):
+    _seed(session_factory)
+    s = get_dividend_summary(today=TODAY,
+                             session_factory=session_factory)
+    assert s["target_idr"] is None
+    assert s["target_percent"] is None
+
+
+def test_mark_received_idempotent_no_double_count(session_factory):
+    a = _seed(session_factory)
+    first = mark_dividend_received(
+        record_id=a["id"], received_date=date(2026, 12, 22),
+        session_factory=session_factory)
+    second = mark_dividend_received(
+        record_id=a["id"], received_date=date(2026, 12, 22),
+        session_factory=session_factory)
+    assert first["already_received"] is False
+    assert second["already_received"] is True
+    s = get_dividend_summary(today=TODAY,
+                             session_factory=session_factory)
+    assert s["received_ytd_idr"] == 1_500_000
+    assert s["expected_total_idr"] == 170_000
+
+
+def test_validation(session_factory):
+    with pytest.raises(DividendValidationError):
+        create_dividend(ticker=" ", amount_idr=1000, status="EXPECTED",
+                        cum_date=None, pay_date=None, received_date=None,
+                        note=None, actor="TEST",
+                        session_factory=session_factory)
+    with pytest.raises(DividendValidationError):
+        create_dividend(ticker="X", amount_idr=0, status="EXPECTED",
+                        cum_date=None, pay_date=None, received_date=None,
+                        note=None, actor="TEST",
+                        session_factory=session_factory)
+    with pytest.raises(DividendValidationError):
+        create_dividend(ticker="X", amount_idr=1000, status="RECEIVED",
+                        cum_date=None, pay_date=None, received_date=None,
+                        note=None, actor="TEST",
+                        session_factory=session_factory)
