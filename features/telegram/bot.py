@@ -269,7 +269,7 @@ async def _gmail_intake_loop(application) -> None:
         except asyncio.CancelledError:
             raise
         except Exception:
-            LOG.exception("Gmail BCA intake TEST queue failed")
+            LOG.exception("Gmail BCA intake queue failed")
         await asyncio.sleep(30)
 
 
@@ -277,7 +277,7 @@ async def _post_init(application) -> None:
     if gmail_intake_enabled():
         application.bot_data["gmail_intake_task"] = asyncio.create_task(
             _gmail_intake_loop(application))
-        LOG.info("Gmail BCA intake TEST queue enabled")
+        LOG.info("Gmail BCA intake queue enabled")
 
 
 async def _post_shutdown(application) -> None:

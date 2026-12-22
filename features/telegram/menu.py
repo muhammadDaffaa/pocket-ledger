@@ -1463,7 +1463,7 @@ async def _activate_next_gmail_draft(context, user_id) -> bool:
 
 
 async def process_gmail_intake_queue(context) -> int:
-    """TEST-only Gmail queue -> one editable draft at a time for Alex."""
+    """Gmail queue -> one editable draft at a time for Alex."""
     if not gmail_intake_enabled():
         return 0
     ordered = _ordered_user_ids(context)

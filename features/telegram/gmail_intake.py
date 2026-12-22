@@ -1,10 +1,12 @@
-"""Gmail BCA intake queue for TEST bot.
+"""Gmail BCA intake queue for the Pocket Ledger Telegram bot.
 
 The Muse-side poller parses allowlisted BCA mail deterministically and
 enqueues a normalized JSON payload over SSH. This module validates that
-payload again inside the TEST bot, dedupes by message hash/fingerprint,
-and turns it into the existing editable IntakeDraft. It never writes a
+payload again inside the bot, dedupes by message hash/fingerprint, and
+turns it into the existing editable IntakeDraft. It never writes a
 transaction itself; Confirm in menu.py remains the only write path.
+TEST and Production use separate inbox/state paths and matching API
+targets, so a queue can never cross environments.
 """
 from __future__ import annotations
 
@@ -22,23 +24,37 @@ ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id"}
 ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
 
 
+PRODUCTION_API_BASE_URL = "http://127.0.0.1:8002"
+
+
 def gmail_intake_enabled() -> bool:
-    """Fail closed: explicit gate + TEST environment + TEST API only."""
+    """Fail closed: explicit gate + environment/API pair must match."""
+    if os.getenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED") != "1":
+        return False
+    env = bot_environment()
     return (
-        os.getenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED") == "1"
-        and bot_environment() == "test"
-        and api_base_url() == TEST_API_BASE_URL
+        (env == "test" and api_base_url() == TEST_API_BASE_URL)
+        or (env == "production"
+            and api_base_url() == PRODUCTION_API_BASE_URL)
     )
+
+
+def _default_queue_paths() -> tuple[Path, Path]:
+    if bot_environment() == "production":
+        return (Path("data/gmail-intake-prod-inbox"),
+                Path("data/gmail-intake-prod-state.json"))
+    return (Path("data/gmail-intake-inbox"),
+            Path("data/gmail-intake-state.json"))
 
 
 def inbox_dir() -> Path:
     raw = os.getenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", "").strip()
-    return Path(raw) if raw else Path("data/gmail-intake-inbox")
+    return Path(raw) if raw else _default_queue_paths()[0]
 
 
 def state_path() -> Path:
     raw = os.getenv("POCKET_LEDGER_GMAIL_INTAKE_STATE", "").strip()
-    return Path(raw) if raw else Path("data/gmail-intake-state.json")
+    return Path(raw) if raw else _default_queue_paths()[1]
 
 
 def _clean(value, limit=160) -> str | None:
@@ -123,7 +139,10 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
         description=payload.get("description") or payload.get("merchant"),
         merchant=payload.get("merchant"),
         raw_text_redacted="Gmail BCA normalized payload (raw email not stored)",
-        source_label=f"🧪 TEST — Gmail draft · {payload['source']}",
+        source_label=(
+            f"🚀 PRODUCTION — Gmail draft · {payload['source']}"
+            if bot_environment() == "production" else
+            f"🧪 TEST — Gmail draft · {payload['source']}"),
         hold_reason=hold,
     )
     return draft

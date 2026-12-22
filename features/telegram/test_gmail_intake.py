@@ -61,7 +61,18 @@ def test_gate_fail_closed(monkeypatch):
     monkeypatch.delenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED", raising=False)
     assert gmail_intake_enabled() is False
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED", "1")
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "test")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8013")
+    assert gmail_intake_enabled() is True
     monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "production")
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8002")
+    assert gmail_intake_enabled() is True
+    draft = payload_to_draft(validate_payload(PAYLOAD))
+    assert draft.source_label.startswith("🚀 PRODUCTION — Gmail draft")
+    # Mismatched environment/API pairs fail closed.
+    monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8013")
+    assert gmail_intake_enabled() is False
+    monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", "test")
     monkeypatch.setenv("POCKET_LEDGER_API_URL", "http://127.0.0.1:8002")
     assert gmail_intake_enabled() is False
 
