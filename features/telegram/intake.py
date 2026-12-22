@@ -345,7 +345,7 @@ def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
         [InlineKeyboardButton("🗓️ Datetime", callback_data="intake:edit_datetime"),
          InlineKeyboardButton("📝 Deskripsi", callback_data="intake:edit_description")],
         [InlineKeyboardButton(confirm, callback_data="intake:confirm")],
-        [InlineKeyboardButton("❌ Cancel", callback_data="intake:cancel")],
+        [InlineKeyboardButton("❌ Cancel draft", callback_data="intake:cancel")],
     ])
 
 
@@ -355,5 +355,23 @@ def picker_keyboard(kind: str, rows: list[dict]) -> InlineKeyboardMarkup:
                               callback_data=f"intake:{kind}:{r.get('id')}")]
         for r in rows[:30]
     ]
-    buttons.append([InlineKeyboardButton("⬅️ Back", callback_data="intake:back")])
+    buttons.append([
+        InlineKeyboardButton("⬅️ Back", callback_data="intake:back"),
+        InlineKeyboardButton("❌ Cancel draft", callback_data="intake:cancel"),
+    ])
     return InlineKeyboardMarkup(buttons)
+
+
+def edit_prompt_keyboard() -> InlineKeyboardMarkup:
+    """Inline Back/Cancel for typed edits.
+
+    Never a ReplyKeyboardMarkup here: a reply keyboard pops the
+    bottom keyboard up over the draft (Alex, 22 Dec 2026), and a
+    lone Cancel made backing out of one field cancel the whole
+    draft. Back returns to the draft untouched; Cancel draft is
+    the explicit whole-draft cancel.
+    """
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("⬅️ Back", callback_data="intake:back"),
+        InlineKeyboardButton("❌ Cancel draft", callback_data="intake:cancel"),
+    ]])
