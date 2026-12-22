@@ -19,7 +19,7 @@ from features.telegram.write_api import TEST_API_BASE_URL, api_base_url, bot_env
 
 MAX_PAYLOAD_BYTES = 8192
 ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id"}
-ALLOWED_KINDS = {"expense", "hold"}
+ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
 
 
 def gmail_intake_enabled() -> bool:
@@ -85,23 +85,38 @@ def validate_payload(raw: dict) -> dict:
         "merchant": _clean(raw.get("merchant")),
         "description": _clean(raw.get("description"), 200),
         "account_hint": _clean(raw.get("account_hint"), 40),
+        "destination_hint": _clean(raw.get("destination_hint"), 40),
+        "type_note": _clean(raw.get("type_note"), 240),
         "category_hint": _clean(raw.get("category_hint"), 40),
         "hold_reason": _clean(raw.get("hold_reason"), 240),
         "email_date": _clean(raw.get("email_date"), 40),
         "tx_type_label": _clean(raw.get("tx_type_label"), 80),
     }
-    if kind == "expense" and not amount:
-        raise ValueError("expense amount missing")
+    if kind != "hold" and not amount:
+        raise ValueError("amount missing")
     if kind == "hold" and not payload["hold_reason"]:
         payload["hold_reason"] = "Jenis transaksi belum aman untuk draft otomatis."
     return payload
 
 
 def payload_to_draft(payload: dict) -> IntakeDraft:
+    kind = payload["kind"]
+    # Legacy hold payloads that are really Repay/Transfer become
+    # editable dynamic drafts; only unknown kinds stay HOLD.
+    hold = payload.get("hold_reason") if kind == "hold" else None
+    note = payload.get("type_note")
+    if kind == "hold" and hold:
+        low = hold.lower()
+        if "repay" in low:
+            kind, note, hold = "repay", hold, None
+        elif "transfer" in low:
+            kind, note, hold = "transfer", hold, None
     draft = IntakeDraft(
-        direction="expense",
+        direction=kind if kind != "hold" else "expense",
         amount=payload.get("amount"),
         account_hint=payload.get("account_hint"),
+        destination_hint=payload.get("destination_hint"),
+        type_note=note,
         category_hint=payload.get("category_hint"),
         tx_datetime=datetime.fromisoformat(payload["tx_datetime"]),
         datetime_defaulted=False,
@@ -109,7 +124,7 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
         merchant=payload.get("merchant"),
         raw_text_redacted="Gmail BCA normalized payload (raw email not stored)",
         source_label=f"🧪 TEST — Gmail draft · {payload['source']}",
-        hold_reason=payload.get("hold_reason") if payload["kind"] == "hold" else None,
+        hold_reason=hold,
     )
     return draft
 

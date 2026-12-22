@@ -358,3 +358,53 @@ async def create_intake_income(
         idempotency_key=idempotency_key,
         intake=True,
     )
+
+
+async def create_intake_transfer(
+    *,
+    idempotency_key: str | None = None,
+    tx_date: str,
+    source_account_id: int,
+    destination_account_id: int,
+    amount: int,
+    description: str,
+    allocation_category_id: int | None = None,
+) -> dict[str, Any]:
+    return await post_json(
+        "/api/v1/transactions/transfers",
+        {
+            "tx_date": tx_date,
+            "source_account_id": source_account_id,
+            "destination_account_id": destination_account_id,
+            "amount": amount,
+            "description": description,
+            "allocation_category_id": allocation_category_id,
+        },
+        idempotency_key=idempotency_key,
+        intake=True,
+    )
+
+
+async def create_intake_repay(
+    *,
+    idempotency_key: str | None = None,
+    tx_date: str,
+    asset_account_id: int,
+    liability_account_id: int,
+    amount: int,
+    description: str,
+    allocation_category_id: int | None = None,
+) -> dict[str, Any]:
+    return await post_json(
+        "/api/v1/liabilities/repayments",
+        {
+            "tx_date": tx_date,
+            "asset_account_id": asset_account_id,
+            "liability_account_id": liability_account_id,
+            "amount": amount,
+            "description": description,
+            "allocation_category_id": allocation_category_id,
+        },
+        idempotency_key=idempotency_key,
+        intake=True,
+    )

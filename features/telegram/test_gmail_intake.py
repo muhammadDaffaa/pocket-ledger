@@ -36,16 +36,25 @@ def test_validate_and_draft():
     assert "Gmail draft" in draft_body(draft, "TEST", format_idr)
 
 
-def test_rejects_spoof_source_and_hold_has_no_confirm():
+def test_rejects_spoof_source_and_dynamic_hold():
     with pytest.raises(ValueError):
         validate_payload({**PAYLOAD, "source": "bca@evil.example"})
     hold = payload_to_draft(validate_payload({
         **PAYLOAD, "kind": "hold",
         "hold_reason": "CC bill payment is Repay, not expense.",
     }))
-    assert "hold" in hold.missing()
+    # Legacy CC-payment hold becomes an editable Repay draft;
+    # Confirm stays locked until account + liability are picked.
+    assert hold.direction == "repay"
+    assert hold.hold_reason is None
+    assert "tujuan" in hold.missing()
     labels = [b.text for row in draft_keyboard(hold).inline_keyboard for b in row]
-    assert not any("Confirm" in label for label in labels)
+    assert any("🔒 Confirm" in label for label in labels)
+    unknown = payload_to_draft(validate_payload({
+        **PAYLOAD, "kind": "hold",
+        "hold_reason": "Jenis belum dipetakan aman.",
+    }))
+    assert "hold" in unknown.missing()
 
 
 def test_gate_fail_closed(monkeypatch):
