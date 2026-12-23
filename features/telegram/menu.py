@@ -102,7 +102,7 @@ DIVIDER = "━━━━━━━━━━━━━━━"
 # Mirror the backend Available definition in app/services/kpis.py:
 # active, non-reserved, liquid subtype. Display grouping only; the
 # authoritative totals still come from the financial-position payload.
-_LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK"}
+_LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
 _INVESTMENT_SUBTYPES = {
     "SAVINGS_FUND",
     "INVESTMENT",

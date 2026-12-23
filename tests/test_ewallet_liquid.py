@@ -27,7 +27,7 @@ def test_all_liquid_definitions_include_canonical_and_legacy_ewallet():
         reminder.LIQUID_SUBTYPES,
         telegram_menu._LIQUID_SUBTYPES,
     ):
-        assert {"EWALLET", "E_WALLET"} <= subtypes
+        assert {"EWALLET", "E_WALLET", "SAVINGS"} <= subtypes
 
 
 def test_ewallet_accounts_count_toward_available_balance(session_factory):
@@ -41,7 +41,13 @@ def test_ewallet_accounts_count_toward_available_balance(session_factory):
             Account(name="Reserved Wallet", kind=AccountKind.ASSET,
                     subtype="EWALLET", is_reserved=True,
                     opening_balance=999_000, opening_date=date(2026, 12, 22)),
+            # Plain bank savings (BCA) is liquid (23 Dec 2026 fix).
+            Account(name="BCA", kind=AccountKind.ASSET, subtype="SAVINGS",
+                    opening_balance=50_000, opening_date=date(2026, 12, 22)),
+            Account(name="Reserved Savings", kind=AccountKind.ASSET,
+                    subtype="SAVINGS", is_reserved=True,
+                    opening_balance=888_000, opening_date=date(2026, 12, 22)),
         ])
     position = get_financial_position(
         as_of=date(2026, 12, 22), session_factory=session_factory)
-    assert position["available_balance"] == 100_000
+    assert position["available_balance"] == 150_000

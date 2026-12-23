@@ -78,7 +78,7 @@ def seed_accounts(conn: sqlite3.Connection) -> None:
             (1, "BCA", "ASSET", "BANK", 0, 2000000, "2026-12-01", 1),
             # Reserved savings: asset, but not Available.
             (2, "Calm Fund", "ASSET", "SAVINGS", 1, 5000000, "2026-12-01", 1),
-            # Non-liquid subtype: asset, but not Available (hero rule).
+            # Plain SAVINGS, non-reserved: liquid since 23 Dec 2026 fix.
             (3, "Hamzah Saving", "ASSET", "SAVINGS", 0, 300000, "2026-12-01", 1),
             (4, "Car Debt", "LIABILITY", "LOAN", 0, 115560000, "2026-12-01", 1),
             # Inactive: excluded from every total.
@@ -149,8 +149,8 @@ def test_message_numbers_and_hero_available_definition(tmp_path):
     conn.close()
 
     snap = snapshot_for(db)
-    # Available = BCA only: 2.000.000 - 125.000 + 1.000.000.
-    assert snap["available_balance"] == 2875000
+    # Available = BCA + non-reserved SAVINGS: 2.875.000 + 300.000.
+    assert snap["available_balance"] == 3175000
     assert snap["total_assets"] == 2875000 + 5000000 + 300000
     assert snap["total_liabilities"] == 115560000
     assert snap["net_worth"] == snap["total_assets"] - 115560000
@@ -161,7 +161,7 @@ def test_message_numbers_and_hero_available_definition(tmp_path):
 
     message = reminder.build_message(snap)
     assert "Ada transaksi hari ini yang belum dicatat?" in message
-    assert "Available <b>Rp2.875.000</b>" in message
+    assert "Available <b>Rp3.175.000</b>" in message
     assert "Aset <b>Rp8.175.000</b>" in message
     assert "Liabilitas <b>Rp115.560.000</b>" in message
     assert "Net worth <b>-Rp107.385.000</b>" in message
@@ -219,7 +219,7 @@ def test_asset_valuation_overrides_balance(tmp_path):
 
     snap = snapshot_for(db)
     assert snap["total_assets"] == 2000000 + 6000000 + 300000
-    assert snap["available_balance"] == 2000000  # reserved stays out
+    assert snap["available_balance"] == 2300000  # reserved stays out
 
 
 def test_dry_run_prints_message_and_sends_nothing(tmp_path):
