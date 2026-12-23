@@ -25,6 +25,7 @@ class ExpensePayload(BaseModel):
 
 class IncomePayload(BaseModel):
     tx_date: date
+    budget_period_id: int | None = None
     destination_account_id: int
     received_amount: int
     items: list[ItemPayload]
@@ -34,6 +35,7 @@ class IncomePayload(BaseModel):
 
 class TransferPayload(BaseModel):
     tx_date: date
+    budget_period_id: int | None = None
     source_account_id: int
     destination_account_id: int
     amount: int
@@ -45,6 +47,7 @@ class TransferPayload(BaseModel):
 
 class LiabilityDisbursementPayload(BaseModel):
     tx_date: date
+    budget_period_id: int | None = None
     liability_account_id: int
     destination_asset_account_id: int
     amount: int
@@ -56,6 +59,7 @@ class LiabilityDisbursementPayload(BaseModel):
 
 class LiabilityRepaymentPayload(BaseModel):
     tx_date: date
+    budget_period_id: int | None = None
     asset_account_id: int
     liability_account_id: int
     amount: int
@@ -65,6 +69,7 @@ class LiabilityRepaymentPayload(BaseModel):
 
 class BalanceCorrectionPayload(BaseModel):
     tx_date: date
+    budget_period_id: int | None = None
     account_id: int
     amount: int
     reason: str

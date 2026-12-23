@@ -21,6 +21,7 @@ from features.telegram.read_api import (
     get_categories,
     get_current_budget,
     get_budget_period_id_for_date,
+    get_budget_periods,
     get_current_budget_period_id,
     get_financial_position,
     get_history,
@@ -1663,12 +1664,17 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         return
     draft.confirmed = True
     category_id = draft.subcategory_id or draft.category_id
+    # Explicit inline cycle choice wins, even before payday;
+    # otherwise Auto = cycle covering the transaction date.
+    cycle_id = draft.budget_period_id or await get_budget_period_id_for_date(
+        draft.tx_datetime.date())
     description = draft.description or draft.merchant or "Shortcut intake"
     try:
         if draft.direction == "income":
             result = await create_intake_income(
                 idempotency_key=draft.confirmation_key,
                 tx_date=draft.tx_datetime.date().isoformat(),
+                budget_period_id=cycle_id,
                 destination_account_id=draft.account_id,
                 received_amount=draft.amount,
                 item_category_id=category_id,
@@ -1678,6 +1684,7 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             result = await create_intake_transfer(
                 idempotency_key=draft.confirmation_key,
                 tx_date=draft.tx_datetime.date().isoformat(),
+                budget_period_id=cycle_id,
                 source_account_id=draft.account_id,
                 destination_account_id=draft.destination_account_id,
                 amount=draft.amount,
@@ -1688,6 +1695,7 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             result = await create_intake_repay(
                 idempotency_key=draft.confirmation_key,
                 tx_date=draft.tx_datetime.date().isoformat(),
+                budget_period_id=cycle_id,
                 asset_account_id=draft.account_id,
                 liability_account_id=draft.destination_account_id,
                 amount=draft.amount,
@@ -1698,8 +1706,7 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             result = await create_intake_expense(
                 idempotency_key=draft.confirmation_key,
                 tx_date=draft.tx_datetime.date().isoformat(),
-                budget_period_id=await get_budget_period_id_for_date(
-                    draft.tx_datetime.date()),
+                budget_period_id=cycle_id,
                 item_category_id=category_id,
                 item_amount=draft.amount,
                 payment_account_id=draft.account_id,
@@ -1751,6 +1758,7 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
            if draft.direction in ("transfer", "repay") else
            f"🏷️ {draft.category_name}"
            + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""))
+        + f"\n🔄 Cycle: {draft.budget_period_label or 'Auto (ikut tanggal)'}"
         + f"\n🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB"
         + balance_line
         + f"\nID: {result.get('id') or result.get('transaction_ids')}"
@@ -1762,6 +1770,19 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
 
 async def _intake_picker_rows(draft: IntakeDraft, kind: str):
     """(title, rows) for a paged picker, filtered by draft type."""
+    if kind == "cycle":
+        rows = [{"id": 0, "name": (
+            "✓ " if draft.budget_period_id is None else "")
+            + "Auto (ikut tanggal)"}]
+        for period in await get_budget_periods():
+            label = period.get("label") or (
+                f"{period.get('start_date')}–{period.get('end_date')}")
+            mark = "✓ " if period.get("id") == draft.budget_period_id else ""
+            current = " · sekarang" if period.get("is_current") else ""
+            rows.append({"id": period.get("id"),
+                         "name": f"{mark}{label}{current}",
+                         "label": label})
+        return "🔄 Pilih cycle payday", rows
     if kind in ("account", "destination"):
         accounts = [a for a in await get_accounts()
                     if a.get("active", True)
@@ -1880,7 +1901,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             message, title, picker_keyboard(kind, rows, page), edit=True)
         return
     if action in ("edit_account", "edit_destination", "edit_category",
-                  "edit_subcategory", "edit_allocation"):
+                  "edit_subcategory", "edit_allocation", "edit_cycle"):
         kind = action.removeprefix("edit_")
         try:
             title, rows = await _intake_picker_rows(draft, kind)
@@ -1904,7 +1925,16 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         except ValueError:
             return
         try:
-            if kind in ("account", "destination"):
+            if kind == "cycle":
+                if row_id == 0:
+                    draft.budget_period_id = None
+                    draft.budget_period_label = None
+                else:
+                    _, rows = await _intake_picker_rows(draft, "cycle")
+                    row = next(r for r in rows if r.get("id") == row_id)
+                    draft.budget_period_id = row_id
+                    draft.budget_period_label = row.get("label")
+            elif kind in ("account", "destination"):
                 row = next(a for a in await get_accounts()
                            if a.get("id") == row_id)
                 if kind == "account":

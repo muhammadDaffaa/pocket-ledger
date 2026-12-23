@@ -116,6 +116,16 @@ async def get_monthly_summary(as_of: date | None = None) -> dict:
     }
 
 
+async def get_budget_periods() -> list[dict]:
+    """Payday cycles for the inline cycle picker, oldest first."""
+    try:
+        payload = await _get("/api/v1/budgets")
+    except Exception:
+        return []
+    rows = payload.get("periods") if isinstance(payload, dict) else None
+    return [r for r in rows if isinstance(r, dict)] if rows else []
+
+
 async def get_current_budget_period_id() -> int | None:
     """Resolve the budget period covering today; None when unset."""
     try:

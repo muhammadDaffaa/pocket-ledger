@@ -256,8 +256,11 @@ def test_dynamic_type_switch_clears_incompatible_and_compact_keyboard():
     resolve_category(draft, CATEGORIES)
     draft.subcategory_id, draft.subcategory_name = 11, "Lunch"
     kb = draft_keyboard(draft)
-    assert len(kb.inline_keyboard) == 3  # compact, not stacked
-    assert all(len(row) == 3 for row in kb.inline_keyboard)
+    # Cycle row (Alex, 23 Dec 2026) + 3 compact field rows.
+    assert len(kb.inline_keyboard) == 4
+    assert len(kb.inline_keyboard[0]) == 1
+    assert "Cycle" in kb.inline_keyboard[0][0].text
+    assert all(len(row) == 3 for row in kb.inline_keyboard[1:])
     draft.set_type("repay")
     assert draft.category_id is None and draft.subcategory_id is None
     assert draft.missing() == ["tujuan"]

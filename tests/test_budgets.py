@@ -171,16 +171,18 @@ def test_actual_date_can_be_assigned_to_explicit_future_cycle(session_factory, l
 
 
 @pytest.mark.parametrize("tx_type", [TransactionType.INCOME, TransactionType.TRANSFER])
-def test_non_expense_transaction_cannot_have_budget_period(session_factory, ledger, tx_type):
-    with pytest.raises(IntegrityError):
-        with session_factory.begin() as db:
-            db.add(
-                Transaction(
-                    tx_type=tx_type,
-                    tx_date=date(2026, 11, 23),
-                    budget_period_id=ledger["period"],
-                )
-            )
+def test_non_expense_transaction_can_have_budget_period(session_factory, ledger, tx_type):
+    # Alex, 23 Dec 2026: explicit cycle assignment for every type,
+    # including salary landing before payday.
+    with session_factory.begin() as db:
+        tx = Transaction(
+            tx_type=tx_type,
+            tx_date=date(2026, 11, 23),
+            budget_period_id=ledger["period"],
+        )
+        db.add(tx)
+        db.flush()
+        assert tx.budget_period_id == ledger["period"]
 
 
 def test_category_limit_cannot_be_negative(session_factory, ledger):

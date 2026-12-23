@@ -275,7 +275,8 @@ def get_budget_health(
             ).all()
         )
         alloc_actuals = allocation_actuals(
-            db, start_date=period.start_date, end_date=period.end_date
+            db, start_date=period.start_date, end_date=period.end_date,
+            budget_period_id=budget_period_id,
         )
         links = suggested_accounts_by_category(db)
 
@@ -367,9 +368,22 @@ def get_budget_health(
                 ],
             })
 
+    with session_factory() as db:
+        income_actual = int(db.scalar(
+            select(func.coalesce(func.sum(TransactionItem.amount), 0))
+            .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+            .where(
+                Transaction.tx_type == TransactionType.INCOME,
+                Transaction.budget_period_id == budget_period_id,
+            )) or 0)
+        transaction_count = int(db.scalar(
+            select(func.count()).select_from(Transaction).where(
+                Transaction.budget_period_id == budget_period_id)) or 0)
     return {
         "period_id": budget_period_id,
         "has_period": True,
+        "income_actual": income_actual,
+        "transaction_count": transaction_count,
         "parents": parents,
     }
 
@@ -420,7 +434,8 @@ def get_spending_plan(
             ).order_by(Category.parent_category_id, Category.name)
         ).all()
         alloc_actuals = allocation_actuals(
-            db, start_date=period.start_date, end_date=period.end_date
+            db, start_date=period.start_date, end_date=period.end_date,
+            budget_period_id=budget_period_id,
         )
         links = suggested_accounts_by_category(db)
         child_allocations = dict(
@@ -657,7 +672,8 @@ def get_period_history_summaries(
         actual_allocation = {
             pid: sum(allocation_actuals(
                 db, start_date=period.start_date,
-                end_date=period.end_date).values())
+                end_date=period.end_date,
+                budget_period_id=pid).values())
             for pid, period in periods_by_id.items()
         }
         actual_spending = dict(
