@@ -7,7 +7,10 @@ import logging
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
-from telegram import KeyboardButton, ReplyKeyboardMarkup, Update
+from telegram import (
+    InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
+    ReplyKeyboardMarkup, Update,
+)
 from telegram.ext import ContextTypes
 
 from features.telegram.authorization import (
@@ -49,8 +52,9 @@ from features.telegram.wizard import (
     wizard_type_keyboard,
 )
 from features.telegram.gmail_intake import (
-    gmail_intake_enabled, inbox_dir, load_state, payload_to_draft,
-    save_state, validate_payload,
+    gmail_intake_enabled, inbox_dir, load_persisted_drafts, load_state,
+    payload_to_draft, persist_draft, remove_draft, save_state,
+    validate_payload,
 )
 from features.telegram.intake import (
     TX_TYPES,
@@ -400,6 +404,7 @@ MENU_ITEMS = (
 )
 MAIN_LABELS = tuple(label for label, _icon in MENU_ITEMS)
 REFRESH_LABEL = "🔄 Refresh"
+GMAIL_DRAFTS_LABEL = "📨 Draft Gmail"
 
 # Legacy labels from keyboards already on phones. They are still
 # recognised so the handler can reject them explicitly and re-issue
@@ -442,11 +447,13 @@ def _strip_leading_symbols(text: str) -> str:
 def normalize_menu_text(text: str) -> str | None:
     """Map icon or legacy plain menu text to the plain label, else None."""
     cleaned = (text or "").strip()
-    labels = MAIN_LABELS + LEGACY_MENU_LABELS + ("Refresh",)
+    labels = MAIN_LABELS + LEGACY_MENU_LABELS + ("Refresh", "Draft Gmail")
     if cleaned in labels:
         return cleaned
     if cleaned == REFRESH_LABEL:
         return "Refresh"
+    if cleaned == GMAIL_DRAFTS_LABEL:
+        return "Draft Gmail"
     for label, icon in MENU_ITEMS:
         if cleaned == f"{icon} {label}":
             return label
@@ -516,15 +523,17 @@ def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMar
             reimburse.append(menu_label(CLAIM_LABEL))
         reimburse.append(menu_label(SHOW_REIMBURSE_LABEL))
         rows.append(reimburse)
-        rows.append([REFRESH_LABEL])
+        rows.append([GMAIL_DRAFTS_LABEL, REFRESH_LABEL])
         return _reply_keyboard(rows)
     rows = list(read_rows)
     if claim_allowed(user_id, ordered_user_ids):
+        # Wife: no Gmail drafts (Alex-only intake), keyboard unchanged.
         rows.append([
             menu_label(CLAIM_LABEL), menu_label(SHOW_REIMBURSE_LABEL)])
         rows.append([REFRESH_LABEL])
     else:
         rows.append([menu_label(SHOW_REIMBURSE_LABEL), REFRESH_LABEL])
+        rows.append([GMAIL_DRAFTS_LABEL])
     return _reply_keyboard(rows)
 
 
@@ -1437,6 +1446,8 @@ async def _intake_message(message, text, markup, edit=False) -> None:
 async def _show_intake_draft(message, draft: IntakeDraft,
                              edit=False) -> None:
     draft.state = "review"
+    draft.touch()
+    persist_draft(draft)
     await _intake_message(
         message, draft_body(draft, mode_label(), format_idr),
         draft_keyboard(draft), edit=edit)
@@ -1454,6 +1465,92 @@ async def _start_intake(update, context, user_id, raw_text: str) -> None:
 
 
 
+
+def _gmail_drafts_all(context, user_id) -> list[IntakeDraft]:
+    """Active + pending + persisted unconfirmed Gmail drafts.
+
+    Deduped by gmail_draft_id, oldest received first. Persisted
+    records are the source of truth after expiry/restart, so an
+    in-memory copy never hides a stored one.
+    """
+    by_id: dict[str, IntakeDraft] = {}
+    for draft in load_persisted_drafts():
+        by_id[draft.gmail_draft_id] = draft
+    for draft in context.bot_data.get("gmail_pending_drafts", []):
+        if draft.gmail_draft_id:
+            by_id.setdefault(draft.gmail_draft_id, draft)
+    active = context.bot_data.get("intake_sessions", {}).get(user_id)
+    if active is not None and active.gmail_draft_id:
+        by_id[active.gmail_draft_id] = active
+    return sorted(
+        by_id.values(),
+        key=lambda d: d.draft_received_at.isoformat()
+        if d.draft_received_at else "")
+
+
+def _gmail_draft_line(draft: IntakeDraft) -> str:
+    when = (draft.draft_received_at.strftime("%d %b %Y %H:%M")
+            if draft.draft_received_at else "—")
+    amount = format_idr(draft.amount) if draft.amount else "—"
+    label = draft.description or draft.merchant or draft.direction
+    return f"📨 {when} WIB · {amount} · {label}"[:120]
+
+
+def _gmail_resend_keyboard(drafts: list[IntakeDraft]):
+    rows = []
+    for draft in drafts[:10]:
+        when = (draft.draft_received_at.strftime("%d %b %H:%M")
+                if draft.draft_received_at else "—")
+        amount = format_idr(draft.amount) if draft.amount else "—"
+        rows.append([InlineKeyboardButton(
+            f"📨 Resend {when} · {amount}"[:60],
+            callback_data=f"intake:resend:{draft.gmail_draft_id}")])
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
+async def _show_gmail_drafts(message, context, user_id) -> None:
+    drafts = _gmail_drafts_all(context, user_id)
+    if not drafts:
+        await message.reply_text(
+            "📨 Draft Gmail\n" + DIVIDER
+            + "\nTidak ada draft Gmail yang belum di-Confirm.",
+            reply_markup=main_reply_keyboard(
+                user_id, _ordered_user_ids(context)))
+        return
+    lines = [f"📨 Draft Gmail belum Confirm ({len(drafts)})", DIVIDER]
+    lines += [_gmail_draft_line(d) for d in drafts[:10]]
+    lines.append("Tap Resend untuk membuka draft-nya lagi.")
+    await message.reply_text(
+        "\n".join(lines),
+        reply_markup=_gmail_resend_keyboard(drafts))
+
+
+async def _resend_gmail_draft(message, context, user_id,
+                              gmail_draft_id: str) -> bool:
+    """Reactivate a persisted Gmail draft with a fresh TTL."""
+    drafts = _gmail_drafts_all(context, user_id)
+    draft = next((d for d in drafts
+                  if d.gmail_draft_id == gmail_draft_id), None)
+    if draft is None:
+        return False
+    draft.touch()
+    draft.state = "review"
+    try:
+        await _resolve_intake_draft(draft)
+    except Exception:
+        pass
+    await _intake_duplicate_check(draft)
+    persist_draft(draft)
+    context.bot_data.setdefault("intake_sessions", {})[user_id] = draft
+    pending = context.bot_data.setdefault("gmail_pending_drafts", [])
+    context.bot_data["gmail_pending_drafts"] = [
+        d for d in pending if d.gmail_draft_id != gmail_draft_id]
+    await message.reply_text(
+        draft_body(draft, mode_label(), format_idr),
+        reply_markup=draft_keyboard(draft))
+    return True
+
+
 async def _activate_next_gmail_draft(context, user_id) -> bool:
     pending = context.bot_data.setdefault("gmail_pending_drafts", [])
     sessions = context.bot_data.setdefault("intake_sessions", {})
@@ -1468,7 +1565,8 @@ async def _activate_next_gmail_draft(context, user_id) -> bool:
     draft = pending.pop(0)
     # TTL starts when the draft becomes active, not while it waits
     # behind earlier drafts in the pending queue.
-    draft.created_at = time.monotonic()
+    draft.touch()
+    persist_draft(draft)
     try:
         await _resolve_intake_draft(draft)
     except Exception:
@@ -1483,6 +1581,19 @@ async def _activate_next_gmail_draft(context, user_id) -> bool:
     return True
 
 
+
+def _restore_persisted_gmail_drafts(context, user_id) -> None:
+    known = {d.gmail_draft_id for d in
+             context.bot_data.get("gmail_pending_drafts", [])}
+    active = context.bot_data.get("intake_sessions", {}).get(user_id)
+    if active is not None and active.gmail_draft_id:
+        known.add(active.gmail_draft_id)
+    for draft in load_persisted_drafts():
+        if draft.gmail_draft_id not in known:
+            context.bot_data.setdefault(
+                "gmail_pending_drafts", []).append(draft)
+
+
 async def process_gmail_intake_queue(context) -> int:
     """Gmail queue -> one editable draft at a time for Alex."""
     if not gmail_intake_enabled():
@@ -1491,6 +1602,15 @@ async def process_gmail_intake_queue(context) -> int:
     if not ordered:
         return 0
     user_id = ordered[0]
+    # Restart recovery (once per bot start): persisted
+    # unconfirmed drafts rejoin the pending queue, deduped by
+    # gmail_draft_id. Not every loop tick — an expired draft
+    # waits for Alex's Resend tap instead of nagging every TTL.
+    if context.bot_data.get("gmail_drafts_restored"):
+        pass
+    else:
+        context.bot_data["gmail_drafts_restored"] = True
+        _restore_persisted_gmail_drafts(context, user_id)
     directory = inbox_dir()
     if not directory.is_dir():
         await _activate_next_gmail_draft(context, user_id)
@@ -1513,8 +1633,10 @@ async def process_gmail_intake_queue(context) -> int:
         state["message_hashes"].append(payload["message_hash"])
         state["fingerprints"].append(payload["fingerprint"])
         save_state(state)
+        new_draft = payload_to_draft(payload)
+        persist_draft(new_draft)
         context.bot_data.setdefault("gmail_pending_drafts", []).append(
-            payload_to_draft(payload))
+            new_draft)
         path.unlink(missing_ok=True)
         queued += 1
     await _activate_next_gmail_draft(context, user_id)
@@ -1524,6 +1646,7 @@ async def process_gmail_intake_queue(context) -> int:
 async def _handle_intake_edit_text(update, context, user_id,
                                    draft: IntakeDraft, raw_text: str) -> bool:
     """Consume typed edits. Returns True when handled."""
+    draft.touch()
     if raw_text in (BACK_LABEL, "Back"):
         # Back out of one field (or a stale reply keyboard) without
         # cancelling the whole draft.
@@ -1533,6 +1656,7 @@ async def _handle_intake_edit_text(update, context, user_id,
         return False
     if raw_text in (CANCEL_LABEL, "Cancel"):
         context.bot_data.get("intake_sessions", {}).pop(user_id, None)
+        remove_draft(draft.gmail_draft_id)
         await update.message.reply_text(
             "Draft dibatalkan. Tidak ada transaksi tercatat.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
@@ -1736,6 +1860,7 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
             draft_keyboard(draft), edit=True)
         return
     sessions.pop(user_id, None)
+    remove_draft(draft.gmail_draft_id)
     balance_line = ""
     try:
         accounts = await get_accounts()
@@ -1844,12 +1969,35 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
     sessions = context.bot_data.setdefault("intake_sessions", {})
     draft = sessions.get(user_id)
     message = getattr(query, "message", None)
+    action = data.split(":", 1)[1] if ":" in data else ""
+    if action.startswith("resend:"):
+        await query.answer()
+        if message is not None and await _resend_gmail_draft(
+                message, context, user_id, action.split(":", 1)[1]):
+            return
+        await query.answer("Draft Gmail tidak ditemukan.",
+                           show_alert=True)
+        return
     if draft is None or draft.expired():
         sessions.pop(user_id, None)
+        if draft is not None and draft.gmail_draft_id:
+            # Gmail draft is persisted: never strand Alex with a
+            # dead button — offer Resend with its timestamp.
+            persist_draft(draft)
+            await query.answer(
+                "Draft Gmail kedaluwarsa, tapi tersimpan. "
+                "Tap Resend untuk membuka lagi.", show_alert=True)
+            if message is not None:
+                await message.reply_text(
+                    "⏰ Draft Gmail kedaluwarsa (belum Confirm), "
+                    "tapi tersimpan.\n" + _gmail_draft_line(draft),
+                    reply_markup=_gmail_resend_keyboard([draft]))
+            return
         await query.answer("Draft kedaluwarsa. Kirim ulang dari Shortcut.",
                            show_alert=True)
         return
-    action = data.split(":", 1)[1] if ":" in data else ""
+    draft.touch()
+    persist_draft(draft)
     if action == "confirm" and draft.missing():
         await query.answer(
             "🔒 Lengkapi dulu: " + ", ".join(draft.missing())
@@ -1861,6 +2009,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         return
     if action == "cancel":
         sessions.pop(user_id, None)
+        remove_draft(draft.gmail_draft_id)
         await message.reply_text(
             "Draft dibatalkan. Tidak ada transaksi tercatat.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
@@ -2073,6 +2222,18 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if intake_draft is not None:
         if intake_draft.expired():
             context.bot_data["intake_sessions"].pop(user_id, None)
+            if intake_draft.gmail_draft_id and text is None:
+                # Typed edit after TTL (Alex, 23 Dec 2026): say so
+                # plainly + Resend, never "Unknown menu action".
+                persist_draft(intake_draft)
+                await update.message.reply_text(
+                    "⏰ Draft Gmail kedaluwarsa (belum Confirm), "
+                    "tapi tersimpan. Ketikan tadi belum masuk.\n"
+                    + _gmail_draft_line(intake_draft)
+                    + "\nTap Resend, lalu edit lagi.",
+                    reply_markup=_gmail_resend_keyboard(
+                        [intake_draft]))
+                return
         elif await _handle_intake_edit_text(
                 update, context, user_id, intake_draft, raw_text):
             return
@@ -2127,6 +2288,14 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if text in LEGACY_WRITE_LABELS and not full_feature_enabled():
         await reject_write()
+        return
+    if text == "Draft Gmail":
+        if not full_feature_enabled() and is_wife_user(user_id, ordered):
+            await update.message.reply_text(
+                "📨 Draft Gmail khusus Alex ya.",
+                reply_markup=keyboard)
+            return
+        await _show_gmail_drafts(update.message, context, user_id)
         return
     if text == "Refresh":
         await update.message.reply_text(

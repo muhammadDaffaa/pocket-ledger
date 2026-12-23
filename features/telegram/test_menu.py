@@ -59,8 +59,10 @@ def test_main_reply_keyboard_layout_incl_refresh_and_accounts(monkeypatch) -> No
         ["🧾 Recent Activity", "🏦 Accounts"],
         ["📊 Budget", "🏷️ Categories"],
         ["🧾 Show Reimburse", "🔄 Refresh"],
+        ["📨 Draft Gmail"],
     ]
     wife_labels = _labels(main_reply_keyboard(123, [456, 123]))
+    assert "📨 Draft Gmail" not in wife_labels
     assert "🧺 Claim Reimburse Istri" in wife_labels
     assert "➕ Add Transaction" not in wife_labels
     assert markup.one_time_keyboard is False
@@ -408,7 +410,7 @@ def test_dev_test_full_feature_layout_and_settings(monkeypatch) -> None:
             ["🏦 Accounts", "📊 Budget"],
             ["🏷️ Categories", "⚙️ Settings"],
             ["🧺 Claim Reimburse Istri", "🧾 Show Reimburse"],
-            ["🔄 Refresh"],
+            ["📨 Draft Gmail", "🔄 Refresh"],
         ]
     assert _labels(settings_reply_keyboard(456, [456, 123])) == [
         "🏷️ Categories", "📊 Budget", "➕ Expense Category",

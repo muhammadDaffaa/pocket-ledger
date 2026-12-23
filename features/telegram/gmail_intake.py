@@ -16,7 +16,9 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from features.telegram.intake import JAKARTA, IntakeDraft, redact
+from features.telegram.intake import (
+    JAKARTA, IntakeDraft, jakarta_now, redact,
+)
 from features.telegram.write_api import TEST_API_BASE_URL, api_base_url, bot_environment
 
 MAX_PAYLOAD_BYTES = 8192
@@ -146,6 +148,8 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
             if bot_environment() == "production" else
             f"🧪 TEST — Gmail draft · {payload['source']}"),
         hold_reason=hold,
+        gmail_draft_id=payload.get("message_hash"),
+        draft_received_at=jakarta_now(),
     )
     return draft
 
@@ -183,3 +187,107 @@ def enqueue_payload(raw: dict, directory: Path | None = None) -> Path:
     tmp.write_text(json.dumps(payload, indent=2))
     tmp.replace(path)
     return path
+
+# -------------------------------------------------------------------
+# Persistent unconfirmed Gmail drafts (Alex, 23 Dec 2026).
+# A Gmail draft survives TTL expiry and bot restart until Alex taps
+# Confirm (recorded) or Cancel (discarded). The 📨 Draft Gmail menu
+# button lists them with their received timestamp and a Resend
+# button each. Records hold only the normalized draft fields —
+# never raw email, account/card numbers, or credentials.
+_DRAFT_FIELDS = (
+    "direction", "amount", "account_id", "account_name",
+    "account_hint", "account_kind", "destination_account_id",
+    "destination_account_name", "destination_hint",
+    "destination_kind", "allocation_category_id",
+    "allocation_category_name", "type_note", "category_id",
+    "category_name", "category_hint", "subcategory_id",
+    "subcategory_name", "has_subcategories", "budget_period_id",
+    "budget_period_label", "datetime_defaulted", "description",
+    "merchant", "duplicate_warning", "source_label", "hold_reason",
+    "raw_text_redacted", "confirmation_key", "gmail_draft_id",
+)
+
+
+def drafts_path() -> Path:
+    raw = os.getenv("POCKET_LEDGER_GMAIL_DRAFTS", "").strip()
+    if raw:
+        return Path(raw)
+    name = ("gmail-drafts-prod.json" if bot_environment() == "production"
+            else "gmail-drafts-test.json")
+    return Path("data") / name
+
+
+def draft_to_record(draft: IntakeDraft) -> dict:
+    record = {k: getattr(draft, k) for k in _DRAFT_FIELDS}
+    record["tx_datetime"] = draft.tx_datetime.astimezone(JAKARTA).isoformat()
+    record["draft_received_at"] = (
+        draft.draft_received_at.astimezone(JAKARTA).isoformat()
+        if draft.draft_received_at else None)
+    return record
+
+
+def record_to_draft(record: dict) -> IntakeDraft:
+    kwargs = {k: record.get(k) for k in _DRAFT_FIELDS}
+    kwargs["tx_datetime"] = datetime.fromisoformat(record["tx_datetime"])
+    received = record.get("draft_received_at")
+    kwargs["draft_received_at"] = (
+        datetime.fromisoformat(received) if received else None)
+    draft = IntakeDraft(**kwargs)
+    draft.state = "review"
+    draft.confirmed = False
+    return draft
+
+
+def load_draft_records(path: Path | None = None) -> list[dict]:
+    path = path or drafts_path()
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return []
+    rows = data.get("drafts") if isinstance(data, dict) else None
+    return [r for r in (rows or []) if isinstance(r, dict)
+            and r.get("gmail_draft_id")]
+
+
+def _save_draft_records(records: list[dict],
+                        path: Path | None = None) -> None:
+    path = path or drafts_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"drafts": records}, indent=2))
+    tmp.replace(path)
+
+
+def persist_draft(draft: IntakeDraft,
+                  path: Path | None = None) -> None:
+    """Upsert one unconfirmed Gmail draft (no-op for Shortcut)."""
+    if not draft.gmail_draft_id:
+        return
+    records = [r for r in load_draft_records(path)
+               if r.get("gmail_draft_id") != draft.gmail_draft_id]
+    records.append(draft_to_record(draft))
+    records.sort(key=lambda r: r.get("draft_received_at") or "")
+    _save_draft_records(records[-50:], path)
+
+
+def remove_draft(gmail_draft_id: str | None,
+                 path: Path | None = None) -> None:
+    if not gmail_draft_id:
+        return
+    records = load_draft_records(path)
+    kept = [r for r in records
+            if r.get("gmail_draft_id") != gmail_draft_id]
+    if len(kept) != len(records):
+        _save_draft_records(kept, path)
+
+
+def load_persisted_drafts(path: Path | None = None) -> list[IntakeDraft]:
+    drafts = []
+    for record in load_draft_records(path):
+        try:
+            drafts.append(record_to_draft(record))
+        except Exception:
+            continue
+    return drafts
+
