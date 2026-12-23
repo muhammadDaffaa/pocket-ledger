@@ -84,6 +84,8 @@ def test_queue_dedupe_and_activate(tmp_path, monkeypatch):
     enqueue_payload(PAYLOAD, inbox)  # same file/hash
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE", str(state))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
 
     async def exercise():
         context = SimpleNamespace(
@@ -126,6 +128,8 @@ def test_expired_session_unblocks_pending_and_ttl_restarts(tmp_path, monkeypatch
     enqueue_payload(PAYLOAD, inbox)
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE", str(state))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
     stale = IntakeDraft(direction="expense", amount=1)
     stale.created_at = _time.monotonic() - 31 * 60
 
@@ -142,4 +146,111 @@ def test_expired_session_unblocks_pending_and_ttl_restarts(tmp_path, monkeypatch
         draft = context.bot_data["intake_sessions"][111]
         assert draft.amount == 67000 and not draft.expired()
         context.bot.send_message.assert_awaited_once()
+    asyncio.run(exercise())
+
+
+def test_persistent_draft_roundtrip_timestamp_and_remove(tmp_path, monkeypatch):
+    # Alex, 23 Dec 2026: unconfirmed Gmail draft persists with its
+    # received timestamp until Confirm/Cancel; Resend reopens it.
+    from features.telegram.gmail_intake import (
+        load_persisted_drafts, persist_draft, remove_draft,
+    )
+    store = tmp_path / "drafts.json"
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS", str(store))
+    draft = payload_to_draft(validate_payload(PAYLOAD))
+    draft.description = "Pampers Pinkfong L28 4 bal"
+    assert draft.gmail_draft_id == "abc123"
+    assert draft.draft_received_at is not None
+    body = draft_body(draft, "TEST", format_idr)
+    assert "📨 Draft masuk:" in body and "WIB" in body
+    persist_draft(draft)
+    loaded = load_persisted_drafts()
+    assert len(loaded) == 1
+    assert loaded[0].description == "Pampers Pinkfong L28 4 bal"
+    assert loaded[0].draft_received_at == draft.draft_received_at
+    # Upsert, never duplicate.
+    persist_draft(loaded[0])
+    assert len(load_persisted_drafts()) == 1
+    remove_draft("abc123")
+    assert load_persisted_drafts() == []
+
+
+def test_expired_gmail_draft_typed_text_offers_resend(tmp_path, monkeypatch):
+    # Screenshot 23 Dec 2026 19:05: description typed after TTL got
+    # "Unknown menu action". Now: clear expiry + Resend button.
+    import time as _time
+    from features.telegram.gmail_intake import persist_draft
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    draft = payload_to_draft(validate_payload(PAYLOAD))
+    draft.state = "edit_description"
+    draft.created_at = _time.monotonic() - 31 * 60
+    persist_draft(draft)
+
+    async def exercise():
+        message = SimpleNamespace(
+            text="Pampers Pinkfong L28 4bal", reply_text=AsyncMock())
+        update = SimpleNamespace(
+            message=message,
+            effective_user=SimpleNamespace(id=111),
+            effective_chat=SimpleNamespace(type="private"))
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+            "intake_sessions": {111: draft},
+        })
+        await menu.menu_text(update, context)
+        body = message.reply_text.await_args.args[0]
+        assert "kedaluwarsa" in body and "Unknown" not in body
+        assert "WIB" in body  # draft timestamp shown
+        markup = message.reply_text.await_args.kwargs["reply_markup"]
+        labels = [b.text for row in markup.inline_keyboard for b in row]
+        assert any("Resend" in label for label in labels)
+        # Resend callback reactivates with fresh TTL + edits intact.
+        query = SimpleNamespace(
+            data="intake:resend:abc123", answer=AsyncMock(),
+            message=SimpleNamespace(reply_text=AsyncMock()))
+        update2 = SimpleNamespace(
+            callback_query=query, message=None,
+            effective_chat=SimpleNamespace(type="private"),
+            effective_user=SimpleNamespace(id=111))
+        with patch.object(menu, "get_accounts",
+                          AsyncMock(return_value=[])), \
+             patch.object(menu, "get_categories",
+                          AsyncMock(return_value=[])), \
+             patch.object(menu, "get_history",
+                          AsyncMock(return_value={"items": []})):
+            await menu.callback(update2, context)
+        active = context.bot_data["intake_sessions"][111]
+        assert not active.expired()
+        resent = query.message.reply_text.await_args.args[0]
+        assert "Draft masuk:" in resent
+    asyncio.run(exercise())
+
+
+def test_draft_gmail_menu_lists_with_timestamp(tmp_path, monkeypatch):
+    from features.telegram.gmail_intake import persist_draft
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    persist_draft(payload_to_draft(validate_payload(PAYLOAD)))
+    assert menu.normalize_menu_text("📨 Draft Gmail") == "Draft Gmail"
+
+    async def exercise():
+        message = SimpleNamespace(
+            text="📨 Draft Gmail", reply_text=AsyncMock())
+        update = SimpleNamespace(
+            message=message,
+            effective_user=SimpleNamespace(id=111),
+            effective_chat=SimpleNamespace(type="private"))
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+        })
+        await menu.menu_text(update, context)
+        body = message.reply_text.await_args.args[0]
+        assert "belum Confirm (1)" in body and "WIB" in body
+        markup = message.reply_text.await_args.kwargs["reply_markup"]
+        data = [b.callback_data for row in markup.inline_keyboard
+                for b in row]
+        assert data == ["intake:resend:abc123"]
     asyncio.run(exercise())

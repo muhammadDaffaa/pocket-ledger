@@ -197,12 +197,22 @@ class IntakeDraft:
     duplicate_override: bool = False
     raw_text_redacted: str = ""
     state: str = "review"               # review | edit_amount | edit_datetime
+    # Gmail drafts persist across expiry/restart until Confirm or
+    # Cancel (Alex, 23 Dec 2026: resend button). gmail_draft_id is
+    # the dedupe message hash; draft_received_at is the wall-clock
+    # timestamp shown on the draft + resend list.
+    gmail_draft_id: str | None = None
+    draft_received_at: datetime | None = None
     created_at: float = field(default_factory=time.monotonic)
     confirmed: bool = False
     confirmation_key: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def expired(self) -> bool:
         return time.monotonic() - self.created_at > SESSION_TTL_SECONDS
+
+    def touch(self) -> None:
+        """Any interaction extends the TTL (Alex, 23 Dec 2026)."""
+        self.created_at = time.monotonic()
 
     @property
     def fingerprint(self) -> str:
@@ -454,6 +464,11 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
         f"🗓️ Datetime: {when} WIB{defaulted}",
         f"📝 Deskripsi: {draft.description or '—'}",
     ]
+    if draft.draft_received_at is not None:
+        lines.append(
+            "📨 Draft masuk: "
+            + draft.draft_received_at.strftime("%d %b %Y %H:%M")
+            + " WIB · belum tercatat, tap 📨 Draft Gmail untuk resend")
     if draft.type_note:
         lines.append(f"ℹ️ {draft.type_note}")
     if draft.hold_reason:

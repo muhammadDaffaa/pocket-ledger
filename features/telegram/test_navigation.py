@@ -71,7 +71,7 @@ def test_main_labels_and_refresh_on_reply_keyboard(monkeypatch) -> None:
     expected = [menu_label(label) for label in (
         "Check Balance", "Monthly Summary", "Recent Activity",
         "Accounts", "Budget", "Categories", "Show Reimburse")]
-    assert labels == expected + ["🔄 Refresh"]
+    assert labels == expected + ["🔄 Refresh", "📨 Draft Gmail"]
     assert all(any(not ch.isalnum() for ch in text[:2]) for text in expected)
 
 
@@ -83,7 +83,7 @@ def test_settings_keyboard_is_flattened_readonly_alias(monkeypatch) -> None:
         "💰 Check Balance", "📊 Monthly Summary",
         "🧾 Recent Activity", "🏦 Accounts",
         "📊 Budget", "🏷️ Categories", "🧾 Show Reimburse",
-        "🔄 Refresh",
+        "🔄 Refresh", "📨 Draft Gmail",
     ]
 
 
