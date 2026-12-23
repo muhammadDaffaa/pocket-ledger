@@ -114,3 +114,32 @@ def test_jago_gopay_sources_allowed_test_and_production(monkeypatch):
         monkeypatch.setenv("POCKET_LEDGER_BOT_ENVIRONMENT", env)
         for src in ("noreply@jago.com", "receipts@gotagihan.gojek.com"):
             assert validate_payload({**PAYLOAD, "source": src})["source"] == src
+
+
+def test_expired_session_unblocks_pending_and_ttl_restarts(tmp_path, monkeypatch):
+    # Alex 23 Dec 2026: expired active draft blocked pending Gmail
+    # drafts, and pending drafts expired while waiting in queue.
+    import time as _time
+    from features.telegram.intake import IntakeDraft
+    inbox = tmp_path / "inbox"
+    state = tmp_path / "state.json"
+    enqueue_payload(PAYLOAD, inbox)
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE", str(state))
+    stale = IntakeDraft(direction="expense", amount=1)
+    stale.created_at = _time.monotonic() - 31 * 60
+
+    async def exercise():
+        context = SimpleNamespace(
+            bot_data={"ordered_allowed_user_ids": [111],
+                      "intake_sessions": {111: stale}},
+            bot=SimpleNamespace(send_message=AsyncMock()),
+        )
+        with patch.object(menu, "gmail_intake_enabled", return_value=True),              patch.object(menu, "get_accounts", AsyncMock(return_value=[
+                 {"id": 2, "name": "Bank", "active": True, "currency": "IDR"}])),              patch.object(menu, "get_categories", AsyncMock(return_value=[
+                 {"id": 4, "name": "Food", "parent_category_id": None}])),              patch.object(menu, "get_history", AsyncMock(return_value={"items": []})):
+            assert await menu.process_gmail_intake_queue(context) == 1
+        draft = context.bot_data["intake_sessions"][111]
+        assert draft.amount == 67000 and not draft.expired()
+        context.bot.send_message.assert_awaited_once()
+    asyncio.run(exercise())

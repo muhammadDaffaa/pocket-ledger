@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import logging
 from datetime import date, datetime, timedelta
@@ -1451,9 +1452,18 @@ async def _start_intake(update, context, user_id, raw_text: str) -> None:
 async def _activate_next_gmail_draft(context, user_id) -> bool:
     pending = context.bot_data.setdefault("gmail_pending_drafts", [])
     sessions = context.bot_data.setdefault("intake_sessions", {})
-    if not pending or user_id in sessions:
+    active = sessions.get(user_id)
+    if active is not None and active.expired():
+        # Expired draft must not block the Gmail queue forever
+        # (Alex, 23 Dec 2026: Pocket not updating).
+        sessions.pop(user_id, None)
+        active = None
+    if not pending or active is not None:
         return False
     draft = pending.pop(0)
+    # TTL starts when the draft becomes active, not while it waits
+    # behind earlier drafts in the pending queue.
+    draft.created_at = time.monotonic()
     try:
         await _resolve_intake_draft(draft)
     except Exception:
