@@ -39,10 +39,12 @@ def test_bca_financial_diary_format():
     assert draft.account_name == "BCA"
     assert draft.category_name == "Food"
     assert draft.has_subcategories is True
-    # Subcategory still to pick -> confirm blocked until editable done.
-    assert draft.missing() == ["subcategory"]
+    # Subcategory is optional (Alex, 23 Dec 2026): unpicked never
+    # blocks Confirm; detail is clarified in Deskripsi instead.
+    assert draft.missing() == []
     body = draft_body(draft, "TEST", format_idr)
     assert "67.000" in body and "BCA" in body and "Food" in body
+    assert "tanpa subcat, detail di Deskripsi" in body
 
 
 def test_redaction_and_amount_formats():
@@ -388,4 +390,60 @@ def test_edit_not_modified_never_resends():
             reply_text=AsyncMock())
         await menu._intake_message(message, "same", None, edit=True)
         message.reply_text.assert_not_awaited()
+    asyncio.run(exercise())
+
+
+def test_subcategory_optional_tanpa_subcat_confirm_writes_root():
+    """Picker offers Tanpa subcat; clearing a pick keeps Confirm
+    open and the write uses the parent category id."""
+    async def exercise():
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+        })
+        update, _ = _fake_update(BCA)
+        with patch.object(menu, "get_accounts",
+                          AsyncMock(return_value=ACCOUNTS)), \
+             patch.object(menu, "get_categories",
+                          AsyncMock(return_value=CATEGORIES)), \
+             patch.object(menu, "get_history",
+                          AsyncMock(return_value={"items": []})):
+            await menu.menu_text(update, context)
+        draft = context.bot_data["intake_sessions"][111]
+        draft.subcategory_id, draft.subcategory_name = 11, "Lunch"
+        with patch.object(menu, "get_categories",
+                          AsyncMock(return_value=CATEGORIES)):
+            title, rows = await menu._intake_picker_rows(
+                draft, "subcategory")
+        assert "opsional" in title
+        assert rows[0] == {"id": 0, "name": "— Tanpa subcat —"}
+        assert [r["id"] for r in rows[1:]] == [11]
+        # Tap Tanpa subcat -> pick cleared, Confirm still open.
+        query = SimpleNamespace(
+            data="intake:subcategory:0", answer=AsyncMock(),
+            message=SimpleNamespace(reply_text=AsyncMock()))
+        cb_update = SimpleNamespace(
+            callback_query=query,
+            effective_user=SimpleNamespace(id=111),
+            effective_chat=SimpleNamespace(type="private"))
+        await menu.callback(cb_update, context)
+        assert draft.subcategory_id is None
+        assert draft.subcategory_name is None
+        assert draft.missing() == []
+        # Confirm writes once against the parent category (id 9).
+        query.data = "intake:confirm"
+        create = AsyncMock(return_value={"id": 101})
+        with patch.object(menu, "intake_writes_enabled",
+                          return_value=True), \
+             patch.object(menu, "create_intake_expense", create), \
+             patch.object(menu, "get_budget_period_id_for_date",
+                          AsyncMock(return_value=7)), \
+             patch.object(menu, "get_accounts",
+                          AsyncMock(return_value=ACCOUNTS)), \
+             patch.object(menu, "get_financial_position",
+                          AsyncMock(return_value={"available_balance": 0})):
+            await menu.callback(cb_update, context)
+        create.assert_awaited_once()
+        assert create.await_args.kwargs["item_category_id"] == 9
+        assert 111 not in context.bot_data["intake_sessions"]
     asyncio.run(exercise())
