@@ -36,7 +36,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO_ROOT / "production-data" / "pocket_ledger.db"
 DEFAULT_ENV_FILE = ".env.telegram.prod.local"
 JAKARTA = ZoneInfo("Asia/Jakarta")
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
+# Mirror app.services.liquidity: liquid unless reserved (locked) or an
+# investment/locked subtype (stocks/funds/deposits). Kept in sync by
+# tests/test_ewallet_liquid.py.
+NON_LIQUID_SUBTYPES = {
+    "SAVINGS_FUND", "INVESTMENT", "BROKERAGE", "STOCK", "STOCKS",
+    "MUTUAL_FUND", "RDPU", "ETF", "BOND", "DEPOSIT", "TIME_DEPOSIT",
+    "FIXED_DEPOSIT",
+}
 MAX_MESSAGE_LENGTH = 4095  # Telegram hard limit is 4096 characters.
 
 _WEEKDAYS_ID = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
@@ -114,8 +121,8 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
     Available balance mirrors ``get_financial_position`` exactly: active
     asset accounts opened on/before today, balance = opening balance +
     movements with tx_date <= today, latest asset valuation on/before
-    today overrides that balance; only liquid subtypes
-    (CASH/CHECKING/EWALLET/E_WALLET/BANK) that are not reserved count.
+    today overrides that balance; every asset counts as available
+    except reserved (locked) accounts and investment/locked subtypes.
     Tracked assets/liabilities are active accounts only; a negative
     liability balance is an error, same as the hero.
     """
@@ -156,7 +163,8 @@ def collect_snapshot(conn: sqlite3.Connection, today: date) -> dict:
                 foreign_assets[code] = foreign_assets.get(code, 0) + balance
             elif active:
                 total_assets += balance
-                if not is_reserved and str(subtype or "").upper() in LIQUID_SUBTYPES:
+                if (not is_reserved and str(subtype or "").upper()
+                        not in NON_LIQUID_SUBTYPES):
                     available += balance
         else:
             if balance < 0:

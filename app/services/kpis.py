@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.db import SessionLocal
 from app.services.fx import build_fx_estimate
+from app.services.liquidity import NON_LIQUID_SUBTYPES, is_liquid_subtype
 from app.models.domain import (
     Account,
     AccountKind,
@@ -26,11 +27,11 @@ class KPIQueryError(ValueError):
     pass
 
 
-# Canonical account subtype is EWALLET (Settings/Mini App); E_WALLET is
-# retained for legacy rows. Both are liquid/available money.
-# SAVINGS is a plain bank savings account (e.g. BCA) and is liquid;
-# reserved savings stay excluded via is_reserved at every call site.
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
+# Liquid rule lives in app.services.liquidity (Alex, 23 Dec 2026):
+# everything counts except reserved (locked) accounts and
+# investment/locked subtypes such as stocks/funds. Re-exported here
+# for existing importers/tests.
+__all__ = ["NON_LIQUID_SUBTYPES", "is_liquid_subtype"]
 
 
 CASH_FLOW_MONTH_NAMES = (
@@ -610,8 +611,8 @@ def get_financial_position(
                     )
                 elif account.active:
                     tracked_assets += balance
-                    liquid = account.subtype.upper() in LIQUID_SUBTYPES
-                    if not account.is_reserved and liquid:
+                    if not account.is_reserved and is_liquid_subtype(
+                            account.subtype):
                         available_balance += balance
                 asset_accounts.append({
                     "account_id": account.id,
@@ -962,7 +963,8 @@ def get_kpis(
             balance = account.opening_balance + movement_totals.get(account.id, 0)
             if account.kind is AccountKind.ASSET:
                 net_worth += balance
-                if account.active and not account.is_reserved:
+                if (account.active and not account.is_reserved
+                        and is_liquid_subtype(account.subtype)):
                     available_money += balance
             else:
                 net_worth -= balance
