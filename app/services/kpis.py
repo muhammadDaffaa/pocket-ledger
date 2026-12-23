@@ -28,7 +28,9 @@ class KPIQueryError(ValueError):
 
 # Canonical account subtype is EWALLET (Settings/Mini App); E_WALLET is
 # retained for legacy rows. Both are liquid/available money.
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK"}
+# SAVINGS is a plain bank savings account (e.g. BCA) and is liquid;
+# reserved savings stay excluded via is_reserved at every call site.
+LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
 
 
 CASH_FLOW_MONTH_NAMES = (

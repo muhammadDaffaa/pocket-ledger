@@ -36,7 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB = REPO_ROOT / "production-data" / "pocket_ledger.db"
 DEFAULT_ENV_FILE = ".env.telegram.prod.local"
 JAKARTA = ZoneInfo("Asia/Jakarta")
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK"}
+LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
 MAX_MESSAGE_LENGTH = 4095  # Telegram hard limit is 4096 characters.
 
 _WEEKDAYS_ID = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
