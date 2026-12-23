@@ -729,7 +729,7 @@ def _create_legs(db, *, claim, settlement, account):
     if settlement.repay_amount > 0:
         tx = Transaction(
             tx_type=TransactionType.TRANSFER, tx_date=settlement.paid_date,
-            budget_period_id=None,
+            budget_period_id=_period_for_date(db, settlement.paid_date).id,
             description="Repay reimburse istri",
             counterparty="Reimburse istri",
             reimbursement_claim_id=claim.id,

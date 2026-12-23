@@ -174,6 +174,7 @@ async def create_test_income(
         "/api/v1/transactions/income",
         {
             "tx_date": tx_date,
+            "budget_period_id": budget_period_id,
             "destination_account_id": destination_account_id,
             "received_amount": received_amount,
             "items": [
@@ -203,6 +204,7 @@ async def create_test_transfer(
         "/api/v1/transactions/transfers",
         {
             "tx_date": tx_date,
+            "budget_period_id": budget_period_id,
             "source_account_id": source_account_id,
             "destination_account_id": destination_account_id,
             "amount": amount,
@@ -337,6 +339,7 @@ async def create_intake_income(
     *,
     idempotency_key: str | None = None,
     tx_date: str,
+    budget_period_id: int | None = None,
     destination_account_id: int,
     received_amount: int,
     item_category_id: int,
@@ -364,6 +367,7 @@ async def create_intake_transfer(
     *,
     idempotency_key: str | None = None,
     tx_date: str,
+    budget_period_id: int | None = None,
     source_account_id: int,
     destination_account_id: int,
     amount: int,
@@ -389,6 +393,7 @@ async def create_intake_repay(
     *,
     idempotency_key: str | None = None,
     tx_date: str,
+    budget_period_id: int | None = None,
     asset_account_id: int,
     liability_account_id: int,
     amount: int,
@@ -399,6 +404,7 @@ async def create_intake_repay(
         "/api/v1/liabilities/repayments",
         {
             "tx_date": tx_date,
+            "budget_period_id": budget_period_id,
             "asset_account_id": asset_account_id,
             "liability_account_id": liability_account_id,
             "amount": amount,

@@ -185,6 +185,8 @@ class IntakeDraft:
     subcategory_id: int | None = None
     subcategory_name: str | None = None
     has_subcategories: bool = False
+    budget_period_id: int | None = None
+    budget_period_label: str | None = None
     tx_datetime: datetime = field(default_factory=jakarta_now)
     datetime_defaulted: bool = True
     description: str | None = None
@@ -445,6 +447,7 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
         lines.append(
             f"↳ Subcategory: {draft.subcategory_name or ('— pilih —' if draft.has_subcategories else '—')}")
     lines += [
+        f"🔄 Cycle: {draft.budget_period_label or 'Auto (ikut tanggal)'}",
         f"🗓️ Datetime: {when} WIB{defaulted}",
         f"📝 Deskripsi: {draft.description or '—'}",
     ]
@@ -484,7 +487,11 @@ def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
             InlineKeyboardButton("↳ Subcat", callback_data="intake:edit_subcategory"),
             InlineKeyboardButton("🗓️ Tanggal", callback_data="intake:edit_datetime"),
         ]
+    cycle_label = draft.budget_period_label or "Auto"
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            f"🔄 Cycle: {cycle_label}"[:60],
+            callback_data="intake:edit_cycle")],
         [InlineKeyboardButton(TX_TYPES[draft.direction],
                               callback_data="intake:edit_type"),
          InlineKeyboardButton("💰 Nominal", callback_data="intake:edit_amount"),

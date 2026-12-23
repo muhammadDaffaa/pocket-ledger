@@ -33,7 +33,7 @@ snapshotted at save time (``Transaction.allocation_amount``):
 """
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -208,12 +208,16 @@ def resolve_allocation_tag(
 
 
 def allocation_actuals(
-    db: Session, *, start_date: date, end_date: date
+    db: Session, *, start_date: date, end_date: date,
+    budget_period_id: int | None = None,
 ) -> dict[int, int]:
-    """category_id -> tagged allocation actual inside
-    [start_date, end_date] (by transaction date; transfers carry
-    no budget_period_id). Destination account is irrelevant and
-    untagged movements fill nothing."""
+    """category_id -> tagged allocation actual for a cycle.
+
+    Explicit cycle assignment wins (Alex, 23 Dec 2026): a tagged
+    transfer assigned to the next payday cycle counts there even
+    if paid before payday. Legacy unassigned transfers fall back
+    to the transaction-date window. Destination account is
+    irrelevant and untagged movements fill nothing."""
     rows = db.execute(
         select(
             Transaction.allocation_category_id,
@@ -222,8 +226,17 @@ def allocation_actuals(
         .where(
             Transaction.tx_type == TransactionType.TRANSFER,
             Transaction.allocation_category_id.is_not(None),
-            Transaction.tx_date >= start_date,
-            Transaction.tx_date <= end_date,
+            or_(
+                Transaction.budget_period_id == budget_period_id,
+                and_(
+                    Transaction.budget_period_id.is_(None),
+                    Transaction.tx_date >= start_date,
+                    Transaction.tx_date <= end_date,
+                ),
+            ) if budget_period_id is not None else and_(
+                Transaction.tx_date >= start_date,
+                Transaction.tx_date <= end_date,
+            ),
         )
         .group_by(Transaction.allocation_category_id)
     ).all()

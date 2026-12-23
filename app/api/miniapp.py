@@ -463,6 +463,23 @@ def miniapp_create_transaction(
         raise HTTPException(
             422, f"Backdating is limited to 2 months — earliest {min_date.isoformat()}")
     desc = (payload.description or "").strip() or None
+    # Explicit cycle assignment (Alex, 23 Dec 2026): a chosen
+    # cycle wins even before payday / outside tx_date window.
+    # Unchosen defaults to the cycle covering tx_date.
+    if payload.budget_period_id is not None:
+        chosen = [w for w in list_budget_periods(
+            start_date=min_date, end_date=today + timedelta(days=62),
+            limit=12, session_factory=session_factory)
+            if w["id"] == payload.budget_period_id]
+        if not chosen:
+            raise HTTPException(
+                422, "That budget period was not found / is outside the 2-month window")
+        assigned_period_id = chosen[0]["id"]
+    else:
+        covering = list_budget_periods(
+            start_date=tx_date, end_date=tx_date, limit=1,
+            session_factory=session_factory)
+        assigned_period_id = covering[0]["id"] if covering else None
     if payload.recurring_obligation_id is not None and payload.tx_type not in (
         "EXPENSE", "LIABILITY_REPAYMENT"
     ):
@@ -481,6 +498,7 @@ def miniapp_create_transaction(
                 raise HTTPException(422, "Choose the liability account to repay")
             tx_id = create_liability_repayment(
                 idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                budget_period_id=assigned_period_id,
                 asset_account_id=payload.account_id,
                 liability_account_id=payload.to_account_id,
                 amount=payload.amount, description=desc,
@@ -493,6 +511,7 @@ def miniapp_create_transaction(
                 raise HTTPException(422, "Choose a different destination account")
             tx_id = create_transfer(
                 idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                budget_period_id=assigned_period_id,
                 source_account_id=payload.account_id,
                 destination_account_id=payload.to_account_id,
                 amount=payload.amount, description=desc,
@@ -503,6 +522,7 @@ def miniapp_create_transaction(
                 raise HTTPException(422, "Choose a category")
             tx_id = create_income(
                 idempotency_key=payload.idempotency_key, tx_date=tx_date,
+                budget_period_id=assigned_period_id,
                 destination_account_id=payload.account_id,
                 received_amount=payload.amount,
                 items=[ItemInput(category_id=payload.category_id,
@@ -519,13 +539,8 @@ def miniapp_create_transaction(
                 if not chosen:
                     raise HTTPException(
                         422, "That budget period was not found / is outside the 2-month window")
-                period = chosen[0]
-                if not (period["start_date"] <= tx_date <= period["end_date"]):
-                    raise HTTPException(
-                        422, f"Date {tx_date.isoformat()} does not fall in budget period "
-                             f"{period['start_date'].isoformat()} → {period['end_date'].isoformat()} — "
-                             "align the date or the period")
-                periods = [period]
+                # Explicit assignment may precede payday.
+                periods = [chosen[0]]
             else:
                 periods = list_budget_periods(
                     start_date=tx_date, end_date=tx_date, limit=1,

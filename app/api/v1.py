@@ -759,6 +759,7 @@ def api_v1_edit_transaction(
         result = update_income_transaction(
             transaction_id=transaction_id,
             tx_date=payload.tx_date,
+            budget_period_id=payload.budget_period_id,
             destination_account_id=payload.destination_account_id,
             received_amount=payload.received_amount,
             items=[ItemInput(**item.model_dump()) for item in payload.items],
@@ -774,6 +775,7 @@ def api_v1_edit_transaction(
         result = update_liability_repayment_transaction(
             transaction_id=transaction_id,
             tx_date=payload.tx_date,
+            budget_period_id=payload.budget_period_id,
             asset_account_id=payload.asset_account_id,
             liability_account_id=payload.liability_account_id,
             amount=payload.amount,
@@ -789,6 +791,7 @@ def api_v1_edit_transaction(
         result = update_liability_disbursement_transaction(
             transaction_id=transaction_id,
             tx_date=payload.tx_date,
+            budget_period_id=payload.budget_period_id,
             liability_account_id=payload.liability_account_id,
             destination_asset_account_id=payload.destination_asset_account_id,
             amount=payload.amount,
@@ -805,6 +808,7 @@ def api_v1_edit_transaction(
         result = update_transfer_transaction(
             transaction_id=transaction_id,
             tx_date=payload.tx_date,
+            budget_period_id=payload.budget_period_id,
             source_account_id=source,
             destination_account_id=destination,
             amount=payload.amount,
@@ -849,6 +853,7 @@ def api_v1_create_income(
         transaction_id = create_income(
         idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
+        budget_period_id=payload.budget_period_id,
         destination_account_id=payload.destination_account_id,
         received_amount=payload.received_amount,
         items=[ItemInput(**item.model_dump()) for item in payload.items],
@@ -871,6 +876,7 @@ def api_v1_create_transfer(
         transaction_id = create_transfer(
         idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
+        budget_period_id=payload.budget_period_id,
         source_account_id=payload.source_account_id,
         destination_account_id=payload.destination_account_id,
         amount=payload.amount,
@@ -892,6 +898,7 @@ def api_v1_create_liability_repayment(
     transaction_id = create_liability_repayment(
         idempotency_key=idempotency_key,
         tx_date=payload.tx_date,
+        budget_period_id=payload.budget_period_id,
         asset_account_id=payload.asset_account_id,
         liability_account_id=payload.liability_account_id,
         amount=payload.amount,
@@ -909,6 +916,7 @@ def api_v1_create_liability_disbursement(
 ) -> dict:
     transaction_id = create_liability_disbursement(
         tx_date=payload.tx_date,
+        budget_period_id=payload.budget_period_id,
         liability_account_id=payload.liability_account_id,
         destination_asset_account_id=payload.destination_asset_account_id,
         amount=payload.amount,
@@ -949,6 +957,26 @@ def api_v1_create_transaction_batch(
         session_factory=session_factory,
     )
     return {"transaction_ids": transaction_ids}
+
+
+@router.get("/budgets", tags=["Budgets"])
+def api_v1_budgets(
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Payday cycles for pickers (Telegram inline cycle button)."""
+    periods = list_budget_periods(limit=24, session_factory=session_factory)
+    today = date.today()
+    rows = [{
+        "id": p["id"],
+        "start_date": p["start_date"].isoformat(),
+        "end_date": p["end_date"].isoformat(),
+        "overall_limit": p["overall_limit"],
+        "is_current": p["start_date"] <= today <= p["end_date"],
+        "label": (
+            f"{p['start_date'].strftime('%d %b %Y')}–"
+            f"{p['end_date'].strftime('%d %b %Y')}"),
+    } for p in sorted(periods, key=lambda row: row["start_date"])]
+    return {"periods": rows}
 
 
 @router.get("/budgets/current", tags=["Budgets"])

@@ -33,6 +33,18 @@ class TransactionValidationError(ValueError):
     pass
 
 
+def _validate_budget_period(db, budget_period_id, *, required=False):
+    """Explicit cycle assignment is allowed for every tx type and
+    may point at a future payday cycle (early salary)."""
+    if budget_period_id is None:
+        if required:
+            raise TransactionValidationError("Budget period is required")
+        return None
+    if db.get(BudgetPeriod, budget_period_id) is None:
+        raise TransactionValidationError("Budget period does not exist")
+    return budget_period_id
+
+
 def _resolve_allocation_tag(db, *, allocation_category_id,
                             source_account_id, destination_account_id,
                             amount):
@@ -217,6 +229,7 @@ class IncomeEntryInput:
     category_id: int
     amount: int
     counterparty: str | None = None
+    budget_period_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -226,6 +239,7 @@ class TransferEntryInput:
     amount: int
     description: str | None = None
     allocation_category_id: int | None = None
+    budget_period_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -613,6 +627,7 @@ def _create_expense_impl(
 def _create_income_impl(
     *,
     tx_date: date,
+    budget_period_id: int | None = None,
     destination_account_id: int,
     received_amount: int,
     items: Sequence[ItemInput],
@@ -633,11 +648,12 @@ def _create_income_impl(
         destination = _get_active_accounts(db, {destination_account_id})[destination_account_id]
         if destination.kind is not AccountKind.ASSET:
             raise TransactionValidationError("Income must be received into an asset account")
+        _validate_budget_period(db, budget_period_id)
 
         transaction = Transaction(
             tx_type=TransactionType.INCOME,
             tx_date=tx_date,
-            budget_period_id=None,
+            budget_period_id=budget_period_id,
             counterparty=counterparty,
             description=description,
         )
@@ -668,6 +684,7 @@ def _create_income_impl(
 def _create_transfer_impl(
     *,
     tx_date: date,
+    budget_period_id: int | None = None,
     source_account_id: int,
     destination_account_id: int,
     amount: int,
@@ -696,11 +713,12 @@ def _create_transfer_impl(
             destination_account_id=destination_account_id,
             amount=amount,
         )
+        _validate_budget_period(db, budget_period_id)
 
         transaction = Transaction(
             tx_type=TransactionType.TRANSFER,
             tx_date=tx_date,
-            budget_period_id=None,
+            budget_period_id=budget_period_id,
             description=description,
             allocation_category_id=tag_category_id,
             allocation_amount=tag_amount,
@@ -772,6 +790,7 @@ def create_transfer(*, idempotency_key: str | None = None,
 def create_liability_disbursement(
     *,
     tx_date: date,
+    budget_period_id: int | None = None,
     liability_account_id: int,
     destination_asset_account_id: int,
     amount: int,
@@ -804,10 +823,11 @@ def create_liability_disbursement(
         ):
             raise TransactionValidationError("Destination Asset does not exist or is inactive")
 
+        _validate_budget_period(db, budget_period_id)
         transaction = Transaction(
             tx_type=TransactionType.TRANSFER,
             tx_date=tx_date,
-            budget_period_id=None,
+            budget_period_id=budget_period_id,
             description=description,
         )
         db.add(transaction)
@@ -836,6 +856,7 @@ def create_liability_disbursement(
 def _create_liability_repayment_impl(
     *,
     tx_date: date,
+    budget_period_id: int | None = None,
     asset_account_id: int,
     liability_account_id: int,
     amount: int,
@@ -892,10 +913,11 @@ def _create_liability_repayment_impl(
             amount=amount,
         )
 
+        _validate_budget_period(db, budget_period_id)
         transaction = Transaction(
             tx_type=TransactionType.TRANSFER,
             tx_date=tx_date,
-            budget_period_id=None,
+            budget_period_id=budget_period_id,
             description=description,
             allocation_category_id=tag_category_id,
             allocation_amount=tag_amount,
@@ -962,13 +984,15 @@ def create_income_batch(
         )
         if any(accounts[entry.destination_account_id].kind is not AccountKind.ASSET for entry in entries):
             raise TransactionValidationError("Income must be received into an asset account")
+        for entry in entries:
+            _validate_budget_period(db, entry.budget_period_id)
 
         transaction_ids = []
         for entry in entries:
             transaction = Transaction(
                 tx_type=TransactionType.INCOME,
                 tx_date=tx_date,
-                budget_period_id=None,
+                budget_period_id=entry.budget_period_id,
                 counterparty=entry.counterparty,
             )
             db.add(transaction)
@@ -1013,6 +1037,8 @@ def create_transfer_batch(
         )
         if any(accounts[entry.source_account_id].kind is not AccountKind.ASSET for entry in entries):
             raise TransactionValidationError("Transfer source must be an asset account")
+        for entry in entries:
+            _validate_budget_period(db, entry.budget_period_id)
         tags = [
             _resolve_allocation_tag(
                 db,
@@ -1029,7 +1055,7 @@ def create_transfer_batch(
             transaction = Transaction(
                 tx_type=TransactionType.TRANSFER,
                 tx_date=tx_date,
-                budget_period_id=None,
+                budget_period_id=entry.budget_period_id,
                 description=entry.description,
                 allocation_category_id=tag_category_id,
                 allocation_amount=tag_amount,
@@ -1064,6 +1090,7 @@ def create_transfer_batch(
 def create_balance_correction(
     *,
     tx_date: date,
+    budget_period_id: int | None = None,
     account_id: int,
     amount: int,
     reason: str,
@@ -1114,10 +1141,11 @@ def create_balance_correction(
                 "Balance correction cannot create a negative liability"
             )
 
+        _validate_budget_period(db, budget_period_id)
         transaction = Transaction(
             tx_type=TransactionType.BALANCE_CORRECTION,
             tx_date=tx_date,
-            budget_period_id=None,
+            budget_period_id=budget_period_id,
             description=reason,
         )
         db.add(transaction)
@@ -1173,6 +1201,9 @@ def create_transaction_batch(
     with session_factory.begin() as db:
         prepared = []
         for operation in operations:
+            _validate_budget_period(
+                db, operation.budget_period_id,
+                required=operation.operation_type.upper() == "EXPENSE")
             kind = operation.operation_type.upper()
             if (
                 operation.allocation_category_id is not None
@@ -1287,7 +1318,7 @@ def create_transaction_batch(
                 transaction = Transaction(
                     tx_type=TransactionType.INCOME,
                     tx_date=operation.tx_date,
-                    budget_period_id=None,
+                    budget_period_id=operation.budget_period_id,
                     counterparty=operation.counterparty,
                     description=operation.description,
                 )
@@ -1313,7 +1344,7 @@ def create_transaction_batch(
                 transaction = Transaction(
                     tx_type=TransactionType.TRANSFER,
                     tx_date=operation.tx_date,
-                    budget_period_id=None,
+                    budget_period_id=operation.budget_period_id,
                     description=operation.description,
                     allocation_category_id=tag_category_id,
                     allocation_amount=tag_amount,
@@ -1348,7 +1379,7 @@ def create_transaction_batch(
                 transaction = Transaction(
                     tx_type=TransactionType.TRANSFER,
                     tx_date=operation.tx_date,
-                    budget_period_id=None,
+                    budget_period_id=operation.budget_period_id,
                     description=operation.description,
                     allocation_category_id=tag_category_id,
                     allocation_amount=tag_amount,
@@ -1363,7 +1394,7 @@ def create_transaction_batch(
                 transaction = Transaction(
                     tx_type=TransactionType.TRANSFER,
                     tx_date=operation.tx_date,
-                    budget_period_id=None,
+                    budget_period_id=operation.budget_period_id,
                     description=operation.description,
                 )
                 db.add(transaction)
@@ -1538,6 +1569,7 @@ def update_income_transaction(
     *,
     transaction_id: int,
     tx_date: date,
+    budget_period_id: int | None = None,
     destination_account_id: int,
     received_amount: int,
     items: Sequence[ItemInput],
@@ -1560,8 +1592,9 @@ def update_income_transaction(
         if destination.kind is not AccountKind.ASSET:
             raise TransactionValidationError("Income must be received into an asset account")
 
+        _validate_budget_period(db, budget_period_id)
         transaction.tx_date = tx_date
-        transaction.budget_period_id = None
+        transaction.budget_period_id = budget_period_id
         transaction.counterparty = counterparty
         transaction.description = description
         db.execute(delete(TransactionItem).where(TransactionItem.transaction_id == transaction_id))
@@ -1594,6 +1627,7 @@ def update_transfer_transaction(
     *,
     transaction_id: int,
     tx_date: date,
+    budget_period_id: int | None = None,
     source_account_id: int,
     destination_account_id: int,
     amount: int,
@@ -1624,8 +1658,9 @@ def update_transfer_transaction(
             amount=amount,
         )
 
+        _validate_budget_period(db, budget_period_id)
         transaction.tx_date = tx_date
-        transaction.budget_period_id = None
+        transaction.budget_period_id = budget_period_id
         transaction.description = description
         transaction.allocation_category_id = tag_category_id
         transaction.allocation_amount = tag_amount
@@ -1668,6 +1703,7 @@ def update_liability_repayment_transaction(
     *,
     transaction_id: int,
     tx_date: date,
+    budget_period_id: int | None = None,
     asset_account_id: int,
     liability_account_id: int,
     amount: int,
@@ -1710,7 +1746,9 @@ def update_liability_repayment_transaction(
             amount=amount,
         )
 
+        _validate_budget_period(db, budget_period_id)
         transaction.tx_date = tx_date
+        transaction.budget_period_id = budget_period_id
         transaction.description = description
         transaction.allocation_category_id = tag_category_id
         transaction.allocation_amount = tag_amount
@@ -1738,6 +1776,7 @@ def update_liability_disbursement_transaction(
     *,
     transaction_id: int,
     tx_date: date,
+    budget_period_id: int | None = None,
     liability_account_id: int,
     destination_asset_account_id: int,
     amount: int,
@@ -1765,7 +1804,9 @@ def update_liability_disbursement_transaction(
                 "Liability disbursement cannot carry an allocation tag"
             )
 
+        _validate_budget_period(db, budget_period_id)
         transaction.tx_date = tx_date
+        transaction.budget_period_id = budget_period_id
         transaction.description = description
         transaction.allocation_category_id = None
         transaction.allocation_amount = None

@@ -358,9 +358,12 @@ class SavingsGoalAllocation(Base):
 class Transaction(Base):
     __tablename__ = "transactions"
     __table_args__ = (
+        # Cycle assignment (Alex, 23 Dec 2026): every transaction
+        # type may carry an explicit payday-cycle assignment, even
+        # when tx_date falls before that cycle starts (salary paid
+        # early). Expense still requires a cycle.
         CheckConstraint(
-            "(tx_type = 'EXPENSE' AND budget_period_id IS NOT NULL) OR "
-            "(tx_type != 'EXPENSE' AND budget_period_id IS NULL)",
+            "tx_type != 'EXPENSE' OR budget_period_id IS NOT NULL",
             name="ck_transaction_budget_assignment",
         ),
         CheckConstraint(
