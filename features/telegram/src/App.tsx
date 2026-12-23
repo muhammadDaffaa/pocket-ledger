@@ -4,6 +4,7 @@ import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, perio
 import { getTelegramWebApp } from './telegram'
 import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
 import AddForm, { type EditInitial } from './AddForm'
+import { editInitialFromTx } from './editTx'
 import Settings from './Settings'
 import SavingsGoalEditor from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
@@ -512,26 +513,11 @@ export default function App() {
   // delete with confirmation. Edit saves as create-new + delete-old
   // via AddForm onSaved, so balances/allocation actuals recompute.
   const openEditTx = (tx: CalendarTx, date: string) => {
-    const moves = tx.movements ?? []
-    const out = moves.find((m) => m.balance_delta < 0)
-    const into = moves.find((m) => m.balance_delta > 0)
     const liabilityIds = new Set(liabilities.map((l) => l.account_id))
-    const type: EditInitial['type'] =
-      tx.tx_type === 'TRANSFER' && into && liabilityIds.has(into.account_id)
-        ? 'LIABILITY_REPAYMENT'
-        : tx.tx_type === 'INCOME' ? 'INCOME'
-        : tx.tx_type === 'TRANSFER' ? 'TRANSFER' : 'EXPENSE'
     setAddDate(null)
-    setEdit({ id: tx.id, initial: {
-      type, amount: Math.abs(tx.amount),
-      accountId: (type === 'INCOME' ? into : out)?.account_id
-        ?? data?.position.asset_accounts[0]?.account_id ?? 0,
-      toAccountId: into?.account_id,
-      categoryId: tx.category_id ?? undefined,
-      allocationCategoryId: tx.allocation_category_id ?? null,
-      description: tx.raw_description ?? tx.description ?? '',
-      date,
-    } })
+    setEdit({ id: tx.id, initial: editInitialFromTx(
+      tx, date, liabilityIds,
+      data?.position.asset_accounts[0]?.account_id ?? 0) })
     setTab('transactions')
   }
   const removeTx = async (id: number, label: string, amount: number,

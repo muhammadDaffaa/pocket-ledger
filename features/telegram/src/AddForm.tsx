@@ -93,6 +93,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const keyRef = useRef(newKey())
   const editing = Boolean(initial?.amount) && !initial?.prefill
   const wifeMode = type === 'EXPENSE' && paySource === 'wife' && !editing
+  // Expense can be paid by credit card: the CC liability grows
+  // instead of an asset shrinking (backend create_expense already
+  // signs liability sources +amount). Other liabilities (car loan
+  // etc.) are not payment sources, so they stay out of the picker.
+  const creditCards = liabilities.filter(
+    (l) => l.subtype === 'CREDIT_CARD' && l.active !== false)
+  const isCreditCard = (id: number) =>
+    creditCards.some((l) => l.account_id === id)
 
   const loadForm = () => { setLoadMsg(''); getFormData(initData).then(setForm).catch((e) => { const m = e instanceof Error ? e.message : String(e); setLoadMsg(m); toast.error(`Failed to load the transaction form: ${m}. Tap Retry.`) }) }
   useEffect(loadForm, [initData]) // eslint-disable-line
@@ -146,6 +154,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   function draftItem(): QueueItem | null {
     if (!amt) return null
     const acc = accounts.find((a) => a.account_id === account)
+      ?? liabilities.find((a) => a.account_id === account)
     const to = type === 'LIABILITY_REPAYMENT'
       ? liabilities.find((a) => a.account_id === liability)
       : accounts.find((a) => a.account_id === toAccount)
@@ -224,8 +233,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     for (const it of impactItems) {
       if (it.type === 'EXPENSE') {
         if (!it.wifeReimburse) {
-          perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
-          total -= it.amount
+          if (liabilities.some((l) => l.account_id === it.accountId)) {
+            // Paid by credit card: debt grows, asset balance stays.
+            perLiability.set(it.accountId,
+              (perLiability.get(it.accountId) ?? 0) + it.amount)
+          } else {
+            perAccount.set(it.accountId, (perAccount.get(it.accountId) ?? 0) - it.amount)
+            total -= it.amount
+          }
         }
         if (it.parentCategoryId && (it.budgetPeriodId === null || it.budgetPeriodId === form?.budget_period_id))
           perBudget.set(it.parentCategoryId, (perBudget.get(it.parentCategoryId) ?? 0) + it.amount)
@@ -375,7 +390,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
           <button key={t} className={`${type === t ? 'on' : ''} seg-${t.toLowerCase()}`}
-            onClick={() => { setType(t); setTouched((x) => ({ ...x, category: false })) }}>{chip(t)}</button>
+            onClick={() => { setType(t); setTouched((x) => ({ ...x, category: false }))
+              // CC is an expense-only source; leaving Expense with a
+              // CC picked would post income/transfer/repay from debt.
+              if (t !== 'EXPENSE' && isCreditCard(account))
+                setAccount(accounts[0]?.account_id ?? 0) }}>{chip(t)}</button>
         ))}
       </div>
       <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idrRaw(amt)}</span>}
@@ -399,6 +418,8 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
+          {type === 'EXPENSE' && creditCards.map((a) => (
+            <option key={a.account_id} value={a.account_id}>💳 {a.name} · debt {idr(a.balance_as_of)}</option>))}
         </select></label>
       )}
       {type === 'TRANSFER' ? (
@@ -523,12 +544,18 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               </div>
             )
           })}
-          {impact.perLiability.size > 0 && netWorth !== undefined && (
+          {impact.perLiability.size > 0 && netWorth !== undefined && (() => {
+            // Repay: asset down + debt down = net worth unchanged.
+            // CC expense: debt up only = net worth down by amount.
+            const nwDelta = impact.total
+              - [...impact.perLiability.values()].reduce((a, b) => a + b, 0)
+            return (
             <div className="tma-row">
               <span>🧭 Net worth</span>
-              <span>{idr(netWorth)} → <strong>{idr(netWorth)}</strong> (unchanged)</span>
-            </div>
-          )}
+              <span>{idr(netWorth)} → <strong>{idr(netWorth + nwDelta)}</strong>
+                {' '}({nwDelta === 0 ? 'unchanged' : signed(nwDelta)})</span>
+            </div>)
+          })()}
           {[...impact.perBudget.entries()].map(([parentId, add]) => {
             const b = budgetParents.find((p) => p.id === parentId)
             if (!b) return null
