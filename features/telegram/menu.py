@@ -99,11 +99,10 @@ def _transaction_amount_suffix(row: dict) -> str:
 DIVIDER = "━━━━━━━━━━━━━━━"
 
 
-# Mirror the backend Available definition in app/services/kpis.py:
-# active, non-reserved, liquid subtype. Display grouping only; the
+# Mirror app.services.liquidity: Available = active, non-reserved,
+# and not an investment/locked subtype. Display grouping only; the
 # authoritative totals still come from the financial-position payload.
-_LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
-_INVESTMENT_SUBTYPES = {
+_NON_LIQUID_SUBTYPES = {
     "SAVINGS_FUND",
     "INVESTMENT",
     "BROKERAGE",
@@ -111,7 +110,13 @@ _INVESTMENT_SUBTYPES = {
     "STOCKS",
     "MUTUAL_FUND",
     "RDPU",
+    "ETF",
+    "BOND",
+    "DEPOSIT",
+    "TIME_DEPOSIT",
+    "FIXED_DEPOSIT",
 }
+_INVESTMENT_SUBTYPES = _NON_LIQUID_SUBTYPES
 
 
 def _decimal_amount(value) -> Decimal | None:
@@ -216,7 +221,7 @@ def _balance_body(position) -> str:
     available_rows = [
         row for row in assets
         if not row.get("reserved")
-        and _account_subtype(row) in _LIQUID_SUBTYPES
+        and _account_subtype(row) not in _NON_LIQUID_SUBTYPES
     ]
     available_ids = {id(row) for row in available_rows}
     investment_rows = [

@@ -33,7 +33,8 @@ from app.models.domain import (
 
 GIFT_CATEGORY_NAME = "Hadiah / uang saku istri"
 GIFT_PARENT_NAME = "Charity"
-LIQUID_SUBTYPES = {"CASH", "CHECKING", "EWALLET", "E_WALLET", "BANK", "SAVINGS"}
+
+from app.services.liquidity import NON_LIQUID_SUBTYPES, is_liquid_subtype
 
 
 class ReimbursementValidationError(ValueError):
@@ -137,7 +138,7 @@ def _liquid_total(db) -> int:
             Account.kind == AccountKind.ASSET)).all():
         if (account.currency or "IDR") != "IDR" or account.is_reserved:
             continue
-        if account.subtype.upper() in LIQUID_SUBTYPES:
+        if is_liquid_subtype(account.subtype):
             total += _account_balance(db, account.id)
     return total
 
