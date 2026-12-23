@@ -1817,9 +1817,14 @@ async def _intake_picker_rows(draft: IntakeDraft, kind: str):
         return "🏷️ Pilih category", [
             c for c in categories if not c.get("parent_category_id")]
     if kind == "subcategory":
-        return "↳ Pilih subcategory", [
-            c for c in categories
-            if c.get("parent_category_id") == draft.category_id]
+        # Optional (Alex, 23 Dec 2026): "Tanpa subcat" leaves it
+        # empty; the detail is clarified in Deskripsi instead.
+        if draft.category_id is None:
+            return "↳ Subcategory (opsional)", []
+        rows = [{"id": 0, "name": "— Tanpa subcat —"}]
+        rows += [c for c in categories
+                 if c.get("parent_category_id") == draft.category_id]
+        return "↳ Subcategory (opsional)", rows
     if kind == "allocation":
         # Optional intent tag; parent + subcategory both valid tags,
         # shown flat with parent prefix so paging stays compact.
@@ -1875,7 +1880,12 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         prompts = {
             "edit_amount": "💰 Nominal baru? Contoh: 67000, 67.000, 67rb.",
             "edit_datetime": "🗓️ Datetime baru? Contoh: 21-12-2026 17:30.",
-            "edit_description": "📝 Deskripsi baru?",
+            "edit_description": (
+                "📝 Deskripsi baru? Tanpa subcat, perjelas detailnya "
+                "di sini ya." if (draft.direction in ("expense", "income")
+                                  and draft.has_subcategories
+                                  and draft.subcategory_id is None)
+                else "📝 Deskripsi baru?"),
         }
         await _intake_message(
             message,
@@ -1973,6 +1983,9 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
                     row = next(c for c in categories if c.get("id") == row_id)
                     draft.allocation_category_id = row_id
                     draft.allocation_category_name = row.get("name")
+            elif kind == "subcategory" and row_id == 0:
+                draft.subcategory_id = None
+                draft.subcategory_name = None
             else:
                 categories = await _intake_categories(draft)
                 row = next(c for c in categories if c.get("id") == row_id)

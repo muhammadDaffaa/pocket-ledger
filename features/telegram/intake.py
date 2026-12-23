@@ -228,8 +228,9 @@ class IntakeDraft:
                 gaps.append("tujuan harus beda")
         elif self.category_id is None:
             gaps.append("category")
-        elif self.has_subcategories and self.subcategory_id is None:
-            gaps.append("subcategory")
+        # Subcategory is optional (Alex, 23 Dec 2026): it may stay
+        # empty and the detail is clarified in Deskripsi instead,
+        # so an unpicked subcategory never blocks Confirm.
         return gaps
 
     def set_type(self, direction: str) -> None:
@@ -445,7 +446,9 @@ def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
         lines.append(
             f"🏷️ Category: {draft.category_name or _hint_label(draft.category_hint)}")
         lines.append(
-            f"↳ Subcategory: {draft.subcategory_name or ('— pilih —' if draft.has_subcategories else '—')}")
+            "↳ Subcategory: " + (draft.subcategory_name or (
+                "— tanpa subcat, detail di Deskripsi —"
+                if draft.has_subcategories else "—")))
     lines += [
         f"🔄 Cycle: {draft.budget_period_label or 'Auto (ikut tanggal)'}",
         f"🗓️ Datetime: {when} WIB{defaulted}",
