@@ -104,10 +104,11 @@ export default function DividendCard({ initData, dividend, isTest,
   return (
     <div className="tma-card tma-dividend" aria-label="Dividend">
       <div className="tma-dividend-head">
-        <span className="tma-card-title">🌱 Dividend</span>
+        <span className="tma-card-title">🌱 Perjalanan</span>
         {isTest && <span className="tma-dividend-dummy">TEST DUMMY</span>}
       </div>
       <p className="tma-muted tma-hint">Catatan tabungan saham</p>
+      <Journey dividend={dividend} />
       <HoldingsViz dividend={dividend} />
 
       <div className="tma-dividend-hero">
@@ -315,4 +316,57 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
       </article>)}
     </div>)}
   </section>
+}
+
+const monthLabel = (ym: string) => {
+  const d = new Date(`${ym}-01T00:00:00`)
+  return Number.isNaN(d.getTime()) ? ym
+    : d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' })
+}
+
+/** Perjalanan (Alex, 24 Dec 2026): satu layar ringkasan dari
+ *  dividen RECEIVED terverifikasi saja. Chart kumulatif per
+ *  bulan + milestone otomatis; EXPECTED/estimate tidak masuk. */
+function Journey({ dividend }: { dividend: DividendSummary }) {
+  const j = dividend.journey
+  if (!j) return null
+  const max = Math.max(1, ...j.monthly.map((m) => m.cumulative_idr))
+  return (
+    <section className="tma-journey" aria-label="Perjalanan dividen">
+      <div className="tma-journey-hero">
+        <p>Total dividen diterima (verified)</p>
+        <strong>{idr(j.total_received_idr)}</strong>
+        <small>{j.received_count}× diterima · {j.months_active} bulan aktif</small>
+      </div>
+      {j.monthly.length > 0 ? (
+        <div className="tma-journey-chart" role="img"
+          aria-label={`Kumulatif dividen ${j.monthly.length} bulan, terakhir ${idr(j.total_received_idr)}`}>
+          {j.monthly.map((m) => (
+            <div className="tma-journey-col" key={m.month}>
+              <div className="tma-journey-bar"
+                style={{ height: `${Math.max(6, (m.cumulative_idr / max) * 100)}%` }} />
+              <small>{monthLabel(m.month)}</small>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="tma-muted tma-hint">
+          Belum ada dividen diterima tercatat — perjalanan mulai
+          dari catatan RECEIVED pertama.</p>
+      )}
+      {(j.first_received || j.best_month) && (
+        <ul className="tma-journey-milestones">
+          {j.first_received && (
+            <li>🌱 Pertama: <strong>{j.first_received.ticker}</strong>
+              {' '}{idr(j.first_received.amount_idr)}
+              {' · '}{fmtDate(j.first_received.date)}</li>
+          )}
+          {j.best_month && (
+            <li>🏆 Bulan terbesar: <strong>{monthLabel(j.best_month.month)}</strong>
+              {' '}{idr(j.best_month.amount_idr)}</li>
+          )}
+        </ul>
+      )}
+    </section>
+  )
 }

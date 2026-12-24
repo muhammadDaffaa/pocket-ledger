@@ -627,16 +627,16 @@ export default function App() {
             aria-pressed={page === 'dividend'}
             aria-label={page === 'dividend'
               ? 'Kembali ke halaman Pocket Ledger'
-              : 'Buka halaman Dividend'}
+              : 'Buka halaman Perjalanan'}
             title={page === 'dividend'
               ? 'Tap untuk kembali ke Pocket Ledger'
-              : 'Tap untuk buka Dividend'}
+              : 'Tap untuk buka Perjalanan'}
             onClick={() => {
               setReimbOpen(false)
               setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
             }}>
             <span>{page === 'dividend'
-              ? '🌱 Dividend' : '💰 Pocket Ledger'}</span>
+              ? '🌱 Perjalanan' : '💰 Pocket Ledger'}</span>
             <span className="tma-title-swap" aria-hidden="true">
               {page === 'dividend' ? '⇄ 💰' : '⇄ 🌱'}</span>
           </button>
@@ -661,6 +661,17 @@ export default function App() {
           </button>
         </div>
       </header>
+      {data?.dividend && (
+        <nav className="tma-page-switch" aria-label="Halaman">
+          <button type="button" aria-pressed={page === 'ledger'}
+            className={page === 'ledger' ? 'is-active' : ''}
+            onClick={() => setPage('ledger')}>💰 Ledger</button>
+          <button type="button" aria-pressed={page === 'dividend'}
+            className={page === 'dividend' ? 'is-active' : ''}
+            onClick={() => { setReimbOpen(false); setPage('dividend') }}>
+            🌱 Perjalanan</button>
+        </nav>
+      )}
       <section className="tma-content" aria-live="polite">
         {error && (<div className="tma-state tma-error" role="alert">
           <p>{error}</p>

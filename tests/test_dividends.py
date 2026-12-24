@@ -110,3 +110,35 @@ def test_holdings_growth_dividend_and_missing_price(session_factory):
     beef = groups["IDR"]["items"][0]
     assert beef["last_price"] is None and beef["market_value"] is None
     assert groups["IDR"]["missing_price_count"] == 1
+
+
+def test_journey_received_only_cumulative_and_milestones(session_factory):
+    _seed(session_factory)
+    s = get_dividend_summary(today=TODAY,
+                             session_factory=session_factory)
+    j = s["journey"]
+    # EXPECTED 420k never enters the journey.
+    assert j["total_received_idr"] == 1_250_000
+    assert j["received_count"] == 2
+    assert j["months_active"] == 2
+    assert j["monthly"] == [
+        {"month": "2026-06", "amount_idr": 600_000,
+         "cumulative_idr": 600_000},
+        {"month": "2026-09", "amount_idr": 650_000,
+         "cumulative_idr": 1_250_000},
+    ]
+    assert j["first_received"] == {
+        "date": "2026-06-10", "ticker": "DUMMY-C",
+        "amount_idr": 600_000}
+    assert j["best_month"] == {"month": "2026-09",
+                               "amount_idr": 650_000}
+
+
+def test_journey_empty_is_zero_not_missing(session_factory):
+    s = get_dividend_summary(today=TODAY,
+                             session_factory=session_factory)
+    j = s["journey"]
+    assert j["total_received_idr"] == 0
+    assert j["monthly"] == []
+    assert j["first_received"] is None
+    assert j["best_month"] is None

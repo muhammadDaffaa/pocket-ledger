@@ -17,6 +17,19 @@ const dividend: DividendSummary = {
   yield_status: 'MISSING',
   next: [],
   received_count: 2,
+  journey: {
+    total_received_idr: 1_250_000, received_count: 2,
+    months_active: 2,
+    monthly: [
+      { month: '2026-06', amount_idr: 600_000,
+        cumulative_idr: 600_000 },
+      { month: '2026-09', amount_idr: 650_000,
+        cumulative_idr: 1_250_000 },
+    ],
+    first_received: { date: '2026-06-10', ticker: 'DUMMY-C',
+                      amount_idr: 600_000 },
+    best_month: { month: '2026-09', amount_idr: 650_000 },
+  },
   holdings: { groups: [], count: 0 },
 }
 
@@ -53,14 +66,19 @@ afterEach(() => {
   delete window.Telegram
 })
 
-describe('Pocket Ledger title = Dividend page swap (DEVTEST)', () => {
+describe('Pocket Ledger switch = Perjalanan page (DEVTEST)', () => {
   it('title click swaps Ledger <-> Dividend page', async () => {
     getSummary.mockResolvedValue(summary(true))
     render(<ToastProvider><App /></ToastProvider>)
 
-    // Ledger page first; dividend card no longer in home scroll.
     const title = await screen.findByRole('button',
-      { name: 'Buka halaman Dividend' })
+      { name: 'Buka halaman Perjalanan' })
+    // Explicit switch visible; Ledger active first.
+    expect(screen.getByRole('button', { name: /💰 Ledger/ }))
+      .toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /🌱 Perjalanan/ }))
+      .toHaveAttribute('aria-pressed', 'false')
+    // Ledger page first; dividend card no longer in home scroll.
     expect(screen.getByText(/Available/)).toBeInTheDocument()
     expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
 
@@ -81,12 +99,24 @@ describe('Pocket Ledger title = Dividend page swap (DEVTEST)', () => {
 
     // Title again -> Dividend; bottom Home tab -> back to Ledger.
     fireEvent.click(screen.getByRole('button',
-      { name: 'Buka halaman Dividend' }))
+      { name: 'Buka halaman Perjalanan' }))
     expect(await screen.findByText(/Diterima YTD 2026/))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Home/ }))
     expect(await screen.findByText(/Available/)).toBeInTheDocument()
     expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
+
+    // Switch button -> Perjalanan journey screen.
+    fireEvent.click(screen.getByRole('button',
+      { name: /🌱 Perjalanan/ }))
+    expect(await screen.findByText(/Total dividen diterima/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Bulan terbesar/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /🌱 Perjalanan/ }))
+      .toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button',
+      { name: /💰 Ledger/ }))
+    expect(await screen.findByText(/Available/)).toBeInTheDocument()
   })
 
   it('no dividend data (Production): title stays plain, no page', async () => {
@@ -95,7 +125,9 @@ describe('Pocket Ledger title = Dividend page swap (DEVTEST)', () => {
     expect(await screen.findByText(/Available/)).toBeInTheDocument()
     expect(screen.getByText('💰 Pocket Ledger')).toBeInTheDocument()
     expect(screen.queryByRole('button',
-      { name: 'Buka halaman Dividend' })).not.toBeInTheDocument()
+      { name: 'Buka halaman Perjalanan' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',
+      { name: /🌱 Perjalanan/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
   })
 })

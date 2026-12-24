@@ -620,6 +620,16 @@ export type DividendSummary = {
   yield_status: 'MISSING'
   next: DividendNext[]
   received_count: number
+  journey?: {
+    total_received_idr: number
+    received_count: number
+    months_active: number
+    monthly: { month: string; amount_idr: number
+               cumulative_idr: number }[]
+    first_received: { date: string; ticker: string
+                      amount_idr: number } | null
+    best_month: { month: string; amount_idr: number } | null
+  }
   holdings: { groups: StockHoldingGroup[]; count: number }
 }
 
