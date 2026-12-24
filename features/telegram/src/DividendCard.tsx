@@ -3,7 +3,7 @@ import {
   createDividend, markDividendReceived, setDividendTarget,
   type DividendSummary,
 } from './api'
-import { idr, idrRaw, isMasked } from './privacy'
+import { compactIdr, idr, idrRaw, isMasked } from './privacy'
 import { useToast } from './toast'
 
 /** Dividend card Variant A (catatan tabungan saham, 22 Dec 2026).
@@ -331,25 +331,35 @@ function Journey({ dividend }: { dividend: DividendSummary }) {
   const j = dividend.journey
   if (!j) return null
   const max = Math.max(1, ...j.monthly.map((m) => m.cumulative_idr))
+  const avgActive = j.months_active > 0
+    ? Math.round(j.total_received_idr / j.months_active) : 0
   return (
     <section className="tma-journey" aria-label="Perjalanan dividen">
       <div className="tma-journey-hero">
         <p>Total dividen diterima (verified)</p>
         <strong>{idr(j.total_received_idr)}</strong>
-        <small>{j.received_count}× diterima · {j.months_active} bulan aktif</small>
+        <small>{j.received_count}× diterima · {j.months_active} bulan aktif
+          {avgActive > 0 && <> · rata-rata {idr(avgActive)}/bulan aktif</>}</small>
       </div>
-      {j.monthly.length > 0 ? (
+      {j.monthly.length > 0 ? (<>
         <div className="tma-journey-chart" role="img"
           aria-label={`Kumulatif dividen ${j.monthly.length} bulan, terakhir ${idr(j.total_received_idr)}`}>
-          {j.monthly.map((m) => (
-            <div className="tma-journey-col" key={m.month}>
-              <div className="tma-journey-bar"
-                style={{ height: `${Math.max(6, (m.cumulative_idr / max) * 100)}%` }} />
+          {j.monthly.map((m, i) => (
+            <div className="tma-journey-col" key={m.month}
+              title={`${monthLabel(m.month)}: +${idr(m.amount_idr)} · kumulatif ${idr(m.cumulative_idr)}`}>
+              <span className="tma-journey-val">
+                {compactIdr(m.cumulative_idr)}</span>
+              <div className={`tma-journey-bar${i === j.monthly.length - 1 ? ' is-last' : ''}`}
+                style={{ height: `${Math.max(8, (m.cumulative_idr / max) * 84)}px` }} />
               <small>{monthLabel(m.month)}</small>
+              <span className="tma-journey-delta">
+                +{compactIdr(m.amount_idr)}</span>
             </div>
           ))}
         </div>
-      ) : (
+        <p className="tma-muted tma-hint tma-journey-caption">
+          Bar = kumulatif · + = diterima bulan itu (RECEIVED saja)</p>
+      </>      ) : (
         <p className="tma-muted tma-hint">
           Belum ada dividen diterima tercatat — perjalanan mulai
           dari catatan RECEIVED pertama.</p>

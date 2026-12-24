@@ -1691,9 +1691,9 @@ def miniapp_waive_reimbursement_claim(
 
 
 # --- Dividend card Variant A (catatan tabungan saham, 22 Dec 2026) ---
-# DEVTEST first: enabled outside Production, or explicitly via
-# POCKET_LEDGER_DIVIDEND_ENABLED=1 after Alex go. Production stays
-# dark (summary dividend=null, endpoints 404) until then.
+# DEVTEST first; Alex go Production 24 Dec 2026: compose sets
+# POCKET_LEDGER_DIVIDEND_ENABLED=1 (Perjalanan switch live).
+# Without the flag Production stays dark (dividend=null, 404).
 
 def _dividend_enabled() -> bool:
     return (_environment() != "production"
