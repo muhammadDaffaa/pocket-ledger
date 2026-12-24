@@ -68,7 +68,46 @@ def get_dividend_summary(*, today: date,
         "yield_status": "MISSING",
         "next": [_row(r) for r in expected[:5]],
         "received_count": len(received),
+        "journey": _journey_summary(rows),
         "holdings": _holdings_summary(holdings),
+    }
+
+
+def _journey_summary(rows) -> dict:
+    """Perjalanan (Alex, 24 Dec 2026): ringkasan perjalanan
+    dividen dari record RECEIVED terverifikasi saja -- total
+    all-time, kumulatif per bulan, milestone otomatis.
+    EXPECTED/estimate tidak pernah masuk sini."""
+    received = sorted(
+        (r for r in rows if r.status == DividendStatus.RECEIVED
+         and r.received_date),
+        key=lambda r: (r.received_date, r.id))
+    monthly: dict[str, int] = {}
+    for r in received:
+        key = r.received_date.strftime("%Y-%m")
+        monthly[key] = monthly.get(key, 0) + r.amount_idr
+    cumulative = []
+    running = 0
+    for month in sorted(monthly):
+        running += monthly[month]
+        cumulative.append({"month": month,
+                           "amount_idr": monthly[month],
+                           "cumulative_idr": running})
+    best = (max(cumulative, key=lambda m: m["amount_idr"])
+            if cumulative else None)
+    first = received[0] if received else None
+    return {
+        "total_received_idr": running,
+        "received_count": len(received),
+        "months_active": len(cumulative),
+        "monthly": cumulative,
+        "first_received": (
+            {"date": first.received_date.isoformat(),
+             "ticker": first.ticker,
+             "amount_idr": first.amount_idr} if first else None),
+        "best_month": (
+            {"month": best["month"],
+             "amount_idr": best["amount_idr"]} if best else None),
     }
 
 

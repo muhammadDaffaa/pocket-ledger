@@ -1216,3 +1216,19 @@ img, svg { max-width: 100%; }
 .tma-holding dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tma-pos { color: #067647; } .tma-neg { color: #b42318; }
 @media (max-width: 380px) { .tma-holding dl { grid-template-columns: 1fr; } }
+
+/* Perjalanan switch + journey (24 Dec 2026) */
+.tma-page-switch { display: flex; gap: 4px; margin: 10px 16px 0; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.tma-page-switch button { flex: 1; min-height: 48px; border: 0; border-radius: 999px; background: transparent; color: var(--tma-text); font: inherit; font-weight: 700; cursor: pointer; }
+.tma-page-switch button.is-active { background: var(--forest); color: #fff; }
+.tma-page-switch button:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.tma-journey { margin: 4px 0 12px; }
+.tma-journey-hero { border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; }
+.tma-journey-hero p { margin: 0; font-size: .85rem; font-weight: 600; color: var(--tma-muted); }
+.tma-journey-hero > strong { display: block; font-size: 1.7rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tma-journey-hero small { color: var(--tma-muted); }
+.tma-journey-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin-top: 12px; padding: 0 2px; }
+.tma-journey-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.tma-journey-bar { width: 100%; max-width: 36px; border-radius: 8px 8px 3px 3px; background: linear-gradient(180deg, var(--lime, #9bc53d), var(--forest)); }
+.tma-journey-col small { font-size: .65rem; color: var(--tma-muted); white-space: nowrap; }
+.tma-journey-milestones { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
