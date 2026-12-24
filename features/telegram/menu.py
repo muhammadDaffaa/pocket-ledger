@@ -2295,6 +2295,20 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if looks_like_intake(raw_text):
             await _start_intake(update, context, user_id, raw_text)
             return
+        probe = parse_intake(raw_text)
+        if probe.amount:
+            # Amount-bearing paste in an unrecognised format must not
+            # dead-end as "Unknown menu action" (Jago paste,
+            # 24 Dec 2026): tell Alex how to force a draft.
+            await update.message.reply_text(
+                f"🧾 Nominal {format_idr(probe.amount)} kebaca, tapi "
+                "formatnya belum dikenal bot.\n"
+                "Paste ulang dengan awalan PLINTAKE: biar jadi draft "
+                "editable, atau lengkapi kata transaksinya "
+                "(mis. pembayaran / transfer masuk).",
+                reply_markup=keyboard,
+            )
+            return
         await update.message.reply_text(
             "Unknown menu action. Use the buttons below.",
             reply_markup=keyboard,

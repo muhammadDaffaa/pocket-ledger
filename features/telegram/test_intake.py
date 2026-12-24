@@ -55,6 +55,81 @@ def test_redaction_and_amount_formats():
     assert draft.account_hint == "BCA"
 
 
+
+JAGO_PASTE = (
+    "Jago\nSeseorang melakukan transaksi sebesar Rp32.000 di "
+    "Kantong Monthly Tracker. Butuh bantuan? Silakan Tanya Jago "
+    "di 1500 746.")
+JAGO_ACCOUNTS = [
+    # Rent House first on purpose: generic "Jago" hint used to tie
+    # and keep whichever account was listed first.
+    {"id": 13, "name": "Jago - Rent House", "active": True,
+     "currency": "IDR", "description": ""},
+    {"id": 2, "name": "Jago - Monthly Tracker", "active": True,
+     "currency": "IDR", "description": "Bank Jago"},
+]
+
+
+def test_jago_kantong_paste_becomes_draft():
+    # Alex paste 24 Dec 2026 fell through to "Unknown menu action":
+    # no classic expense/income signal word in the Jago wording.
+    assert looks_like_intake(JAGO_PASTE)
+    draft = parse_intake(JAGO_PASTE)
+    assert draft.direction == "expense"
+    assert draft.amount == 32000
+    assert draft.account_hint == "Jago - Monthly Tracker"
+    assert draft.description == "Transaksi Kantong Monthly Tracker"
+    resolve_account(draft, JAGO_ACCOUNTS)
+    assert draft.account_id == 2
+    assert draft.account_name == "Jago - Monthly Tracker"
+    # Category is Alex to pick; subcategory optional, detail in
+    # Deskripsi. Confirm stays locked only on category.
+    assert draft.missing() == ["category"]
+
+
+def test_jago_kantong_rent_house_and_income():
+    text = ("Jago: Seseorang melakukan transaksi sebesar "
+            "Rp1.500.000 di Kantong Rent House.")
+    assert looks_like_intake(text)
+    draft = parse_intake(text)
+    resolve_account(draft, JAGO_ACCOUNTS)
+    assert draft.account_name == "Jago - Rent House"
+    income = parse_intake(
+        "Jago: Dana masuk Rp100.000 ke Kantong Monthly Tracker.")
+    assert income.direction == "income"
+    resolve_account(income, JAGO_ACCOUNTS)
+    assert income.account_name == "Jago - Monthly Tracker"
+
+
+def test_jago_paste_menu_flow_and_unknown_amount_fallback():
+    async def exercise():
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+        })
+        update, message = _fake_update(JAGO_PASTE)
+        with patch.object(menu, "get_accounts",
+                          AsyncMock(return_value=JAGO_ACCOUNTS)),              patch.object(menu, "get_categories",
+                          AsyncMock(return_value=CATEGORIES)),              patch.object(menu, "get_history",
+                          AsyncMock(return_value={"items": []})):
+            await menu.menu_text(update, context)
+        draft = context.bot_data["intake_sessions"][111]
+        assert draft.amount == 32000
+        assert draft.account_name == "Jago - Monthly Tracker"
+        body = message.reply_text.await_args.args[0]
+        assert "Unknown menu action" not in body
+        assert "32.000" in body and "Jago - Monthly Tracker" in body
+        # Unrecognised amount-bearing paste: helpful PLINTAKE hint,
+        # never the bare unknown-menu dead end.
+        context.bot_data["intake_sessions"].clear()
+        update2, message2 = _fake_update("Sesuatu Rp32.000")
+        await menu.menu_text(update2, context)
+        body2 = message2.reply_text.await_args.args[0]
+        assert "PLINTAKE:" in body2
+        assert "Unknown menu action" not in body2
+    asyncio.run(exercise())
+
+
 def test_datetime_edit_parse():
     parsed = parse_datetime_text("21-12-2026 17:30")
     assert parsed.strftime("%Y-%m-%d %H:%M") == "2026-12-21 17:30"
