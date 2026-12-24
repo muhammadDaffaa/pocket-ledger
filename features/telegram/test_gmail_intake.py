@@ -254,3 +254,54 @@ def test_draft_gmail_menu_lists_with_timestamp(tmp_path, monkeypatch):
                 for b in row]
         assert data == ["intake:resend:abc123"]
     asyncio.run(exercise())
+
+
+def test_resend_callback_fits_telegram_64_byte_limit(tmp_path, monkeypatch):
+    # Regression 24 Dec 2026: real gmail_draft_id is a 64-char
+    # sha256; "intake:resend:" + full id = 78 bytes > Telegram
+    # 64-byte callback_data limit -> Button_data_invalid, the
+    # Draft Gmail button silently did nothing. Prefix must fit
+    # and still reactivate the right draft.
+    from features.telegram.gmail_intake import persist_draft
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    payload = dict(PAYLOAD)
+    payload["message_hash"] = "a" * 64
+    payload["fingerprint"] = "b" * 64
+    persist_draft(payload_to_draft(validate_payload(payload)))
+
+    async def exercise():
+        message = SimpleNamespace(
+            text="📨 Draft Gmail", reply_text=AsyncMock())
+        update = SimpleNamespace(
+            message=message,
+            effective_user=SimpleNamespace(id=111),
+            effective_chat=SimpleNamespace(type="private"))
+        context = SimpleNamespace(bot_data={
+            "allowed_user_ids": {111},
+            "ordered_allowed_user_ids": [111],
+        })
+        await menu.menu_text(update, context)
+        markup = message.reply_text.await_args.kwargs["reply_markup"]
+        data = [b.callback_data for row in markup.inline_keyboard
+                for b in row]
+        assert len(data) == 1
+        assert len(data[0].encode()) <= 64
+        query = SimpleNamespace(
+            data=data[0], answer=AsyncMock(),
+            message=SimpleNamespace(reply_text=AsyncMock()))
+        update2 = SimpleNamespace(
+            callback_query=query, message=None,
+            effective_chat=SimpleNamespace(type="private"),
+            effective_user=SimpleNamespace(id=111))
+        with patch.object(menu, "get_accounts",
+                          AsyncMock(return_value=[])), \
+             patch.object(menu, "get_categories",
+                          AsyncMock(return_value=[])), \
+             patch.object(menu, "get_history",
+                          AsyncMock(return_value={"items": []})):
+            await menu.callback(update2, context)
+        active = context.bot_data["intake_sessions"][111]
+        assert active.gmail_draft_id == "a" * 64
+        assert not active.expired()
+    asyncio.run(exercise())

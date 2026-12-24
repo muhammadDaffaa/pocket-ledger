@@ -1502,9 +1502,14 @@ def _gmail_resend_keyboard(drafts: list[IntakeDraft]):
         when = (draft.draft_received_at.strftime("%d %b %H:%M")
                 if draft.draft_received_at else "—")
         amount = format_idr(draft.amount) if draft.amount else "—"
+        # Telegram callback_data max 64 bytes; gmail_draft_id is a
+        # 64-char sha256, so the full id overflowed and every
+        # Draft Gmail tap died with Button_data_invalid (24 Dec
+        # 2026). Carry a 32-char prefix; resend matches by prefix.
         rows.append([InlineKeyboardButton(
             f"📨 Resend {when} · {amount}"[:60],
-            callback_data=f"intake:resend:{draft.gmail_draft_id}")])
+            callback_data=(
+                f"intake:resend:{(draft.gmail_draft_id or '')[:32]}"))])
     return InlineKeyboardMarkup(rows) if rows else None
 
 
@@ -1529,8 +1534,14 @@ async def _resend_gmail_draft(message, context, user_id,
                               gmail_draft_id: str) -> bool:
     """Reactivate a persisted Gmail draft with a fresh TTL."""
     drafts = _gmail_drafts_all(context, user_id)
+    # gmail_draft_id here may be the 32-char callback prefix.
     draft = next((d for d in drafts
-                  if d.gmail_draft_id == gmail_draft_id), None)
+                  if d.gmail_draft_id
+                  and (d.gmail_draft_id == gmail_draft_id
+                       or (len(gmail_draft_id) >= 16
+                           and d.gmail_draft_id.startswith(
+                               gmail_draft_id)))),
+                 None)
     if draft is None:
         return False
     draft.touch()
@@ -1572,6 +1583,9 @@ async def _activate_next_gmail_draft(context, user_id) -> bool:
     except Exception:
         pass
     await _intake_duplicate_check(draft)
+    # Persist the resolved copy too: the pre-resolve record left
+    # account/category null in the store (24 Dec 2026 Grab draft).
+    persist_draft(draft)
     sessions[user_id] = draft
     await context.bot.send_message(
         chat_id=user_id,
