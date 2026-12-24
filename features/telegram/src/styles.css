@@ -1227,8 +1227,12 @@ img, svg { max-width: 100%; }
 .tma-journey-hero p { margin: 0; font-size: .85rem; font-weight: 600; color: var(--tma-muted); }
 .tma-journey-hero > strong { display: block; font-size: 1.7rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tma-journey-hero small { color: var(--tma-muted); }
-.tma-journey-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin-top: 12px; padding: 0 2px; }
+.tma-journey-chart { display: flex; align-items: flex-end; gap: 6px; min-height: 150px; margin-top: 12px; padding: 0 2px; }
 .tma-journey-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
 .tma-journey-bar { width: 100%; max-width: 36px; border-radius: 8px 8px 3px 3px; background: linear-gradient(180deg, var(--lime, #9bc53d), var(--forest)); }
 .tma-journey-col small { font-size: .65rem; color: var(--tma-muted); white-space: nowrap; }
 .tma-journey-milestones { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
+.tma-journey-val { font-size: .68rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tma-journey-delta { font-size: .62rem; color: var(--tma-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tma-journey-bar.is-last { outline: 2px solid var(--forest); outline-offset: 1px; }
+.tma-journey-caption { margin: 6px 0 0; text-align: center; }

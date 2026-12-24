@@ -112,6 +112,11 @@ describe('Pocket Ledger switch = Perjalanan page (DEVTEST)', () => {
     expect(await screen.findByText(/Total dividen diterima/))
       .toBeInTheDocument()
     expect(screen.getByText(/Bulan terbesar/)).toBeInTheDocument()
+    // Chart skill-up: cumulative value + monthly delta labels.
+    expect(screen.getByText('600rb')).toBeInTheDocument()
+    expect(screen.getByText('1,3jt')).toBeInTheDocument()
+    expect(screen.getByText('+650rb')).toBeInTheDocument()
+    expect(screen.getByText(/rata-rata/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /🌱 Perjalanan/ }))
       .toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button',
