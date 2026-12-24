@@ -109,6 +109,7 @@ export default function DividendCard({ initData, dividend, isTest,
       </div>
       <p className="tma-muted tma-hint">Catatan tabungan saham</p>
       <Journey dividend={dividend} />
+      <SavingsBuckets dividend={dividend} />
       <HoldingsViz dividend={dividend} />
 
       <div className="tma-dividend-hero">
@@ -287,6 +288,34 @@ const moneyNative = (n: number | null, currency: string) => {
     : idrRaw(Math.round(n))
 }
 const pctFmt = (n: number | null) => n === null ? 'MISSING' : `${n > 0 ? '+' : ''}${n.toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
+
+/** Saving sekarang (Alex, 24 Dec 2026): RDN + Saving RDPU/IDX/US
+ *  live dari akun ledger. IDX/US = modal tercatat; nilai pasar
+ *  di Saham yang dibeli -- jangan dijumlah dobel. */
+function SavingsBuckets({ dividend }: { dividend: DividendSummary }) {
+  const items = dividend.savings?.items ?? []
+  if (!items.length) return null
+  const totals = dividend.savings?.totals ?? {}
+  return <section className="tma-savings" aria-label="Saving sekarang">
+    <h3>🏦 Saving sekarang</h3>
+    <p className="tma-muted tma-hint">Live dari akun Pocket Ledger.
+      IDX/US = modal tercatat, nilai pasar di bawah — jangan
+      dijumlah dobel.</p>
+    {items.map((s) => <div className="tma-saving-row" key={s.name}>
+      <div>
+        <strong>{s.name}</strong>
+        <small className="tma-muted">{s.label}
+          {s.is_reserved ? ' · 🔒 reserved' : ''}</small>
+      </div>
+      <strong>{moneyNative(s.balance, s.currency)}</strong>
+    </div>)}
+    <p className="tma-muted tma-hint">
+      Total tercatat:{' '}
+      {Object.entries(totals).map(([cur, v]) =>
+        `${cur} ${moneyNative(v, cur)}`).join(' · ')}
+      {' '}(cash + modal, bukan nilai pasar)</p>
+  </section>
+}
 
 function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
   const groups = dividend.holdings?.groups ?? []

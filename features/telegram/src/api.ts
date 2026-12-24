@@ -630,6 +630,12 @@ export type DividendSummary = {
                       amount_idr: number } | null
     best_month: { month: string; amount_idr: number } | null
   }
+  savings?: {
+    items: { name: string; label: string; currency: string
+             balance: number; is_reserved: boolean
+             description: string | null }[]
+    totals: Record<string, number>; count: number
+  }
   holdings: { groups: StockHoldingGroup[]; count: number }
 }
 
