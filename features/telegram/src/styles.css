@@ -1204,6 +1204,10 @@ img, svg { max-width: 100%; }
 .tma-dividend-gate { text-align: center; font-size: .78rem; font-weight: 700; margin: 12px 0 0; }
 @media (prefers-reduced-motion: reduce) { .tma-dividend .tma-bar > div { transition: none; transform: none; } .tma-dividend * { animation: none; } }
 
+.tma-savings { margin: 14px 0; }
+.tma-saving-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.tma-saving-row small { display: block; margin-top: 2px; }
+.tma-saving-row > strong { overflow-wrap: anywhere; text-align: right; }
 .tma-holdings { margin: 14px 0; }
 .tma-holding-group { border: 1px solid var(--border); border-radius: 16px; padding: 12px; margin: 10px 0; }
 .tma-holding-total { display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; }

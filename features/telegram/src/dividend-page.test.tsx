@@ -30,6 +30,16 @@ const dividend: DividendSummary = {
                       amount_idr: 600_000 },
     best_month: { month: '2026-09', amount_idr: 650_000 },
   },
+  savings: { count: 2, totals: { IDR: 225_298, USD: 49.99 },
+    items: [
+      { name: 'RDN', label: 'Settlement broker (cash)',
+        currency: 'IDR', balance: 60_355, is_reserved: false,
+        description: null },
+      { name: 'Hamzah\u2019s Saving US',
+        label: 'Saham US \u00b7 modal tercatat',
+        currency: 'USD', balance: 49.99, is_reserved: true,
+        description: null },
+    ] },
   holdings: { groups: [], count: 0 },
 }
 
@@ -117,6 +127,10 @@ describe('Pocket Ledger switch = Perjalanan page (DEVTEST)', () => {
     expect(screen.getByText('1,3jt')).toBeInTheDocument()
     expect(screen.getByText('+650rb')).toBeInTheDocument()
     expect(screen.getByText(/rata-rata/)).toBeInTheDocument()
+    // Saving sekarang: RDN + Saving live dari akun ledger.
+    expect(screen.getByText(/Saving sekarang/)).toBeInTheDocument()
+    expect(screen.getByText('RDN')).toBeInTheDocument()
+    expect(screen.getByText(/jangan/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /🌱 Perjalanan/ }))
       .toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button',

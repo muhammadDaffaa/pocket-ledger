@@ -142,3 +142,44 @@ def test_journey_empty_is_zero_not_missing(session_factory):
     assert j["monthly"] == []
     assert j["first_received"] is None
     assert j["best_month"] is None
+
+
+def test_savings_buckets_live_from_accounts(session_factory):
+    from app.models.domain import Account, AccountKind
+    with session_factory.begin() as db:
+        db.add_all([
+            Account(name="RDN", kind=AccountKind.ASSET,
+                    subtype="SAVINGS", opening_balance=60_355,
+                    opening_date=date(2026, 12, 23)),
+            Account(name="Hamzah\u2019s Saving RDPU",
+                    kind=AccountKind.ASSET, subtype="SAVINGS_FUND",
+                    is_reserved=True, opening_balance=164_943,
+                    opening_date=date(2026, 12, 21)),
+            Account(name="Hamzah\u2019s Saving IDX",
+                    kind=AccountKind.ASSET, subtype="SAVINGS_FUND",
+                    is_reserved=True, opening_balance=4_066_992,
+                    opening_date=date(2026, 12, 21)),
+            Account(name="Hamzah\u2019s Saving US",
+                    kind=AccountKind.ASSET, subtype="SAVINGS_FUND",
+                    currency="USD", is_reserved=True,
+                    opening_balance=4_999,
+                    opening_date=date(2026, 12, 21)),
+            # Excluded: daily bank + inactive saving.
+            Account(name="BCA", kind=AccountKind.ASSET,
+                    subtype="SAVINGS", opening_balance=999,
+                    opening_date=date(2026, 12, 21)),
+            Account(name="Old Saving", kind=AccountKind.ASSET,
+                    subtype="SAVINGS_FUND", active=False,
+                    opening_balance=777,
+                    opening_date=date(2026, 12, 21)),
+        ])
+    s = get_dividend_summary(today=TODAY,
+                             session_factory=session_factory)
+    items = s["savings"]["items"]
+    assert [i["name"] for i in items] == [
+        "RDN", "Hamzah\u2019s Saving RDPU",
+        "Hamzah\u2019s Saving IDX", "Hamzah\u2019s Saving US"]
+    assert items[0]["balance"] == 60_355
+    assert items[3]["balance"] == 49.99  # cents -> dollar
+    assert s["savings"]["totals"] == {
+        "IDR": 60_355 + 164_943 + 4_066_992, "USD": 49.99}

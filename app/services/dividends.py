@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.domain import (
+    Account, AccountKind, AccountMovement,
     DividendRecord, DividendSettings, DividendStatus,
     StockHoldingSnapshot)
 
@@ -44,6 +45,7 @@ def get_dividend_summary(*, today: date,
         rows = db.scalars(select(DividendRecord)).all()
         settings = db.get(DividendSettings, 1)
         holdings = db.scalars(select(StockHoldingSnapshot)).all()
+        savings = _savings_buckets(db)
     received = [r for r in rows if r.status == DividendStatus.RECEIVED
                 and r.received_date and r.received_date.year == today.year]
     expected = sorted(
@@ -69,8 +71,61 @@ def get_dividend_summary(*, today: date,
         "next": [_row(r) for r in expected[:5]],
         "received_count": len(received),
         "journey": _journey_summary(rows),
+        "savings": savings,
         "holdings": _holdings_summary(holdings),
     }
+
+
+def _savings_buckets(db) -> dict:
+    """Saving sekarang (Alex, 24 Dec 2026): RDN + akun Saving
+    (RDPU/IDX/US) dibaca LIVE dari akun ledger -- bukan seed
+    statis yang basi. IDX/US balance = modal tercatat (cost),
+    nilai pasar ada di holdings; jangan dijumlah dobel.
+    USD disimpan cents, ditampilkan dollar."""
+    accounts = db.scalars(
+        select(Account).where(
+            Account.active.is_(True),
+            Account.kind == AccountKind.ASSET,
+            or_(Account.name == "RDN",
+                Account.name.like("%Saving%")))).all()
+    deltas = dict(db.execute(
+        select(AccountMovement.account_id,
+               func.coalesce(func.sum(
+                   AccountMovement.balance_delta), 0))
+        .group_by(AccountMovement.account_id)).all())
+
+    def label(name: str) -> str:
+        if name == "RDN":
+            return "Settlement broker (cash)"
+        if name.endswith("RDPU"):
+            return "Reksa dana pasar uang"
+        if name.endswith("IDX"):
+            return "Saham IDX · modal tercatat"
+        if name.endswith("US"):
+            return "Saham US · modal tercatat"
+        return "Saving"
+
+    def order(name: str) -> int:
+        for i, suffix in enumerate(("RDN", "RDPU", "IDX", "US")):
+            if name == suffix or name.endswith(suffix):
+                return i
+        return 9
+
+    items = []
+    for a in sorted(accounts, key=lambda x: (order(x.name), x.name)):
+        minor = a.opening_balance + int(deltas.get(a.id, 0))
+        balance = round(minor / 100, 2) if a.currency == "USD" else minor
+        items.append({
+            "name": a.name, "label": label(a.name),
+            "currency": a.currency, "balance": balance,
+            "is_reserved": bool(a.is_reserved),
+            "description": a.description,
+        })
+    totals: dict[str, float] = {}
+    for it in items:
+        totals[it["currency"]] = round(
+            totals.get(it["currency"], 0) + it["balance"], 2)
+    return {"items": items, "totals": totals, "count": len(items)}
 
 
 def _journey_summary(rows) -> dict:
