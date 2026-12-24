@@ -58,13 +58,24 @@ _DATE_NAMED = re.compile(
 _EXPENSE_WORDS = (
     "you spent", "spent", "pembayaran", "debit", "terpotong",
     "bayar", "pembelian", "transfer ke", "keluar", "qris",
+    # Jago push notification paste (Alex, 24 Dec 2026):
+    # "... melakukan transaksi sebesar Rp32.000 di Kantong ..."
+    # carried no classic expense word, so it fell through to
+    # "Unknown menu action" instead of becoming a draft.
+    "melakukan transaksi", "transaksi sebesar", "transaksi senilai",
+    "kantong",
 )
 _INCOME_WORDS = (
     "you received", "received", "masuk", "kredit", "diterima",
-    "refund", "top up berhasil", "transfer dari",
+    "menerima", "refund", "top up berhasil", "transfer dari",
 )
 _ACCOUNT_HINTS = (
     ("bca", "BCA"), ("financial diary", "BCA"),
+    # Specific Jago pockets before generic "jago": the generic hint
+    # ties Monthly Tracker vs Rent House and resolution would keep
+    # whichever account the API lists first.
+    ("monthly tracker", "Jago - Monthly Tracker"),
+    ("rent house", "Jago - Rent House"),
     ("jago", "Jago"), ("ovo", "OVO"), ("gopay", "GoPay"),
     ("dana", "DANA"), ("shopeepay", "ShopeePay"),
     ("tunai", "KAS FISIK"), ("cash", "KAS FISIK"),
@@ -330,6 +341,20 @@ def parse_intake(text: str) -> IntakeDraft:
         if merchant:
             draft.merchant = merchant.group(1).strip(" .")
             draft.description = draft.merchant
+
+    # Jago Kantong name is the account discriminator (24 Dec 2026).
+    kantong = re.search(
+        r"kantong\s+([A-Za-z][A-Za-z0-9 ]{1,40}?)"
+        r"(?=\s+(?:sebesar|senilai|butuh bantuan|Rp|IDR)|[.,\n]|$)",
+        clean, re.I)
+    if kantong and "jago" in low:
+        pocket = " ".join(kantong.group(1).split()).strip(" -")
+        if pocket:
+            draft.account_hint = f"Jago - {pocket.title()}"
+            if not draft.description:
+                draft.description = f"Transaksi Kantong {pocket.title()}"
+            draft.source_label = (
+                "🧾 Draft dari paste Jago — belum tercatat")
 
     for needle, hint in _ACCOUNT_HINTS:
         if needle in low:
