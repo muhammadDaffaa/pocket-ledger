@@ -1530,11 +1530,33 @@ def _gmail_resend_keyboard(drafts: list[IntakeDraft]):
 async def _run_gmail_check(message, context, user_id, keyboard) -> None:
     """On-demand Gmail check (Alex-only; gated by env flag).
 
-    Writes a request file for the VM-side runner and waits for its
-    result file. Double-tap never double-runs: an in-process flag
-    plus the pending-request file both guard it. Draft-only and
-    Confirm-only are unchanged; this never writes a transaction.
+    Option C (Alex, 27 Dec 2026): with POCKET_LEDGER_GMAIL_LOCAL=1
+    the bot runs both pollers locally on the Pi against the Gmail
+    API (readonly token on Pi) -- instant, no cron. Without it, the
+    request/result file bridge to the VM runner is used. Double-tap
+    never double-runs. Draft-only/Confirm-only unchanged; this
+    never writes a transaction.
     """
+    import os as _os
+    if _os.getenv("POCKET_LEDGER_GMAIL_LOCAL") == "1":
+        if context.bot_data.get("gmail_check_running"):
+            await message.reply_text(
+                "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
+                reply_markup=keyboard)
+            return
+        context.bot_data["gmail_check_running"] = True
+        try:
+            await message.reply_text(
+                "🔍 Cek Gmail jalan… BCA + Jago/GoPay sekali jalan, "
+                "draft baru langsung muncul di sini.",
+                reply_markup=keyboard)
+            from features.telegram.gmail_poller import run_all
+            result = await asyncio.to_thread(run_all)
+            await message.reply_text(
+                format_summary(result), reply_markup=keyboard)
+        finally:
+            context.bot_data["gmail_check_running"] = False
+        return
     if context.bot_data.get("gmail_check_running"):
         await message.reply_text(
             "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
@@ -2394,6 +2416,34 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=keyboard)
             return
         await _show_gmail_drafts(update.message, context, user_id)
+        return
+    if text.startswith("/gmailauth"):
+        # OAuth consent code exchange, Alex-only, on-demand gated.
+        # Code is single-use and useless without the client secret
+        # on the Pi; delete the message either way.
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
+        if not on_demand_enabled() or is_wife_user(user_id, ordered):
+            return
+        raw = text[len("/gmailauth"):].strip()
+        if not raw:
+            await update.message.reply_text(
+                "Kirim: /gmailauth <url redirect atau code>",
+                reply_markup=keyboard)
+            return
+        try:
+            from scripts.gmail_oauth_setup import exchange_code
+            await asyncio.to_thread(exchange_code, raw)
+            await update.message.reply_text(
+                "✅ Token Gmail readonly tersimpan di Pi (0600). "
+                "Tap 🔍 Cek Gmail buat tes.",
+                reply_markup=keyboard)
+        except Exception as exc:
+            await update.message.reply_text(
+                f"❌ Consent Gmail gagal: {str(exc)[:200]}",
+                reply_markup=keyboard)
         return
     if text == "Cek Gmail":
         if not on_demand_enabled():
