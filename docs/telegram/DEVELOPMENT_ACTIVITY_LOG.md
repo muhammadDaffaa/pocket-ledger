@@ -1647,7 +1647,7 @@ the stale branch demonstrably runs in fixtures.
 - Real-client Batch 7 evidence received: /help, stale-button alert
   popup, Monthly Summary (Income Rp—, Expense Rp—,
   Surplus -Rp—), Recent Activity #5-#1, Accounts
-  (Bank Rp—, Cash Rp—), Balance Rp—.
+  (Bank Rp—, Cash Rp—), Balance Rp—
   Batch 7 PASS; unauthorized-client and empty/error states remain
   documented limitations (no second account / no forced fixture).
   TG-SPRINT-01 Batch 1-7 complete.
