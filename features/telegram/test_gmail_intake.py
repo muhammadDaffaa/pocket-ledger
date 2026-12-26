@@ -57,6 +57,20 @@ def test_rejects_spoof_source_and_dynamic_hold():
     assert "hold" in unknown.missing()
 
 
+def test_debit_online_and_cardless_sources_allowed():
+    # Parser fix 27 Dec 2026: Debit Online sender + cardless transfer
+    # payload (destination KAS FISIK) validate; spoof still rejected.
+    p = validate_payload({**PAYLOAD, "source": "pasporbca@klikbca.com"})
+    assert p["source"] == "pasporbca@klikbca.com"
+    p = validate_payload({**PAYLOAD, "kind": "transfer",
+                          "destination_hint": "KAS FISIK",
+                          "merchant": "Tarik Tunai Cardless"})
+    assert p["destination_hint"] == "KAS FISIK"
+    draft = payload_to_draft(p)
+    assert draft.direction == "transfer"
+    assert draft.destination_hint == "KAS FISIK"
+
+
 def test_gate_fail_closed(monkeypatch):
     monkeypatch.delenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED", raising=False)
     assert gmail_intake_enabled() is False

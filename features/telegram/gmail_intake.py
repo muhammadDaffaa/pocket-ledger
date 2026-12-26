@@ -23,6 +23,7 @@ from features.telegram.write_api import TEST_API_BASE_URL, api_base_url, bot_env
 
 MAX_PAYLOAD_BYTES = 8192
 ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id",
+                   "pasporbca@klikbca.com",
                    "noreply@jago.com", "receipts@gotagihan.gojek.com"}
 # Jago/GoPay promoted to Production 22 Dec 2026 after DEVTEST UAT + Alex go.
 ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
