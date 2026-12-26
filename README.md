@@ -36,6 +36,10 @@ which client created the transaction.
   before saving, English UI.
 - 🤖 **Telegram bot** — balance/budget views and a guided transaction
   wizard with preview-and-confirm.
+- 📬 **Gmail on-demand intake** — tap "🔍 Cek Gmail" in Telegram to pull
+  BCA/Jago/GoPay transaction emails as editable drafts (read-only Gmail
+  access, Confirm-only, no cron polling). Step-by-step setup:
+  [docs/GMAIL-ON-DEMAND-SETUP.md](docs/GMAIL-ON-DEMAND-SETUP.md) (Bahasa Indonesia).
 - 🔐 **Safety** — Telegram `initData` HMAC validation, numeric user-ID
   allowlist, idempotent writes (safe retries), audit events, daily
   SQLite backups with integrity checks.
@@ -238,6 +242,7 @@ see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the file names.
 
 - [Architecture](docs/ARCHITECTURE.md) — system design, flows, ERD, API catalog
 - [Deployment](docs/DEPLOYMENT.md) — deploy from zero, update, rollback
+- [Gmail on-demand setup](docs/GMAIL-ON-DEMAND-SETUP.md) — "Cek Gmail" button, Gmail read-only OAuth step by step (Bahasa Indonesia)
 - [Security design](docs/security/S1_SECURITY_FOUNDATION_DESIGN.md)
 - [Telegram handover](docs/telegram/TELEGRAM_HANDOVER.md)
 - [Bot lifecycle](docs/telegram/BOT_LIFECYCLE.md)
