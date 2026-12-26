@@ -1639,15 +1639,26 @@ async def process_gmail_intake_queue(context) -> int:
         except Exception:
             path.rename(path.with_suffix(".invalid"))
             continue
-        if payload["message_hash"] in seen_hashes or payload["fingerprint"] in seen_fps:
+        if payload["message_hash"] in seen_hashes:
+            # Replay of the same email: never double-record.
             path.unlink(missing_ok=True)
             continue
+        # SEC-GMAIL-01 (27 Dec 2026): a fingerprint match alone is a
+        # legitimate repeat transaction (e.g. two Grab Rp9.000 same
+        # day), not a replay. Keep the draft and warn visibly; the
+        # existing two-tap Confirm override decides.
+        repeat_fingerprint = payload["fingerprint"] in seen_fps
         seen_hashes.add(payload["message_hash"])
         seen_fps.add(payload["fingerprint"])
         state["message_hashes"].append(payload["message_hash"])
         state["fingerprints"].append(payload["fingerprint"])
         save_state(state)
         new_draft = payload_to_draft(payload)
+        if repeat_fingerprint:
+            new_draft.duplicate_warning = (
+                "Transaksi berulang terdeteksi: nominal, tanggal, "
+                "merchant, dan akun sama dengan draft/transaksi "
+                "sebelumnya. Cek dulu sebelum Confirm.")
         persist_draft(new_draft)
         context.bot_data.setdefault("gmail_pending_drafts", []).append(
             new_draft)

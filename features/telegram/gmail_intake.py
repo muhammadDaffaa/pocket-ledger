@@ -31,6 +31,25 @@ ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
 PRODUCTION_API_BASE_URL = "http://127.0.0.1:8002"
 
 
+def _write_private(path: Path, text: str) -> None:
+    """SEC-GMAIL-04: queue/state/draft stores are owner-only.
+
+    Parent dir 0700, file 0600, regardless of umask. Existing
+    loose permissions are tightened on every write.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
+
+
 def gmail_intake_enabled() -> bool:
     """Fail closed: explicit gate + environment/API pair must match."""
     if os.getenv("POCKET_LEDGER_GMAIL_INTAKE_ENABLED") != "1":
@@ -168,24 +187,18 @@ def load_state(path: Path | None = None) -> dict:
 
 def save_state(state: dict, path: Path | None = None) -> None:
     path = path or state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({
+    _write_private(path, json.dumps({
         "message_hashes": list(state.get("message_hashes") or [])[-1000:],
         "fingerprints": list(state.get("fingerprints") or [])[-1000:],
     }, indent=2))
-    tmp.replace(path)
 
 
 def enqueue_payload(raw: dict, directory: Path | None = None) -> Path:
     payload = validate_payload(raw)
     directory = directory or inbox_dir()
-    directory.mkdir(parents=True, exist_ok=True)
     name = hashlib.sha256(payload["message_hash"].encode()).hexdigest()[:24]
     path = directory / f"{name}.json"
-    tmp = directory / f".{name}.tmp"
-    tmp.write_text(json.dumps(payload, indent=2))
-    tmp.replace(path)
+    _write_private(path, json.dumps(payload, indent=2))
     return path
 
 # -------------------------------------------------------------------
@@ -253,10 +266,7 @@ def load_draft_records(path: Path | None = None) -> list[dict]:
 def _save_draft_records(records: list[dict],
                         path: Path | None = None) -> None:
     path = path or drafts_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"drafts": records}, indent=2))
-    tmp.replace(path)
+    _write_private(path, json.dumps({"drafts": records}, indent=2))
 
 
 def persist_draft(draft: IntakeDraft,

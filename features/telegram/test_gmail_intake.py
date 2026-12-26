@@ -305,3 +305,67 @@ def test_resend_callback_fits_telegram_64_byte_limit(tmp_path, monkeypatch):
         assert active.gmail_draft_id == "a" * 64
         assert not active.expired()
     asyncio.run(exercise())
+
+
+def test_repeat_fingerprint_survives_with_warning(tmp_path, monkeypatch):
+    # SEC-GMAIL-01 (27 Dec 2026): two legitimate Grab Rp9.000 same
+    # day share a fingerprint; second draft must survive with a
+    # visible duplicate warning, not be silently unlinked. Replay
+    # of the same email (same message_hash) still dedupes.
+    inbox = tmp_path / "inbox"
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE",
+                       str(tmp_path / "state.json"))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    first = {**PAYLOAD, "message_hash": "grab1", "fingerprint": "fpgrab",
+             "amount": 9000, "merchant": "Grab"}
+    second = {**first, "message_hash": "grab2"}
+    enqueue_payload(first, inbox)
+    enqueue_payload(second, inbox)
+
+    async def exercise():
+        context = SimpleNamespace(
+            bot_data={"ordered_allowed_user_ids": [111]},
+            bot=SimpleNamespace(send_message=AsyncMock()),
+        )
+        with patch.object(menu, "gmail_intake_enabled", return_value=True), \
+             patch.object(menu, "get_accounts", AsyncMock(return_value=[
+                 {"id": 2, "name": "BCA", "active": True,
+                  "currency": "IDR"}])), \
+             patch.object(menu, "get_categories", AsyncMock(return_value=[
+                 {"id": 4, "name": "Food", "parent_category_id": None}])), \
+             patch.object(menu, "get_history",
+                          AsyncMock(return_value={"items": []})):
+            assert await menu.process_gmail_intake_queue(context) == 2
+            # Replay of first email: message-hash dedupe, no draft.
+            enqueue_payload(first, inbox)
+            assert await menu.process_gmail_intake_queue(context) == 0
+        pending = context.bot_data.get("gmail_pending_drafts", [])
+        active = context.bot_data["intake_sessions"][111]
+        drafts = [active] + list(pending)
+        warned = [d for d in drafts if d.duplicate_warning]
+        assert len(drafts) == 2
+        assert len(warned) == 1
+        assert "berulang" in warned[0].duplicate_warning
+        assert warned[0].duplicate_override is False
+    asyncio.run(exercise())
+
+
+def test_queue_state_draft_files_owner_only(tmp_path, monkeypatch):
+    # SEC-GMAIL-04: created stores are 0600 in a 0700 directory.
+    import os
+    import stat as _stat
+    from features.telegram.gmail_intake import persist_draft, save_state
+    store_dir = tmp_path / "data"
+    inbox = store_dir / "inbox"
+    path = enqueue_payload(PAYLOAD, inbox)
+    state = store_dir / "state.json"
+    save_state({"message_hashes": [], "fingerprints": []}, state)
+    drafts = store_dir / "drafts.json"
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS", str(drafts))
+    persist_draft(payload_to_draft(validate_payload(PAYLOAD)))
+    for f in (path, state, drafts):
+        assert _stat.S_IMODE(os.stat(f).st_mode) == 0o600, f
+    assert _stat.S_IMODE(os.stat(store_dir).st_mode) == 0o700
+    assert _stat.S_IMODE(os.stat(inbox).st_mode) == 0o700
