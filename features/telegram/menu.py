@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 
@@ -50,6 +51,9 @@ from features.telegram.wizard import (
     wizard_destination_account_keyboard,
     wizard_review_keyboard,
     wizard_type_keyboard,
+)
+from features.telegram.gmail_check import (
+    create_request, format_summary, on_demand_enabled, read_result,
 )
 from features.telegram.gmail_intake import (
     gmail_intake_enabled, inbox_dir, load_persisted_drafts, load_state,
@@ -405,6 +409,7 @@ MENU_ITEMS = (
 MAIN_LABELS = tuple(label for label, _icon in MENU_ITEMS)
 REFRESH_LABEL = "🔄 Refresh"
 GMAIL_DRAFTS_LABEL = "📨 Draft Gmail"
+GMAIL_CHECK_LABEL = "🔍 Cek Gmail"
 
 # Legacy labels from keyboards already on phones. They are still
 # recognised so the handler can reject them explicitly and re-issue
@@ -447,13 +452,16 @@ def _strip_leading_symbols(text: str) -> str:
 def normalize_menu_text(text: str) -> str | None:
     """Map icon or legacy plain menu text to the plain label, else None."""
     cleaned = (text or "").strip()
-    labels = MAIN_LABELS + LEGACY_MENU_LABELS + ("Refresh", "Draft Gmail")
+    labels = MAIN_LABELS + LEGACY_MENU_LABELS + (
+        "Refresh", "Draft Gmail", "Cek Gmail")
     if cleaned in labels:
         return cleaned
     if cleaned == REFRESH_LABEL:
         return "Refresh"
     if cleaned == GMAIL_DRAFTS_LABEL:
         return "Draft Gmail"
+    if cleaned == GMAIL_CHECK_LABEL:
+        return "Cek Gmail"
     for label, icon in MENU_ITEMS:
         if cleaned == f"{icon} {label}":
             return label
@@ -523,7 +531,10 @@ def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMar
             reimburse.append(menu_label(CLAIM_LABEL))
         reimburse.append(menu_label(SHOW_REIMBURSE_LABEL))
         rows.append(reimburse)
-        rows.append([GMAIL_DRAFTS_LABEL, REFRESH_LABEL])
+        gmail_row = [GMAIL_DRAFTS_LABEL, REFRESH_LABEL]
+        if on_demand_enabled():
+            gmail_row.insert(0, GMAIL_CHECK_LABEL)
+        rows.append(gmail_row)
         return _reply_keyboard(rows)
     rows = list(read_rows)
     if claim_allowed(user_id, ordered_user_ids):
@@ -533,7 +544,10 @@ def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMar
         rows.append([REFRESH_LABEL])
     else:
         rows.append([menu_label(SHOW_REIMBURSE_LABEL), REFRESH_LABEL])
-        rows.append([GMAIL_DRAFTS_LABEL])
+        gmail_row = [GMAIL_DRAFTS_LABEL]
+        if on_demand_enabled():
+            gmail_row.insert(0, GMAIL_CHECK_LABEL)
+        rows.append(gmail_row)
     return _reply_keyboard(rows)
 
 
@@ -1513,6 +1527,51 @@ def _gmail_resend_keyboard(drafts: list[IntakeDraft]):
     return InlineKeyboardMarkup(rows) if rows else None
 
 
+async def _run_gmail_check(message, context, user_id, keyboard) -> None:
+    """On-demand Gmail check (Alex-only; gated by env flag).
+
+    Writes a request file for the VM-side runner and waits for its
+    result file. Double-tap never double-runs: an in-process flag
+    plus the pending-request file both guard it. Draft-only and
+    Confirm-only are unchanged; this never writes a transaction.
+    """
+    if context.bot_data.get("gmail_check_running"):
+        await message.reply_text(
+            "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
+            reply_markup=keyboard)
+        return
+    request = create_request(user_id)
+    if request is None:
+        await message.reply_text(
+            "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
+            reply_markup=keyboard)
+        return
+    context.bot_data["gmail_check_running"] = True
+    try:
+        await message.reply_text(
+            "🔍 Cek Gmail jalan… BCA + Jago/GoPay sekali jalan, "
+            "draft baru langsung muncul di sini.",
+            reply_markup=keyboard)
+        result = None
+        for _ in range(60):  # up to ~2 minutes
+            await asyncio.sleep(2)
+            result = read_result(request["request_id"])
+            if result is not None:
+                break
+        if result is None:
+            await message.reply_text(
+                "⏰ Cek Gmail belum ada hasil dalam 2 menit. "
+                "Request tetap tersimpan dan akan diproses runner; "
+                "draft yang ketemu tetap muncul di Draft Gmail. "
+                "Tap lagi nanti buat cek ulang.",
+                reply_markup=keyboard)
+            return
+        await message.reply_text(
+            format_summary(result), reply_markup=keyboard)
+    finally:
+        context.bot_data["gmail_check_running"] = False
+
+
 async def _show_gmail_drafts(message, context, user_id) -> None:
     drafts = _gmail_drafts_all(context, user_id)
     if not drafts:
@@ -2335,6 +2394,20 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 reply_markup=keyboard)
             return
         await _show_gmail_drafts(update.message, context, user_id)
+        return
+    if text == "Cek Gmail":
+        if not on_demand_enabled():
+            await update.message.reply_text(
+                "🔍 Cek Gmail belum diaktifkan di bot ini.",
+                reply_markup=keyboard)
+            return
+        if is_wife_user(user_id, ordered):
+            await update.message.reply_text(
+                "🔍 Cek Gmail khusus Alex ya.",
+                reply_markup=keyboard)
+            return
+        await _run_gmail_check(
+            update.message, context, user_id, keyboard)
         return
     if text == "Refresh":
         await update.message.reply_text(
