@@ -31,29 +31,65 @@ tagihan dan tidak butuh billing account/kartu kredit.
 3. Menu **APIs & Services → Library**, cari **Gmail API**, klik
    **Enable**.
 
-## Langkah 2 — OAuth consent screen
+> ⚠️ Gmail API, OAuth consent screen (Langkah 2), dan OAuth client
+> (Langkah 3) harus berada di **project yang sama**. Cek project
+> picker di kiri atas Console sebelum tiap langkah — gampang sekali
+> tanpa sadar mengkonfigurasi project lain (mis. "My First Project").
 
-1. Menu **APIs & Services → OAuth consent screen**.
-2. User type: **External**. Isi nama app (mis. `Pocket Ledger Gmail`)
-   dan email kamu.
-3. Di bagian **Scopes**, tambahkan **hanya** scope ini:
+## Langkah 2 — OAuth consent screen (Google Auth Platform)
+
+1. Menu **APIs & Services → OAuth consent screen**. Di tampilan baru
+   Google ini terbuka sebagai **Google Auth Platform** dengan menu
+   **Branding / Audience / Clients / Data Access**.
+2. **Branding** — isi field wajib:
+   - App name, mis. `Pocket Ledger`. **Jangan pakai kata "Gmail" /
+     "Google" di nama app** — itu trademark Google dan bisa
+     memblokir publish.
+   - User support email: email kamu.
+   - Developer contact information: email kamu.
+   - **Jangan upload logo** — logo memicu kewajiban verifikasi
+     Google.
+   - Bagian **App domain** (tidak ditandai wajib, tapi sebenarnya
+     wajib untuk publish — lihat catatan di bawah):
+     - Application home page: URL publik app/repo kamu, mis.
+       `https://github.com/<username>/pocket-ledger`
+     - Application privacy policy link: URL di domain yang sama,
+       mis. `https://github.com/<username>/pocket-ledger#privacy`
+     - Application terms of service link: kosongkan.
+     - **Authorized domains → + Add domain**: domain dari dua URL
+       di atas, mis. `github.com`.
+   - Klik **Save**, tunggu notifikasi tersimpan.
+3. **Data Access → Add or remove scopes** — tambahkan **hanya**
+   scope ini:
    `https://www.googleapis.com/auth/gmail.readonly`
 
    > ⚠️ Jangan tambahkan scope lain. Kode Pocket Ledger menolak token
    > dengan scope lebih luas dari `gmail.readonly`.
-4. Tambahkan email Gmail kamu sendiri sebagai **test user**.
-5. **Publish app ke "In production"** (tombol *Publish app*).
+4. **Audience** — User type **External**, tambahkan email Gmail kamu
+   sendiri sebagai **test user**.
+5. Masih di **Audience**: **Publish app → Confirm** sampai status
+   **In production**.
    Ini penting: selama status app masih **Testing**, refresh token
    kedaluwarsa dalam **7 hari** dan kamu harus consent ulang tiap
    minggu. App tidak perlu diverifikasi Google untuk pemakaian
    sendiri — saat consent nanti muncul layar peringatan
    *"Google hasn't verified this app"*, klik **Advanced → Continue**.
 
+> ⚠️ **Tombol Publish app disabled?** Pesannya: *"To publish your
+> app, you must complete your configuration on the Branding page."*
+> Walaupun field bertanda `*` sudah lengkap dan ter-save, Google
+> tetap mengunci tombol ini sampai bagian **App domain** di Branding
+> terisi: home page + privacy policy link + authorized domain yang
+> cocok (Langkah 2.2). Nama app yang mengandung "Gmail"/"Google"
+> juga bisa memblokir. Isi ketiganya, Save, lalu balik ke Audience.
+
 ## Langkah 3 — Buat OAuth client (Desktop app)
 
-1. Menu **APIs & Services → Credentials → Create Credentials →
-   OAuth client ID**.
-2. Application type: **Desktop app**. Beri nama bebas.
+1. Menu **Google Auth Platform → Clients → Create client**
+   (atau **APIs & Services → Credentials → Create Credentials →
+   OAuth client ID**). Pastikan masih di project yang sama.
+2. Application type: **Desktop app**. Beri nama bebas, mis.
+   `Pocket Ledger Pi`.
 3. **Download JSON** client secret-nya.
 
 File JSON ini rahasia. Jangan kirim lewat chat/email, jangan commit
@@ -157,6 +193,10 @@ Pengirim di luar daftar ini tidak pernah jadi draft.
 - **Tombol tidak muncul** — pastikan kedua env flag ter-set di env
   bot (bukan cuma di shell), bot sudah direstart, lalu tap Refresh.
   Tombol hanya untuk user utama.
+- **Publish app disabled** — Branding belum lengkap menurut Google:
+  isi App domain (home page + privacy policy + authorized domain),
+  pastikan nama app tidak mengandung "Gmail"/"Google", jangan
+  upload logo, Save, lalu publish dari Audience (Langkah 2).
 - **Error token belum ada / expired / revoked** — ulangi Langkah 4–5.
   Kalau refresh token mati tiap 7 hari, app OAuth kamu masih status
   **Testing** — publish ke **In production** (Langkah 2.5), lalu
