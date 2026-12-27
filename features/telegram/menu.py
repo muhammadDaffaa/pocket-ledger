@@ -1710,6 +1710,15 @@ async def process_gmail_intake_queue(context) -> int:
     if not directory.is_dir():
         await _activate_next_gmail_draft(context, user_id)
         return 0
+    # SEC-GMAIL-06 (27 Dec 2026): .invalid payloads are kept for
+    # forensics but pruned after 30 days so they cannot pile up.
+    cutoff = time.time() - 30 * 86400
+    for stale in directory.glob("*.invalid"):
+        try:
+            if stale.stat().st_mtime < cutoff:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            continue
     state = load_state()
     seen_hashes = set(state["message_hashes"])
     seen_fps = set(state["fingerprints"])
@@ -1718,7 +1727,11 @@ async def process_gmail_intake_queue(context) -> int:
         try:
             payload = validate_payload(json.loads(path.read_text()))
         except Exception:
-            path.rename(path.with_suffix(".invalid"))
+            target = path.with_suffix(".invalid")
+            if target.exists():
+                target = path.with_name(
+                    f"{path.stem}-{int(time.time())}.invalid")
+            path.rename(target)
             continue
         if payload["message_hash"] in seen_hashes:
             # Replay of the same email: never double-record.

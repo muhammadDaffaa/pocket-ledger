@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from features.telegram.intake import (
@@ -27,6 +27,12 @@ ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id",
                    "noreply@jago.com", "receipts@gotagihan.gojek.com"}
 # Jago/GoPay promoted to Production 22 Dec 2026 after DEVTEST UAT + Alex go.
 ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
+# SEC-GMAIL-05 (27 Dec 2026): single-draft amount bound. Far above
+# any real household transaction (salary ~Rp13,7jt, car installment
+# Rp3,21jt); blocks absurd parse/spoof amounts only.
+MAX_DRAFT_AMOUNT = 250_000_000
+# SEC-GMAIL-02: poller-computed sender authenticity verdict.
+ALLOWED_SENDER_AUTH = {"pass", "unverified"}
 
 
 PRODUCTION_API_BASE_URL = "http://127.0.0.1:8002"
@@ -104,8 +110,17 @@ def validate_payload(raw: dict) -> dict:
     if not message_hash or not fingerprint:
         raise ValueError("dedupe keys missing")
     amount = raw.get("amount")
-    if amount is not None and (not isinstance(amount, int) or amount <= 0):
+    if amount is not None and (isinstance(amount, bool)
+                               or not isinstance(amount, int)
+                               or amount <= 0
+                               or amount > MAX_DRAFT_AMOUNT):
         raise ValueError("amount invalid")
+    sender_auth = _clean(raw.get("sender_auth"), 20)
+    if sender_auth is not None and sender_auth not in ALLOWED_SENDER_AUTH:
+        # "fail" (explicit SPF/DKIM/DMARC failure) never becomes a
+        # draft; pollers skip it before enqueue, this is defence
+        # in depth at the queue boundary.
+        raise ValueError("sender auth not accepted")
     tx_raw = _clean(raw.get("tx_datetime"), 40)
     try:
         tx_datetime = datetime.fromisoformat(tx_raw) if tx_raw else None
@@ -115,6 +130,10 @@ def validate_payload(raw: dict) -> dict:
         raise ValueError("tx_datetime missing")
     if tx_datetime.tzinfo is None:
         tx_datetime = tx_datetime.replace(tzinfo=JAKARTA)
+    # SEC-GMAIL-05: reject future-dated drafts (>1 day ahead allows
+    # timezone/clock skew on legitimate bank mail).
+    if tx_datetime > jakarta_now() + timedelta(days=1):
+        raise ValueError("tx_datetime in future")
     payload = {
         "source": source,
         "kind": kind,
@@ -131,6 +150,7 @@ def validate_payload(raw: dict) -> dict:
         "hold_reason": _clean(raw.get("hold_reason"), 240),
         "email_date": _clean(raw.get("email_date"), 40),
         "tx_type_label": _clean(raw.get("tx_type_label"), 80),
+        "sender_auth": sender_auth,
     }
     if kind != "hold" and not amount:
         raise ValueError("amount missing")
@@ -145,6 +165,14 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
     # editable dynamic drafts; only unknown kinds stay HOLD.
     hold = payload.get("hold_reason") if kind == "hold" else None
     note = payload.get("type_note")
+    if payload.get("sender_auth") == "unverified":
+        # SEC-GMAIL-02 fail-open-with-warning: authenticity could
+        # not be proven (missing/unparseable Authentication-Results),
+        # so the draft stays but is visibly flagged for Alex.
+        warning = ("⚠️ Pengirim email tidak terverifikasi "
+                   "(SPF/DKIM/DMARC tidak terbukti pass). "
+                   "Cek dulu sebelum Confirm.")
+        note = f"{warning} {note}" if note else warning
     if kind == "hold" and hold:
         low = hold.lower()
         if "repay" in low:

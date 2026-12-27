@@ -147,3 +147,50 @@ def test_broader_scope_refused(monkeypatch):
     with pytest.raises(GmailAuthError):
         gp.access_token({"client_id": "a", "client_secret": "b",
                          "refresh_token": "c"})
+
+
+
+# SEC-GMAIL-02/05 (27 Dec 2026)
+def test_sender_auth_verdict_and_bounds():
+    real = ("mx.google.com; dkim=pass header.i=@bca.co.id; "
+            "spf=pass smtp.mailfrom=bca@bca.co.id; dmarc=pass")
+    assert gp.sender_auth_verdict([real], "bca@bca.co.id") == "pass"
+    spoof = ("mx.google.com; dkim=fail; spf=fail; dmarc=fail")
+    assert gp.sender_auth_verdict([spoof], "bca@bca.co.id") == "fail"
+    assert gp.sender_auth_verdict([], "bca@bca.co.id") == "unverified"
+    now = datetime.now(gp.JAKARTA)
+    ok = {"amount": 9000,
+          "tx_datetime": (now - timedelta(hours=1)).isoformat()}
+    assert gp.payload_reject_reason(ok, now) is None
+    assert gp.payload_reject_reason(
+        dict(ok, amount=gp.MAX_DRAFT_AMOUNT + 1), now) == \
+        "amount_over_bound"
+    assert gp.payload_reject_reason(
+        dict(ok, tx_datetime=(now + timedelta(days=2)).isoformat()),
+        now) == "future_datetime"
+
+
+def test_run_all_skips_auth_fail_and_invalid(tmp_path):
+    now = datetime.now(gp.JAKARTA)
+    sent = now - timedelta(minutes=5)
+    spoof = _msg("s1", "bca@bca.co.id", "Internet Transaction Journal",
+                 html_to_body(BCA_HTML), sent)
+    spoof["auth_results"] = [
+        "mx.google.com; dkim=fail; spf=fail; dmarc=fail"]
+    good = _msg("s2", "bca@bca.co.id", "Internet Transaction Journal",
+                html_to_body(BCA_HTML), sent)
+    good["auth_results"] = [
+        "mx.google.com; dkim=pass header.i=@bca.co.id; dmarc=pass"]
+    enqueued = []
+    path = tmp_path / "state.json"
+    gp.save_state({
+        "bca": {"watermark": (now - timedelta(days=1)).isoformat(),
+                "processed_hashes": []},
+        "jago_gopay": {"watermark": (now - timedelta(days=1)).isoformat(),
+                       "processed_hashes": []},
+    }, path)
+    result = run_all(client=StubClient([spoof, good]),
+                     enqueue=enqueued.append, path=path)
+    assert result["bca"]["queued"] == 1
+    assert result["bca"]["skipped_auth"] == 1
+    assert enqueued[0]["sender_auth"] == "pass"

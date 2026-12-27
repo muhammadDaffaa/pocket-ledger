@@ -26,7 +26,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -84,6 +84,62 @@ def search_window(watermark: datetime, now: datetime) -> tuple[int, int, str | N
         warning = (f"watermark lag {lag_days:.1f} hari; jendela pencarian "
                    f"dilebarkan ke {days}d/--max {max_results}")
     return days, max_results, warning
+
+def sender_auth_verdict(headers, from_addr) -> str:
+    """SEC-GMAIL-02 (27 Dec 2026): SPF/DKIM/DMARC verdict from
+    Gmail's Authentication-Results. Keep in sync with VM poll.py.
+
+    Only mx.google.com results are trusted (Gmail's own stamp;
+    sender-supplied copies are ignored). Verified 27 Dec 2026
+    against real mail: BCA, PasporBCA, kartukreditbca, Jago and
+    GoPay receipts all dmarc=pass and/or aligned dkim=pass.
+    - "fail": dmarc=fail, or dkim=fail and spf=fail -> no draft.
+    - "pass": dmarc=pass, or dkim=pass aligned with From domain.
+    - "unverified": anything else (missing/unparseable) -> draft
+      is kept but visibly flagged; intake never breaks on this.
+    """
+    from_domain = (from_addr or "").rsplit("@", 1)[-1].strip().lower()
+    results: dict[str, set] = {}
+    dkim_aligned_pass = False
+    for raw in headers or []:
+        value = " ".join(str(raw).split())
+        if not value.lower().startswith("mx.google.com"):
+            continue
+        for method in ("dkim", "spf", "dmarc"):
+            for m in re.finditer(rf"\b{method}=([a-z]+)", value, re.I):
+                results.setdefault(method, set()).add(m.group(1).lower())
+        for m in re.finditer(
+                r"dkim=pass[^;]*?header\.i=@([\w.-]+)", value, re.I):
+            dom = m.group(1).lower()
+            if from_domain == dom or from_domain.endswith("." + dom):
+                dkim_aligned_pass = True
+
+    def has(method, result):
+        return result in results.get(method, set())
+
+    if has("dmarc", "fail") or (has("dkim", "fail")
+                                and has("spf", "fail")):
+        return "fail"
+    if has("dmarc", "pass") or dkim_aligned_pass:
+        return "pass"
+    return "unverified"
+
+
+# SEC-GMAIL-05: mirror of gmail_intake.MAX_DRAFT_AMOUNT. Pollers
+# pre-check so a rejected payload is skipped (watermark advances)
+# instead of failing enqueue and wedging the watermark.
+MAX_DRAFT_AMOUNT = 250_000_000
+
+
+def payload_reject_reason(payload, now=None) -> str | None:
+    amount = payload.get("amount")
+    if amount is not None and amount > MAX_DRAFT_AMOUNT:
+        return "amount_over_bound"
+    tx_dt = datetime.fromisoformat(payload["tx_datetime"])
+    if tx_dt > (now or datetime.now(JAKARTA)) + timedelta(days=1):
+        return "future_datetime"
+    return None
+
 
 ALLOWED = {
     ("bca@bca.co.id", "Internet Transaction Journal"),
@@ -562,8 +618,12 @@ class GmailClient:
 
     def get_message(self, message_id: str) -> dict:
         data = self._get(f"/messages/{message_id}", {"format": "full"})
+        raw_headers = (data.get("payload") or {}).get("headers") or []
         headers = {h.get("name", "").lower(): h.get("value", "")
-                   for h in (data.get("payload") or {}).get("headers") or []}
+                   for h in raw_headers}
+        auth_results = [h.get("value", "") for h in raw_headers
+                        if h.get("name", "").lower()
+                        == "authentication-results"]
         from_raw = headers.get("from", "")
         m = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", from_raw)
         sent = datetime.fromtimestamp(
@@ -573,6 +633,7 @@ class GmailClient:
             "id": message_id,
             "from": (m.group(0) if m else from_raw).strip().lower(),
             "subject": headers.get("subject", "").strip(),
+            "auth_results": auth_results,
             "sent": sent,
             "body": extract_body(data.get("payload") or {}),
         }
@@ -615,7 +676,7 @@ def _run_source(client, templates, parser, entry, enqueue, path, state):
         if msg["sent"] > watermark:
             messages.append(msg)
     messages.sort(key=lambda m: m["sent"])
-    queued = skipped = 0
+    queued = skipped = skipped_auth = skipped_invalid = 0
     for msg in messages:
         mh = hashlib.sha256(msg["id"].encode()).hexdigest()
         if mh not in processed:
@@ -623,7 +684,16 @@ def _run_source(client, templates, parser, entry, enqueue, path, state):
                              msg["sent"].isoformat(), msg["id"])
             if payload is None:
                 skipped += 1
+            elif sender_auth_verdict(msg.get("auth_results"),
+                                     msg["from"]) == "fail":
+                # SEC-GMAIL-02: explicit auth failure = spoof
+                # signal; no draft, watermark still advances.
+                skipped_auth += 1
+            elif payload_reject_reason(payload):
+                skipped_invalid += 1
             else:
+                payload["sender_auth"] = sender_auth_verdict(
+                    msg.get("auth_results"), msg["from"])
                 enqueue(payload)
                 queued += 1
             processed.add(mh)
@@ -632,6 +702,8 @@ def _run_source(client, templates, parser, entry, enqueue, path, state):
         entry["processed_hashes"] = sorted(processed)
         save_state(state, path)  # per message; failure never skips mail
     result = {"queued": queued, "skipped": skipped,
+              "skipped_auth": skipped_auth,
+              "skipped_invalid": skipped_invalid,
               "watermark": watermark.isoformat()}
     if warning:
         result["warning"] = warning

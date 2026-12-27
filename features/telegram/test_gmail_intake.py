@@ -383,3 +383,57 @@ def test_queue_state_draft_files_owner_only(tmp_path, monkeypatch):
         assert _stat.S_IMODE(os.stat(f).st_mode) == 0o600, f
     assert _stat.S_IMODE(os.stat(store_dir).st_mode) == 0o700
     assert _stat.S_IMODE(os.stat(inbox).st_mode) == 0o700
+
+
+
+# SEC-GMAIL-02/05/06 (27 Dec 2026)
+def test_validate_amount_bound_and_future_rejected():
+    from datetime import datetime, timedelta
+    from features.telegram.gmail_intake import MAX_DRAFT_AMOUNT
+    from features.telegram.intake import jakarta_now
+    with pytest.raises(ValueError):
+        validate_payload(dict(PAYLOAD, amount=MAX_DRAFT_AMOUNT + 1))
+    future = (jakarta_now() + timedelta(days=2)).isoformat()
+    with pytest.raises(ValueError):
+        validate_payload(dict(PAYLOAD, tx_datetime=future))
+    # salary-scale amount and near-future skew still pass
+    validate_payload(dict(PAYLOAD, amount=13_726_774))
+    skew = (jakarta_now() + timedelta(hours=12)).isoformat()
+    validate_payload(dict(PAYLOAD, tx_datetime=skew))
+
+
+def test_sender_auth_fail_rejected_unverified_flagged():
+    with pytest.raises(ValueError):
+        validate_payload(dict(PAYLOAD, sender_auth="fail"))
+    draft = payload_to_draft(validate_payload(
+        dict(PAYLOAD, sender_auth="unverified")))
+    assert "tidak terverifikasi" in (draft.type_note or "")
+    draft = payload_to_draft(validate_payload(
+        dict(PAYLOAD, sender_auth="pass")))
+    assert "tidak terverifikasi" not in (draft.type_note or "")
+
+
+def test_invalid_payload_pruned_after_30_days(tmp_path, monkeypatch):
+    import os
+    import time as _time
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    old = inbox / "old.invalid"
+    old.write_text("{}")
+    past = _time.time() - 31 * 86400
+    os.utime(old, (past, past))
+    fresh = inbox / "fresh.invalid"
+    fresh.write_text("{}")
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE",
+                       str(tmp_path / "state.json"))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    context = SimpleNamespace(
+        bot_data={"ordered_allowed_user_ids": [111],
+                  "gmail_drafts_restored": True},
+        bot=SimpleNamespace(send_message=AsyncMock()))
+    with patch.object(menu, "gmail_intake_enabled", return_value=True):
+        asyncio.run(menu.process_gmail_intake_queue(context))
+    assert not old.exists()
+    assert fresh.exists()
