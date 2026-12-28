@@ -18,6 +18,23 @@ which client created the transaction.
   credit card, paylater, loans) with opening balances, reserved
   (savings-goal) accounts excluded from "available balance", and a
   net-worth view that turns red when liabilities exceed assets.
+- 💳 **Credit-card limit & utilization** — optional limit per credit-card
+  account; the Liabilities card shows a utilization bar (amber from
+  70%, red from 90%) with the remaining limit, computed from the
+  recorded owed balance. Example: Rp2.000.000 owed on a Rp10.000.000
+  limit renders as 20% used, Rp8.000.000 remaining. Empty limit =
+  nothing shown.
+- 🏥 **Debt vs income** — whole-debt health card: total debt (credit
+  cards + loans + paylater + personal debts + outstanding household
+  reimbursement claims) versus monthly income, plus a debt-service
+  ratio from recurring liability payments (with a labelled 10%-of-owed
+  estimate for cards without a recurring bill). Thresholds are shown
+  as proposals, and every figure is deterministic SQL/code — zero
+  LLM/API tokens at runtime.
+- 🤝 **Personal debts** — money owed to a person is its own liability
+  account (one per person, opening balance = amount owed); repayments
+  use the Repay flow, never Expense, so budget ceilings are not hit
+  twice and borrowed money is never counted as income.
 - 💸 **Transactions** — expense, income, transfer, and liability repayment;
   atomic multi-item / multi-movement writes, balance corrections,
   backdating up to 2 months into the matching budget period.

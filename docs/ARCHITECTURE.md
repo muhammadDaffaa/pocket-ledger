@@ -55,9 +55,13 @@ Key points:
 - **Service layer** (`app/services/`) owns all business rules:
   `transactions.py` (atomic expense/income/transfer/repayment,
   corrections, idempotency), `planning.py` (budget periods, ceilings,
-  savings goals), `settings.py` (accounts/categories), `kpis.py`
-  (available balance vs. net worth), `catalog.py` (read models).
-  Routers never write tables directly.
+  savings goals), `settings.py` (accounts/categories, incl. the
+  optional per-card `credit_limit`), `kpis.py` (available balance vs.
+  net worth), `catalog.py` (read models), and `debt_health.py`
+  (deterministic, zero-token whole-debt vs. income: credit cards +
+  loans + paylater + personal debts + outstanding reimbursement
+  claims, debt-service ratio, utilization). Routers never write
+  tables directly.
 - **Web UI** (`app/templates/`, Jinja + HTMX) is the admin/planning
   surface: master data, budgeting workspace, history, reports.
 - **Telegram bot** (`features/telegram/bot.py`) is a separate process
