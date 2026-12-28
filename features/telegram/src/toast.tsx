@@ -1,3 +1,4 @@
+import { Icon } from './components/icons'
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
 
 export type ToastKind = 'success' | 'error' | 'info'
@@ -16,7 +17,7 @@ export function useToast(): ToastApi {
   return useContext(ToastContext)
 }
 
-const ICON: Record<ToastKind, string> = { success: '✅', error: '❌', info: 'ℹ️' }
+const ICON: Record<ToastKind, 'check' | 'x' | 'info'> = { success: 'check', error: 'x', info: 'info' }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -50,7 +51,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className={`pl-toast pl-toast-${t.kind}`}
             role={t.kind === 'error' ? 'alert' : 'status'}
             data-testid={`toast-${t.kind}`}>
-            <span className="pl-toast-icon" aria-hidden="true">{ICON[t.kind]}</span>
+            <span className="pl-toast-icon"><Icon name={ICON[t.kind]} size={18} /></span>
             <span className="pl-toast-msg">{t.message}</span>
             <button type="button" className="pl-toast-close" aria-label="Dismiss notification"
               onClick={() => dismiss(t.id)}>✕</button>

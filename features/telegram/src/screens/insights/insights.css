@@ -1,21 +1,21 @@
 /* Insights (V2.2 Phase D) — imported by the lazy Insights chunk
    only, so initial CSS is unchanged. Semantic tokens only. */
 .pl-ins-title { margin: var(--space-2) 0 0; font-size: var(--text-lg); }
-.pl-ins-chart { width: 100%; height: auto; display: block; color: var(--text); }
+.pl-ins-chart { width: 100%; height: auto; display: block; color: var(--text); background: var(--surface-sage-soft); border-radius: var(--radius-md); padding: var(--space-2); }
 .pl-ins-hint { color: var(--text-muted); font-size: var(--text-sm); margin: var(--space-2) 0; }
 .pl-ins-legend { color: var(--text-muted); font-size: var(--text-sm); margin: var(--space-3) 0 var(--space-1); }
-.pl-ins-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; border-top: 3px solid var(--chart-pos); }
+.pl-ins-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; border-top: 3px solid var(--chart-pos); border-radius: var(--radius-pill); margin-right: 2px; }
 .pl-ins-key-expense { border-top: 3px dashed var(--chart-neg); }
 .pl-ins-key-net { border-top: 3px dotted var(--chart-warn); }
-.pl-ins-tooltip { background: var(--surface-sage-soft); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); margin: var(--space-2) 0; }
+.pl-ins-tooltip { background: var(--surface-mint); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); margin: var(--space-2) 0; }
 .pl-ins-insight { font-size: var(--text-sm); margin: var(--space-3) 0 0; }
 .pl-ins-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); min-width: 0; }
 .pl-ins-row:last-of-type { border-bottom: 0; }
 .pl-ins-row-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; font-size: var(--text-sm); margin-bottom: var(--space-1); }
 .pl-ins-row-head > span { min-width: 0; }
 .pl-ins-row-head strong { white-space: nowrap; }
-.pl-ins-hbar { height: 14px; border-radius: var(--radius-pill); background: var(--surface-sage-soft); overflow: hidden; }
-.pl-ins-hbar-fill { height: 100%; width: 100%; transform-origin: left center; background: var(--chart-neg); border-radius: var(--radius-pill); }
+.pl-ins-hbar { height: 12px; border-radius: var(--radius-pill); background: var(--surface-sage-soft); overflow: hidden; }
+.pl-ins-hbar-fill { height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-neg) 72%, var(--surface)), var(--chart-neg)); border-radius: var(--radius-pill); }
 .pl-ins-details { margin-top: var(--space-2); font-size: var(--text-sm); }
 .pl-ins-details summary { min-height: 44px; display: flex; align-items: center; font-weight: var(--weight-semibold); }
 .pl-ins-tablewrap { overflow-x: auto; max-width: 100%; }

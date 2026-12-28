@@ -747,7 +747,7 @@ img, svg { max-width: 100%; }
   border-color: var(--neg);
 }
 .pl-toast-info { background: var(--forest); border-color: var(--lime); }
-.pl-toast-icon { flex: none; font-size: var(--text-lg); }
+.pl-toast-icon { flex: none; display: grid; place-items: center; }
 .pl-toast-msg { flex: 1; min-width: 0; line-height: var(--leading-normal); }
 .pl-toast-close {
   flex: none; min-width: 44px; min-height: 44px; margin: -var(--space-2) -var(--space-2) -var(--space-2) 0;
@@ -1103,3 +1103,4 @@ input, select, textarea { max-width: 100%; }
 .pl-tab-icon{display:grid;place-items:center;height:22px}
 .pl-budget-summary{gap:4px}.pl-type-seg{gap:6px}
 @media(max-width:380px){.pl-home-hero{padding:var(--space-4)}}
+.pl-icon{display:block;flex:none}.pl-environment{display:inline-flex;align-items:center;gap:5px}.pl-icon-toggle{display:grid;place-items:center}

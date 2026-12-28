@@ -59,6 +59,8 @@ function MultiLine({ buckets, series, title, selected, onSelect }: {
       {domain.min < 0 && (
         <text x="2" y={top + plotH} fontSize="11" fill="currentColor" opacity=".65">
           {axisMoney(domain.min)}</text>)}
+      <line x1="34" y1={top} x2={W - 34} y2={top} stroke="currentColor" opacity=".12" strokeDasharray="3 4" />
+      <line x1="34" y1={top + plotH} x2={W - 34} y2={top + plotH} stroke="currentColor" opacity=".12" strokeDasharray="3 4" />
       <line x1="0" y1={zy} x2={W} y2={zy} stroke="currentColor" opacity=".3" />
       {series.map((s) => {
         const pts = scalePoints(s.values, W, plotH, domain, 34)

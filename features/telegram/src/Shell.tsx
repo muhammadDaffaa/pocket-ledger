@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { toggleMasked } from './privacy'
 import { TABS, type Tab } from './ui-shared'
 import type { Theme } from './theme'
+import { Icon } from './components/icons'
 
 export type Page = 'ledger' | 'dividend'
 
@@ -43,21 +44,21 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
   ) : <p>💰 Pocket Ledger</p>}
   <div className="pl-header-actions">
     {isProduction
-      ? <span className="pl-environment pl-env-prod">🚀 PRODUCTION</span>
-      : <span className="pl-environment">🧪 TEST</span>}
+      ? <span className="pl-environment pl-env-prod"><Icon name="rocket" size={14} /> PRODUCTION</span>
+      : <span className="pl-environment"><Icon name="flask" size={14} /> TEST</span>}
     <button type="button" className="pl-icon-toggle"
       onClick={toggleMasked}
       aria-label={masked ? 'Show balances' : 'Hide balances'}
       aria-pressed={masked}
       title={masked ? 'Show balances' : 'Hide balances'}>
-      <span aria-hidden="true">{masked ? '🙈' : '🐵'}</span>
+      <Icon name={masked ? 'eyeOff' : 'eye'} />
     </button>
     <button type="button" className="pl-icon-toggle"
       onClick={onToggleTheme}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       aria-pressed={theme === 'dark'}
       title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-      <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
     </button>
   </div>
 </header>
@@ -78,7 +79,7 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
     <button key={t.id} className={tab === t.id ? 'on' : ''}
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
-      <span className="pl-tab-icon">{t.icon}</span>
+      <span className="pl-tab-icon"><Icon name={t.id} /></span>
       <span>{t.label}</span>
     </button>
   ))}
@@ -92,7 +93,7 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
     <button key={t.id} className={tab === t.id ? 'on' : ''}
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
-      <span className="pl-tab-icon">{t.icon}</span>
+      <span className="pl-tab-icon"><Icon name={t.id} /></span>
       <span>{t.label}</span>
     </button>
   ))}
