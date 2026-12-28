@@ -237,16 +237,16 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   <p className="pl-home-hero-hi">Hi {data.user.first_name} 👋</p>
   <span className="pl-home-hero-label">Available balance</span>
   <h1 className="pl-home-balance">{idr(pos.available_balance)}</h1>
-  <p className="pl-home-hero-line">
-    🧭 Net worth <strong>{idr(pos.tracked_net_worth)}</strong>
-    {pos.tracked_net_worth < 0 && pos.tracked_liabilities > 0
-      ? <span className="pl-home-hero-warn"> · ⚠️ debt &gt; assets</span>
-      : pos.tracked_net_worth < 0
-        ? <span className="pl-home-hero-warn"> · ⚠️ negative asset account</span>
-      : pos.tracked_liabilities > 0
-        ? <span className="pl-home-hero-debt-text"> · debt {idr(pos.tracked_liabilities)}</span>
-        : ' · debt-free 🎉'}
-  </p>
+  {pos.tracked_net_worth < 0 && (
+    <p className="pl-home-hero-line"><span className="pl-home-hero-warn">
+      ⚠️ {pos.tracked_liabilities > 0 ? 'debt > assets' : 'negative asset account'}
+    </span></p>)}
+  <div className="pl-dash-foot pl-home-hero-foot">
+    <span>Net worth <strong>{idr(pos.tracked_net_worth)}</strong></span>
+    <span className="is-right">{pos.tracked_liabilities > 0
+      ? <>Debt <strong>{idr(pos.tracked_liabilities)}</strong></>
+      : <>Debt <strong>clear</strong></>}</span>
+  </div>
   {pos.asset_accounts.some((a) => a.reserved && a.currency !== 'USD') && (
     <p className="pl-home-hero-sub">🔒 {idr(pos.asset_accounts
       .filter((a) => a.reserved && a.currency !== 'USD')
@@ -260,26 +260,39 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   </>)}
 </section>
 
-<Card className="pl-home-card pl-home-safe">
+<Card className="pl-home-card pl-home-safe pl-dash-tint-mint">
   {safe.state === 'ok' || safe.state === 'over' ? (<>
     <button type="button" className="pl-home-safe-main"
       aria-expanded={safeOpen}
       onClick={() => setSafeOpen((v) => !v)}>
-      <span className="pl-home-safe-label">
-        🎯 Left today {safeOpen ? '▾' : '▸'}</span>
+      <span className="pl-dash-head">
+        <span className="pl-dash-title">Left today <small>· per day {safeOpen ? '▾' : '▸'}</small></span>
+        <Pill tone={safe.state === 'over' ? 'neg' : 'pos'}>
+          {safe.state === 'over' ? '⚠️ Over basis' : `● ${safe.daysLeft} day${safe.daysLeft === 1 ? '' : 's'} left`}
+        </Pill>
+      </span>
+      <span className={`pl-dash-huge${safe.state === 'over' ? ' pl-neg' : ''}`}>
+        {safe.state === 'over'
+          ? `over by ${idr(-safe.remaining)}`
+          : idr(safe.daily)}
+      </span>
       <span className="pl-home-safe-sub">
         {safe.state === 'over'
           ? 'Budget period already over its basis'
           : 'Safe to spend per day, incl. today'}</span>
-      <span className={`pl-home-safe-amount${safe.state === 'over' ? ' pl-neg' : ''}`}>
-        {safe.state === 'over'
-          ? `⚠️ over budget by ${idr(-safe.remaining)}`
-          : idr(safe.daily)}
-      </span>
     </button>
-    <Bar value={safe.expenseActual} max={safe.basis}
-      over={safe.state === 'over'}
-      label="Budget spent this period" />
+    <div className="pl-dash-progress">
+      <Bar value={safe.expenseActual} max={safe.basis}
+        over={safe.state === 'over'}
+        label="Budget spent this period" />
+      <span className="pl-dash-pct">
+        {safe.basis > 0 ? `${Math.round((safe.expenseActual / safe.basis) * 100)}%` : '—'}
+      </span>
+    </div>
+    <div className="pl-dash-foot">
+      <span>Spent <strong>{idr(safe.expenseActual)}</strong></span>
+      <span className="is-right">Remaining <strong>{idr(safe.remaining)}</strong></span>
+    </div>
     {safe.filled < safe.total && (
       <p className="pl-home-hint">
         {safe.filled}/{safe.total} ceilings set</p>)}
@@ -293,7 +306,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
         {' '}· spent {idr(safe.expenseActual)} · allocation excluded
       </p>)}
   </>) : (<>
-    <p className="pl-home-safe-label">🎯 Left today</p>
+    <p className="pl-dash-title">Left today <small>· per day</small></p>
     <p className="pl-home-hint">
       {safe.state === 'no-ceilings'
         ? 'Set ceilings to see daily safe-to-spend.'

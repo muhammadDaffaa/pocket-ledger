@@ -194,6 +194,9 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
   const savings = savingsProgress(data.goals)
   const flowEmpty = buckets.length === 0
     || buckets.every((b) => !b.income && !b.expense)
+  const totalIncome = buckets.reduce((a, b) => a + b.income, 0)
+  const totalExpense = buckets.reduce((a, b) => a + b.expense, 0)
+  const totalNet = buckets.reduce((a, b) => a + b.net, 0)
 
   return (<>
     <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
@@ -203,6 +206,23 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
       Transfers are never counted as income or expense.
       {' '}<span aria-hidden="true">*</span> = period so far, not complete.
     </p>
+
+    <div className="pl-dash-stats" aria-label="Income and expense totals for selected period">
+      <section className="pl-dash-stat">
+        <p className="pl-dash-stat-label">Total income · {period}</p>
+        <strong className="pl-dash-stat-value">{idr(totalIncome)}</strong>
+        {insight.kind === 'ready' && insight.incomePct !== null
+          ? <Pill tone={insight.incomePct >= 0 ? 'pos' : 'neg'}>↗ {signedPct(insight.incomePct)} vs prev full month</Pill>
+          : <p className="pl-dash-stat-sub">Delta after 3 full months ({insight.fullMonths} so far)</p>}
+      </section>
+      <section className="pl-dash-stat">
+        <p className="pl-dash-stat-label">Total expense · {period}</p>
+        <strong className="pl-dash-stat-value">{idr(totalExpense)}</strong>
+        {insight.kind === 'ready' && insight.expensePct !== null
+          ? <Pill tone={insight.expensePct <= 0 ? 'pos' : 'neg'}>↗ {signedPct(insight.expensePct)} vs prev full month</Pill>
+          : <p className="pl-dash-stat-sub">Transfers excluded</p>}
+      </section>
+    </div>
 
     <HouseholdDiagram data={data} activeBudget={activeBudget} />
     <MonthlyFlowDiagram data={data} initData={initData} />
@@ -222,6 +242,15 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
         <EmptyState icon="📭" title="No cash flow in this period yet."
           hint="Income and expense appear after transactions are recorded." />)}
       {!loading && !error && !flowEmpty && (<>
+        <div className="pl-dash-strip" aria-label="Cash flow summary">
+          <span>● <strong>{idr(totalIncome)}</strong> income</span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span><strong>{idr(totalExpense)}</strong> expense</span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span>Net <strong className={totalNet < 0 ? 'pl-neg' : 'pl-pos'}>{idr(totalNet)}</strong></span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span><strong>{idr(buckets.length ? Math.round(totalNet / buckets.length) : 0)}</strong> avg net / period</span>
+        </div>
         <p className="pl-ins-legend">
           <span className="pl-ins-key pl-ins-key-income" aria-hidden="true" /> Income (solid)
           {' · '}<span className="pl-ins-key pl-ins-key-expense" aria-hidden="true" /> Expense (dashed)

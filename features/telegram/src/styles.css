@@ -1025,6 +1025,42 @@ img, svg { max-width: 100%; }
   display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-base);
 }
 
+
+/* V3.1 dashboard pattern (28 Dec 2026): original adaptation of a
+   reference Alex shared — tinted hero, huge number, progress with
+   right-aligned %, split footer, stat cards, summary strip.
+   Technique only; no reference assets/text/numbers. V3 spacing. */
+.pl-dash-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)}
+.pl-dash-title{min-width:0;font-size:var(--text-md);font-weight:var(--weight-extrabold);letter-spacing:-.01em}
+.pl-dash-title small{color:var(--text-muted);font-weight:var(--weight-semibold);font-size:var(--text-sm)}
+.pl-dash-huge{display:block;margin-top:var(--space-2);font-size:var(--text-display);font-weight:var(--weight-extrabold);letter-spacing:-.03em;line-height:var(--leading-tight);font-variant-numeric:tabular-nums}
+.pl-dash-sub{margin:var(--space-1) 0 0;color:var(--text-muted);font-size:var(--text-sm)}
+.pl-dash-progress{display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3)}
+.pl-dash-progress .pl-bar{flex:1;margin:0;height:12px;border-radius:var(--radius-pill)}
+.pl-dash-pct{flex:none;font-weight:var(--weight-extrabold);font-size:var(--text-md);font-variant-numeric:tabular-nums}
+.pl-dash-foot{display:flex;justify-content:space-between;gap:var(--space-3);margin-top:var(--space-3);font-size:var(--text-sm);color:var(--text-muted)}
+.pl-dash-foot strong{color:var(--text);font-variant-numeric:tabular-nums}
+.pl-dash-foot .is-right{text-align:right}
+.pl-dash-tint-warn{background:linear-gradient(135deg,color-mix(in srgb,var(--warn) 14%,var(--surface)) 0%,var(--surface) 62%);border-color:color-mix(in srgb,var(--warn) 38%,var(--border))}
+.pl-dash-tint-mint{background:linear-gradient(135deg,color-mix(in srgb,var(--lime) 26%,var(--surface)) 0%,var(--surface) 62%);border-color:color-mix(in srgb,var(--lime) 65%,var(--border))}
+.pl-dash-seg{flex:none}
+.pl-dash-seg .pl-seg{display:flex;background:var(--surface-sage-soft);border:1px solid var(--border);border-radius:var(--radius-pill);padding:var(--space-1)}
+.pl-dash-seg .pl-seg button{min-height:36px;padding:var(--space-1) var(--space-2);border-radius:var(--radius-pill);font-size:var(--text-xs);white-space:nowrap}
+.pl-dash-stats{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap-section)}
+.pl-dash-stat{border:1px solid var(--border);border-radius:20px;background:var(--surface);box-shadow:var(--shadow-card);padding:var(--pad-card);min-width:0}
+.pl-dash-stat-label{margin:0;color:var(--text-muted);font-size:var(--text-xs);font-weight:var(--weight-extrabold);letter-spacing:.07em;text-transform:uppercase;line-height:var(--leading-snug)}
+.pl-dash-stat-value{display:block;margin-top:var(--space-2);font-size:var(--text-lg);font-weight:var(--weight-extrabold);letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pl-dash-stat .pl-pill{margin-top:var(--space-2)}
+.pl-dash-stat-sub{margin:var(--space-2) 0 0;color:var(--text-muted);font-size:var(--text-sm)}
+.pl-dash-strip{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-3);align-items:baseline;margin:var(--space-3) 0 var(--space-2);font-size:var(--text-sm)}
+.pl-dash-strip strong{font-variant-numeric:tabular-nums}
+.pl-dash-strip .sep{color:var(--border)}
+.pl-home-hero-foot{border-top:1px solid color-mix(in srgb,var(--lime) 35%,transparent);padding-top:var(--space-3)}
+.pl-home-hero-foot,.pl-home-hero-foot strong{color:var(--accent-text)}
+.pl-home-safe-amount{font-size:var(--text-display)}
+.pl-dividend .pl-dash-card{border:1px solid var(--border);border-radius:20px;padding:var(--pad-card);margin-top:var(--space-3)}
+.pl-journey-bars{align-items:flex-end}
+
 /* UI/UX V2 Phase 2 primary screens (28 Dec 2026): comfort pass
    on Phase 1 tokens; status is text + tone, never color alone. */
 .pl-home-hero-label{display:block;margin-top:var(--space-2);line-height:var(--leading-snug);font-size:var(--text-xs);font-weight: var(--weight-extrabold);letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}

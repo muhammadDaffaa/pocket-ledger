@@ -53,7 +53,25 @@ const summary = {
     { label: 'Nov 2026', income: 11111111, expense: 7654321, surplus: 3456790 },
     { label: 'Dec 2026', income: 11111111, expense: 5432109, surplus: 5679002, is_partial: true },
   ],
-  reimbursement: null, dividend: null, recent, recent_total: 3,
+  reimbursement: null,
+  dividend: {
+    year: 2026, received_ytd_idr: 1250000, expected_total_idr: 750000,
+    target_idr: 2000000, target_percent: 63, estimate_monthly_idr: 166667,
+    estimate_inputs: { received_ytd_idr: 1250000, expected_total_idr: 750000, months: 12 },
+    yield_status: 'MISSING', received_count: 3,
+    next: [{ id: 9, ticker: 'TEST', amount_idr: 750000, cum_date: '2027-01-10', pay_date: '2027-01-24', status: 'EXPECTED' }],
+    journey: { total_received_idr: 1250000, received_count: 3, months_active: 3,
+      monthly: [
+        { month: '2026-10', amount_idr: 300000, cumulative_idr: 300000 },
+        { month: '2026-11', amount_idr: 400000, cumulative_idr: 700000 },
+        { month: '2026-12', amount_idr: 550000, cumulative_idr: 1250000 },
+      ],
+      first_received: { date: '2026-10-15', ticker: 'TEST', amount_idr: 300000 },
+      best_month: { month: '2026-12', amount_idr: 550000 } },
+    savings: { items: [], totals: {}, count: 0 },
+    holdings: { groups: [], count: 0 },
+  },
+  recent, recent_total: 3,
 }
 const formData = {
   environment: 'test', writes_enabled: true, budget_period_id: 1,
@@ -117,6 +135,8 @@ for (const width of widths) {
   await page.getByRole('button', { name: /Settings/ }).click(); await shot('settings')
   await page.getByRole('button', { name: /Home/ }).click()
   await page.getByRole('button', { name: /Insights/ }).click(); await shot('insights')
+  await page.getByRole('button', { name: /Back to Home/ }).click()
+  await page.getByRole('button', { name: /Open Journey page/ }).click(); await shot('journey')
   await page.close()
 }
 await browser.close()

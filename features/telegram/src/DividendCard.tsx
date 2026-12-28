@@ -5,7 +5,7 @@ import {
 } from './api'
 import { compactIdr, idr, idrRaw, isMasked } from './privacy'
 import { useToast } from './toast'
-import { Bar, Button, Card, Pill, Sheet } from './components'
+import { Bar, Button, Card, Pill, Segmented, Sheet } from './components'
 
 /** Dividend card Variant A (stock savings record, 22 Dec 2026).
  *  Received != Expected != Estimate: hero counts RECEIVED only,
@@ -111,27 +111,43 @@ export default function DividendCard({ initData, dividend, isTest,
         {isTest && <Pill tone="warn">TEST DUMMY</Pill>}
       </div>
       <p className="pl-muted pl-hint">Stock savings record</p>
-      <Journey dividend={dividend} />
-      <SavingsBuckets dividend={dividend} />
-      <HoldingsViz dividend={dividend} />
-
-      <div className="pl-dividend-hero">
-        <p>✅ Received YTD {dividend.year} (verified)</p>
-        <strong>{idr(dividend.received_ytd_idr)}</strong>
-        {dividend.target_idr ? (
-          <>
-            <div className="pl-dividend-target">
-              <span>Target {idr(dividend.target_idr)}</span>
-              <strong>{pct ?? 0}%</strong>
-            </div>
+      <section className="pl-dash-card pl-dash-tint-warn" aria-label="Dividend target">
+        <div className="pl-dash-head">
+          <span className="pl-dash-title">Dividend target <small>· per year</small></span>
+          <Pill tone="warn">🎯 {dividend.year}</Pill>
+        </div>
+        <p className="pl-dash-sub">✅ Received YTD {dividend.year} (verified)</p>
+        <strong className="pl-dash-huge">{idr(dividend.received_ytd_idr)}</strong>
+        {dividend.target_idr ? (<>
+          <div className="pl-dash-progress">
             <Bar value={Math.min(100, pct ?? 0)} max={100}
               label="Dividend target progress" />
-          </>
-        ) : (
-          <p className="pl-dividend-notarget">
-            Target not set yet</p>
-        )}
-      </div>
+            <span className="pl-dash-pct">{pct ?? 0}%</span>
+          </div>
+          <div className="pl-dash-foot">
+            <span>Target <strong>{idr(dividend.target_idr)}</strong></span>
+            <span className="is-right">Remaining <strong>{idr(Math.max(0, dividend.target_idr - dividend.received_ytd_idr))}</strong></span>
+          </div>
+        </>) : (<>
+          <div className="pl-dash-progress">
+            <Bar value={dividend.received_ytd_idr}
+              max={dividend.received_ytd_idr + dividend.expected_total_idr}
+              label="Received share of received plus expected" />
+            <span className="pl-dash-pct">
+              {dividend.received_ytd_idr + dividend.expected_total_idr > 0
+                ? `${Math.round((dividend.received_ytd_idr / (dividend.received_ytd_idr + dividend.expected_total_idr)) * 100)}%`
+                : '—'}
+            </span>
+          </div>
+          <div className="pl-dash-foot">
+            <span>Target <strong>not set yet</strong></span>
+            <span className="is-right">Expected <strong>{idr(dividend.expected_total_idr)}</strong> · not received</span>
+          </div>
+          <p className="pl-muted pl-hint">Progress shows received share of received + expected until a target is set.</p>
+        </>)}
+      </section>
+
+      <PassiveIncome dividend={dividend} />
 
       <div className="pl-dividend-stats">
         <div>
@@ -153,6 +169,10 @@ export default function DividendCard({ initData, dividend, isTest,
         {' + '}{idr(dividend.estimate_inputs.expected_total_idr)})
         {' / '}{dividend.estimate_inputs.months} months, not a promise.
         Yield MISSING until cost basis is verified.</p>
+
+      <Journey dividend={dividend} />
+      <SavingsBuckets dividend={dividend} />
+      <HoldingsViz dividend={dividend} />
 
       <h3>Next dividends</h3>
       {dividend.next.length === 0
@@ -289,6 +309,48 @@ export default function DividendCard({ initData, dividend, isTest,
 }
 
 
+type PassivePeriod = 'day' | 'month' | 'year'
+
+/** Average RECEIVED dividend pace. Year = received YTD itself,
+ *  never an annualized projection; expected excluded. */
+function PassiveIncome({ dividend }: { dividend: DividendSummary }) {
+  const [period, setPeriod] = useState<PassivePeriod>('day')
+  const now = new Date()
+  const sameYear = now.getFullYear() === dividend.year
+  const start = new Date(dividend.year, 0, 1)
+  const end = sameYear ? now : new Date(dividend.year, 11, 31)
+  const days = Math.max(1, Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1)
+  const months = sameYear ? now.getMonth() + 1 : 12
+  const value = period === 'day'
+    ? Math.round(dividend.received_ytd_idr / days)
+    : period === 'month'
+      ? Math.round(dividend.received_ytd_idr / months)
+      : dividend.received_ytd_idr
+  const label = period === 'day' ? 'per day' : period === 'month' ? 'per month' : 'this year'
+  return (
+    <section className="pl-dash-card pl-dash-tint-mint" aria-label="Passive income from received dividends">
+      <div className="pl-dash-head">
+        <span className="pl-dash-title">Passive income</span>
+        <span className="pl-dash-seg">
+          <Segmented ariaLabel="Passive income period" value={period}
+            onChange={setPeriod}
+            options={[
+              { id: 'day', label: 'Day' },
+              { id: 'month', label: 'Month' },
+              { id: 'year', label: 'Year' },
+            ]} />
+        </span>
+      </div>
+      <strong className="pl-dash-huge">{idr(value)}</strong>
+      <p className="pl-dash-sub">Average received {label} · RECEIVED only, expected excluded</p>
+      <div className="pl-dash-foot">
+        <span>Received <strong>{dividend.received_count}×</strong></span>
+        <span className="is-right">Received YTD <strong>{idr(dividend.received_ytd_idr)}</strong></span>
+      </div>
+    </section>
+  )
+}
+
 const moneyNative = (n: number | null, currency: string) => {
   if (n === null) return 'MISSING'
   if (isMasked()) return currency === 'USD' ? '$••••' : 'Rp••••••'
@@ -376,7 +438,7 @@ const monthLabel = (ym: string) => {
 function Journey({ dividend }: { dividend: DividendSummary }) {
   const j = dividend.journey
   if (!j) return null
-  const max = Math.max(1, ...j.monthly.map((m) => m.cumulative_idr))
+  const max = Math.max(1, ...j.monthly.map((m) => m.amount_idr))
   const avgActive = j.months_active > 0
     ? Math.round(j.total_received_idr / j.months_active) : 0
   return (
@@ -388,23 +450,32 @@ function Journey({ dividend }: { dividend: DividendSummary }) {
           {avgActive > 0 && <> · average {idr(avgActive)}/active month</>}</small>
       </div>
       {j.monthly.length > 0 ? (<>
-        <div className="pl-journey-chart" role="img"
-          aria-label={`Cumulative dividends over ${j.monthly.length} months, latest ${idr(j.total_received_idr)}`}>
+        <div className="pl-dash-strip" aria-label="Monthly received summary">
+          <span>● <strong>{idr(j.total_received_idr)}</strong> total</span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span><strong>{idr(avgActive)}</strong> / active month</span>
+          {j.best_month && (<>
+            <span className="sep" aria-hidden="true">|</span>
+            <span>Peak <strong>{monthLabel(j.best_month.month)}</strong></span>
+          </>)}
+        </div>
+        <div className="pl-journey-chart pl-journey-bars" role="img"
+          aria-label={`Monthly received dividends over ${j.monthly.length} months, total ${idr(j.total_received_idr)}`}>
           {j.monthly.map((m, i) => (
             <div className="pl-journey-col" key={m.month}
               title={`${monthLabel(m.month)}: +${idr(m.amount_idr)} · cumulative ${idr(m.cumulative_idr)}`}>
               <span className="pl-journey-val">
-                {compactIdr(m.cumulative_idr)}</span>
+                {compactIdr(m.amount_idr)}</span>
               <div className={`pl-journey-bar${i === j.monthly.length - 1 ? ' is-last' : ''}`}
-                style={{ height: `${Math.max(8, (m.cumulative_idr / max) * 84)}px` }} />
+                style={{ height: `${Math.max(8, (m.amount_idr / max) * 84)}px` }} />
               <small>{monthLabel(m.month)}</small>
               <span className="pl-journey-delta">
-                +{compactIdr(m.amount_idr)}</span>
+                Σ {compactIdr(m.cumulative_idr)}</span>
             </div>
           ))}
         </div>
         <p className="pl-muted pl-hint pl-journey-caption">
-          Bar = cumulative · + = received that month (RECEIVED only)</p>
+          Bar = received that month · Σ = cumulative (RECEIVED only)</p>
       </>      ) : (
         <p className="pl-muted pl-hint">
           No received dividends recorded yet — the journey starts
