@@ -165,7 +165,7 @@ export default function RecentHistory({ initData, initialItems,
                       <Pill tone="warn">{badge}</Pill>)}
                     <small className="pl-row-sub">
                       <span className="pl-tx-type">Expense</span>
-                      {', kelola dari Reimburse istri'}</small>
+                      {', manage it from Wife reimbursement'}</small>
                   </span>
                 ) : (<>
                 {tx.movements[0]?.account && (

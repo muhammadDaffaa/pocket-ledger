@@ -104,6 +104,7 @@
   --warn: #ffc95e;
 }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body, #root { min-height: 100%; margin: 0; }
 body { min-height: 100dvh; background: var(--bg); }
 button,input,select,textarea{font:inherit}
@@ -231,7 +232,7 @@ img, svg { max-width: 100%; }
    stacked, >=48px, 17px text (no iOS zoom), tabular numbers. */
 /* Compact account/category rows: name+desc | balance/type | edit | delete */
 /* Dividend card Variant A (22 Dec 2026) */
-/* Perjalanan switch + journey (24 Dec 2026) */
+/* Journey switch + journey (24 Dec 2026) */
 /* Debt composition + remaining per liability (28 Dec 2026) */
 /* ===== Core components pl- (G3, 28 Dec 2026) =====
    New component system on semantic tokens only. Existing tma-
@@ -754,7 +755,7 @@ img, svg { max-width: 100%; }
   border: 0; border-radius: var(--radius-md); background: transparent;
   color: inherit;
 }
-/* ===== G8 Perjalanan + Shell (pl-, 28 Dec 2026) =====
+/* ===== G8 Journey + Shell (pl-, 28 Dec 2026) =====
    Shell header/tab bar/page switch + DividendCard on the pl-
    system; values ported from the effective tma- rules they
    replace. Semantic tokens only. */
@@ -769,28 +770,40 @@ img, svg { max-width: 100%; }
 }
 .pl-header {
   min-height: 44px; display: flex; align-items: center;
-  justify-content: space-between; gap: var(--space-3);
+  flex-wrap: nowrap;
+  justify-content: space-between; gap: 6px;
 }
-.pl-header p { margin: 0; font-weight: var(--weight-extrabold); font-size: var(--text-base); }
+.pl-header p {
+  margin: 0; flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: var(--weight-extrabold); font-size: var(--text-base);
+}
 .pl-title-btn {
-  display: inline-flex; align-items: center; gap: var(--space-2);
-  min-height: 44px; padding: 0 6px; margin: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  flex: 1 1 auto; min-width: 0; font-size: var(--text-base);
+  min-height: 44px; padding: 0 2px; margin: 0;
   background: none; border: none; border-radius: var(--radius-md);
   color: inherit; font-weight: var(--weight-extrabold);
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--motion-base) var(--ease-out);
 }
 .pl-title-btn:active { transform: scale(.97); }
+.pl-title-text {
+  min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
 .pl-title-swap {
-  font-size: var(--text-xs); font-weight: var(--weight-extrabold); line-height: 1;
-  padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill);
+  flex: none; white-space: nowrap;
+  font-size: var(--text-micro); font-weight: var(--weight-extrabold); line-height: 1;
+  padding: 3px 6px; border-radius: var(--radius-pill);
   background: var(--surface-sage-soft); border: 1px solid var(--border);
 }
-.pl-header-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.pl-header-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .pl-environment {
+  flex: none; white-space: nowrap;
   color: var(--forest); background: var(--lime);
-  font-size: var(--text-xs); font-weight: var(--weight-extrabold); letter-spacing: .04em;
-  padding: 3px 9px; border-radius: var(--radius-pill);
+  font-size: var(--text-micro); font-weight: var(--weight-extrabold); letter-spacing: .04em;
+  padding: 2px 7px; border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--forest-deep) 18%, transparent);
 }
 .pl-env-prod {
@@ -800,7 +813,7 @@ img, svg { max-width: 100%; }
 .pl-icon-toggle {
   display: grid; place-items: center; flex: none;
   font-size: var(--text-md); line-height: 1;
-  width: 44px; height: 44px; padding: 0;
+  width: 40px; height: 40px; padding: 0;
   border: 1px solid var(--border); border-radius: 50%;
   background: var(--surface-sage-soft); color: var(--text);
   font-size: var(--text-lg); line-height: 1;
@@ -864,7 +877,7 @@ img, svg { max-width: 100%; }
 @media (hover: hover) and (pointer: fine) {
   .pl-tabbar button:hover { background: var(--surface-sage); }
 }
-/* Perjalanan / DividendCard */
+/* Journey / DividendCard */
 .pl-dividend { margin: 0; }
 .pl-dividend h3 { margin: .6rem 0 .3rem; font-size: var(--text-sm); }
 .pl-dividend-head {
@@ -1036,7 +1049,7 @@ img, svg { max-width: 100%; }
    docs/V2.2_RESPONSIVE_DESIGN_SPEC.md. No logic/copy change. */
 html, body { overflow-x: clip; }
 .pl-shell { width: min(100%, var(--layout-phone)); margin-inline: auto; }
-.pl-header { flex-wrap: wrap; row-gap: var(--space-1); }
+.pl-header { flex-wrap: nowrap; }
 .pl-header > *, .pl-content, .pl-tabpane, .pl-card, .pl-form { min-width: 0; }
 .pl-title-btn { max-width: 100%; }
 .pl-seg button {
@@ -1103,5 +1116,9 @@ input, select, textarea { max-width: 100%; }
 .pl-tab-icon{display:grid;place-items:center;height:22px}
 .pl-budget-summary{gap:4px}.pl-type-seg{gap:6px}
 @media(max-width:380px){.pl-home-hero{padding:var(--space-4)}}
-.pl-icon{display:block;flex:none}.pl-environment{display:inline-flex;align-items:center;gap:5px}.pl-icon-toggle{display:grid;place-items:center}
+.pl-icon{display:block;flex:none;width:20px;height:20px}.pl-environment{display:inline-flex;align-items:center;gap:4px}.pl-environment .pl-icon{width:12px;height:12px}.pl-toast-icon .pl-icon{width:18px;height:18px}.pl-icon-toggle{display:grid;place-items:center}
 .pl-home-collapse-title{white-space:nowrap}.pl-home-collapse-head .pl-pill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Header/320 fixes 28 Dec 2026 (Alex screenshot) */
+.pl-home-collapse-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pl-home-collapse-head .pl-pill{flex:0 1 auto;max-width:46%}
+@media(max-width:360px){.pl-tabbar button>span:last-child{font-size:var(--text-micro);letter-spacing:-.02em}.pl-tabbar{gap:2px;padding-inline:6px}}

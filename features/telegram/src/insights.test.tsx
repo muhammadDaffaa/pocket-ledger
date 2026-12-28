@@ -50,10 +50,10 @@ describe('chart math', () => {
   })
 
   it('compact axis money', () => {
-    expect(compactIdr(1_500_000)).toBe('Rp1,5jt')
-    expect(compactIdr(250_000)).toBe('Rp250rb')
+    expect(compactIdr(1_500_000)).toBe('Rp1,5M')
+    expect(compactIdr(250_000)).toBe('Rp250k')
     expect(compactIdr(-900)).toBe('-Rp900')
-    expect(compactIdr(2_000_000_000)).toBe('Rp2M')
+    expect(compactIdr(2_000_000_000)).toBe('Rp2B')
   })
 
   it('expense breakdown excludes allocation, shares sum to 100', () => {

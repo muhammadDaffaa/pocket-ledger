@@ -10,8 +10,8 @@ describe('CcUtilization', () => {
 
   it('shows 39,3% and remaining limit', () => {
     const { container } = render(<CcUtilization owed={2748354} limit={7000000} />)
-    expect(container.textContent).toMatch(/39,3% limit terpakai/)
-    expect(container.textContent).toMatch(/sisa Rp4\.251\.646 dari Rp7\.000\.000/)
+    expect(container.textContent).toMatch(/39,3% of limit used/)
+    expect(container.textContent).toMatch(/Rp4\.251\.646 left of Rp7\.000\.000/)
   })
 
   it('tones at 70/90 thresholds', () => {
@@ -33,12 +33,12 @@ describe('DebtHealth', () => {
       debt_service_ratio_pct: 25.4, dsr_status: 'healthy',
       total_debt_income_multiple: 8.6, multiple_status: 'moderate',
     }} />)
-    expect(screen.getByText(/25,4% gaji/)).toBeTruthy()
+    expect(screen.getByText(/25,4% of salary/)).toBeTruthy()
     expect(screen.getByText(/8,6×/)).toBeTruthy()
     expect(screen.getByText(/est\. minimum 10%/)).toBeTruthy()
-    expect(screen.getByText(/reimburse istri Rp300\.000/)).toBeTruthy()
-    expect(screen.getByText(/reimburse istri masuk total/)).toBeTruthy()
-    expect(screen.getByText(/Patokan:/)).toBeTruthy()
+    expect(screen.getByText(/wife reimbursement Rp300\.000/)).toBeTruthy()
+    expect(screen.getByText(/wife reimbursement counts in the total/)).toBeTruthy()
+    expect(screen.getByText(/Guide:/)).toBeTruthy()
   })
 
   it('hidden when no debt', () => {
@@ -48,7 +48,7 @@ describe('DebtHealth', () => {
 })
 
 describe('DebtComposition', () => {
-  it('stacked whole + remaining per liability, sisa only without basis', () => {
+  it('stacked whole + remaining per liability, remaining only without basis', () => {
     const { container } = render(<DebtComposition items={[
       { account_id: 1, name: 'Car Debt', subtype: 'LOAN',
         owed: 115560000, share_pct: 97.7, credit_limit: null,
@@ -69,11 +69,11 @@ describe('DebtComposition', () => {
         available_limit: null, recorded_principal: 500000,
         paid_recorded: 200000, remaining_pct: 60, installment: null },
     ]} />)
-    expect(screen.getByLabelText('Komposisi total utang')).toBeTruthy()
-    expect(container.textContent).toMatch(/sisa 36× cicilan/)
-    expect(container.textContent).toMatch(/39,3% limit terpakai/)
+    expect(screen.getByLabelText('Total debt composition')).toBeTruthy()
+    expect(container.textContent).toMatch(/36 installments of/)
+    expect(container.textContent).toMatch(/39,3% of limit used/)
     expect(container.textContent)
-      .toMatch(/sisa 60,0% dari awal tercatat Rp500\.000/)
+      .toMatch(/60,0% left of recorded starting Rp500\.000/)
   })
 
   it('hidden with no items', () => {

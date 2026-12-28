@@ -142,7 +142,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const periods = form?.budget_periods ?? []
   const periodLabel = (id: number | null) => {
     const w = periods.find((x) => x.id === id)
-    return w ? `${w.start_date} → ${w.end_date}${w.is_current ? ' (aktif)' : ''}` : null
+    return w ? `${w.start_date} → ${w.end_date}${w.is_current ? ' (active)' : ''}` : null
   }
   useEffect(() => {
     if (!periods.length || periodManual) return
@@ -165,7 +165,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       localId: newKey(), type, amount: amt,
       wifeReimburse: wifeMode,
       accountId: wifeMode ? 0 : account,
-      accountName: wifeMode ? 'Uang istri (reimburse)'
+      accountName: wifeMode ? "Wife's money (reimbursement)"
         : (acc?.name ?? `#${account}`),
       toAccountId: type === 'TRANSFER' ? toAccount
         : type === 'LIABILITY_REPAYMENT' ? liability : null,
@@ -327,10 +327,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         toast.success(claimCreatedMessage(
           claim, outstandingTotal, outstandingCount))
         if (claim.duplicate_warning) {
-          toast.info(`⚠️ ${claim.duplicate_warning.message}`
-            + ` (klaim #${claim.duplicate_warning.claim_ids.join(', #')}).`
-            + ' Klaim baru tetap tercatat — batalkan salah satu dari'
-            + ' daftar Reimburse istri bila dobel.')
+          toast.info('⚠️ A similar claim already exists (same amount + date)'
+            + ` (claim #${claim.duplicate_warning.claim_ids.join(', #')}).`
+            + ' The new claim is still recorded — cancel one from'
+            + ' the Wife reimbursement list if it is a duplicate.')
         }
         keyRef.current = newKey()
         setConfirming(null)
@@ -347,7 +347,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       onDone()
     } catch (e) {
       toast.error(item.wifeReimburse
-        ? `Gagal mencatat klaim reimburse istri ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Belum ada yang tersimpan — input tetap ada, perbaiki lalu Confirm lagi.`
+        ? `Failed to record wife reimbursement claim ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Nothing has been saved yet — your input is kept, fix it and tap Confirm again.`
         : `Failed to save ${chip(item.type)} ${idrRaw(item.amount)}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept — fix it and tap Save again.`)
     } finally { setBusy(false) }
   }
@@ -404,17 +404,18 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         <input className="pl-amount-input" inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       {type === 'EXPENSE' && !editing && (
-        <label className="pl-field">Dibayar pakai
-          <select aria-label="Dibayar pakai" value={paySource}
+        <label className="pl-field">Paid with
+          <select aria-label="Paid with" value={paySource}
             onChange={(e) => setPaySource(
               e.target.value === 'wife' ? 'wife' : 'account')}>
-            <option value="account">Akun saya / bersama / CC</option>
-            <option value="wife">Uang istri (reimburse)</option>
+            <option value="account">My / shared / CC account</option>
+            <option value="wife">Wife's money (reimbursement)</option>
           </select>
           {wifeMode && (
             <small className="pl-muted">
-              Istri nalangi dulu — expense tercatat sekarang, jadi
-              utang reimburse istri. Saldo istri tidak dilacak.</small>)}
+              Your wife fronts it first — the expense is recorded now
+              and becomes wife reimbursement debt. Your wife's
+              balance is not tracked.</small>)}
         </label>
       )}
       {!wifeMode && (
@@ -460,14 +461,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </small>
         </label>
       )}
-      <label className="pl-field">{wifeMode ? 'Tanggal transaksi' : 'Date'}<input type="date" value={date} max={jakartaTodayIso()}
+      <label className="pl-field">{wifeMode ? 'Transaction date' : 'Date'}<input type="date" value={date} max={jakartaTodayIso()}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       {type === 'EXPENSE' && !wifeMode && periods.length > 0 && (
         <label className="pl-field">Budget Period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
             {periods.map((w) => (
-              <option key={w.id} value={w.id}>{w.start_date} → {w.end_date}{w.is_current ? ' (aktif)' : ''}</option>
+              <option key={w.id} value={w.id}>{w.start_date} → {w.end_date}{w.is_current ? ' (active)' : ''}</option>
             ))}
           </select>
           <small className="pl-muted">{periodManual
@@ -522,10 +523,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </div>
           {impactItems.some((it) => it.wifeReimburse) && (
             <div className="pl-row">
-              <span>🧾 Utang reimburse istri</span>
+              <span>🧾 Wife reimbursement debt</span>
               <strong>+{idrRaw(impactItems
                 .filter((it) => it.wifeReimburse)
-                .reduce((a, it) => a + it.amount, 0))} (saldo akun tidak berubah)</strong>
+                .reduce((a, it) => a + it.amount, 0))} (account balances unchanged)</strong>
             </div>
           )}
           {[...impact.perAccount.entries()].map(([accId, delta]) => {
@@ -638,13 +639,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             ))}
             {single?.wifeReimburse ? (<>
               <div className="pl-row">
-                <span>🧾 Jadi utang reimburse istri</span>
+                <span>🧾 Becomes wife reimbursement debt</span>
                 <strong>{idrRaw(single.amount)}</strong></div>
               <p className="pl-muted pl-hint">
-                Expense tercatat sekali di tanggal transaksi
-                {single.date} dan
-                mengurangi ceiling kategori. Tidak ada saldo akun
-                yang berubah; saldo istri tidak dilacak.</p>
+                The expense is recorded once on the transaction date
+                {single.date} and reduces the category ceiling.
+                No account balance changes; your wife's balance
+                is not tracked.</p>
             </>) : (
             <div className="pl-row"><span>Balance after</span>
               <strong>{idr(balanceAfter)}</strong></div>
@@ -680,7 +681,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         ) : (
           <Button className="pl-btn-full" disabled={busy} onClick={requestSingle}>
             {busy ? 'Saving…' : editing ? '💾 Save Edit'
-              : wifeMode ? '💾 Catat klaim reimburse istri'
+              : wifeMode ? '💾 Record wife reimbursement claim'
               : '💾 Save Transaction'}
           </Button>
         )}

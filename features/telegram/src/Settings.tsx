@@ -500,15 +500,15 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         </select></label>
       <label>{accKind === 'LIABILITY' ? 'Amount owed (Rp)' : 'Opening balance (Rp)'}
         <input inputMode="numeric" value={accBalance} onChange={(e) => setAccBalance(e.target.value.replace(/\D/g, ''))} placeholder="0" /></label>
-      <label>Location / rekening (optional)
+      <label>Location / account (optional)
         <input value={accDescription} maxLength={500}
           onChange={(e) => setAccDescription(e.target.value)}
           placeholder="e.g. Stockbit, Ajaib, BCA …" /></label>
       {accKind === 'LIABILITY' && accSubtype === 'CREDIT_CARD' && (
-        <label>Limit CC (Rp, optional)
+        <label>CC limit (Rp, optional)
           <input inputMode="numeric" value={accCreditLimit}
             onChange={(e) => setAccCreditLimit(e.target.value.replace(/\D/g, ''))}
-            placeholder="cth 7000000 — kosong = tidak ditampilkan" /></label>
+            placeholder="e.g. 7000000 — leave blank to hide" /></label>
       )}
       <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : '➕ Add Account'}</button>
       </>)}
@@ -567,7 +567,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <label>Account name
               <input value={editingAcc.name}
                 onChange={(e) => setEditingAcc({ ...editingAcc, name: e.target.value })} /></label>
-            <label>Location / rekening (optional)
+            <label>Location / account (optional)
               <input value={editingAcc.description} maxLength={500}
                 placeholder="Optional note — leave blank to clear"
                 onChange={(e) => setEditingAcc({ ...editingAcc, description: e.target.value })} /></label>
@@ -590,9 +590,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                   <option value={editingAcc.subtype}>{editingAcc.subtype}</option>}
               </select></label>
             {editingAcc.kind === 'LIABILITY' && editingAcc.subtype === 'CREDIT_CARD' && (
-              <label>Limit CC (Rp, optional)
+              <label>CC limit (Rp, optional)
                 <input value={editingAcc.creditLimit} inputMode="numeric"
-                  placeholder="cth 7000000 — kosong = tidak ditampilkan"
+                  placeholder="e.g. 7000000 — leave blank to hide"
                   onChange={(e) => setEditingAcc({ ...editingAcc, creditLimit: e.target.value })} /></label>
             )}
             {editingAcc.kind === 'ASSET' && (

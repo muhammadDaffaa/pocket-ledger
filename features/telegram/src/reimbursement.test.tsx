@@ -47,20 +47,20 @@ describe('home strip visibility + mask', () => {
     const { rerender } = render(
       <ReimbursementStrip amount={0} claimCount={0}
         onOpen={() => {}} />)
-    expect(screen.queryByText(/Reimburse istri/))
+    expect(screen.queryByText(/Wife reimbursement/))
       .not.toBeInTheDocument()
     rerender(<ReimbursementStrip amount={300000} claimCount={2}
       onOpen={() => {}} />)
-    expect(screen.getByText(/Reimburse istri/))
+    expect(screen.getByText(/Wife reimbursement/))
       .toHaveTextContent('Rp300.000')
-    expect(screen.getByText(/Reimburse istri/))
-      .toHaveTextContent('2 klaim')
+    expect(screen.getByText(/Wife reimbursement/))
+      .toHaveTextContent('2 claims')
     setMasked(true)
     rerender(<ReimbursementStrip amount={300000} claimCount={2}
       onOpen={() => {}} />)
-    expect(screen.getByText(/Reimburse istri/))
+    expect(screen.getByText(/Wife reimbursement/))
       .toHaveTextContent('Rp••••••')
-    expect(screen.getByText(/Reimburse istri/))
+    expect(screen.getByText(/Wife reimbursement/))
       .not.toHaveTextContent('300.000')
   })
 })
@@ -80,7 +80,7 @@ const accounts = [
   { account_id: 1, name: 'BCA', balance_as_of: 2450000 },
 ]
 
-describe('Add Expense — Uang istri (reimburse)', () => {
+describe("Add Expense — Wife's money (reimbursement)", () => {
   it('hides account picker, confirm shows payable, posts claim', async () => {
     const posts: { url: string; body: Record<string, unknown> }[] = []
     vi.stubGlobal('fetch', vi.fn(
@@ -113,20 +113,20 @@ describe('Add Expense — Uang istri (reimburse)', () => {
     expect(await screen.findByText(/Add Transaction/))
       .toBeInTheDocument()
     expect(screen.getByLabelText(/^Account/)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Dibayar pakai'),
+    fireEvent.change(screen.getByLabelText('Paid with'),
       { target: { value: 'wife' } })
     // Account picker gone; no wife account/balance anywhere.
     expect(screen.queryByLabelText(/^Account/))
       .not.toBeInTheDocument()
-    expect(screen.queryByText(/saldo istri Rp/i))
+    expect(screen.queryByText(/wife's balance Rp/i))
       .not.toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '300000' } })
     fireEvent.click(screen.getByRole('button',
-      { name: /Catat klaim reimburse istri/ }))
+      { name: /Record wife reimbursement claim/ }))
     const card = await screen.findByRole('dialog',
       { name: /Confirm transaction/ })
-    expect(card).toHaveTextContent(/Jadi utang reimburse istri/)
+    expect(card).toHaveTextContent(/Becomes wife reimbursement debt/)
     expect(card).toHaveTextContent(/Rp300\.000/)
     expect(card).toHaveTextContent(/Groceries remaining after/)
     expect(card).toHaveTextContent(/Rp600\.000/)
@@ -140,9 +140,9 @@ describe('Add Expense — Uang istri (reimburse)', () => {
     expect(String(posts[0].body.idempotency_key).length)
       .toBeGreaterThanOrEqual(16)
     // Success popup: amount + remaining claim total; duplicate warn.
-    expect(await screen.findByText(/Klaim reimburse istri tercatat/))
-      .toHaveTextContent(/Total reimburse istri belum dibayar Rp600\.000 \(2 klaim\)/)
-    expect(await screen.findByText(/Klaim mirip sudah ada/))
+    expect(await screen.findByText(/Wife reimbursement claim recorded/))
+      .toHaveTextContent(/Total unpaid wife reimbursement Rp600\.000 \(2 claims\)/)
+    expect(await screen.findByText(/A similar claim already exists/))
       .toBeInTheDocument()
   })
 })
@@ -182,17 +182,17 @@ describe('claim list + detail + pay sheet', () => {
   it('list oldest first with chips; detail renders amounts', async () => {
     renderPanel({})
     const rows = await screen.findAllByRole('button',
-      { name: /Klaim Groceries/ })
+      { name: /Claim Groceries/ })
     expect(rows).toHaveLength(2)
     // Oldest (20 Dec, Belanja dapur) first despite server order.
     expect(rows[0]).toHaveTextContent(/Belanja dapur/)
-    expect(rows[0]).toHaveTextContent(/Belum dibayar/)
+    expect(rows[0]).toHaveTextContent(/Unpaid/)
     fireEvent.click(rows[0])
-    expect(await screen.findByText(/Nominal klaim/))
+    expect(await screen.findByText(/Claim amount/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Sisa utang reimburse/))
+    expect(screen.getByText(/Remaining reimbursement debt/))
       .toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Bayar istri/ }))
+    expect(screen.getByRole('button', { name: /Pay wife/ }))
       .toHaveTextContent(/Rp300\.000/)
   })
 
@@ -219,56 +219,56 @@ describe('claim list + detail + pay sheet', () => {
       notifications: [],
     })
     fireEvent.click((await screen.findAllByRole('button',
-      { name: /Klaim Groceries/ }))[0])
+      { name: /Claim Groceries/ }))[0])
     fireEvent.click(await screen.findByRole('button',
-      { name: /Bayar istri/ }))
-    const amountInput = screen.getByLabelText(/Nominal bayar/)
+      { name: /Pay wife/ }))
+    const amountInput = screen.getByLabelText(/Payment amount/)
     // Prefilled = remaining (exact).
     expect(amountInput).toHaveValue('300000')
-    expect(screen.getByText(/Sisa klaim setelah/)
-      .closest('.pl-row')).toHaveTextContent(/Rp0 · Lunas/)
-    expect(screen.queryByText(/Hadiah \(default\)/))
+    expect(screen.getByText(/Claim remaining after/)
+      .closest('.pl-row')).toHaveTextContent(/Rp0 · Paid in full/)
+    expect(screen.queryByText(/Gift \(default\)/))
       .not.toBeInTheDocument()
     // Partial.
     fireEvent.change(amountInput, { target: { value: '200000' } })
-    expect(screen.getByText(/Sisa klaim setelah/)
+    expect(screen.getByText(/Claim remaining after/)
       .closest('.pl-row')).toHaveTextContent(/Rp100\.000/)
-    expect(screen.queryByText(/Hadiah \/ uang saku$/))
+    expect(screen.queryByText(/Gift \/ allowance$/))
       .not.toBeInTheDocument()
     // Overpay: gift row + default note appear.
     fireEvent.change(amountInput, { target: { value: '400000' } })
-    expect(screen.getByText(/Rincian otomatis/)).toBeInTheDocument()
-    expect(screen.getByText(/Hadiah \(default\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Automatic breakdown/)).toBeInTheDocument()
+    expect(screen.getByText(/Gift \(default\)/)).toBeInTheDocument()
     expect(screen.getByText(
-      /Expense belanja tidak bertambah; hadiah tercatat expense hadiah/))
+      /Spending expense does not increase; the gift is recorded as a gift expense/))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
-      { name: /Lanjut konfirmasi/ }))
+      { name: /Continue to confirmation/ }))
     const card = await screen.findByRole('dialog',
-      { name: /Konfirmasi bayar istri/ })
-    expect(card).toHaveTextContent(/Repay klaim/)
+      { name: /Confirm payment to wife/ })
+    expect(card).toHaveTextContent(/Claim repay/)
     expect(card).toHaveTextContent(/Hadiah \/ uang saku istri/)
-    expect(card).toHaveTextContent(/Saldo BCA setelah/)
+    expect(card).toHaveTextContent(/BCA balance after/)
     expect(card).toHaveTextContent(/Rp2\.050\.000/)
-    expect(card).toHaveTextContent(/Total liquid setelah/)
+    expect(card).toHaveTextContent(/Total liquid after/)
     expect(posts).toHaveLength(0)
     fireEvent.click(screen.getByRole('button',
-      { name: /Confirm bayar Rp400\.000/ }))
+      { name: /Confirm pay Rp400\.000/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].body).toMatchObject({
       amount_paid: 400000, source_account_id: 1,
       excess_as: 'gift', method: 'transfer' })
-    const toast = await screen.findByText(/Lunas ✓ Dibayar Rp400\.000/)
-    expect(toast).toHaveTextContent(/Repay Rp300\.000 \+ Hadiah Rp100\.000/)
-    expect(toast).toHaveTextContent(/Sisa klaim Rp0/)
-    expect(toast).toHaveTextContent(/Ceiling hadiah belum diset/)
-    expect(toast).toHaveTextContent(/Saldo BCA Rp2\.050\.000/)
+    const toast = await screen.findByText(/Paid in full ✓ Paid Rp400\.000/)
+    expect(toast).toHaveTextContent(/Repay Rp300\.000 \+ Gift Rp100\.000/)
+    expect(toast).toHaveTextContent(/Claim remaining Rp0/)
+    expect(toast).toHaveTextContent(/Gift ceiling not set/)
+    expect(toast).toHaveTextContent(/BCA balance Rp2\.050\.000/)
     expect(toast).toHaveTextContent(/Total liquid Rp2\.050\.000/)
   })
 })
 
 describe('recent history reimbursement badges', () => {
-  it('labels via istri / repay / gift legs, locks edit+delete', () => {
+  it('labels via wife / repay / gift legs, locks edit+delete', () => {
     render(<RecentHistory initData="signed-test"
       initialTotal={3} startOpen openSignal={0}
       onEdit={() => {}} onDelete={async () => true}
@@ -290,10 +290,10 @@ describe('recent history reimbursement badges', () => {
           movements: [{ account_id: 1, account: 'BCA',
                         balance_delta: -100000 }] },
       ]} />)
-    expect(screen.getByText('via istri')).toBeInTheDocument()
-    expect(screen.getByText(/Repay reimburse istri/))
+    expect(screen.getByText('via wife')).toBeInTheDocument()
+    expect(screen.getByText(/Wife reimbursement repay/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Hadiah \/ uang saku istri/))
+    expect(screen.getByText(/Gift \/ wife's allowance/))
       .toBeInTheDocument()
     expect(screen.getByText('-Rp300.000')).toBeInTheDocument()
     expect(screen.queryByRole('button',
