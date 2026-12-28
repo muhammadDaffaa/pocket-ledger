@@ -191,3 +191,41 @@ pass; frontend tests 133 passed / 2 failed — same pre-existing
 queue Sheet keep/clear + focus default; delete Sheet cancel
 keeps/no DELETE call, confirm deletes once). Screenshot still
 MISSING; phone UAT in TEST still needed before Production.
+
+## G6 — Budget on core components (28 Dec 2026)
+
+`screens/Budget.tsx` rebuilt on pl- components (Card/Row/Pill/Bar/
+Button/EmptyState); zero `tma-` classes in the file. Budget Cycle
+collapse now uses the pl- collapse pattern (was ui-shared
+Collapsible). New CSS is one appended pl-budget section (semantic
+tokens, inputs >=16px, touch >=44px); existing rules untouched.
+Exception: the goalsCard slot from App still renders tma- inside
+(G7); toast rendering still tma- (shared, later gate).
+
+Sheet replaces the 4 native `confirm()` in App.tsx: create period
+(active/next, non-danger, confirm copy preserved), delete
+category, delete savings goal, delete budget period (danger,
+focus default Keep). One generic pendingAction Sheet in App.
+Remaining native confirm(): 7 real calls (DividendCard,
+RecurringCard x2, Reimbursement, Settings x3) — G7/G8.
+
+Preserved: ceiling locked to exact subcategory total when any
+subcategory > 0 (manual only when all zero, locked explanation
+kept), budget-vs-actual always visible (summary rows + Bar,
+remaining-first category rows), period selector active/planning,
+categories per-period manual-open memory + auto-open, inline
+ceiling/allocation edit, plan + overall draft notices, overall
+limit + total-ceiling bottom-up + unallocated/over-allocated +
+auto-fill, Save Budget Config (calendar/payday + anchor 1-28),
+create period with copied ceilings, delete-period rejection,
+mask, toasts, busy states. Deslop: none removed beyond the
+active/planned marker becoming a Pill; no error-preventing text
+removed.
+
+Validation G6 (Muse VM, Node v24.22.1): typecheck pass; build
+pass; frontend tests 135 passed / 2 failed — same pre-existing
+`settings-savings-goal` failures, 2 new G6 tests pass (delete
+period Sheet cancel = no DELETE call + focus default Keep,
+confirm deletes once; create next cycle Sheet cancel = no POST,
+confirm creates). Screenshot still MISSING; phone UAT in TEST
+still needed before Production.

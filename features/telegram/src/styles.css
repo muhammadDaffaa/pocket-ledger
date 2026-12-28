@@ -1561,3 +1561,64 @@ img, svg { max-width: 100%; }
   .pl-bar-fill, .pl-seg button, .pl-btn { transition: none; }
   .pl-sheet { animation: none; transform: none; }
 }
+
+/* ===== G6 Budget (pl-budget, 28 Dec 2026) =====
+   New-system classes only, semantic tokens, inputs >=16px. */
+.pl-budget-title {
+  margin: 0 0 8px; font-size: 1rem; display: flex; align-items: center;
+  gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums;
+}
+.pl-budget-summary { display: flex; flex-direction: column; gap: 2px; }
+.pl-budget-summary .pl-bar { margin: 6px 0 2px; }
+.pl-budget-categories-head {
+  width: 100%; min-height: 44px; display: flex; align-items: center;
+  gap: 8px; padding: 8px 0 0; border: 0; border-top: 1px solid var(--border);
+  background: none; color: var(--text); font: inherit; text-align: left;
+  cursor: pointer; border-radius: 12px; margin-top: 10px;
+}
+.pl-budget-categories-title {
+  flex: 1; min-width: 0; font-weight: 800; font-size: .875rem;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.pl-budget-cat { border-bottom: 1px solid var(--border); padding: 8px 0; }
+.pl-budget-cat:last-child { border-bottom: 0; }
+.pl-budget-cat-head {
+  display: flex; align-items: center; gap: 8px;
+}
+.pl-budget-cat-name {
+  flex: 1; min-width: 0; min-height: 44px; background: none; border: 0;
+  padding: 0; color: var(--text); font: inherit; font-weight: 700;
+  text-align: left; cursor: pointer; border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.pl-budget-cat .pl-bar { margin: 4px 0; }
+.pl-budget-pill-btn {
+  min-height: 44px; padding: 4px 14px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-sage);
+  color: var(--text-accent); font: inherit; font-size: .8125rem;
+  font-weight: 700; cursor: pointer;
+}
+.pl-budget-edit {
+  background: var(--surface-sage-soft); border: 1px solid var(--border);
+  border-radius: 18px; padding: 14px; margin-top: 8px;
+}
+.pl-budget-sub-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.pl-budget-sub-row .pl-icon-btn { min-width: 44px; min-height: 44px; }
+.pl-budget-period-row {
+  display: flex; align-items: center; gap: 8px; min-height: 44px;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.pl-budget-period-row:last-child { border-bottom: 0; }
+.pl-budget-period-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pl-budget-categories-head:focus-visible, .pl-budget-cat-name:focus-visible,
+.pl-budget-pill-btn:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-bar-fill, .pl-seg button, .pl-btn { transition: none; }
+  .pl-sheet { animation: none; transform: none; }
+}

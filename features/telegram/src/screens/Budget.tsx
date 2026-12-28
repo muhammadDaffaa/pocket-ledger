@@ -1,14 +1,17 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import type { BudgetHealth, MiniAppSummary } from '../api'
 import { periodDraftKey, saveOverallDraft, savePlanDraft } from '../budgetDrafts'
+import { Bar, Button, Card, EmptyState, Pill, Row } from '../components'
 import { idr } from '../privacy'
-import { Collapsible, fmtDate } from '../ui-shared'
+import { fmtDate } from '../ui-shared'
 
 type BudgetParent = BudgetHealth['parents'][number]
 type BudgetPeriod = NonNullable<MiniAppSummary['budget_periods']>[number]
 
-// Budget tab (G2 extraction from App.tsx). All state stays in App
-// and arrives as props; handlers keep their App-side behavior.
+// Budget tab (G2 extraction, G6 rebuilt on pl- core components).
+// All state stays in App and arrives as props; handlers keep their
+// App-side behavior. Ceiling rule: any subcategory > 0 locks the
+// ceiling to the exact subcategory total; manual only when all zero.
 export default function BudgetScreen({ data, budgets, sel, env, busy,
   categoriesManualOpen, setCategoriesOpen, openCards, toggleCard,
   expandedParent, ceilingEdit, setCeilingEdit, allocEdit, setAllocEdit,
@@ -50,6 +53,24 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   onSaveBudgetConfig: () => void
   onDeletePeriod: (period: BudgetPeriod) => void
 }) {
+  const periodSelect = (label: string) => (
+    <div className="pl-form">
+      <label className="pl-field">{label}
+        <select value={sel?.period.id ?? ''}
+          onChange={(e) => {
+            const b = budgets.find(
+              (x) => x.period.id === Number(e.target.value))
+            if (b) pickPeriod(b)
+          }}>
+          {budgets.map((b) => (
+            <option key={b.period.id} value={b.period.id}>
+              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
+              {b.period.start_date} → {b.period.end_date}
+            </option>
+          ))}
+        </select></label>
+    </div>
+  )
   return (<>
 {sel ? (() => {
   const planning = data.budget_planning
@@ -69,76 +90,55 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   const categoriesOpen = categoriesManualOpen[categoriesKey]
     ?? (filled === 0 || !!openCards.budgetCategories)
   return (
-  <div className="tma-card">
-    <h2 className="tma-card-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
+  <Card>
+    <h2 className="pl-budget-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
       {sel.period.is_current
-        ? <small className="tma-pos"> · active</small>
-        : <small className="tma-muted"> · planned</small>}</h2>
-    {budgets.length > 1 && (
-      <div className="tma-form">
-        <label>Budget period
-          <select value={sel.period.id ?? ''}
-            onChange={(e) => {
-              const b = budgets.find(
-                (x) => x.period.id === Number(e.target.value))
-              if (b) pickPeriod(b)
-            }}>
-            {budgets.map((b) => (
-              <option key={b.period.id} value={b.period.id}>
-                {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
-                {b.period.start_date} → {b.period.end_date}
-              </option>
-            ))}
-          </select></label>
-      </div>
-    )}
+        ? <Pill tone="pos">active</Pill>
+        : <Pill>planned</Pill>}</h2>
+    {budgets.length > 1 && periodSelect('Budget period')}
     {!sel.period.is_current && (
-      <p className="tma-muted tma-hint">⏭️ Not started.</p>
+      <p className="pl-hint pl-muted">⏭️ Not started.</p>
     )}
-    <div className="tma-budget-summary" aria-label="Budget versus actual summary">
-      <div className="tma-row"><span>Overall limit</span>
-        <strong className="tma-amt">{overallLimit > 0 ? idr(overallLimit) : 'not set'}</strong></div>
-      <div className="tma-row"><span>Category ceilings ({filled}/{sel.parents.length})</span>
-        <strong className="tma-amt">{idr(totalCeiling)}</strong></div>
-      <div className="tma-row"><span>🔴 Spent</span>
-        <strong className="tma-amt">{idr(expenseActual)}</strong></div>
-      <div className="tma-row"><span>🟣 Allocated</span>
-        <strong className="tma-amt">{idr(allocationActual)}</strong></div>
-      <div className="tma-row"><span>Remaining</span>
-        <strong className={`tma-amt ${remaining < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(remaining)}</strong></div>
+    <div className="pl-budget-summary" aria-label="Budget versus actual summary">
+      <Row label="Overall limit"
+        value={overallLimit > 0 ? idr(overallLimit) : 'not set'} />
+      <Row label={`Category ceilings (${filled}/${sel.parents.length})`}
+        value={idr(totalCeiling)} />
+      <Row label="🔴 Spent" value={idr(expenseActual)} />
+      <Row label="🟣 Allocated" value={idr(allocationActual)} />
+      <Row label="Remaining"
+        value={<span className={remaining < 0 ? 'pl-neg' : 'pl-pos'}>{idr(remaining)}</span>} />
       {basis > 0 && (
-        <div className="tma-bar" role="progressbar" aria-valuenow={Math.round(usedPct)}
-          aria-valuemin={0} aria-valuemax={100}
-          aria-label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`}>
-          <div className={actualTotal > basis ? 'over' : ''} style={{ transform: `scaleX(${(usedPct)/100})` }} />
-        </div>
+        <Bar value={actualTotal} max={basis} over={actualTotal > basis}
+          label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`} />
       )}
-      <p className="tma-muted tma-hint">
+      <p className="pl-hint pl-muted">
         {basis > 0
           ? `${usedPct.toFixed(0)}% used · `
           : 'No limit set · '}
         {overallLimit > 0
           ? (unallocated >= 0
-            ? <>unallocated <strong className="tma-pos">{idr(unallocated)}</strong></>
-            : <>⚠️ over-allocated <strong className="tma-neg">{idr(-unallocated)}</strong></>)
+            ? <>unallocated <strong className="pl-pos">{idr(unallocated)}</strong></>
+            : <>⚠️ over-allocated <strong className="pl-neg">{idr(-unallocated)}</strong></>)
           : 'overall limit not set'}
       </p>
     </div>
     {planning && !planning.has_active && planning.active_start_date && (
-      <button className="tma-submit" disabled={busy === 'period'}
+      <Button className="pl-btn-full" disabled={busy === 'period'}
         onClick={() => createPeriod('current')}>
         {busy === 'period' ? 'Saving…' : `➕ Create active period ${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date ?? '')}`}
-      </button>
+      </Button>
     )}
     {planning?.can_create_next && planning.next_start_date ? (
-      <button className="tma-secondary" disabled={busy === 'period'}
+      <Button variant="secondary" className="pl-btn-full"
+        disabled={busy === 'period'}
         onClick={() => createPeriod('next')}>
         {busy === 'period' ? 'Saving…' : `⏭️ Create next payday cycle ${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date ?? '')} (copy ceilings) · planning ${planning.future_count}/${planning.max_future}`}
-      </button>
+      </Button>
     ) : planning && planning.future_count >= planning.max_future ? (
-      <p className="tma-muted tma-hint">Planning {planning.future_count}/{planning.max_future} — max.</p>
+      <p className="pl-hint pl-muted">Planning {planning.future_count}/{planning.max_future} — max.</p>
     ) : null}
-    {!categoriesOpen && <button type="button" className="tma-submit tma-ceiling-cta"
+    {!categoriesOpen && <Button className="pl-btn-full"
       aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
       onClick={() => {
         setCategoriesOpen(categoriesKey, true)
@@ -146,13 +146,13 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       }}>
       ✏️ {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
-    </button>}
+    </Button>}
     <button type="button" id="budget-categories-head"
-      className="tma-collapse-head tma-budget-categories-head"
+      className="pl-budget-categories-head"
       aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
       onClick={() => setCategoriesOpen(categoriesKey, !categoriesOpen)}>
-      <span className="tma-card-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
-      <span className="tma-collapse-action">{categoriesOpen ? 'Close ▾' : 'Open ▸'}</span>
+      <span className="pl-budget-categories-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
+      <span className="pl-home-collapse-action">{categoriesOpen ? 'Close ▾' : 'Open ▸'}</span>
     </button>
     {categoriesOpen && (<div id="budget-categories-list">
                       {sel.parents.map((b) => {
@@ -164,37 +164,38 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
             a + (Number(String(allocEdit[c.id] ?? '').replace(/\D/g, '')) || 0), 0)
         : 0
       return (
-        <div key={b.id} className="tma-grid-block">
-          <div className="tma-budget-row">
-            <button className="tma-name tma-name-btn" aria-expanded={expandedParent === b.id}
+        <div key={b.id} className="pl-budget-cat">
+          <div className="pl-budget-cat-head">
+            <button type="button" className="pl-budget-cat-name"
+              aria-expanded={expandedParent === b.id}
               onClick={() => toggleParent(b)}>
               {expandedParent === b.id ? '▾ ' : '▸ '}{b.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{b.name}
               {(b.children?.length ?? 0) > 0 &&
-                <small className="tma-muted"> · {b.children!.length} sub</small>}
+                <small className="pl-muted"> · {b.children!.length} sub</small>}
             </button>
-            <strong className={`tma-amt ${over ? 'tma-neg' : ''}`}>
+            <strong className={`pl-amt ${over ? 'pl-neg' : ''}`}>
               {b.ceiling > 0
                 ? (over ? `⚠️ ${idr(left)}` : `${idr(left)} left`)
-                : <span className="tma-muted">no ceiling</span>}
+                : <span className="pl-muted">no ceiling</span>}
             </strong>
-            <button className="tma-del" aria-label={`Delete category ${b.name}`}
+            <button type="button" className="pl-icon-btn"
+              aria-label={`Delete category ${b.name}`}
               onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
           </div>
           {b.ceiling > 0 ? (<>
-            <div className="tma-bar tma-bar-mini">
-              <div className={over ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} />
-            </div>
-            <p className="tma-muted tma-hint tma-budget-left">
+            <Bar value={b.actual} max={b.ceiling} over={over}
+              label={`${b.name} ${b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} ${pct.toFixed(0)} percent of ceiling`} />
+            <p className="pl-hint pl-muted">
               {over
-                ? <>⚠️ over by <strong className="tma-neg">{idr(-left)}</strong> · </>
+                ? <>⚠️ over by <strong className="pl-neg">{idr(-left)}</strong> · </>
                 : null}
               {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'}{' '}
               {idr(b.actual)} of {idr(b.ceiling)} · {pct.toFixed(0)}% used
             </p>
           </>) : b.actual > 0 ? (
-            <p className="tma-muted tma-hint tma-budget-left">
+            <p className="pl-hint pl-muted">
               ⚠️ {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set{' '}
-              <button type="button" className="tma-pill"
+              <button type="button" className="pl-budget-pill-btn"
                 aria-label={`Set ceiling for ${b.name}`}
                 onClick={() => {
                   if (expandedParent !== b.id) toggleParent(b)
@@ -202,18 +203,18 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
             </p>
           ) : null}
           {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
-            <p className="tma-muted tma-hint">
+            <p className="pl-hint pl-muted">
               🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
               {b.ceiling > 0 && <> · unallocated{' '}
-                <strong className={(b.unallocated ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
+                <strong className={(b.unallocated ?? 0) < 0 ? 'pl-neg' : 'pl-pos'}>
                   {idr(b.unallocated ?? 0)}</strong></>}
             </p>)}
           {expandedParent === b.id && ceilingEdit?.id === b.id && (
-            <div className="tma-ceiling-edit">
+            <div className="pl-form pl-budget-edit">
               {planDraftNotice && (
-                <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {planDraftNotice}</p>
+                <p className="pl-hint" aria-live="polite">📝 {planDraftNotice}</p>
               )}
-              <label>Ceiling {b.name} (Rp{editAllocTotal > 0 ? ', auto = subcategory total, locked' : ', manual'})
+              <label className="pl-field">Ceiling {b.name} (Rp{editAllocTotal > 0 ? ', auto = subcategory total, locked' : ', manual'})
                 <input inputMode="numeric" disabled={editAllocTotal > 0}
                   value={editAllocTotal > 0 ? String(editAllocTotal) : ceilingEdit.value}
                   onChange={(e) => {
@@ -224,21 +225,22 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
                   }}
                   placeholder={editAllocTotal > 0 ? `auto ${editAllocTotal}` : '500000'} /></label>
               {editAllocTotal > 0 && (
-                <p className="tma-hint" aria-live="polite">🔒 Ceiling = subcategory total <strong>{idr(editAllocTotal)}</strong> — zero all for manual.</p>
+                <p className="pl-hint" aria-live="polite">🔒 Ceiling = subcategory total <strong>{idr(editAllocTotal)}</strong> — zero all for manual.</p>
               )}
               {(b.children?.length ?? 0) === 0 ? (
-                <p className="tma-muted tma-hint">No subcategories — add in Settings.</p>
+                <p className="pl-hint pl-muted">No subcategories — add in Settings.</p>
               ) : (<>
-                <p className="tma-muted tma-hint">Subcategories:</p>
+                <p className="pl-hint pl-muted">Subcategories:</p>
                 {b.children!.map((c) => (
-                  <label key={c.id}>
-                    <span className="tma-sub-label-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
-                      <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
+                  <label key={c.id} className="pl-field">
+                    <span className="pl-budget-sub-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
+                      <button type="button" className="pl-icon-btn"
+                        aria-label={`Delete subcategory ${c.name}`}
                         onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
                       {c.allocated > 0
-                        ? <small className="tma-muted">· {idr(c.allocated - c.actual)} left · used {idr(c.actual)} of {idr(c.allocated)}</small>
+                        ? <small className="pl-muted">· {idr(c.allocated - c.actual)} left · used {idr(c.actual)} of {idr(c.allocated)}</small>
                         : c.actual > 0
-                          ? <small className="tma-muted">· used {idr(c.actual)} · no allocation</small>
+                          ? <small className="pl-muted">· used {idr(c.actual)} · no allocation</small>
                           : null}
                     </span>
                     <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
@@ -253,78 +255,68 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
                       placeholder="0" /></label>
                 ))}
               </>)}
-              <button className="tma-submit" disabled={busy === 'plan'}
+              <Button className="pl-btn-full" disabled={busy === 'plan'}
                 onClick={() => savePlan(b)}>
-                {busy === 'plan' ? 'Saving…' : '💾 Save Ceiling + Allocations'}</button>
+                {busy === 'plan' ? 'Saving…' : '💾 Save Ceiling + Allocations'}</Button>
             </div>
           )}
         </div>
       )
     })}
     </div>)}
-  </div>
+  </Card>
   )
 })() : (
-  <div className="tma-card">
-    <p className="tma-muted tma-hint">No period yet.</p>
-    <button className="tma-submit" disabled={busy === 'period'}
-      onClick={() => createPeriod('current')}>
-      {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
-    </button>
-  </div>
+  <Card>
+    <EmptyState icon="📊" title="No period yet."
+      action={<Button className="pl-btn-full" disabled={busy === 'period'}
+        onClick={() => createPeriod('current')}>
+        {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
+      </Button>} />
+  </Card>
 )}
-<Collapsible title="🔁 Budget Cycle" open={!!openCards.cycle}
-  onToggle={() => toggleCard('cycle')}
-  summary={<>🟢 Active {data.budget
-    ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
-    : 'none yet'}{sel && !sel.period.is_current
-    && <> · ⏭️ Planning {sel.period.start_date} → {sel.period.end_date}</>}
-    </>}>
-  <div className="tma-row"><span>Active</span>
-    <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'}</strong></div>
-  <div className="tma-row"><span>Cycle</span>
-    <strong className="tma-amt">{data.budget_config
+<Card>
+  <button type="button" className="pl-home-collapse-head"
+    aria-expanded={!!openCards.cycle}
+    onClick={() => toggleCard('cycle')}>
+    <span className="pl-home-collapse-title">🔁 Budget Cycle</span>
+    <span className="pl-home-collapse-action">{openCards.cycle ? 'Close ▾' : 'Open ▸'}</span>
+  </button>
+  {!openCards.cycle && (
+    <p className="pl-hint pl-muted">🟢 Active {data.budget
+      ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
+      : 'none yet'}{sel && !sel.period.is_current
+      && <> · ⏭️ Planning {sel.period.start_date} → {sel.period.end_date}</>}
+    </p>)}
+  {!!openCards.cycle && (<div className="pl-home-collapse-body">
+  <Row label="Active"
+    value={data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'} />
+  <Row label="Cycle"
+    value={data.budget_config
       ? (data.budget_config.cycle_type === 'PAYDAY'
         ? `Payday on day ${data.budget_config.payday_anchor}` : 'Calendar month')
-      : 'not set'}</strong></div>
-  {budgets.length > 1 && (
-    <div className="tma-form">
-      <label>Planning period
-        <select value={sel?.period.id ?? ''}
-          onChange={(e) => {
-            const b = budgets.find(
-              (x) => x.period.id === Number(e.target.value))
-            if (b) pickPeriod(b)
-          }}>
-          {budgets.map((b) => (
-            <option key={b.period.id} value={b.period.id}>
-              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
-              {b.period.start_date} → {b.period.end_date}
-            </option>
-          ))}
-        </select></label>
-    </div>
-  )}
-  <div className="tma-form">
-    <label>Cycle type
+      : 'not set'} />
+  {budgets.length > 1 && periodSelect('Planning period')}
+  <div className="pl-form">
+    <label className="pl-field">Cycle type
       <select value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
         <option value="CALENDAR_MONTH">📅 Calendar month</option>
         <option value="PAYDAY">💸 Payday</option>
       </select></label>
     {cycleType === 'PAYDAY' && (
-      <label>Payday date (1-28)
+      <label className="pl-field">Payday date (1-28)
         <input inputMode="numeric" value={anchor}
           onChange={(e) => setAnchor(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>)}
     {sel && (() => {
           const allocated = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
       const limit = sel.period.overall_limit || 0
       const unalloc = limit - allocated
-      return <p className="tma-muted tma-hint">
+      return <p className="pl-hint pl-muted">
         🧮 Total category ceilings: <strong>{idr(allocated)}</strong>
         {limit > 0
           ? unalloc >= 0
-            ? <> · unallocated <strong className="tma-pos">{idr(unalloc)}</strong></>
-            : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong></>
+            ? <> · unallocated <strong className="pl-pos">{idr(unalloc)}</strong></>
+            : <> · ⚠️ <strong className="pl-neg">over-allocated {idr(-unalloc)}</strong></>
           : ' · overall limit not set'}
       </p>
     })()}
@@ -334,14 +326,13 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       const pct = Math.min(100, (allocated / limit) * 100)
       return (
         <div>
-          <div className="tma-stack" title={`Allocated ${idr(allocated)} of ${idr(limit)}`}>
-            <div className={allocated > limit ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} />
-          </div>
-          <p className="tma-muted tma-hint">Allocated {pct.toFixed(0)}% · unallocated {idr(Math.max(0, limit - allocated))}</p>
+          <Bar value={allocated} max={limit} over={allocated > limit}
+            label={`Allocated ${idr(allocated)} of ${idr(limit)}`} />
+          <p className="pl-hint pl-muted">Allocated {pct.toFixed(0)}% · unallocated {idr(Math.max(0, limit - allocated))}</p>
         </div>
       )
     })()}
-    <label>Overall limit for {sel
+    <label className="pl-field">Overall limit for {sel
         ? `${sel.period.start_date} → ${sel.period.end_date}`
         : 'this period'} (Rp, 0 = none)
       <input inputMode="numeric" value={overall}
@@ -357,40 +348,44 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
         }}
         placeholder="5000000" /></label>
     {overallDraftNotice && (
-      <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {overallDraftNotice}</p>
+      <p className="pl-hint" aria-live="polite">📝 {overallDraftNotice}</p>
     )}
-    <button className="tma-submit" disabled={busy === 'config'} onClick={onSaveBudgetConfig}>{busy === 'config' ? 'Saving…' : '💾 Save Budget Config'}</button>
+    <Button className="pl-btn-full" disabled={busy === 'config'}
+      onClick={onSaveBudgetConfig}>
+      {busy === 'config' ? 'Saving…' : '💾 Save Budget Config'}</Button>
     {sel && (
-      <button className="tma-secondary" onClick={() => {
-        const selNow = sel
-        const value = String(
-          selNow.parents.reduce((a, b) => a + (b.ceiling || 0), 0))
-        setOverall(value)
-        saveOverallDraft(env, periodDraftKey(selNow.period), value)
-        setOverallDraftNotice(
-          '📝 Unsaved draft — tap Save Budget Config.')
-      }}>
+      <Button variant="secondary" className="pl-btn-full"
+        onClick={() => {
+          const selNow = sel
+          const value = String(
+            selNow.parents.reduce((a, b) => a + (b.ceiling || 0), 0))
+          setOverall(value)
+          saveOverallDraft(env, periodDraftKey(selNow.period), value)
+          setOverallDraftNotice(
+            '📝 Unsaved draft — tap Save Budget Config.')
+        }}>
         🧮 Auto-fill = total category ceilings
-      </button>)}
+      </Button>)}
                       {(data.budget_periods?.length ?? 0) > 0 && (<>
-      <p className="tma-muted tma-hint">📅 Periods</p>
+      <p className="pl-hint pl-muted">📅 Periods</p>
       {data.budget_periods!.map((bp) => (
-        <div className="tma-grid-row" key={bp.id}>
-          <span className="tma-name">{bp.start_date} → {bp.end_date}
+        <div className="pl-budget-period-row" key={bp.id}>
+          <span className="pl-budget-period-name">{bp.start_date} → {bp.end_date}
             {bp.is_current
-              ? <small className="tma-pos"> · active</small>
-              : <small className="tma-muted"> · {bp.tx_count} transactions</small>}
+              ? <small className="pl-pos"> · active</small>
+              : <small className="pl-muted"> · {bp.tx_count} transactions</small>}
           </span>
           {bp.is_current
-            ? <span className="tma-muted">🔒</span>
-            : <button type="button" className="tma-del"
+            ? <span className="pl-muted" aria-label="Active period is locked">🔒</span>
+            : <button type="button" className="pl-icon-btn"
                 aria-label={`Delete budget period ${bp.start_date}`}
                 onClick={() => onDeletePeriod(bp)}>🗑️</button>}
         </div>
       ))}
     </>)}
   </div>
-</Collapsible>
+  </div>)}
+</Card>
 {goalsCard}
   </>)
 }

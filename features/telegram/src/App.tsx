@@ -32,6 +32,11 @@ export default function App() {
     id: number; label: string; amount: number; refresh: boolean
     resolve: (done: boolean) => void
   } | null>(null)
+  // G6: Budget confirmations via Sheet (was native confirm()).
+  const [pendingAction, setPendingAction] = useState<{
+    title: string; description: string; confirmLabel: string
+    cancelLabel: string; danger?: boolean; run: () => Promise<void>
+  } | null>(null)
   const [addDate, setAddDate] = useState<string | null>(null)
   const [payInitial, setPayInitial] = useState<EditInitial | null>(null)
   const [initData, setInitData] = useState('')
@@ -271,9 +276,21 @@ export default function App() {
       : (planning?.active_start_date && planning?.active_end_date
         ? `${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date)}`
         : 'the active period')
-    if (!confirm(action === 'next'
-      ? `Create the next payday cycle ${label}? Category ceilings will be copied from the latest period.`
-      : `Create the active budget period ${label}? Existing periods and their overall limits stay unchanged.`)) return
+    setPendingAction({
+      title: action === 'next'
+        ? `Create the next payday cycle ${label}?`
+        : `Create the active budget period ${label}?`,
+      description: action === 'next'
+        ? 'Category ceilings will be copied from the latest period.'
+        : 'Existing periods and their overall limits stay unchanged.',
+      confirmLabel: action === 'next' ? 'Create cycle' : 'Create period',
+      cancelLabel: 'Cancel',
+      run: () => doCreatePeriod(action, label),
+    })
+  }
+
+  async function doCreatePeriod(action: 'current' | 'next', label: string) {
+    if (busy) return
     setBusy('period')
     try {
       const r = await createBudgetPeriod(initData, action) as { id?: number }
@@ -307,9 +324,18 @@ export default function App() {
       : '')
   }
 
-  async function removeCategory(id: number, name: string) {
+  function removeCategory(id: number, name: string) {
     if (busy) return
-    if (!confirm(`Delete category "${name}"?\n\nIf never used: permanently deleted. If it has transactions/budget/subcategories: deactivated (hidden), history stays safe.`)) return
+    setPendingAction({
+      title: `Delete category "${name}"?`,
+      description: 'If never used: permanently deleted. If it has transactions/budget/subcategories: deactivated (hidden), history stays safe.',
+      confirmLabel: '🗑️ Delete', cancelLabel: 'Keep', danger: true,
+      run: () => doRemoveCategory(id, name),
+    })
+  }
+
+  async function doRemoveCategory(id: number, name: string) {
+    if (busy) return
     setBusy(`delcat-${id}`)
     try {
       const r = await deleteCategory(initData, id)
@@ -359,9 +385,18 @@ export default function App() {
     }
   }
 
-  async function removeGoal(id: number, name: string) {
+  function removeGoal(id: number, name: string) {
     if (busy) return
-    if (!confirm(`Delete savings goal "${name}"?\n\nIf it is empty (no allocations and no linked-account history): permanently deleted. If it has history: deactivated (hidden). Account balance, reserved status and transactions stay unchanged.`)) return
+    setPendingAction({
+      title: `Delete savings goal "${name}"?`,
+      description: 'If it is empty (no allocations and no linked-account history): permanently deleted. If it has history: deactivated (hidden). Account balance, reserved status and transactions stay unchanged.',
+      confirmLabel: '🗑️ Delete', cancelLabel: 'Keep', danger: true,
+      run: () => doRemoveGoal(id, name),
+    })
+  }
+
+  async function doRemoveGoal(id: number, name: string) {
+    if (busy) return
     setBusy(`delgoal-${id}`)
     try {
       const r = await deleteSavingsGoal(initData, id)
@@ -465,8 +500,18 @@ export default function App() {
     } finally { setBusy('') }
   }
 
-  async function deletePeriod(bp: NonNullable<MiniAppSummary['budget_periods']>[number]) {
-    if (busy || !confirm(`Delete budget period ${bp.start_date} → ${bp.end_date}?\n\nIts ceilings/allocations go too. Periods with transactions are rejected.`)) return
+  function deletePeriod(bp: NonNullable<MiniAppSummary['budget_periods']>[number]) {
+    if (busy) return
+    setPendingAction({
+      title: `Delete budget period ${bp.start_date} → ${bp.end_date}?`,
+      description: 'Its ceilings/allocations go too. Periods with transactions are rejected.',
+      confirmLabel: '🗑️ Delete', cancelLabel: 'Keep', danger: true,
+      run: () => doDeletePeriod(bp),
+    })
+  }
+
+  async function doDeletePeriod(bp: NonNullable<MiniAppSummary['budget_periods']>[number]) {
+    if (busy) return
     setBusy(`delperiod-${bp.id}`)
     try { await deleteBudgetPeriod(initData, bp.id)
       toast.success(`Budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)} deleted, including its ceilings and allocations.`)
@@ -696,6 +741,18 @@ export default function App() {
           pendingDelete?.resolve(false); setPendingDelete(null)
         }}
         onConfirm={confirmRemoveTx} />
+      <Sheet open={pendingAction !== null}
+        danger={pendingAction?.danger}
+        title={pendingAction?.title ?? ''}
+        description={pendingAction?.description}
+        confirmLabel={pendingAction?.confirmLabel ?? ''}
+        cancelLabel={pendingAction?.cancelLabel ?? 'Cancel'}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={() => {
+          const action = pendingAction
+          setPendingAction(null)
+          if (action) void action.run()
+        }} />
     </Shell>
   )
 }
