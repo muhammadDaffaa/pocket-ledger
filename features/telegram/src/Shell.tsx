@@ -30,22 +30,22 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
     <button type="button" className="pl-title-btn"
       aria-pressed={page === 'dividend'}
       aria-label={page === 'dividend'
-        ? 'Kembali ke halaman Pocket Ledger'
-        : 'Buka halaman Perjalanan'}
+        ? 'Back to Pocket Ledger page'
+        : 'Open Journey page'}
       title={page === 'dividend'
-        ? 'Tap untuk kembali ke Pocket Ledger'
-        : 'Tap untuk buka Perjalanan'}
+        ? 'Tap to go back to Pocket Ledger'
+        : 'Tap to open Journey'}
       onClick={onTogglePage}>
-      <span>{page === 'dividend'
-        ? '🌱 Perjalanan' : '💰 Pocket Ledger'}</span>
+      <span className="pl-title-text">{page === 'dividend'
+        ? '🌱 Journey' : '💰 Pocket Ledger'}</span>
       <span className="pl-title-swap" aria-hidden="true">
         {page === 'dividend' ? '⇄ 💰' : '⇄ 🌱'}</span>
     </button>
   ) : <p>💰 Pocket Ledger</p>}
   <div className="pl-header-actions">
     {isProduction
-      ? <span className="pl-environment pl-env-prod"><Icon name="rocket" size={14} /> PRODUCTION</span>
-      : <span className="pl-environment"><Icon name="flask" size={14} /> TEST</span>}
+      ? <span className="pl-environment pl-env-prod"><Icon name="rocket" size={12} /> PRODUCTION</span>
+      : <span className="pl-environment"><Icon name="flask" size={12} /> TEST</span>}
     <button type="button" className="pl-icon-toggle"
       onClick={toggleMasked}
       aria-label={masked ? 'Show balances' : 'Hide balances'}
@@ -63,14 +63,14 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
   </div>
 </header>
 {hasDividend && (
-  <nav className="pl-page-switch" aria-label="Halaman">
+  <nav className="pl-page-switch" aria-label="Page">
     <button type="button" aria-pressed={page === 'ledger'}
       className={page === 'ledger' ? 'is-active' : ''}
       onClick={() => onSelectPage('ledger')}>💰 Ledger</button>
     <button type="button" aria-pressed={page === 'dividend'}
       className={page === 'dividend' ? 'is-active' : ''}
       onClick={() => onSelectPage('dividend')}>
-      🌱 Perjalanan</button>
+      🌱 Journey</button>
   </nav>
 )}
       {children}

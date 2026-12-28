@@ -177,7 +177,7 @@ describe('savings goal edit/delete in Settings', () => {
     expect(await screen.findByText('dana pendidikan')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
       { name: 'Edit account Anak’s Saving RDPU' }))
-    const editDescription = screen.getByLabelText('Location / rekening (optional)')
+    const editDescription = screen.getByLabelText('Location / account (optional)')
     expect(editDescription).toHaveValue('dana pendidikan')
     fireEvent.change(editDescription, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save account' }))
@@ -188,7 +188,7 @@ describe('savings goal edit/delete in Settings', () => {
     fireEvent.click(screen.getByRole('button', { name: /New Account/ }))
     fireEvent.change(screen.getByLabelText('New account'),
       { target: { value: 'Tabungan Baru' } })
-    fireEvent.change(screen.getByLabelText('Location / rekening (optional)'),
+    fireEvent.change(screen.getByLabelText('Location / account (optional)'),
       { target: { value: 'dana pendidikan' } })
     fireEvent.click(screen.getByRole('button', { name: '➕ Add Account' }))
     expect(await screen.findByText(/Account Tabungan Baru added/))

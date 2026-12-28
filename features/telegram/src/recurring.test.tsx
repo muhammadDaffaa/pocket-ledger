@@ -72,9 +72,9 @@ const noop = () => {}
 
 describe('RecurringCard', () => {
   it('compact amounts match the reference style', () => {
-    expect(compactIdr(16_000)).toBe('16rb')
-    expect(compactIdr(418_213)).toBe('418rb')
-    expect(compactIdr(1_250_000)).toBe('1,3jt')
+    expect(compactIdr(16_000)).toBe('16k')
+    expect(compactIdr(418_213)).toBe('418k')
+    expect(compactIdr(1_250_000)).toBe('1,3M')
   })
 
   it('shows totals and upcoming list, no calendar grid', () => {

@@ -8,7 +8,7 @@ import './architecture.css'
 
 const NODES: { label: string; note: string; boundary?: boolean }[] = [
   { label: '📱 Telegram Mini App (React)',
-    note: 'this app · Home / Transactions / Budget / Perjalanan / Settings' },
+    note: 'this app · Home / Transactions / Budget / Journey / Settings' },
   { label: '🌐 Tailscale Funnel (public HTTPS)',
     note: 'Telegram requires HTTPS; forwards to the API on the Pi' },
   { label: '🔐 FastAPI · /api/miniapp/* — auth boundary',

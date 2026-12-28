@@ -49,14 +49,14 @@ export const zeroY = (
   height: number, domain: { min: number; max: number },
 ): number => height - ((0 - domain.min) / (domain.max - domain.min || 1)) * height
 
-/** Compact axis money: Rp1,5jt / Rp250rb / Rp900. Mask-aware
+/** Compact axis money: Rp1,5M / Rp250k / Rp900. Mask-aware
  *  callers pass a formatter; this is the raw compact form. */
 export function compactIdr(n: number): string {
   const abs = Math.abs(n)
   const sign = n < 0 ? '-' : ''
-  if (abs >= 1_000_000_000) return `${sign}Rp${trim(abs / 1e9)}M`
-  if (abs >= 1_000_000) return `${sign}Rp${trim(abs / 1e6)}jt`
-  if (abs >= 1_000) return `${sign}Rp${trim(abs / 1e3)}rb`
+  if (abs >= 1_000_000_000) return `${sign}Rp${trim(abs / 1e9)}B`
+  if (abs >= 1_000_000) return `${sign}Rp${trim(abs / 1e6)}M`
+  if (abs >= 1_000) return `${sign}Rp${trim(abs / 1e3)}k`
   return `${sign}Rp${abs}`
 }
 const trim = (v: number): string =>

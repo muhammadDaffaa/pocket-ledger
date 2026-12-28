@@ -59,9 +59,9 @@ export function ReimbursementStrip({ amount, claimCount, onOpen }: {
   if (amount <= 0) return null
   return (
     <button type="button" className="pl-reimb-strip" onClick={onOpen}
-      aria-label={`Reimburse istri ${idr(amount)}, ${claimCount} klaim — buka daftar klaim`}>
-      <span>🧾 Reimburse istri <strong>{idr(amount)}</strong>
-        {' '}· {claimCount} klaim</span>
+      aria-label={`Wife reimbursement ${idr(amount)}, ${claimCount} claim${claimCount === 1 ? '' : 's'} — open claim list`}>
+      <span>🧾 Wife reimbursement <strong>{idr(amount)}</strong>
+        {' '}· {claimCount} claim{claimCount === 1 ? '' : 's'}</span>
       <span aria-hidden="true">›</span>
     </button>
   )
@@ -93,7 +93,7 @@ export default function ReimbursementPanel({ initData, sources,
       .catch((e) => {
         const m = errText(e)
         setError(m)
-        toast.error(`Gagal memuat klaim reimburse: ${m}. Tap Retry.`)
+        toast.error(`Failed to load reimbursement claims: ${m}. Tap Retry.`)
       })
   }
   useEffect(loadList, [initData]) // eslint-disable-line
@@ -110,8 +110,8 @@ export default function ReimbursementPanel({ initData, sources,
   return (
     <Card>
       <button type="button" className="pl-btn pl-btn-secondary pl-reimb-back"
-        onClick={onBack}>‹ Kembali</button>
-      <h2>🧾 Reimburse istri</h2>
+        onClick={onBack}>‹ Back</button>
+      <h2>🧾 Wife reimbursement</h2>
       {error && (
         <div className="pl-state pl-state-error" role="alert">
           <p>{error}</p>
@@ -120,27 +120,27 @@ export default function ReimbursementPanel({ initData, sources,
         </div>)}
       {!error && claims === null && (
         <p className="pl-muted" role="status" aria-busy="true">
-          Memuat klaim…</p>)}
+          Loading claims…</p>)}
       {claims !== null && (<>
         <div className="pl-row">
-          <span>Belum dibayar</span>
-          <strong>{idr(total)} · {count} klaim</strong>
+          <span>Unpaid</span>
+          <strong>{idr(total)} · {count} claim{count === 1 ? '' : 's'}</strong>
         </div>
         {claims.length === 0 && (
           <p className="pl-muted pl-hint">
-            📭 Belum ada klaim. Tambah expense dengan
-            “Dibayar pakai: Uang istri (reimburse)”.</p>)}
+            📭 No claims yet. Add an expense with
+            “Paid with: Wife's money (reimbursement)”.</p>)}
         {claims.map((c) => (
           <button type="button" key={c.id}
             className="pl-row pl-row-button pl-reimb-claim-row"
             onClick={() => setSelectedId(c.id)}
-            aria-label={`Klaim ${c.category_name ?? ''} ${idr(c.amount)}, ${claimStatusLabel(c)}, sisa ${idr(c.outstanding_amount)}`}>
+            aria-label={`Claim ${c.category_name ?? ''} ${idr(c.amount)}, ${claimStatusLabel(c)}, ${idr(c.outstanding_amount)} remaining`}>
             <span>
-              {c.description || c.category_name || 'Klaim reimburse'}
+              {c.description || c.category_name || 'Reimbursement claim'}
               <br />
               <small className="pl-muted">
                 {c.category_name ?? '—'} · {fmtDate(c.purchase_date)}
-                {' '}· via istri</small>
+                {' '}· via wife</small>
               <br />
               <span className={claimStatusClass(c.status)}>
                 {claimStatusLabel(c)}</span>
@@ -149,7 +149,7 @@ export default function ReimbursementPanel({ initData, sources,
               <strong>{idr(c.amount)}</strong>
               {c.outstanding_amount > 0 && (
                 <><br /><small className="pl-muted">
-                  sisa {idr(c.outstanding_amount)}</small></>)}
+                  {idr(c.outstanding_amount)} remaining</small></>)}
             </span>
           </button>
         ))}
@@ -183,7 +183,7 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
       .catch((e) => {
         const m = errText(e)
         setError(m)
-        toast.error(`Gagal memuat detail klaim: ${m}. Tap Retry.`)
+        toast.error(`Failed to load claim details: ${m}. Tap Retry.`)
       })
   }
   useEffect(load, [initData, claimId]) // eslint-disable-line
@@ -191,9 +191,9 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
   async function doClose() {
     if (!claim || !closing) return
     if (!reason.trim()) {
-      toast.error('Isi alasan dulu — alasan wajib untuk '
-        + (closing === 'cancel' ? 'membatalkan' : 'mengikhlaskan')
-        + ' sisa klaim. Belum ada yang berubah.')
+      toast.error('Enter a reason first — a reason is required to '
+        + (closing === 'cancel' ? 'cancel' : 'waive')
+        + ' the remaining claim. Nothing has changed yet.')
       return
     }
     setBusy(true)
@@ -201,13 +201,13 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
       const r = await closeReimbursementClaim(
         initData, claim.id, closing, reason.trim())
       toast.success(closing === 'cancel'
-        ? `Klaim dibatalkan untuk sisa ${idrRaw(r.closed_remainder_amount ?? claim.outstanding_amount)}. Expense sisa dibalik; audit tetap ada.`
-        : `Sisa klaim ${idrRaw(r.closed_remainder_amount ?? claim.outstanding_amount)} diikhlaskan. Expense sisa dibalik; audit tetap ada.`)
+        ? `Claim cancelled for the remaining ${idrRaw(r.closed_remainder_amount ?? claim.outstanding_amount)}. The remaining expense was reversed; the audit trail remains.`
+        : `Remaining claim of ${idrRaw(r.closed_remainder_amount ?? claim.outstanding_amount)} waived. The remaining expense was reversed; the audit trail remains.`)
       setClosing(null); setReason('')
       setClaim(r)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal ${closing === 'cancel' ? 'membatalkan' : 'mengikhlaskan'} klaim: ${errText(e)}. Input alasan tetap ada — perbaiki lalu coba lagi.`)
+      toast.error(`Failed to ${closing === 'cancel' ? 'cancel' : 'waive'} the claim: ${errText(e)}. Your reason input is kept — fix it and try again.`)
     } finally { setBusy(false) }
   }
 
@@ -216,26 +216,26 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
     try {
       const r = await deleteReimbursementSettlement(initData, s.id)
       toast.success(
-        `Pembayaran ${idrRaw(s.amount_paid)} dihapus — kedua leg `
+        `Payment of ${idrRaw(s.amount_paid)} deleted — both legs `
         + `(Repay ${idrRaw(s.repay_amount)}`
         + (s.gift_amount > 0
-          ? ` + Hadiah ${idrRaw(s.gift_amount)}` : '')
-        + `) dibalik. Sisa klaim ${idrRaw(r.outstanding_after)}.`
+          ? ` + Gift ${idrRaw(s.gift_amount)}` : '')
+        + `) were reversed. Claim remaining ${idrRaw(r.outstanding_after)}.`
         + (r.source_balance_after !== null
-          ? ` Saldo ${s.source_account_name ?? 'akun sumber'} ${idrRaw(r.source_balance_after)}.`
+          ? ` ${s.source_account_name ?? 'Source account'} balance ${idrRaw(r.source_balance_after)}.`
           : '')
         + ` Total liquid ${idrRaw(r.liquid_total_after)}.`)
       setClaim(r.claim)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menghapus pembayaran: ${errText(e)}. Tidak ada yang berubah.`)
+      toast.error(`Failed to delete the payment: ${errText(e)}. Nothing has changed.`)
     } finally { setBusy(false) }
   }
 
   if (error) return (
     <Card>
       <button type="button" className="pl-btn pl-btn-secondary pl-reimb-back"
-        onClick={onBack}>‹ Daftar klaim</button>
+        onClick={onBack}>‹ Claim list</button>
       <div className="pl-state pl-state-error" role="alert">
         <p>{error}</p>
           <button type="button" className="pl-btn pl-btn-secondary"
@@ -246,7 +246,7 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
   if (!claim) return (
     <Card>
       <p className="pl-muted" role="status" aria-busy="true">
-        Memuat klaim…</p>
+        Loading claim…</p>
     </Card>
   )
 
@@ -259,40 +259,40 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
   return (
     <Card>
       <button type="button" className="pl-btn pl-btn-secondary pl-reimb-back"
-        onClick={onBack}>‹ Daftar klaim</button>
-      <h2>🧾 {claim.description || claim.category_name || 'Klaim reimburse'}</h2>
+        onClick={onBack}>‹ Claim list</button>
+      <h2>🧾 {claim.description || claim.category_name || 'Reimbursement claim'}</h2>
       <p className="pl-muted pl-hint">
-        {claim.category_name ?? '—'} · transaksi{' '}
+        {claim.category_name ?? '—'} · transaction{' '}
         {fmtDate(claim.purchase_date)}
         {claim.created_at
-          ? ` · dicatat ${fmtDate(claim.created_at.slice(0, 10))}`
+          ? ` · recorded ${fmtDate(claim.created_at.slice(0, 10))}`
           : ''}
-        {' '}· via istri{' '}
+        {' '}· via wife{' '}
         <span className={claimStatusClass(claim.status)}>
           {claimStatusLabel(claim)}</span>
       </p>
-      <div className="pl-row"><span>Nominal klaim</span>
+      <div className="pl-row"><span>Claim amount</span>
         <strong>{idr(claim.amount)}</strong></div>
-      <div className="pl-row"><span>Sudah dibayar (repay)</span>
+      <div className="pl-row"><span>Already repaid</span>
         <strong>{idr(claim.settled_amount)}</strong></div>
       {claim.waived_amount > 0 && (
-        <div className="pl-row"><span>Diikhlaskan</span>
+        <div className="pl-row"><span>Waived</span>
           <strong>{idr(claim.waived_amount)}</strong></div>)}
       {claim.cancelled_amount > 0 && (
-        <div className="pl-row"><span>Dibatalkan</span>
+        <div className="pl-row"><span>Cancelled</span>
           <strong>{idr(claim.cancelled_amount)}</strong></div>)}
-      <div className="pl-row"><span>Sisa utang reimburse</span>
+      <div className="pl-row"><span>Remaining reimbursement debt</span>
         <strong className={claim.outstanding_amount > 0
           ? 'pl-neg' : 'pl-pos'}>
           {idr(claim.outstanding_amount)}</strong></div>
       {(claim.cancel_reason || claim.waive_reason) && (
         <p className="pl-muted pl-hint">
-          Alasan: {claim.cancel_reason || claim.waive_reason}</p>)}
+          Reason: {claim.cancel_reason || claim.waive_reason}</p>)}
 
       {canPay && !paying && !editing && (
         <button type="button" className="pl-btn pl-btn-primary pl-btn-full"
           onClick={() => setPaying(true)}>
-          💸 Bayar istri — sisa {idr(claim.outstanding_amount)}
+          💸 Pay wife — {idr(claim.outstanding_amount)} remaining
         </button>)}
       {paying && (
         <PaySheet initData={initData} claim={claim} sources={sources}
@@ -309,15 +309,15 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
             setEditing(null); setClaim(updated); onChanged()
           }} />)}
 
-      <h3>🕘 Timeline pembayaran</h3>
+      <h3>🕘 Payment timeline</h3>
       {settlements.length === 0 && (
-        <p className="pl-muted pl-hint">Belum ada pembayaran.</p>)}
+        <p className="pl-muted pl-hint">No payments yet.</p>)}
       {settlements.map((s) => (
         <div className="pl-reimb-settlement" key={s.id}>
           <div className="pl-row">
-            <span>{fmtDate(s.paid_date)} — bayar dari{' '}
+            <span>{fmtDate(s.paid_date)} — paid from{' '}
               {s.source_account_name ?? `#${s.source_account_id}`}
-              {' '}({s.method === 'cash' ? 'tunai' : 'transfer'})
+              {' '}({s.method === 'cash' ? 'cash' : 'transfer'})
               {s.note ? <><br /><small className="pl-muted">
                 {s.note}</small></> : null}
             </span>
@@ -325,23 +325,23 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
           </div>
           <div className="pl-row">
             <span className="pl-muted">
-              ↩️ Repay reimburse istri (bukan expense)</span>
+              ↩️ Wife reimbursement repay (not an expense)</span>
             <span>{idr(s.repay_amount)}</span>
           </div>
           {s.gift_amount > 0 && (
             <div className="pl-row">
               <span className="pl-muted">
-                🎁 Hadiah / uang saku istri (expense)</span>
+                🎁 Gift / wife's allowance (expense)</span>
               <span className="pl-reimb-gift">{idr(s.gift_amount)}</span>
             </div>)}
           {mutable && !paying && !editing && (
             <div className="pl-reimb-actions">
               <button type="button" className="pl-btn pl-btn-secondary"
                 disabled={busy} onClick={() => setEditing(s)}>
-                ✏️ Edit pembayaran</button>
+                ✏️ Edit payment</button>
               <button type="button" className="pl-btn pl-btn-secondary pl-danger"
                 disabled={busy} onClick={() => setPendingDelete(s)}>
-                🗑️ Hapus pembayaran</button>
+                🗑️ Delete payment</button>
             </div>)}
         </div>
       ))}
@@ -352,52 +352,52 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
             <div className="pl-reimb-actions">
               <button type="button" className="pl-btn pl-btn-secondary"
                 disabled={busy} onClick={() => setClosing('cancel')}>
-                🚫 Batalkan sisa klaim</button>
+                🚫 Cancel remaining claim</button>
               <button type="button" className="pl-btn pl-btn-secondary"
                 disabled={busy} onClick={() => setClosing('waive')}>
-                🤲 Istri ikhlaskan sisa</button>
+                🤲 Wife waives the remainder</button>
             </div>
           ) : (
             <div className="pl-form">
               <p className="pl-warn">
                 {closing === 'cancel'
-                  ? `Batalkan sisa ${idrRaw(claim.outstanding_amount)}? Expense sisa dibalik dari ceiling; bagian yang sudah dibayar tidak berubah.`
-                  : `Ikhlaskan sisa ${idrRaw(claim.outstanding_amount)}? Expense sisa dibalik dari ceiling; bagian yang sudah dibayar tidak berubah.`}
+                  ? `Cancel the remaining ${idrRaw(claim.outstanding_amount)}? The remaining expense is reversed from the ceiling; the part already paid does not change.`
+                  : `Waive the remaining ${idrRaw(claim.outstanding_amount)}? The remaining expense is reversed from the ceiling; the part already paid does not change.`}
               </p>
-              <label>Alasan (wajib)
+              <label>Reason (required)
                 <input value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder={closing === 'cancel'
-                    ? 'mis. salah catat / barang diretur'
-                    : 'mis. istri bilang tidak usah diganti'} />
+                    ? 'e.g. recorded by mistake / item returned'
+                    : 'e.g. wife said it does not need to be repaid'} />
               </label>
               <button type="button" className="pl-btn pl-btn-primary pl-btn-full" disabled={busy}
                 onClick={doClose}>
-                {busy ? 'Menyimpan…'
+                {busy ? 'Saving…'
                   : closing === 'cancel'
-                    ? '✅ Confirm batalkan sisa'
-                    : '✅ Confirm ikhlaskan sisa'}
+                    ? '✅ Confirm cancel remainder'
+                    : '✅ Confirm waive remainder'}
               </button>
               <button type="button" className="pl-btn pl-btn-secondary"
                 disabled={busy}
                 onClick={() => { setClosing(null); setReason('') }}>
-                ✖️ Kembali (tidak ada perubahan)</button>
+                ✖️ Back (no changes)</button>
             </div>
           )}
         </div>
       )}
       <Sheet open={pendingDelete !== null} danger
         title={pendingDelete
-          ? `Hapus pembayaran ${idrRaw(pendingDelete.amount_paid)} (${fmtDate(pendingDelete.paid_date)})?`
+          ? `Delete payment of ${idrRaw(pendingDelete.amount_paid)} (${fmtDate(pendingDelete.paid_date)})?`
           : ''}
         description={pendingDelete
-          ? `Kedua leg dibalik atomik: Repay ${idrRaw(pendingDelete.repay_amount)}`
+          ? `Both legs are reversed atomically: Repay ${idrRaw(pendingDelete.repay_amount)}`
             + (pendingDelete.gift_amount > 0
-              ? ` + Hadiah ${idrRaw(pendingDelete.gift_amount)}` : '')
-            + ` kembali ke ${pendingDelete.source_account_name ?? 'akun sumber'}, `
-            + 'klaim terbuka lagi sebesar repay-nya.'
+              ? ` + Gift ${idrRaw(pendingDelete.gift_amount)}` : '')
+            + ` returns to ${pendingDelete.source_account_name ?? 'the source account'}, `
+            + 'and the claim reopens by the repay amount.'
           : undefined}
-        confirmLabel="🗑️ Hapus" cancelLabel="Simpan"
+        confirmLabel="🗑️ Delete" cancelLabel="Keep"
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
           const target = pendingDelete
@@ -458,10 +458,10 @@ function PaySheet({ initData, claim, sources, liquidTotal, editing,
 
   function validate(): string {
     if (split.kind === 'invalid')
-      return 'Isi nominal bayar di atas Rp0 dulu. Belum ada yang tersimpan.'
+      return 'Enter a payment amount above Rp0 first. Nothing has been saved yet.'
     if (!source)
-      return 'Pilih akun sumber dulu. Belum ada yang tersimpan.'
-    if (!date) return 'Pilih tanggal bayar dulu. Belum ada yang tersimpan.'
+      return 'Pick a source account first. Nothing has been saved yet.'
+    if (!date) return 'Pick a payment date first. Nothing has been saved yet.'
     return ''
   }
 
@@ -481,65 +481,65 @@ function PaySheet({ initData, claim, sources, liquidTotal, editing,
             excess_as: 'gift', idempotency_key: keyRef.current,
           })
       toast.success(settlementSuccessMessage(
-        result, source?.name ?? 'akun sumber'))
+        result, source?.name ?? 'Source account'))
       keyRef.current = newKey()
       onDone(result.claim)
     } catch (e) {
       toast.error(
-        `Gagal bayar istri ${idrRaw(amt)}: ${errText(e)}. `
-        + 'Belum ada yang tersimpan — input tetap ada, perbaiki lalu '
-        + 'Confirm lagi.')
+        `Failed to pay wife ${idrRaw(amt)}: ${errText(e)}. `
+        + 'Nothing has been saved yet — your input is kept, fix it and tap '
+        + 'Confirm again.')
     } finally { setBusy(false) }
   }
 
   if (confirming) {
     return (
       <div className="pl-confirm" role="dialog"
-        aria-label="Konfirmasi bayar istri">
-        <h3>✅ Konfirmasi {editing ? 'edit pembayaran' : 'bayar istri'}</h3>
+        aria-label="Confirm payment to wife">
+        <h3>✅ Confirm {editing ? 'payment edit' : 'payment to wife'}</h3>
         <div className="pl-row">
-          <span>Bayar istri dari {source?.name ?? '—'}</span>
+          <span>Pay wife from {source?.name ?? '—'}</span>
           <strong>{idrRaw(amt)}</strong>
         </div>
         <div className="pl-row">
-          <span>↩️ Repay klaim (bukan expense)
+          <span>↩️ Claim repay (not an expense)
             {split.remainingAfter === 0
-              ? ' → Lunas, sisa klaim Rp0'
-              : ` → sisa klaim ${idrRaw(split.remainingAfter)}`}</span>
+              ? ' → Paid in full, claim remaining Rp0'
+              : ` → claim remaining ${idrRaw(split.remainingAfter)}`}</span>
           <strong>{idrRaw(split.repay)}</strong>
         </div>
         {split.gift > 0 && (<>
           <div className="pl-row">
-            <span>🎁 Hadiah / uang saku istri (expense hadiah)</span>
+            <span>🎁 Gift / wife's allowance (gift expense)</span>
             <strong className="pl-reimb-gift">
               {idrRaw(split.gift)}</strong>
           </div>
           <p className="pl-muted pl-hint">
-            Kelebihan sebagai: Hadiah (default). Ceiling hadiah
-            tersisa / belum diset ditampilkan setelah tersimpan;
-            kategori Hadiah / uang saku istri dibuat otomatis
-            bila belum ada.</p>
+            Excess as: Gift (default). The remaining gift ceiling /
+            not-set state is shown after saving; the
+            “Hadiah / uang saku istri” category is created
+            automatically if it does not exist yet.</p>
         </>)}
         <p className="pl-muted pl-hint">
-          Expense belanja tidak bertambah; hadiah tercatat expense
-          hadiah.</p>
+          Spending expense does not increase; the gift is recorded
+          as a gift expense.</p>
         <div className="pl-row">
-          <span>Saldo {source?.name ?? 'akun sumber'} setelah
-            {source?.isLiability ? ' (utang CC bertambah)' : ''}</span>
+          <span>{source?.name ?? 'Source account'} balance after
+            {source?.isLiability ? ' (CC debt increases)' : ''}</span>
           <strong>{idr(sourceAfter)}</strong>
         </div>
         <div className="pl-row">
-          <span>Total liquid setelah</span>
+          <span>Total liquid after</span>
           <strong>{idr(liquidAfter)}</strong>
         </div>
         <button type="button" className="pl-btn pl-btn-primary pl-btn-full" disabled={busy}
           onClick={submit}>
-          {busy ? 'Menyimpan…'
-            : `✅ Confirm bayar ${idrRaw(amt)}`}
+          {busy ? 'Saving…'
+            : `✅ Confirm pay ${idrRaw(amt)}`}
         </button>
         <button type="button" className="pl-btn pl-btn-secondary" disabled={busy}
           onClick={() => setConfirming(false)}>
-          ✖️ Kembali — input tetap ada, belum tersimpan
+          ✖️ Back — input kept, not saved yet
         </button>
       </div>
     )
@@ -547,69 +547,69 @@ function PaySheet({ initData, claim, sources, liquidTotal, editing,
 
   return (
     <div className="pl-form pl-reimb-pay">
-      <h3>{editing ? '✏️ Edit pembayaran' : '💸 Bayar istri'}</h3>
+      <h3>{editing ? '✏️ Edit payment' : '💸 Pay wife'}</h3>
       <div className="pl-reimb-owing">
         <span className="pl-muted">
-          Klaim {claim.category_name ?? ''} · {fmtDate(claim.purchase_date)}
+          Claim {claim.category_name ?? ''} · {fmtDate(claim.purchase_date)}
         </span>
-        <strong>Sisa utang {idr(outstanding)}</strong>
+        <strong>Remaining debt {idr(outstanding)}</strong>
       </div>
-      <label>Nominal bayar (Rp)
+      <label>Payment amount (Rp)
         {amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(
             e.target.value.replace(/\D/g, '').slice(0, 12))}
           placeholder={String(outstanding)} />
       </label>
-      <label>Dari akun
+      <label>From account
         <select value={sourceId}
           onChange={(e) => setSourceId(Number(e.target.value))}>
           {sources.map((s) => (
             <option key={s.account_id} value={s.account_id}>
-              {s.name} · {s.isLiability ? 'utang' : 'saldo'} {idr(s.balance)}
+              {s.name} · {s.isLiability ? 'debt' : 'balance'} {idr(s.balance)}
             </option>
           ))}
         </select>
       </label>
-      <label>Tanggal bayar
+      <label>Payment date
         <input type="date" value={date} max={todayIso()}
           min={(() => { const d = new Date()
             d.setMonth(d.getMonth() - 2)
             return d.toISOString().slice(0, 10) })()}
           onChange={(e) => setDate(e.target.value)} />
       </label>
-      <label>Metode
+      <label>Method
         <select value={method}
           onChange={(e) => setMethod(
             e.target.value === 'cash' ? 'cash' : 'transfer')}>
           <option value="transfer">Transfer</option>
-          <option value="cash">Tunai</option>
+          <option value="cash">Cash</option>
         </select>
       </label>
-      <label>Catatan
+      <label>Note
         <input value={note} onChange={(e) => setNote(e.target.value)}
-          placeholder="Catatan (opsional)" />
+          placeholder="Note (optional)" />
       </label>
       <div className="pl-impact" aria-live="polite">
-        <h3>Rincian otomatis</h3>
-        <div className="pl-row"><span>Repay klaim</span>
+        <h3>Automatic breakdown</h3>
+        <div className="pl-row"><span>Claim repay</span>
           <strong>{idrRaw(split.repay)}</strong></div>
         {split.gift > 0 && (
           <div className="pl-row">
-            <span>Hadiah / uang saku</span>
+            <span>Gift / allowance</span>
             <strong className="pl-reimb-gift">
               {idrRaw(split.gift)}</strong>
           </div>)}
-        <div className="pl-row"><span>Sisa klaim setelah</span>
+        <div className="pl-row"><span>Claim remaining after</span>
           <strong>{idrRaw(split.remainingAfter)}
             {split.kind === 'exact' || split.kind === 'overpay'
-              ? ' · Lunas' : ''}</strong></div>
+              ? ' · Paid in full' : ''}</strong></div>
         {split.gift > 0 && (
           <p className="pl-muted pl-hint">
-            Kelebihan sebagai: <strong>Hadiah (default)</strong></p>)}
+            Excess as: <strong>Gift (default)</strong></p>)}
         <p className="pl-muted pl-hint">
-          Expense belanja tidak bertambah; hadiah tercatat expense
-          hadiah.</p>
+          Spending expense does not increase; the gift is recorded
+          as a gift expense.</p>
       </div>
       <button type="button" className="pl-btn pl-btn-primary pl-btn-full" disabled={busy}
         onClick={() => {
@@ -617,11 +617,11 @@ function PaySheet({ initData, claim, sources, liquidTotal, editing,
           if (err) { toast.error(err); return }
           setConfirming(true)
         }}>
-        Lanjut konfirmasi
+        Continue to confirmation
       </button>
       <button type="button" className="pl-btn pl-btn-secondary" disabled={busy}
         onClick={onCancel}>
-        ✖️ Batal — belum ada yang tersimpan
+        ✖️ Cancel — nothing saved yet
       </button>
     </div>
   )

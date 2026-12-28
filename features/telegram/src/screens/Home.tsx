@@ -366,10 +366,10 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     {pos.tracked_liabilities > 0 ? idr(pos.tracked_liabilities) : 'clear 🎉'}</Pill>}>
   {(data.reimbursement?.amount ?? 0) > 0 && (
     <Row onClick={onOpenReimburse}
-      ariaLabel="Buka daftar klaim reimburse istri"
-      leading={<BrandLogo name="Reimburse istri" size={36} decorative />}
-      label="🧾 Reimburse istri"
-      sub={<>{data.reimbursement?.claim_count ?? 0} klaim · tap untuk bayar</>}
+      ariaLabel="Open wife reimbursement claim list"
+      leading={<BrandLogo name="Wife reimbursement" size={36} decorative />}
+      label="🧾 Wife reimbursement"
+      sub={<>{data.reimbursement?.claim_count ?? 0} claim{(data.reimbursement?.claim_count ?? 0) === 1 ? '' : 's'} · tap to pay</>}
       value={<span className="pl-neg">
         debt {idr(data.reimbursement?.amount ?? 0)}</span>} />
   )}
@@ -382,7 +382,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
           leading={<BrandLogo name={l.name} description={l.description} size={36} decorative />}
           label={l.name}
           sub={l.subtype
-            ? ({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')
+            ? ({ CREDIT_CARD: 'Credit card', LOAN: 'Loan', PERSONAL_DEBT: 'Personal debt', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')
             : undefined}
           value={<span className={l.balance_as_of > 0 ? 'pl-neg' : 'pl-pos'}>
             {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</span>} />

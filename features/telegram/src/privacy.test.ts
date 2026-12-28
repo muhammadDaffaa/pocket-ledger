@@ -12,7 +12,7 @@ describe('balance mask', () => {
     expect(idr(4_269_835)).toBe('Rp4.269.835')
     expect(idr(-115_475_834)).toBe('-Rp115.475.834')
     expect(money(4999, 'USD')).toBe('$49.99')
-    expect(compactIdr(500_000)).toBe('500rb')
+    expect(compactIdr(500_000)).toBe('500k')
   })
 
   it('masks with fixed width: no digit-count or sign leak', () => {

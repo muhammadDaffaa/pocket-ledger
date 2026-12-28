@@ -40,7 +40,7 @@ const summary: DividendSummary = {
   },
 }
 
-describe('G8 Perjalanan Sheet + RECEIVED-only hero', () => {
+describe('G8 Journey Sheet + RECEIVED-only hero', () => {
   it('hero is RECEIVED total; expected never added in', () => {
     render(<DividendCard initData="x" dividend={summary}
       isTest onChanged={() => {}} />)
@@ -49,7 +49,7 @@ describe('G8 Perjalanan Sheet + RECEIVED-only hero', () => {
       .toBeGreaterThanOrEqual(2)
     // Received + expected combined figure must not appear.
     expect(screen.queryByText('Rp1.670.000')).not.toBeInTheDocument()
-    expect(screen.getByText(/Total dividen diterima \(verified\)/))
+    expect(screen.getByText(/Total dividends received \(verified\)/))
       .toBeInTheDocument()
     expect(screen.getByText('Expected')).toBeInTheDocument()
     expect(document.querySelector('[class*="tma-"]')).toBeNull()
@@ -66,22 +66,22 @@ describe('G8 Perjalanan Sheet + RECEIVED-only hero', () => {
         isTest onChanged={onChanged} />)
 
       fireEvent.click(screen.getByRole('button',
-        { name: 'Tandai diterima' }))
+        { name: 'Mark received' }))
       const dialog = await screen.findByRole('dialog')
-      expect(dialog).toHaveTextContent(/saldo akun tidak berubah/)
-      // Safe default: initial focus on Batal.
-      expect(screen.getByRole('button', { name: 'Batal' }))
+      expect(dialog).toHaveTextContent(/account balances do not change/)
+      // Safe default: initial focus on Cancel.
+      expect(screen.getByRole('button', { name: 'Cancel' }))
         .toHaveFocus()
-      fireEvent.click(screen.getByRole('button', { name: 'Batal' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(fetchMock).not.toHaveBeenCalled()
 
       fireEvent.click(screen.getByRole('button',
-        { name: 'Tandai diterima' }))
+        { name: 'Mark received' }))
       await screen.findByRole('dialog')
       // Sheet confirm shares the label; it is the second match.
       const confirms = screen.getAllByRole('button',
-        { name: 'Tandai diterima' })
+        { name: 'Mark received' })
       fireEvent.click(confirms[confirms.length - 1])
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
       expect(String(fetchMock.mock.calls[0][0]))

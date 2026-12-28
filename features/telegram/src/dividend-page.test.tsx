@@ -76,62 +76,62 @@ afterEach(() => {
   delete window.Telegram
 })
 
-describe('Pocket Ledger switch = Perjalanan page (DEVTEST)', () => {
+describe('Pocket Ledger switch = Journey page (DEVTEST)', () => {
   it('title click swaps Ledger <-> Dividend page', async () => {
     getSummary.mockResolvedValue(summary(true))
     render(<ToastProvider><App /></ToastProvider>)
 
     const title = await screen.findByRole('button',
-      { name: 'Buka halaman Perjalanan' })
+      { name: 'Open Journey page' })
     // Explicit switch visible; Ledger active first.
     expect(screen.getByRole('button', { name: /💰 Ledger/ }))
       .toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /🌱 Perjalanan/ }))
+    expect(screen.getByRole('button', { name: /🌱 Journey/ }))
       .toHaveAttribute('aria-pressed', 'false')
     // Ledger page first; dividend card no longer in home scroll.
     expect(screen.getByText(/Available/)).toBeInTheDocument()
-    expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Received YTD/)).not.toBeInTheDocument()
 
     // Tap title -> Dividend page only.
     fireEvent.click(title)
-    expect(await screen.findByText(/Diterima YTD 2026/))
+    expect(await screen.findByText(/Received YTD 2026/))
       .toBeInTheDocument()
     expect(screen.queryByText(/Available/)).not.toBeInTheDocument()
     expect(screen.getByRole('button',
-      { name: 'Kembali ke halaman Pocket Ledger' }))
+      { name: 'Back to Pocket Ledger page' }))
       .toHaveAttribute('aria-pressed', 'true')
 
     // Back button -> Ledger page.
     fireEvent.click(screen.getByRole('button',
       { name: /⬅️ Pocket Ledger/ }))
     expect(await screen.findByText(/Available/)).toBeInTheDocument()
-    expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Received YTD/)).not.toBeInTheDocument()
 
     // Title again -> Dividend; bottom Home tab -> back to Ledger.
     fireEvent.click(screen.getByRole('button',
-      { name: 'Buka halaman Perjalanan' }))
-    expect(await screen.findByText(/Diterima YTD 2026/))
+      { name: 'Open Journey page' }))
+    expect(await screen.findByText(/Received YTD 2026/))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Home/ }))
     expect(await screen.findByText(/Available/)).toBeInTheDocument()
-    expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Received YTD/)).not.toBeInTheDocument()
 
-    // Switch button -> Perjalanan journey screen.
+    // Switch button -> Journey screen.
     fireEvent.click(screen.getByRole('button',
-      { name: /🌱 Perjalanan/ }))
-    expect(await screen.findByText(/Total dividen diterima/))
+      { name: /🌱 Journey/ }))
+    expect(await screen.findByText(/Total dividends received/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Bulan terbesar/)).toBeInTheDocument()
+    expect(screen.getByText(/Biggest month/)).toBeInTheDocument()
     // Chart skill-up: cumulative value + monthly delta labels.
-    expect(screen.getByText('600rb')).toBeInTheDocument()
-    expect(screen.getByText('1,3jt')).toBeInTheDocument()
-    expect(screen.getByText('+650rb')).toBeInTheDocument()
-    expect(screen.getByText(/rata-rata/)).toBeInTheDocument()
-    // Saving sekarang: RDN + Saving live dari akun ledger.
-    expect(screen.getByText(/Saving sekarang/)).toBeInTheDocument()
+    expect(screen.getByText('600k')).toBeInTheDocument()
+    expect(screen.getByText('1,3M')).toBeInTheDocument()
+    expect(screen.getByText('+650k')).toBeInTheDocument()
+    expect(screen.getByText(/average/)).toBeInTheDocument()
+    // Current savings: RDN + Saving live from ledger accounts.
+    expect(screen.getByText(/Current savings/)).toBeInTheDocument()
     expect(screen.getByText('RDN')).toBeInTheDocument()
-    expect(screen.getByText(/jangan/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /🌱 Perjalanan/ }))
+    expect(screen.getByText(/do not/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /🌱 Journey/ }))
       .toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button',
       { name: /💰 Ledger/ }))
@@ -144,9 +144,9 @@ describe('Pocket Ledger switch = Perjalanan page (DEVTEST)', () => {
     expect(await screen.findByText(/Available/)).toBeInTheDocument()
     expect(screen.getByText('💰 Pocket Ledger')).toBeInTheDocument()
     expect(screen.queryByRole('button',
-      { name: 'Buka halaman Perjalanan' })).not.toBeInTheDocument()
+      { name: 'Open Journey page' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button',
-      { name: /🌱 Perjalanan/ })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Diterima YTD/)).not.toBeInTheDocument()
+      { name: /🌱 Journey/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Received YTD/)).not.toBeInTheDocument()
   })
 })

@@ -7,7 +7,7 @@ import { compactIdr, idr, idrRaw, isMasked } from './privacy'
 import { useToast } from './toast'
 import { Bar, Button, Card, Pill, Sheet } from './components'
 
-/** Dividend card Variant A (catatan tabungan saham, 22 Dec 2026).
+/** Dividend card Variant A (stock savings record, 22 Dec 2026).
  *  Received != Expected != Estimate: hero counts RECEIVED only,
  *  expected is schedule, monthly figure is labelled ESTIMATE with
  *  inputs, yield stays MISSING until cost basis verified.
@@ -52,11 +52,11 @@ export default function DividendCard({ initData, dividend, isTest,
     try {
       const r = await markDividendReceived(initData, id)
       toast.success(r.already_received
-        ? `Dividen ${ticker} sudah tercatat diterima — tidak dobel.`
-        : `Dividen ${ticker} ${idrRaw(amount)} tercatat diterima.`)
+        ? `Dividend ${ticker} already recorded as received — no duplicate.`
+        : `Dividend ${ticker} ${idrRaw(amount)} recorded as received.`)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menandai dividen ${ticker}: ${e instanceof Error ? e.message : 'unknown error'}. Tidak ada yang berubah.`)
+      toast.error(`Failed to mark dividend ${ticker} as received: ${e instanceof Error ? e.message : 'unknown error'}. Nothing has changed.`)
     } finally { setBusy('') }
   }
 
@@ -75,26 +75,26 @@ export default function DividendCard({ initData, dividend, isTest,
           ? (draft.receivedDate || null) : null,
         note: draft.note.trim() || null,
       })
-      toast.success(`Dividen ${draft.ticker.trim().toUpperCase()} ${idrRaw(amount)} tercatat (${draft.status}).`)
+      toast.success(`Dividend ${draft.ticker.trim().toUpperCase()} ${idrRaw(amount)} recorded (${draft.status}).`)
       setDraft(null); setReview(false)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menyimpan dividen: ${e instanceof Error ? e.message : 'unknown error'}. Draft tetap di sini.`)
+      toast.error(`Failed to save dividend: ${e instanceof Error ? e.message : 'unknown error'}. Your draft stays here.`)
     } finally { setBusy('') }
   }
 
   async function saveTarget() {
     if (targetInput === null || busy) return
     const value = Number(targetInput.replace(/[^\d]/g, ''))
-    if (!value) { toast.error('Target harus > 0.'); return }
+    if (!value) { toast.error('Target must be > 0.'); return }
     setBusy('target')
     try {
       await setDividendTarget(initData, value)
-      toast.success(`Target dividen ${idrRaw(value)} tersimpan.`)
+      toast.success(`Dividend target ${idrRaw(value)} saved.`)
       setTargetInput(null)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menyimpan target: ${e instanceof Error ? e.message : 'unknown error'}.`)
+      toast.error(`Failed to save target: ${e instanceof Error ? e.message : 'unknown error'}.`)
     } finally { setBusy('') }
   }
 
@@ -107,16 +107,16 @@ export default function DividendCard({ initData, dividend, isTest,
   return (
     <Card className="pl-dividend" ariaLabel="Dividend">
       <div className="pl-dividend-head">
-        <span className="pl-card-title">🌱 Perjalanan</span>
+        <span className="pl-card-title">🌱 Journey</span>
         {isTest && <Pill tone="warn">TEST DUMMY</Pill>}
       </div>
-      <p className="pl-muted pl-hint">Catatan tabungan saham</p>
+      <p className="pl-muted pl-hint">Stock savings record</p>
       <Journey dividend={dividend} />
       <SavingsBuckets dividend={dividend} />
       <HoldingsViz dividend={dividend} />
 
       <div className="pl-dividend-hero">
-        <p>✅ Received · Diterima YTD {dividend.year} (verified)</p>
+        <p>✅ Received YTD {dividend.year} (verified)</p>
         <strong>{idr(dividend.received_ytd_idr)}</strong>
         {dividend.target_idr ? (
           <>
@@ -125,22 +125,22 @@ export default function DividendCard({ initData, dividend, isTest,
               <strong>{pct ?? 0}%</strong>
             </div>
             <Bar value={Math.min(100, pct ?? 0)} max={100}
-              label="Progress target dividen" />
+              label="Dividend target progress" />
           </>
         ) : (
           <p className="pl-dividend-notarget">
-            Target belum diatur</p>
+            Target not set yet</p>
         )}
       </div>
 
       <div className="pl-dividend-stats">
         <div>
-          <span>Expected</span><small className="pl-muted">belum diterima</small>
+          <span>Expected</span><small className="pl-muted">not received yet</small>
           <strong className="pl-warn-amt">
             {idr(dividend.expected_total_idr)}</strong>
         </div>
         <div>
-          <span>Estimasi / bln</span>
+          <span>Estimate / month</span>
           <strong>{idr(dividend.estimate_monthly_idr)}*</strong>
         </div>
         <div>
@@ -151,13 +151,13 @@ export default function DividendCard({ initData, dividend, isTest,
       <p className="pl-muted pl-hint">
         *ESTIMATE — ({idr(dividend.estimate_inputs.received_ytd_idr)}
         {' + '}{idr(dividend.estimate_inputs.expected_total_idr)})
-        {' / '}{dividend.estimate_inputs.months} bln, bukan janji.
-        Yield MISSING sampai cost basis verified.</p>
+        {' / '}{dividend.estimate_inputs.months} months, not a promise.
+        Yield MISSING until cost basis is verified.</p>
 
-      <h3>Dividen berikutnya</h3>
+      <h3>Next dividends</h3>
       {dividend.next.length === 0
         ? <p className="pl-muted pl-hint">
-            Belum ada jadwal expected. Catat draft di bawah kalau ada jadwal baru.</p>
+            No expected schedule yet. Record a draft below if there is a new schedule.</p>
         : dividend.next.map((n) => (
           <div className="pl-dividend-next" key={n.id}>
             <div>
@@ -172,7 +172,7 @@ export default function DividendCard({ initData, dividend, isTest,
                 disabled={busy !== ''}
                 onClick={() => setPendingReceive(
                   { id: n.id, ticker: n.ticker, amount: n.amount_idr })}>
-                Tandai diterima</Button>
+                Mark received</Button>
             </div>
           </div>
         ))}
@@ -180,7 +180,7 @@ export default function DividendCard({ initData, dividend, isTest,
       {!draft && (
         <Button className="pl-btn-full pl-dividend-add"
           onClick={() => { setDraft({ ...EMPTY }); setReview(false) }}>
-          + Catat dividen (draft → Confirm)</Button>
+          + Record dividend (draft → Confirm)</Button>
       )}
 
       {draft && !review && (
@@ -188,10 +188,10 @@ export default function DividendCard({ initData, dividend, isTest,
           onSubmit={(e) => { e.preventDefault(); if (draftValid) setReview(true) }}>
           <label className="pl-field">Ticker
             <input value={draft.ticker} required maxLength={30}
-              placeholder="mis. BBCA"
+              placeholder="e.g. BBCA"
               onChange={(e) => setDraft({ ...draft, ticker: e.target.value })} />
           </label>
-          <label className="pl-field">Nominal (Rp)
+          <label className="pl-field">Amount (Rp)
             <input value={draft.amount} required inputMode="numeric"
               placeholder="250000"
               onChange={(e) => setDraft({ ...draft, amount: e.target.value })} />
@@ -201,8 +201,8 @@ export default function DividendCard({ initData, dividend, isTest,
               onChange={(e) => setDraft({
                 ...draft,
                 status: e.target.value as Draft['status'] })}>
-              <option value="EXPECTED">Expected (jadwal)</option>
-              <option value="RECEIVED">Received (sudah diterima)</option>
+              <option value="EXPECTED">Expected (scheduled)</option>
+              <option value="RECEIVED">Received (already received)</option>
             </select>
           </label>
           {draft.status === 'EXPECTED' ? (<>
@@ -215,12 +215,12 @@ export default function DividendCard({ initData, dividend, isTest,
                 onChange={(e) => setDraft({ ...draft, payDate: e.target.value })} />
             </label>
           </>) : (
-            <label className="pl-field">Tanggal terima
+            <label className="pl-field">Received date
               <input type="date" value={draft.receivedDate} required
                 onChange={(e) => setDraft({ ...draft, receivedDate: e.target.value })} />
             </label>
           )}
-          <label className="pl-field">Catatan (optional)
+          <label className="pl-field">Note (optional)
             <input value={draft.note} maxLength={500}
               onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
           </label>
@@ -235,20 +235,20 @@ export default function DividendCard({ initData, dividend, isTest,
 
       {draft && review && (
         <div className="pl-confirm pl-dividend-review">
-          <p><strong>Confirm catatan dividen</strong></p>
+          <p><strong>Confirm dividend record</strong></p>
           <p>{draft.ticker.trim().toUpperCase()} · {idrRaw(draftAmount)}
             {' · '}{draft.status}
             {draft.status === 'EXPECTED'
               ? ` · Cum ${fmtDate(draft.cumDate || null)} · Pay ${fmtDate(draft.payDate || null)}`
-              : ` · Terima ${fmtDate(draft.receivedDate || null)}`}</p>
+              : ` · Received ${fmtDate(draft.receivedDate || null)}`}</p>
           <p className="pl-muted pl-hint">
-            Catatan saja — saldo akun tidak berubah.</p>
+            Record only — account balances do not change.</p>
           <div className="pl-dividend-actions">
             <Button variant="secondary"
               disabled={busy !== ''}
               onClick={() => setReview(false)}>⬅️ Back</Button>
             <Button disabled={busy !== ''} onClick={saveDraft}>
-              {busy === 'save' ? 'Menyimpan…' : 'Confirm simpan'}</Button>
+              {busy === 'save' ? 'Saving…' : 'Confirm save'}</Button>
           </div>
         </div>
       )}
@@ -257,16 +257,16 @@ export default function DividendCard({ initData, dividend, isTest,
         <Button variant="secondary" className="pl-dividend-target-btn"
           onClick={() => setTargetInput(
             dividend.target_idr ? String(dividend.target_idr) : '')}>
-          {dividend.target_idr ? 'Ubah target' : 'Atur target'}</Button>
+          {dividend.target_idr ? 'Change target' : 'Set target'}</Button>
       ) : (
         <div className="pl-dividend-target-form">
           <input value={targetInput} inputMode="numeric"
-            aria-label="Target dividen (Rp)" placeholder="5000000"
+            aria-label="Dividend target (Rp)" placeholder="5000000"
             onChange={(e) => setTargetInput(e.target.value)} />
           <Button variant="secondary"
             onClick={() => setTargetInput(null)}>Cancel</Button>
           <Button disabled={busy !== ''} onClick={saveTarget}>
-            Simpan target</Button>
+            Save target</Button>
         </div>
       )}
 
@@ -274,10 +274,10 @@ export default function DividendCard({ initData, dividend, isTest,
         Received ≠ Expected ≠ Estimate</p>
       <Sheet open={pendingReceive !== null}
         title={pendingReceive
-          ? `Tandai dividen ${pendingReceive.ticker} ${idrRaw(pendingReceive.amount)} sebagai diterima hari ini?`
+          ? `Mark dividend ${pendingReceive.ticker} ${idrRaw(pendingReceive.amount)} as received today?`
           : ''}
-        description="Catatan saja — saldo akun tidak berubah. Uang masuk akun tetap dicatat lewat intake."
-        confirmLabel="Tandai diterima" cancelLabel="Batal"
+        description="Record only — account balances do not change. Money entering an account is still recorded through intake."
+        confirmLabel="Mark received" cancelLabel="Cancel"
         onCancel={() => setPendingReceive(null)}
         onConfirm={() => {
           const p = pendingReceive
@@ -298,18 +298,18 @@ const moneyNative = (n: number | null, currency: string) => {
 }
 const pctFmt = (n: number | null) => n === null ? 'MISSING' : `${n > 0 ? '+' : ''}${n.toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
 
-/** Saving sekarang (Alex, 24 Dec 2026): RDN + Saving RDPU/IDX/US
- *  live dari akun ledger. IDX/US = modal tercatat; nilai pasar
- *  di Saham yang dibeli -- jangan dijumlah dobel. */
+/** Current savings (Alex, 24 Dec 2026): RDN + Saving RDPU/IDX/US
+ *  live from ledger accounts. IDX/US = recorded capital; market
+ *  value is under Stocks bought -- do not add them twice. */
 function SavingsBuckets({ dividend }: { dividend: DividendSummary }) {
   const items = dividend.savings?.items ?? []
   if (!items.length) return null
   const totals = dividend.savings?.totals ?? {}
-  return <section className="pl-savings" aria-label="Saving sekarang">
-    <h3>🏦 Saving sekarang</h3>
-    <p className="pl-muted pl-hint">Live dari akun Pocket Ledger.
-      IDX/US = modal tercatat, nilai pasar di bawah — jangan
-      dijumlah dobel.</p>
+  return <section className="pl-savings" aria-label="Current savings">
+    <h3>🏦 Current savings</h3>
+    <p className="pl-muted pl-hint">Live from Pocket Ledger accounts.
+      IDX/US = recorded capital, market value below — do not
+      add them twice.</p>
     {items.map((s) => <div className="pl-saving-row" key={s.name}>
       <div>
         <strong>{s.name}</strong>
@@ -319,10 +319,10 @@ function SavingsBuckets({ dividend }: { dividend: DividendSummary }) {
       <strong>{moneyNative(s.balance, s.currency)}</strong>
     </div>)}
     <p className="pl-muted pl-hint">
-      Total tercatat:{' '}
+      Recorded total:{' '}
       {Object.entries(totals).map(([cur, v]) =>
         `${cur} ${moneyNative(v, cur)}`).join(' · ')}
-      {' '}(cash + modal, bukan nilai pasar)</p>
+      {' '}(cash + capital, not market value)</p>
   </section>
 }
 
@@ -331,31 +331,31 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
   const groups = dividend.holdings?.groups ?? []
   if (!groups.length) return null
   const tickers = groups.reduce((a, g) => a + g.items.length, 0)
-  return <section className="pl-holdings" aria-label="Saham yang dibeli, growth, dan dividen">
+  return <section className="pl-holdings" aria-label="Stocks bought, growth, and dividends">
     <button type="button" className="pl-home-collapse-head"
       aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-      <span className="pl-home-collapse-title">📈 Saham yang dibeli · {tickers} holding{tickers === 1 ? '' : 's'} · {groups.map((g) => g.currency).join(' + ')}</span>
+      <span className="pl-home-collapse-title">📈 Stocks bought · {tickers} holding{tickers === 1 ? '' : 's'} · {groups.map((g) => g.currency).join(' + ')}</span>
       <span className="pl-home-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
     </button>
     {open && (<>
-    <p className="pl-muted pl-hint">Snapshot verified per tanggal harga. IDR dan USD dipisah — tidak dicampur tanpa FX.</p>
+    <p className="pl-muted pl-hint">Verified snapshot as of the price date. IDR and USD are kept separate — not mixed without FX.</p>
     {groups.map((g) => <div className="pl-holding-group" key={g.currency}>
       <div className="pl-holding-total">
         <strong>{g.currency}</strong>
-        <span>Modal priced {moneyNative(g.priced_cost_basis, g.currency)} → Nilai {moneyNative(g.priced_market_value, g.currency)}</span>
+        <span>Priced capital {moneyNative(g.priced_cost_basis, g.currency)} → Value {moneyNative(g.priced_market_value, g.currency)}</span>
         <strong className={g.growth >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(g.growth, g.currency)} ({pctFmt(g.growth_percent)})</strong>
       </div>
-      <p className="pl-muted pl-hint">Dividen diterima tercatat: {g.dividend_received === null ? 'MISSING / belum tercatat' : moneyNative(g.dividend_received, g.currency)}{g.missing_price_count ? ` · ${g.missing_price_count} harga MISSING, tidak masuk total priced` : ''}</p>
+      <p className="pl-muted pl-hint">Recorded dividends received: {g.dividend_received === null ? 'MISSING / not recorded yet' : moneyNative(g.dividend_received, g.currency)}{g.missing_price_count ? ` · ${g.missing_price_count} price${g.missing_price_count === 1 ? '' : 's'} MISSING, excluded from the priced total` : ''}</p>
       {g.items.map((h) => <article className="pl-holding" key={`${h.market}-${h.ticker}`}>
-        <div className="pl-holding-head"><strong>{h.ticker}</strong><span>{h.allocation_percent === null ? 'alokasi MISSING' : `${h.allocation_percent}% nilai ${g.currency}`}</span></div>
-        <div className="pl-holding-bar" role="img" aria-label={`${h.ticker} alokasi ${h.allocation_percent ?? 'MISSING'} persen`}><div style={{ width: `${Math.min(100, h.allocation_percent ?? 0)}%` }} /></div>
+        <div className="pl-holding-head"><strong>{h.ticker}</strong><span>{h.allocation_percent === null ? 'allocation MISSING' : `${h.allocation_percent}% of ${g.currency} value`}</span></div>
+        <div className="pl-holding-bar" role="img" aria-label={`${h.ticker} allocation ${h.allocation_percent ?? 'MISSING'} percent`}><div style={{ width: `${Math.min(100, h.allocation_percent ?? 0)}%` }} /></div>
         <dl>
           <div><dt>Qty / avg</dt><dd>{h.quantity.toLocaleString('id-ID', { maximumFractionDigits: 9 })} · {moneyNative(h.avg_cost, h.currency)}</dd></div>
-          <div><dt>Harga terakhir</dt><dd>{h.last_price === null ? 'MISSING' : `${moneyNative(h.last_price, h.currency)} · ${fmtDate(h.price_date)}`}</dd></div>
-          <div><dt>Modal → nilai</dt><dd>{moneyNative(h.cost_basis, h.currency)} → {moneyNative(h.market_value, h.currency)}</dd></div>
+          <div><dt>Last price</dt><dd>{h.last_price === null ? 'MISSING' : `${moneyNative(h.last_price, h.currency)} · ${fmtDate(h.price_date)}`}</dd></div>
+          <div><dt>Capital → value</dt><dd>{moneyNative(h.cost_basis, h.currency)} → {moneyNative(h.market_value, h.currency)}</dd></div>
           <div><dt>Growth</dt><dd className={(h.growth ?? 0) >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(h.growth, h.currency)} ({pctFmt(h.growth_percent)})</dd></div>
-          <div><dt>Dividen diterima</dt><dd>{h.dividend_received === null ? 'MISSING / belum tercatat' : `${moneyNative(h.dividend_received, h.currency)} · yield on cost ${pctFmt(h.dividend_yield_on_cost_percent)}`}</dd></div>
-          {h.total_return !== null && <div><dt>Total return + dividen</dt><dd className={h.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(h.total_return, h.currency)} ({pctFmt(h.total_return_percent)})</dd></div>}
+          <div><dt>Dividends received</dt><dd>{h.dividend_received === null ? 'MISSING / not recorded yet' : `${moneyNative(h.dividend_received, h.currency)} · yield on cost ${pctFmt(h.dividend_yield_on_cost_percent)}`}</dd></div>
+          {h.total_return !== null && <div><dt>Total return + dividends</dt><dd className={h.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(h.total_return, h.currency)} ({pctFmt(h.total_return_percent)})</dd></div>}
         </dl>
         {h.source_note && <p className="pl-muted pl-hint">{h.source_note}</p>}
       </article>)}
@@ -367,12 +367,12 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
 const monthLabel = (ym: string) => {
   const d = new Date(`${ym}-01T00:00:00`)
   return Number.isNaN(d.getTime()) ? ym
-    : d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' })
+    : d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })
 }
 
-/** Perjalanan (Alex, 24 Dec 2026): satu layar ringkasan dari
- *  dividen RECEIVED terverifikasi saja. Chart kumulatif per
- *  bulan + milestone otomatis; EXPECTED/estimate tidak masuk. */
+/** Journey (Alex, 24 Dec 2026): one summary screen from
+ *  verified RECEIVED dividends only. Cumulative chart per
+ *  month + automatic milestones; EXPECTED/estimate excluded. */
 function Journey({ dividend }: { dividend: DividendSummary }) {
   const j = dividend.journey
   if (!j) return null
@@ -380,19 +380,19 @@ function Journey({ dividend }: { dividend: DividendSummary }) {
   const avgActive = j.months_active > 0
     ? Math.round(j.total_received_idr / j.months_active) : 0
   return (
-    <section className="pl-journey" aria-label="Perjalanan dividen">
+    <section className="pl-journey" aria-label="Dividend journey">
       <div className="pl-journey-hero">
-        <p>Total dividen diterima (verified)</p>
+        <p>Total dividends received (verified)</p>
         <strong>{idr(j.total_received_idr)}</strong>
-        <small>{j.received_count}× diterima · {j.months_active} bulan aktif
-          {avgActive > 0 && <> · rata-rata {idr(avgActive)}/bulan aktif</>}</small>
+        <small>{j.received_count}× received · {j.months_active} active month{j.months_active === 1 ? '' : 's'}
+          {avgActive > 0 && <> · average {idr(avgActive)}/active month</>}</small>
       </div>
       {j.monthly.length > 0 ? (<>
         <div className="pl-journey-chart" role="img"
-          aria-label={`Kumulatif dividen ${j.monthly.length} bulan, terakhir ${idr(j.total_received_idr)}`}>
+          aria-label={`Cumulative dividends over ${j.monthly.length} months, latest ${idr(j.total_received_idr)}`}>
           {j.monthly.map((m, i) => (
             <div className="pl-journey-col" key={m.month}
-              title={`${monthLabel(m.month)}: +${idr(m.amount_idr)} · kumulatif ${idr(m.cumulative_idr)}`}>
+              title={`${monthLabel(m.month)}: +${idr(m.amount_idr)} · cumulative ${idr(m.cumulative_idr)}`}>
               <span className="pl-journey-val">
                 {compactIdr(m.cumulative_idr)}</span>
               <div className={`pl-journey-bar${i === j.monthly.length - 1 ? ' is-last' : ''}`}
@@ -404,21 +404,21 @@ function Journey({ dividend }: { dividend: DividendSummary }) {
           ))}
         </div>
         <p className="pl-muted pl-hint pl-journey-caption">
-          Bar = kumulatif · + = diterima bulan itu (RECEIVED saja)</p>
+          Bar = cumulative · + = received that month (RECEIVED only)</p>
       </>      ) : (
         <p className="pl-muted pl-hint">
-          Belum ada dividen diterima tercatat — perjalanan mulai
-          dari catatan RECEIVED pertama.</p>
+          No received dividends recorded yet — the journey starts
+          with the first RECEIVED record.</p>
       )}
       {(j.first_received || j.best_month) && (
         <ul className="pl-journey-milestones">
           {j.first_received && (
-            <li>🌱 Pertama: <strong>{j.first_received.ticker}</strong>
+            <li>🌱 First: <strong>{j.first_received.ticker}</strong>
               {' '}{idr(j.first_received.amount_idr)}
               {' · '}{fmtDate(j.first_received.date)}</li>
           )}
           {j.best_month && (
-            <li>🏆 Bulan terbesar: <strong>{monthLabel(j.best_month.month)}</strong>
+            <li>🏆 Biggest month: <strong>{monthLabel(j.best_month.month)}</strong>
               {' '}{idr(j.best_month.amount_idr)}</li>
           )}
         </ul>

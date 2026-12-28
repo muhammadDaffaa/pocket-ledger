@@ -719,18 +719,18 @@ async function dividendRequest<T>(
 export function createDividend(initData: string, body: DividendBody) {
   return dividendRequest<DividendNext>(
     initData, '/api/miniapp/dividends', 'POST', body,
-    'Simpan dividen gagal')
+    'Failed to save dividend')
 }
 
 export function markDividendReceived(initData: string, id: number) {
   return dividendRequest<DividendNext & { already_received: boolean }>(
     initData, `/api/miniapp/dividends/${id}/receive`, 'POST', {},
-    'Tandai diterima gagal')
+    'Failed to mark as received')
 }
 
 export function setDividendTarget(initData: string,
                                   targetIdr: number | null) {
   return dividendRequest<{ target_idr: number | null }>(
     initData, '/api/miniapp/dividends/target', 'PUT',
-    { target_idr: targetIdr }, 'Simpan target gagal')
+    { target_idr: targetIdr }, 'Failed to save target')
 }

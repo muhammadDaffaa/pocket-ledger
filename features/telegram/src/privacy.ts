@@ -85,7 +85,7 @@ export const money = (n: number, currency?: string) => {
 /** Compact calendar-cell amount; masked cells show dots only. */
 export const compactIdr = (n: number) => {
   if (masked) return '•••'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })}jt`
-  if (n >= 1_000) return `${Math.round(n / 1_000)}rb`
+  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })}M`
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`
   return String(n)
 }

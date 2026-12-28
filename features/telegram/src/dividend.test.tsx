@@ -29,7 +29,7 @@ describe('DividendCard Variant A', () => {
   it('separates received, expected, estimate; yield MISSING', () => {
     render(<DividendCard initData="x" dividend={summary}
       isTest onChanged={() => {}} />)
-    expect(screen.getByText(/Diterima YTD 2026 \(verified\)/))
+    expect(screen.getByText(/Received YTD 2026 \(verified\)/))
       .toBeInTheDocument()
     expect(screen.getByText('TEST DUMMY')).toBeInTheDocument()
     expect(screen.getByText('MISSING')).toBeInTheDocument()
@@ -37,10 +37,10 @@ describe('DividendCard Variant A', () => {
     expect(screen.getByText('Received ≠ Expected ≠ Estimate'))
       .toBeInTheDocument()
     expect(screen.getByText('25%')).toBeInTheDocument()
-    expect(screen.getByText(/Saham yang dibeli/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Saham yang dibeli/ }))
+    expect(screen.getByText(/Stocks bought/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Stocks bought/ }))
     expect(screen.getByText('AMDY')).toBeInTheDocument()
-    expect(screen.getByText(/Total return \+ dividen/)).toBeInTheDocument()
+    expect(screen.getByText(/Total return \+ dividends/)).toBeInTheDocument()
   })
 
   it('draft requires review before any write', async () => {
@@ -51,17 +51,17 @@ describe('DividendCard Variant A', () => {
     const onChanged = vi.fn()
     render(<DividendCard initData="x" dividend={summary}
       isTest onChanged={onChanged} />)
-    fireEvent.click(screen.getByRole('button', { name: /Catat dividen/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Record dividend/ }))
     fireEvent.change(screen.getByLabelText(/Ticker/),
       { target: { value: 'TESTX' } })
-    fireEvent.change(screen.getByLabelText(/Nominal/),
+    fireEvent.change(screen.getByLabelText(/Amount/),
       { target: { value: '100000' } })
     expect(fetchMock).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Review draft'))
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(screen.getByText(/Confirm catatan dividen/))
+    expect(screen.getByText(/Confirm dividend record/))
       .toBeInTheDocument()
-    fireEvent.click(screen.getByText('Confirm simpan'))
+    fireEvent.click(screen.getByText('Confirm save'))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     vi.unstubAllGlobals()

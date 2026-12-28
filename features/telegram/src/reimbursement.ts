@@ -32,16 +32,18 @@ export function splitPayment(amountPaid: number,
 }
 
 export const CLAIM_STATUS_FALLBACK: Record<string, string> = {
-  UNPAID: 'Belum dibayar',
-  PARTIAL: 'Dibayar sebagian',
-  PAID: 'Lunas',
-  CANCELLED: 'Dibatalkan',
-  WAIVED: 'Diikhlaskan',
+  UNPAID: 'Unpaid',
+  PARTIAL: 'Partially paid',
+  PAID: 'Paid in full',
+  CANCELLED: 'Cancelled',
+  WAIVED: 'Waived',
 }
 
 export function claimStatusLabel(claim: ReimbursementClaim): string {
-  return claim.status_label
-    || CLAIM_STATUS_FALLBACK[claim.status] || claim.status
+  // English label by status code first: the backend status_label
+  // is Indonesian; only unknown codes fall back to it.
+  return CLAIM_STATUS_FALLBACK[claim.status]
+    || claim.status_label || claim.status
 }
 
 export function claimStatusClass(status: string): string {
@@ -60,9 +62,9 @@ export function sortClaimsOldestFirst(
 export function fundingLabel(funding: string | null | undefined):
     string | null {
   switch (funding) {
-    case 'wife_reimburse': return 'via istri'
-    case 'wife_reimburse_repay': return 'Repay reimburse istri'
-    case 'wife_reimburse_gift': return 'Hadiah / uang saku istri'
+    case 'wife_reimburse': return 'via wife'
+    case 'wife_reimburse_repay': return 'Wife reimbursement repay'
+    case 'wife_reimburse_gift': return "Gift / wife's allowance"
     default: return null
   }
 }
@@ -80,22 +82,22 @@ export function settlementSuccessMessage(
 ): string {
   const paid = result.settlement.amount_paid
   const head = result.gift_amount > 0
-    ? `Lunas ✓ Dibayar ${idrRaw(paid)} = Repay ${idrRaw(result.repay_amount)}`
-      + ` + Hadiah ${idrRaw(result.gift_amount)}. Sisa klaim ${idrRaw(result.outstanding_after)}.`
+    ? `Paid in full ✓ Paid ${idrRaw(paid)} = Repay ${idrRaw(result.repay_amount)}`
+      + ` + Gift ${idrRaw(result.gift_amount)}. Claim remaining ${idrRaw(result.outstanding_after)}.`
     : result.outstanding_after > 0
-      ? `Dibayar sebagian ${idrRaw(paid)}. Sisa klaim ${idrRaw(result.outstanding_after)}.`
-      : `Lunas ✓ Dibayar ${idrRaw(paid)}. Sisa klaim ${idrRaw(result.outstanding_after)}.`
+      ? `Partially paid ${idrRaw(paid)}. Claim remaining ${idrRaw(result.outstanding_after)}.`
+      : `Paid in full ✓ Paid ${idrRaw(paid)}. Claim remaining ${idrRaw(result.outstanding_after)}.`
   const giftCeiling = result.gift_amount > 0
     ? result.gift_ceiling
       ? (result.gift_ceiling.ceiling_set
-        ? ` Ceiling hadiah tersisa ${idrRaw(result.gift_ceiling.remaining ?? 0)}.`
-        : ' Ceiling hadiah belum diset.')
+        ? ` Gift ceiling remaining ${idrRaw(result.gift_ceiling.remaining ?? 0)}.`
+        : ' Gift ceiling not set.')
       : ''
     : ''
   const created = result.gift_category_created
-    ? ' Kategori Hadiah / uang saku istri dibuat.' : ''
+    ? ' Category “Hadiah / uang saku istri” created.' : ''
   return `${head}${giftCeiling}${created}`
-    + ` Saldo ${sourceName} ${idrRaw(result.source_balance_after)}.`
+    + ` ${sourceName} balance ${idrRaw(result.source_balance_after)}.`
     + ` Total liquid ${idrRaw(result.liquid_total_after)}.`
 }
 
@@ -104,12 +106,12 @@ export function claimCreatedMessage(
   outstandingCount: number | null,
 ): string {
   const total = outstandingTotal !== null
-    ? ` Total reimburse istri belum dibayar ${idrRaw(outstandingTotal)}`
+    ? ` Total unpaid wife reimbursement ${idrRaw(outstandingTotal)}`
       + (outstandingCount !== null
-        ? ` (${outstandingCount} klaim).` : '.')
-    : ` Sisa klaim ini ${idrRaw(claim.outstanding_amount)}.`
-  return `Klaim reimburse istri tercatat ${idrRaw(claim.amount)}`
+        ? ` (${outstandingCount} claim${outstandingCount === 1 ? '' : 's'}).` : '.')
+    : ` This claim remaining ${idrRaw(claim.outstanding_amount)}.`
+  return `Wife reimbursement claim recorded ${idrRaw(claim.amount)}`
     + `${claim.category_name ? ` · ${claim.category_name}` : ''}`
-    + ` · ${claim.purchase_date}. Expense tercatat sekali;`
-    + ` jadi utang reimburse istri.${total}`
+    + ` · ${claim.purchase_date}. Expense recorded once;`
+    + ` it becomes wife reimbursement debt.${total}`
 }
