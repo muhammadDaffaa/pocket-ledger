@@ -322,6 +322,39 @@ def miniapp_insights_cashflow(
     }
 
 
+@router.get("/insights/expense-by-category")
+def miniapp_insights_expense_by_category(
+    months: int = 12,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only monthly expense stacked by parent category.
+
+    Additive endpoint (chart upgrade, 28 Dec 2026): EXPENSE items
+    only, subcategory amounts roll up to the parent category,
+    top 5 categories by window total plus one "Other" segment.
+    Transfers/income never count. No schema or write change;
+    Production needs a backend deploy before this works there
+    (the UI shows an honest error until then). Same initData
+    auth as summary."""
+    _authorize(x_telegram_init_data)
+    if not 1 <= months <= 24:
+        raise HTTPException(422, "months must be between 1 and 24")
+    from app.services.kpis import get_expense_by_category
+    result = get_expense_by_category(as_of=date.today(), months=months,
+                                     session_factory=session_factory)
+    return {
+        "as_of": result["as_of"].isoformat(),
+        "months": result["months"],
+        "total": result["total"],
+        "categories": result["categories"],
+        "buckets": [{
+            **b,
+            "period_start": b["period_start"].isoformat(),
+        } for b in result["buckets"]],
+    }
+
+
 @router.get("/insights/monthly-flow")
 def miniapp_insights_monthly_flow(
     x_telegram_init_data: str = Header(default=""),

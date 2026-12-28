@@ -1,8 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  getCashflow, type BudgetHealth, type CashflowBucket,
-  type CashflowPeriod, type MiniAppSummary,
+  getCashflow, getExpenseByCategory, type BudgetHealth,
+  type CashflowBucket, type CashflowPeriod,
+  type ExpenseByCategory, type MiniAppSummary,
 } from '../api'
+import {
+  CHART_COLORS, StackLegend, StackedMonthlyBars, SummaryStrip,
+} from '../StackedChart'
 import { idr, isMasked } from '../privacy'
 import { Bar, Button, Card, EmptyState, Pill, Segmented } from '../components/primitives'
 import {
@@ -148,6 +152,104 @@ const cashflowSeries = (b: CashflowBucket[]): Series[] => [
     color: 'var(--chart-warn)', dash: '2 3' },
 ]
 
+/** Monthly expense stacked by parent category (chart upgrade,
+ *  28 Dec 2026): top 5 + Other from the additive read-only
+ *  endpoint. EXPENSE items only; transfers never count. Older
+ *  backends 404 -> honest error + retry, never invented bars. */
+function ExpenseStackCard({ initData }: { initData: string }) {
+  const [data, setData] = useState<ExpenseByCategory | null>(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [sel, setSel] = useState<number | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getExpenseByCategory(initData, 12)
+      .then((r) => { if (live) { setData(r); setError('') } })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message
+          : 'Expense by category is unavailable.')
+      })
+    return () => { live = false }
+  }, [initData, attempt])
+
+  const colorOf = (name: string) => {
+    const i = data?.categories.findIndex((c) => c.name === name) ?? -1
+    return CHART_COLORS[Math.min(Math.max(i, 0), 5)]
+  }
+  const months = (data?.buckets ?? []).map((b) => ({
+    key: b.month, label: b.label,
+    shortLabel: b.label.slice(0, 3), total: b.total,
+    isPartial: b.is_partial,
+    segments: b.segments.map((s) => ({
+      name: s.name, amount: s.amount, color: colorOf(s.name),
+    })),
+  }))
+  const peak = months.reduce<typeof months[number] | null>(
+    (best, m) => (!best || m.total > best.total ? m : best), null)
+  const top = data?.categories[0]
+  const selected = sel !== null ? months[sel] : null
+
+  return (
+    <Card title="Monthly expense by category">
+      {!data && !error && (
+        <div className="pl-state" role="status" aria-busy="true">
+          Loading expense by category…</div>)}
+      {error && (
+        <div className="pl-state pl-state-error" role="alert">
+          <p>Expense by category unavailable ({error}). Needs the
+            updated backend; nothing is estimated.</p>
+          <Button variant="secondary"
+            onClick={() => { setError(''); setAttempt((a) => a + 1) }}>
+            ↻ Retry</Button>
+        </div>)}
+      {data && data.total === 0 && (
+        <EmptyState icon="📭" title="No expense in the last 12 months yet."
+          hint="Stacked category bars appear after expense transactions are recorded. Transfers never count." />)}
+      {data && data.total > 0 && (<>
+        <SummaryStrip label="Expense by category summary" items={[
+          <><strong>{idr(data.total)}</strong> · 12 months</>,
+          <><strong>{idr(Math.round(data.total / 12))}</strong> avg / month</>,
+          ...(peak ? [<>Peak <strong>{peak.shortLabel}</strong>{' '}
+            {idr(peak.total)}</>] : []),
+          ...(top ? [<>Top <strong>{top.name}</strong>{' '}
+            {fmtPct((top.total / data.total) * 100)}</>] : []),
+        ]} />
+        <StackedMonthlyBars months={months} selected={sel}
+          onSelect={setSel}
+          ariaLabel={`Monthly expense by category, last 12 months, total ${idr(data.total)}. Tap a month for values; data table below.`} />
+        <StackLegend items={data.categories.map((c) => ({
+          name: c.name, color: colorOf(c.name),
+          detail: `${idr(c.total)} · ${fmtPct((c.total / data.total) * 100)}`,
+        }))} />
+        {selected ? (
+          <p className="pl-stack-tooltip" aria-live="polite">
+            <strong>{selected.label}
+              {selected.isPartial ? ' (so far)' : ''}</strong>
+            {' · total '}<strong>{idr(selected.total)}</strong>
+            {selected.segments.filter((s) => s.amount > 0)
+              .map((s) => (
+                <span key={s.name}> · {s.name} {idr(s.amount)}</span>
+              ))}
+          </p>
+        ) : (
+          <p className="pl-ins-hint">
+            Tap a month for its category values. * = month so far.
+            Parent categories, top 5 + Other; transfers excluded.
+          </p>
+        )}
+        <DataTable caption="monthly expense by category"
+          head={['Month', ...data.categories.map((c) => c.name), 'Total']}
+          rows={data.buckets.map((b) => [
+            b.label + (b.is_partial ? ' *' : ''),
+            ...b.segments.map((s) => idr(s.amount)),
+            idr(b.total),
+          ])} />
+      </>)}
+    </Card>
+  )
+}
+
 export default function Insights({ data, initData, activeBudget, onBack }: {
   data: MiniAppSummary; initData: string
   activeBudget: BudgetHealth | null; onBack: () => void
@@ -194,6 +296,9 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
   const savings = savingsProgress(data.goals)
   const flowEmpty = buckets.length === 0
     || buckets.every((b) => !b.income && !b.expense)
+  const totalIncome = buckets.reduce((a, b) => a + b.income, 0)
+  const totalExpense = buckets.reduce((a, b) => a + b.expense, 0)
+  const totalNet = buckets.reduce((a, b) => a + b.net, 0)
 
   return (<>
     <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
@@ -204,6 +309,24 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
       {' '}<span aria-hidden="true">*</span> = period so far, not complete.
     </p>
 
+    <div className="pl-dash-stats" aria-label="Income and expense totals for selected period">
+      <section className="pl-dash-stat">
+        <p className="pl-dash-stat-label">Total income · {period}</p>
+        <strong className="pl-dash-stat-value">{idr(totalIncome)}</strong>
+        {insight.kind === 'ready' && insight.incomePct !== null
+          ? <Pill tone={insight.incomePct >= 0 ? 'pos' : 'neg'}>↗ {signedPct(insight.incomePct)} vs prev full month</Pill>
+          : <p className="pl-dash-stat-sub">Delta after 3 full months ({insight.fullMonths} so far)</p>}
+      </section>
+      <section className="pl-dash-stat">
+        <p className="pl-dash-stat-label">Total expense · {period}</p>
+        <strong className="pl-dash-stat-value">{idr(totalExpense)}</strong>
+        {insight.kind === 'ready' && insight.expensePct !== null
+          ? <Pill tone={insight.expensePct <= 0 ? 'pos' : 'neg'}>↗ {signedPct(insight.expensePct)} vs prev full month</Pill>
+          : <p className="pl-dash-stat-sub">Transfers excluded</p>}
+      </section>
+    </div>
+
+    <ExpenseStackCard initData={initData} />
     <HouseholdDiagram data={data} activeBudget={activeBudget} />
     <MonthlyFlowDiagram data={data} initData={initData} />
     <BudgetAllocationDiagram activeBudget={activeBudget} />
@@ -222,6 +345,15 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
         <EmptyState icon="📭" title="No cash flow in this period yet."
           hint="Income and expense appear after transactions are recorded." />)}
       {!loading && !error && !flowEmpty && (<>
+        <div className="pl-dash-strip" aria-label="Cash flow summary">
+          <span>● <strong>{idr(totalIncome)}</strong> income</span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span><strong>{idr(totalExpense)}</strong> expense</span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span>Net <strong className={totalNet < 0 ? 'pl-neg' : 'pl-pos'}>{idr(totalNet)}</strong></span>
+          <span className="sep" aria-hidden="true">|</span>
+          <span><strong>{idr(buckets.length ? Math.round(totalNet / buckets.length) : 0)}</strong> avg net / period</span>
+        </div>
         <p className="pl-ins-legend">
           <span className="pl-ins-key pl-ins-key-income" aria-hidden="true" /> Income (solid)
           {' · '}<span className="pl-ins-key pl-ins-key-expense" aria-hidden="true" /> Expense (dashed)

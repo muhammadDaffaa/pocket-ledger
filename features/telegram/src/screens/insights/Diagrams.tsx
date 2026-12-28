@@ -6,6 +6,9 @@ import { idr, signedIdr } from '../../privacy'
 import { Bar, Button, Card, EmptyState, Pill } from '../../components/primitives'
 import { fmtPct } from './chartMath'
 import {
+  groupTopSegments, HorizontalStack, StackLegend,
+} from '../../StackedChart'
+import {
   budgetAllocation, householdFlow, monthlyFlowFallback,
   monthlyFlowView, type MonthlyFlowView,
 } from './diagramMath'
@@ -272,6 +275,19 @@ export function BudgetAllocationDiagram({ activeBudget }: {
           Actual includes expense + allocation, matching the
           Budget tab.
         </p>
+        {alloc.totalBudget > 0 && (() => {
+          const segments = groupTopSegments(
+            [...alloc.rows].sort((a, b) => b.allocated - a.allocated)
+              .map((r) => ({ name: r.name, amount: r.allocated })))
+          return (<>
+            <HorizontalStack segments={segments}
+              ariaLabel={`Category allocation by ceiling, total ${idr(alloc.totalBudget)}: ${segments.map((a) => `${a.name} ${idr(a.amount)}`).join(', ')}`} />
+            <StackLegend items={segments.map((a) => ({
+              name: a.name, color: a.color,
+              detail: `${idr(a.amount)} · ${fmtPct((a.amount / alloc.totalBudget) * 100)}`,
+            }))} />
+          </>)
+        })()}
         <FlowList label="Budget allocation diagram">
           <FlowNode label="Total budget (category ceilings)"
             value={idr(alloc.totalBudget)}

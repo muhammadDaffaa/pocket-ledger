@@ -4,6 +4,9 @@ import { periodDraftKey, saveOverallDraft, savePlanDraft } from '../budgetDrafts
 import { Bar, Button, Card, EmptyState, Pill, Row } from '../components'
 import { idr } from '../privacy'
 import { fmtDate } from '../ui-shared'
+import {
+  groupTopSegments, HorizontalStack, StackLegend,
+} from '../StackedChart'
 
 type BudgetParent = BudgetHealth['parents'][number]
 type BudgetPeriod = NonNullable<MiniAppSummary['budget_periods']>[number]
@@ -119,6 +122,27 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`} />
       )}
       {basis <= 0 && <p className="pl-hint pl-muted">No limit set.</p>}
+      {totalCeiling > 0 ? (() => {
+        const alloc = groupTopSegments(
+          [...sel.parents].sort((a, b) => b.ceiling - a.ceiling)
+            .map((b) => ({ name: b.name, amount: b.ceiling })))
+        return (
+          <div className="pl-budget-alloc">
+            <p className="pl-hint pl-muted">
+              Category allocation · ceilings {idr(totalCeiling)}
+              {' '}(top 5 + Other)</p>
+            <HorizontalStack segments={alloc}
+              ariaLabel={`Category allocation by ceiling, total ${idr(totalCeiling)}: ${alloc.map((a) => `${a.name} ${idr(a.amount)}`).join(', ')}`} />
+            <StackLegend items={alloc.map((a) => ({
+              name: a.name, color: a.color,
+              detail: `${idr(a.amount)} · ${Math.round((a.amount / totalCeiling) * 100)}%`,
+            }))} />
+          </div>
+        )
+      })() : (
+        <p className="pl-hint pl-muted">
+          Category allocation appears once ceilings are set.</p>
+      )}
       <button type="button" className="pl-home-collapse-head"
         aria-expanded={detailsOpen}
         onClick={() => setDetailsOpen((v) => !v)}>

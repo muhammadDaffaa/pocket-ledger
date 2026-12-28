@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import DebtHealth, { CcUtilization, DebtComposition, debtColor, utilizationTone } from './DebtHealth'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+
+afterEach(() => cleanup())
+import DebtHealth, { CcUtilization, DebtComposition, debtColor, payoffEstimate, utilizationTone } from './DebtHealth'
 
 describe('CcUtilization', () => {
   it('hidden when no limit set', () => {
@@ -10,8 +12,10 @@ describe('CcUtilization', () => {
 
   it('shows 39,3% and remaining limit', () => {
     const { container } = render(<CcUtilization owed={2748354} limit={7000000} />)
-    expect(container.textContent).toMatch(/39,3% of limit used/)
-    expect(container.textContent).toMatch(/Rp4\.251\.646 left of Rp7\.000\.000/)
+    // Progress % on the right, footer split remaining | limit.
+    expect(container.textContent).toMatch(/Credit limit used39,3%/)
+    expect(container.textContent).toMatch(/Remaining Rp4\.251\.646/)
+    expect(container.textContent).toMatch(/Limit Rp7\.000\.000/)
   })
 
   it('tones at 70/90 thresholds', () => {
@@ -36,9 +40,13 @@ describe('DebtHealth', () => {
     expect(screen.getByText(/25,4% of salary/)).toBeTruthy()
     expect(screen.getByText(/8,6×/)).toBeTruthy()
     expect(screen.getByText(/est\. minimum 10%/)).toBeTruthy()
-    expect(screen.getByText(/wife reimbursement Rp300\.000/)).toBeTruthy()
+    expect(document.body.textContent).toMatch(/Wife reimbursement Rp300\.000/)
     expect(screen.getByText(/wife reimbursement counts in the total/)).toBeTruthy()
     expect(screen.getByText(/Guide:/)).toBeTruthy()
+    // DSR bar with the existing 30% healthy threshold marker.
+    expect(screen.getByLabelText(/Debt service ratio 25,4% of salary, healthy/))
+      .toBeTruthy()
+    expect(document.body.textContent).toMatch(/30% healthy limit/)
   })
 
   it('hidden when no debt', () => {
@@ -69,7 +77,7 @@ describe('DebtComposition', () => {
         available_limit: null, recorded_principal: 500000,
         paid_recorded: 200000, remaining_pct: 60, installment: null },
     ]} />)
-    expect(screen.getByLabelText('Total debt composition')).toBeTruthy()
+    expect(screen.getByLabelText(/Total debt composition, Rp118\.608\.354/)).toBeTruthy()
     expect(container.textContent).toMatch(/36 installments of/)
     expect(container.textContent).toMatch(/39,3% of limit used/)
     expect(container.textContent)
@@ -92,5 +100,28 @@ describe('debtColor', () => {
       'WIFE_REIMBURSE'].map((subtype, i) =>
       debtColor({ ...base, subtype }, i))
     expect(new Set(colors).size).toBe(5)
+  })
+})
+
+describe('payoffEstimate', () => {
+  it('derived from balance/installment, labelled, excludes interest', () => {
+    const text = payoffEstimate({
+      account_id: 1, name: 'Car', subtype: 'LOAN', owed: 115560000,
+      share_pct: 97.7, credit_limit: null, utilization_pct: null,
+      available_limit: null, recorded_principal: null,
+      paid_recorded: null, remaining_pct: null,
+      installment: { amount: 3210000, due_day: 5, remaining_count: 36,
+        window_total: null, next_due: '2027-01-05' },
+    })
+    expect(text).toMatch(/^ESTIMATE · payoff ~Dec 2029/)
+    expect(text).toMatch(/excludes interest\/fees — rate not recorded/)
+  })
+  it('null without a recorded installment (never invented)', () => {
+    expect(payoffEstimate({
+      account_id: 2, name: 'CC', subtype: 'CREDIT_CARD', owed: 100,
+      share_pct: 1, credit_limit: 1000, utilization_pct: 10,
+      available_limit: 900, recorded_principal: null,
+      paid_recorded: null, remaining_pct: null, installment: null,
+    })).toBeNull()
   })
 })

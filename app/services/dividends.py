@@ -138,16 +138,33 @@ def _journey_summary(rows) -> dict:
          and r.received_date),
         key=lambda r: (r.received_date, r.id))
     monthly: dict[str, int] = {}
+    # Additive (chart upgrade, 28 Dec 2026): per-month segments by
+    # ticker so the Journey bars can stack by ticker. RECEIVED
+    # only, same rows as the monthly totals — segment amounts sum
+    # exactly to amount_idr.
+    by_ticker: dict[str, dict[str, int]] = {}
+    ticker_totals: dict[str, int] = {}
     for r in received:
         key = r.received_date.strftime("%Y-%m")
         monthly[key] = monthly.get(key, 0) + r.amount_idr
+        seg = by_ticker.setdefault(key, {})
+        seg[r.ticker] = seg.get(r.ticker, 0) + r.amount_idr
+        ticker_totals[r.ticker] = (ticker_totals.get(r.ticker, 0)
+                                   + r.amount_idr)
     cumulative = []
     running = 0
     for month in sorted(monthly):
         running += monthly[month]
-        cumulative.append({"month": month,
-                           "amount_idr": monthly[month],
-                           "cumulative_idr": running})
+        cumulative.append({
+            "month": month,
+            "amount_idr": monthly[month],
+            "cumulative_idr": running,
+            "segments": [
+                {"ticker": ticker, "amount_idr": amount}
+                for ticker, amount in sorted(
+                    by_ticker[month].items(),
+                    key=lambda kv: (-kv[1], kv[0]))],
+        })
     best = (max(cumulative, key=lambda m: m["amount_idr"])
             if cumulative else None)
     first = received[0] if received else None
@@ -156,6 +173,10 @@ def _journey_summary(rows) -> dict:
         "received_count": len(received),
         "months_active": len(cumulative),
         "monthly": cumulative,
+        "tickers": [
+            {"ticker": ticker, "total_idr": total}
+            for ticker, total in sorted(
+                ticker_totals.items(), key=lambda kv: (-kv[1], kv[0]))],
         "first_received": (
             {"date": first.received_date.isoformat(),
              "ticker": first.ticker,

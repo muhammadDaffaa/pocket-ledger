@@ -122,10 +122,14 @@ describe('Pocket Ledger switch = Journey page (DEVTEST)', () => {
     expect(await screen.findByText(/Total dividends received/))
       .toBeInTheDocument()
     expect(screen.getByText(/Biggest month/)).toBeInTheDocument()
-    // Chart skill-up: cumulative value + monthly delta labels.
-    expect(screen.getByText('600k')).toBeInTheDocument()
-    expect(screen.getByText('1,3M')).toBeInTheDocument()
-    expect(screen.getByText('+650k')).toBeInTheDocument()
+    // V3.2: monthly received stacked bars; values via tap
+    // tooltip + data table (no per-bar labels to overlap).
+    expect(screen.getByRole('button',
+      { name: /Jun 26: total Rp600\.000/ })).toBeInTheDocument()
+    expect(screen.getByText(/Data table — monthly received by ticker/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Passive income/)).toBeInTheDocument()
+    expect(screen.getByText(/Dividend target/)).toBeInTheDocument()
     expect(screen.getByText(/average/)).toBeInTheDocument()
     // Current savings: RDN + Saving live from ledger accounts.
     expect(screen.getByText(/Current savings/)).toBeInTheDocument()

@@ -123,9 +123,19 @@ def test_journey_received_only_cumulative_and_milestones(session_factory):
     assert j["months_active"] == 2
     assert j["monthly"] == [
         {"month": "2026-06", "amount_idr": 600_000,
-         "cumulative_idr": 600_000},
+         "cumulative_idr": 600_000,
+         "segments": [{"ticker": "DUMMY-C", "amount_idr": 600_000}]},
         {"month": "2026-09", "amount_idr": 650_000,
-         "cumulative_idr": 1_250_000},
+         "cumulative_idr": 1_250_000,
+         "segments": [{"ticker": "DUMMY-D", "amount_idr": 650_000}]},
+    ]
+    # Segments sum to the month total; ticker totals ranked desc;
+    # EXPECTED tickers never appear.
+    for m in j["monthly"]:
+        assert sum(s["amount_idr"] for s in m["segments"]) == m["amount_idr"]
+    assert j["tickers"] == [
+        {"ticker": "DUMMY-D", "total_idr": 650_000},
+        {"ticker": "DUMMY-C", "total_idr": 600_000},
     ]
     assert j["first_received"] == {
         "date": "2026-06-10", "ticker": "DUMMY-C",
