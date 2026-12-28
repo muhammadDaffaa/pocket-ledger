@@ -34,3 +34,4 @@ coverage/
 htmlcov/
 .coverage*
 features/telegram/dist/
+.venv-mcp/

@@ -1,0 +1,4 @@
+# MCP read-only prototype only (28 Dec 2026). Install on top of
+# requirements.lock.txt inside a separate venv; the main lock and
+# Production image are unchanged until Alex approves promotion.
+fastapi[mcp]==0.169.1
