@@ -80,13 +80,13 @@ function MonthlyChart({ monthly, view }: {
               <rect x={x - group / 2} y={0} width={group} height={H} fill="transparent">
                 <title>{m.label} {aLabel} {idr(a)}, {bLabel} {idr(b)}, {dotLabel} {idr(dot)}</title>
               </rect>
-              <rect x={x - bw - 1} y={base - ah} width={bw} height={ah} rx="2" fill="#2e9e6b">
+              <rect x={x - bw - 1} y={base - ah} width={bw} height={ah} rx="2" fill="var(--chart-pos)">
                 <title>{m.label} {aLabel} {idr(a)}</title></rect>
               <rect x={x + 1} y={base - bh} width={bw} height={bh} rx="2"
-                fill={view === 'cashflow' ? '#d9534f' : '#d98a1f'}>
+                fill={view === 'cashflow' ? 'var(--chart-neg)' : 'var(--chart-warn)'}>
                 <title>{m.label} {bLabel} {idr(b)}</title></rect>
               <circle cx={x} cy={base - Math.max(-14, Math.min(84, (dot / max) * 78))}
-                r="3" fill={dot < 0 ? '#d9534f' : '#f5c542'}
+                r="3" fill={dot < 0 ? 'var(--chart-neg)' : 'var(--chart-marker)'}
                 stroke="rgba(0,0,0,.35)" strokeWidth=".6">
                 <title>{m.label} {dotLabel} {idr(dot)}</title></circle>
               <text x={x} y={H - 4} textAnchor="middle" fontSize="9" fill="currentColor" opacity=".65">

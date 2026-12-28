@@ -16,10 +16,20 @@ describe('design token consolidation', () => {
     }
     expect(css).toContain(':root[data-theme="dark"]')
   })
-  it('legacy aliases resolve through semantic tokens', () => {
-    expect(css).toContain('--tma-bg: var(--bg)')
-    expect(css).toContain('--card: var(--surface)')
-    expect(css).toContain('--sage-soft: var(--surface-sage-soft)')
+  it('legacy aliases and chip orphans are gone (V2 Phase 1)', () => {
+    expect(css).not.toContain('--tma-')
+    expect(css).not.toContain('.chip-')
+  })
+  it('V2 foundation scales exist and are used', () => {
+    for (const name of ['--text-micro', '--text-xs', '--text-sm',
+      '--text-base', '--text-md', '--text-lg', '--text-xl',
+      '--text-display', '--space-1', '--space-6', '--radius-sm',
+      '--radius-pill', '--shadow-card', '--focus-ring',
+      '--motion-fast', '--motion-slow', '--debt-loan', '--chart-pos']) {
+      expect(css).toContain(`${name}:`)
+    }
+    const sizes = new Set(css.match(/font-size: [^;}]+/g))
+    expect(sizes.size).toBeLessThanOrEqual(8)
   })
   it('only the token blocks plus the font-size root remain', () => {
     const roots = css.match(/^:root(?:\[data-theme="dark"\])?\s*\{/gm) ?? []

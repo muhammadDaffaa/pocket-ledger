@@ -35,13 +35,14 @@ export function CcUtilization({ owed, limit }: {
 // light and dark; CC bar still turns amber >=70% / red >=90%.
 // Bars only where a recorded basis exists. Zero-token display.
 const TYPE_COLORS: Record<string, string> = {
-  LOAN: '#1f8a70',
-  CREDIT_CARD: '#e07a1f',
-  PERSONAL_DEBT: '#7c5cbf',
-  PAYLATER: '#c94f7c',
-  WIFE_REIMBURSE: '#b56576',
+  LOAN: 'var(--debt-loan)',
+  CREDIT_CARD: 'var(--debt-credit-card)',
+  PERSONAL_DEBT: 'var(--debt-personal)',
+  PAYLATER: 'var(--debt-paylater)',
+  WIFE_REIMBURSE: 'var(--debt-wife)',
 }
-const FALLBACK_COLORS = ['#4a6fa5', '#5b8e7d', '#bc6c25', '#6c757d']
+const FALLBACK_COLORS = ['var(--debt-fallback-1)', 'var(--debt-fallback-2)',
+  'var(--debt-fallback-3)', 'var(--debt-fallback-4)']
 
 export function debtColor(item: DebtItem, index: number): string {
   return TYPE_COLORS[item.subtype?.toUpperCase()]
@@ -51,8 +52,8 @@ export function debtColor(item: DebtItem, index: number): string {
 function itemBarColor(item: DebtItem, color: string): string {
   if (item.utilization_pct != null) {
     const tone = utilizationTone(item.utilization_pct)
-    if (tone === 'bad') return '#d64545'
-    if (tone === 'warn') return '#e0a11f'
+    if (tone === 'bad') return 'var(--debt-tone-bad)'
+    if (tone === 'warn') return 'var(--debt-tone-warn)'
   }
   return color
 }

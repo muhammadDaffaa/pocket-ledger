@@ -398,3 +398,58 @@ typography, then DEVTEST -> UAT -> explicit owner go.
   corner radii vs a 5-7 step type scale / ~3 radii, motion L2
   enter/exit offers on collapsibles, eslint-disable reasons.
   Tackle only with a dedicated token-consolidation pass + UAT.
+
+## Design System V2 — Phase 1 foundation (28 Dec 2026)
+
+Branch `feature/ui-ux-v2` from Production `65b7853`, Alex approved
+after Phase 0 audit. Foundation only: no per-screen redesign, no
+business logic, no new dependency/font. Direction: Calm Premium
+Finance, sage/mint/forest identity preserved.
+
+Tokens (single block, top of styles.css):
+- Type: `--text-micro .6875rem` (data labels only: calendar/chart),
+  xs .75, sm .875, base .9375, md 1 (inputs, iOS zoom guard),
+  lg 1.125, xl 1.5 (hero/safe-to-spend), display 1.75 (dividend
+  hero). Financial values tabular-nums as before. Mapping: every
+  former size snapped to nearest step (26 distinct -> 8).
+- Spacing: `--space-1..6` = 4/8/12/16/20/24px, applied across
+  pl- primitives, shell, cards, rows, sheets, forms where the
+  value was already on-scale (10/14/18px one-offs remain for
+  Phase 2 screen passes).
+- Radius: `--radius-sm 8 / md 12 / lg 16 / xl 24 / pill 999`
+  (10 values + composites -> 4 + pill + 50% circles).
+- Elevation: `--shadow-card` (subtler than before),
+  `--shadow-raised`; `--focus-ring: var(--accent)` single ring
+  via the global focus-visible rule.
+- Motion: `--motion-fast 120ms / base 160ms / slow 200ms`,
+  `--ease-out`; press feedback scale(.98) consistent on
+  Button/Row-button/Icon-button; reduced-motion consolidated
+  into one block (7 duplicate blocks removed).
+- Color: one-off hex moved to data-palette tokens `--debt-*`
+  (11) and `--chart-*` (4), same values both themes, graphical
+  use only. BrandLogo chip palette stays a documented data
+  palette in code (white text 4.86-9.51:1). Text contrast
+  unchanged: light text 16.75:1, muted 8.32:1 on white; dark
+  14.75:1 / 10.17:1 on surface; primary button 9.51 light /
+  5.48 dark. Debt bar colors vs surface: >=3:1 graphical both
+  themes except tone-warn on white 2.26:1 (pre-existing value,
+  bar only, revisit Phase 2).
+- Cleanup: legacy `--tma-*`/`--card`/`--sage*` aliases removed
+  (zero references after migration), 8 orphan `.chip-*` rules
+  removed (zero markup references). Grep proof in Phase 1 log.
+
+Phase 1 log (Muse VM, Node v24.22.1):
+- Before -> after: font sizes 26 -> 8, radii 10 -> 4+pill,
+  tsx hex outside BrandLogo palette 16 -> 0, CSS hex only in
+  token block, RYUX 67 files 1 fail (accepted fixture) / 49 warn
+  -> 1 fail / 44 warn, material zero.
+- Bundle: JS 402.43 kB gzip 118.05 kB (budget <=120), CSS
+  38.67 kB gzip 6.98 kB (budget <=40; var() verbosity offset by
+  deduped reduced-motion/focus rules).
+- Typecheck pass, build pass, frontend tests 151 passed
+  (150 baseline + 1 new token-scale contract), 0 failed.
+- Home height budget 390x844 arithmetic: hero unchanged,
+  safe amount 1.4->1.5rem and sub-lines .8125->.875rem add
+  ~4px; ~343px normal / ~609px worst-case of 780px visible.
+- Visual result UNVERIFIED: no screenshot (TEST not deployed),
+  phone UAT still required before any Production consideration.
