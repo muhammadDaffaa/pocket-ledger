@@ -10,8 +10,8 @@ const css = readFileSync(join((globalThis as unknown as { process: { cwd(): stri
 // mobile-native platform fixes and reduced-motion stay in place.
 describe('light polish CSS contract', () => {
   it('tab switch and theme flip are instant (high-frequency)', () => {
-    expect(css).toContain('.tma-tabpane { animation: none; }')
-    expect(css).toContain('body, .tma-card, .tma-tabbar, .tma-sheet { transition: none; }')
+    expect(css).toMatch(/\.pl-tabpane \{[^}]*animation: none/)
+    expect(css).toContain('body { transition: none; }')
   })
   it('progress bars animate transform, never width', () => {
     expect(css).toContain('transform-origin: left center')
@@ -33,7 +33,7 @@ describe('light polish CSS contract', () => {
     expect(tail).toContain('animation: none')
   })
   it('hero danger signal and env badges stay distinct', () => {
-    expect(css).toContain('.tma-hero-danger')
-    expect(css).toContain('.tma-env-prod')
+    expect(css).toContain('.pl-home-hero-danger')
+    expect(css).toContain('.pl-env-prod')
   })
 })

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { MiniAppSummary } from './api'
 import { deriveSetup, type SetupGroup } from './setupChecklist'
+import { Bar, Card, Pill } from './components'
 
 const DISMISS_KEY = 'pl-setup-dismissed'
 
@@ -24,7 +25,7 @@ export default function SetupChecklist({ data, onOpenBudget,
 
   if (dismissedSig === setup.signature) {
     return (
-      <button type="button" className="tma-setup-reopen"
+      <button type="button" className="pl-setup-reopen"
         onClick={() => {
           try { sessionStorage.removeItem(DISMISS_KEY) } catch { /* private mode */ }
           setDismissedSig(null)
@@ -47,12 +48,11 @@ export default function SetupChecklist({ data, onOpenBudget,
   }
 
   return (
-    <div className="tma-card tma-setup">
-      <div className="tma-setup-head">
-        <h2 className="tma-card-title">🧭 Setup checklist</h2>
-        <span className="tma-collapse-badge">
-          {setup.done}/{setup.total} done</span>
-        <button type="button" className="tma-setup-dismiss"
+    <Card className="pl-setup">
+      <div className="pl-setup-head">
+        <h2 className="pl-card-title">🧭 Setup checklist</h2>
+        <Pill>{setup.done}/{setup.total} done</Pill>
+        <button type="button" className="pl-setup-dismiss"
           aria-label="Hide setup checklist for this session"
           onClick={() => {
             try {
@@ -61,23 +61,20 @@ export default function SetupChecklist({ data, onOpenBudget,
             setDismissedSig(setup.signature)
           }}>✕</button>
       </div>
-      <div className="tma-bar tma-setup-bar" role="progressbar"
-        aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
-        aria-label={`Setup ${pct} percent complete, ${setup.left} items left`}>
-        <div style={{ transform: `scaleX(${(pct)/100})` }} />
-      </div>
+      <Bar value={setup.done} max={setup.total}
+        label={`Setup ${pct} percent complete, ${setup.left} items left`} />
       {setup.groups.map((g) => (
-        <button type="button" key={g.id} className="tma-setup-row"
+        <button type="button" key={g.id} className="pl-setup-row"
           aria-label={`${g.title}: ${g.detail}. ${g.missing} left. Open.`}
           onClick={() => open(g)}>
-          <span className="tma-setup-icon" aria-hidden="true">{g.icon}</span>
-          <span className="tma-setup-text">
+          <span className="pl-setup-icon" aria-hidden="true">{g.icon}</span>
+          <span className="pl-setup-text">
             <strong>{g.title}</strong>
-            <small className="tma-muted">{g.detail}</small>
+            <small className="pl-muted">{g.detail}</small>
           </span>
-          <span className="tma-setup-left">{g.missing} left ›</span>
+          <span className="pl-setup-left">{g.missing} left ›</span>
         </button>
       ))}
-    </div>
+    </Card>
   )
 }

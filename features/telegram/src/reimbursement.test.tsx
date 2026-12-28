@@ -226,13 +226,13 @@ describe('claim list + detail + pay sheet', () => {
     // Prefilled = remaining (exact).
     expect(amountInput).toHaveValue('300000')
     expect(screen.getByText(/Sisa klaim setelah/)
-      .closest('.tma-row')).toHaveTextContent(/Rp0 · Lunas/)
+      .closest('.pl-row')).toHaveTextContent(/Rp0 · Lunas/)
     expect(screen.queryByText(/Hadiah \(default\)/))
       .not.toBeInTheDocument()
     // Partial.
     fireEvent.change(amountInput, { target: { value: '200000' } })
     expect(screen.getByText(/Sisa klaim setelah/)
-      .closest('.tma-row')).toHaveTextContent(/Rp100\.000/)
+      .closest('.pl-row')).toHaveTextContent(/Rp100\.000/)
     expect(screen.queryByText(/Hadiah \/ uang saku$/))
       .not.toBeInTheDocument()
     // Overpay: gift row + default note appear.

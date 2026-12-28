@@ -71,7 +71,7 @@ describe('settings suggestion simplification', () => {
     expect(screen.queryByLabelText(/Default suggestion account/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Remove default suggestion/)).not.toBeInTheDocument()
     // Saving has no suggestion -> no 💡 line for it (only one 💡 line total).
-    expect(document.querySelectorAll(".tma-suggestion-line")).toHaveLength(1)
+    expect(document.querySelectorAll(".pl-suggestion-line")).toHaveLength(1)
 
     // Tap the allocation row -> sheet with multi-select.
     fireEvent.click(screen.getByRole('button',
@@ -99,7 +99,7 @@ describe('settings suggestion simplification', () => {
     expect(await screen.findByText(/Suggestion cleared for Financial Allocation/))
       .toBeInTheDocument()
     await vi.waitFor(() =>
-      expect(document.querySelectorAll(".tma-suggestion-line")).toHaveLength(0))
+      expect(document.querySelectorAll(".pl-suggestion-line")).toHaveLength(0))
     expect(calls.filter((c) => c.startsWith('DELETE'))).toHaveLength(2)
   })
 

@@ -1,0 +1,400 @@
+# UI System — Mini App enhancement log
+
+Branch `feature/ui-system` from baseline `9fdcd3b` (28 Dec 2026).
+Mini App only; sage/mint evolution; no Production/data/write-path
+changes. Gates: G0 audit, G1 tokens, G2 split App.tsx, G3 core
+components, G4 Home, G5 Transactions/Add, G6 Budget, G7 Settings,
+G8 Perjalanan. Each gate stops for owner approval.
+
+## G0 — Audit confirmation (28 Dec 2026)
+
+Verified from code at `9fdcd3b`:
+
+- `features/telegram/src/App.tsx` 1,374 lines;
+  `features/telegram/src/styles.css` 1,258 lines, 124 hex
+  occurrences / 72 unique, `:root` token layers overridden at
+  least 5 times (11–21 Dec 2026).
+- 15 inline `style={{...}}`, 16 hardcoded hex in `.tsx`.
+- 26 frontend test files (21 `*.test.tsx` + 5 `*.test.ts`).
+- No CI workflow in `.github/` (only `copilot-instructions.md`).
+- Playwright is not a direct dependency; screenshots stay MISSING
+  until the owner approves a screenshot tool or manual TEST shots.
+- Native `confirm()` inventory (13): AddForm.tsx:487 (cancel
+  queue), App.tsx:458, 496, 526, 541, 1316, DividendCard.tsx:47,
+  RecurringCard.tsx:210, 225, Reimbursement.tsx:211,
+  Settings.tsx:232, 246, 260. All destructive or money-state
+  confirmations; replaced by Sheet/Dialog in G3+.
+
+## G1 — Token consolidation (28 Dec 2026)
+
+- One token block at the top of `styles.css`: semantic names
+  (`--bg`, `--surface`, `--surface-sage(-soft)`, `--surface-mint`,
+  `--surface-due`, `--surface-input`, `--text`, `--text-muted`,
+  `--text-accent`, `--accent`, `--accent-text`, `--border`,
+  `--pos`, `--neg`, `--warn`) for light + dark.
+- Legacy names (`--tma-*`, `--card`, `--sage*`, `--mint-bar`,
+  `--due-bg`, `--input-bg`, `--forest-text`) kept as aliases so
+  pre-G3 components render identically.
+- Values are the exact effective values of the last dated layer;
+  verified by resolving the cascade before/after (zero visual
+  diff at token level) and locked by `src/tokens.test.ts`.
+- Dated `:root` override layers removed; do not add new ones.
+  New components (G3+) use semantic names only.
+
+Validation G1 (Muse VM, Node v24.22.1): typecheck pass; build pass
+(36 modules); frontend tests 104 passed / 2 failed — the 2 failures
+(`settings-savings-goal.test.tsx`) reproduce identically on the
+unmodified baseline `9fdcd3b`, so they are pre-existing, not G1.
+New `tokens.test.ts` 4/4 pass. Screenshots MISSING (no screenshot
+tool approved yet; token-level zero-diff proof above instead).
+
+## G2 — Split App.tsx (28 Dec 2026)
+
+- `App.tsx` 1,374 → 676 lines. State, handlers, data loading and tab
+  routing stay in App; extracted screens receive typed props only.
+- `src/ui-shared.tsx`: fmtDate, periodLabel, load/saveUiState,
+  errText, Tab/TABS, Collapsible.
+- `src/Shell.tsx`: header (title page-swap, environment badge, mask
+  + theme toggles), page switch, bottom tab bar with center Add.
+- `src/screens/Home.tsx`: hero, safe-to-spend, setup checklist,
+  recurring, accounts/liabilities/monthly collapsibles
+  (MonthlyCard/MonthlyChart/mom moved with it; its own view state
+  behaves as before). Allocation/goals cards stay in App and are
+  passed as slots (goals also renders on Budget).
+- `src/screens/Budget.tsx`: budget-vs-actual, categories/ceiling
+  editing, budget cycle config, periods. Save-config and
+  delete-period handlers stay in App as callbacks.
+- Transactions and Settings JSX remain in App until G5/G7.
+- No `styles.css` change (built CSS bundle hash unchanged),
+  no copy change, 13 native `confirm()` unchanged.
+
+Validation G2 (Muse VM, Node v24.22.1): typecheck pass; build pass
+(40 modules); frontend tests 104 passed / 2 failed — identical to
+the G1/baseline result (pre-existing `settings-savings-goal`
+failures), no new failures.
+
+## G3 — Core components (28 Dec 2026)
+
+New `src/components/` (not installed into any screen yet):
+`primitives.tsx` (Card, Row, Pill, Bar, Segmented, Button,
+EmptyState), `Sheet.tsx`, `BrandLogo.tsx`, barrel `index.ts`.
+Styling is one appended `pl-` section at the end of `styles.css`,
+semantic tokens only; existing rules untouched (CSS diff is
+additions only). Touch targets >=44px, focus-visible ring,
+tabular-nums on rows, motion 150-250ms state-only with
+prefers-reduced-motion off.
+
+- Sheet replaces native `confirm()` from G4+: role=dialog,
+  aria-modal, labelledby title, focus trap, Esc/backdrop cancel,
+  initial focus on Cancel, danger variant, focus returns to
+  opener, body scroll lock. API: open, title, description?,
+  confirmLabel, cancelLabel?, danger?, onConfirm, onCancel.
+- BrandLogo maps account/obligation name to vendored logo
+  (BCA, Bank Jago, GoPay, PLN, XL; case-insensitive), initial-chip
+  fallback for custom accounts, fixed-size light chip readable in
+  dark mode, decorative option. Assets in `src/assets/brand/`
+  from idn-finlogos v2.5.2, CC BY-NC 4.0, personal use only —
+  see NOTICE.md; `BRAND_LOGO_ATTRIBUTION` /
+  `BrandLogoAttribution` exported for Settings/About (G7).
+  If Pocket Ledger is monetised, logos must be removed or
+  trademark permission obtained.
+
+Validation G3 (Muse VM, Node v24.22.1): typecheck pass; build
+pass (40 modules; components not yet imported by screens, CSS
+grows by the appended section only); frontend tests 127 passed /
+2 failed — the same pre-existing `settings-savings-goal`
+failures as baseline, 23 new component tests pass (Sheet focus
+trap/Esc/backdrop/focus-return/scroll-lock, BrandLogo mapping/
+fallback/attribution, primitives). Screenshots still MISSING.
+
+## G4 — Home on core components (28 Dec 2026)
+
+`screens/Home.tsx` rebuilt on pl- components (Card/Row/Pill/Bar/
+Segmented/Button/EmptyState + BrandLogo in account, liability and
+next-due rows; initial-chip fallback for custom accounts).
+Home's own markup uses no `tma-` classes. Exceptions (child cards
+not owned by this gate, still tma- inside): RecurringCard,
+SetupChecklist, DebtHealth/CcUtilization, ReimbursementStrip, and
+the allocation/goals slots from App. Their gates: G5-G7 cleanup.
+Now-unused Home tma- rules (hero/safe/collapse/grid-row/monthly)
+stay in styles.css for other screens; removal is a later gate.
+
+Order: hero -> Left today -> next-due/overdue strip ->
+ReimbursementStrip -> setup -> recurring calendar -> Accounts ->
+Liabilities -> Monthly -> allocation/goals. The due strip moved
+above the fold (was inside RecurringCard below setup); Home now
+renders it from the same overdue-first derivation and
+RecurringCard hides its duplicate via new optional `hideDueStrip`
+prop (default off, direct-render tests unchanged). Tap-to-pay,
+mask, moral signal (green/amber-top-bar/red), safe-to-spend math
++ expandable breakdown + honest empty state (never fake Rp0),
+collapse state, Monthly view state, FX/USD + reserved lines all
+preserved. Left today gained a spent/basis Bar. Deslop removals:
+bank/card emoji before account/liability names (BrandLogo or
+initial chip replaces them); no error-preventing text removed.
+
+Above-fold height budget, 390x844 (CSS arithmetic, screenshot
+MISSING — no screenshot tool approved; phone UAT still needed):
+shell top padding 12 + header 44 + content top padding 8
++ hero ~105 (padding 28 + greeting 21 + balance 36 + net-worth
+line 20) + gap 10 + Left today ~98 (padding 28 + label/amount
+47 + bar 23) + gap 10 + next-due strip 52 = ~339px. Fixed tab
+bar ~64px leaves 780px visible; headroom ~441px. Worst-case
+extras still fit: page switch 68 (dividend page only), five
+hero sub-lines (reserved/USD/FX) ~108, ceilings hint ~26,
+reimbursement strip ~64 — total ~605px < 780px.
+
+Validation G4 (Muse VM, Node v24.22.1): typecheck pass; build
+pass (brand SVGs now bundled); frontend tests 131 passed /
+2 failed — same pre-existing `settings-savings-goal` failures,
+4 new Home tests pass (hero + honest empty state, next-due strip
+single + tap-to-pay, BrandLogo rows + fallback, no tma- hero/safe).
+styles.css diff is additions only (pl-home section appended).
+
+## G5 — Transactions/Add on core components (28 Dec 2026)
+
+`AddForm.tsx` + `RecentHistory.tsx` rebuilt on pl- components
+(Card/Button/Pill/Bar/EmptyState + BrandLogo in queue, impact
+preview account/liability, and recent rows; initial-chip fallback
+for custom accounts). Zero `tma-` classes in both files; the
+Transactions tab wrapper + cancel-edit/delete buttons in App also
+moved to Card/Button. New CSS is one appended pl-form/pl-recent
+section (semantic tokens, inputs 16px, touch >=44px); existing
+rules untouched. Type picker keeps button semantics
+(aria-pressed) instead of tablist Segmented, matching existing
+tests and screen-reader behavior.
+
+Sheet replaces native `confirm()` on this screen (2 of 13):
+cancel-queue in AddForm (danger, focus default Keep queue) and
+delete-transaction in App `removeTx` (danger, focus default Keep;
+promise resolves false on cancel so RecentHistory keeps its page,
+true only after delete succeeds; toast copy and balance/allocation
+revert semantics unchanged). Remaining native confirm(): 11
+(budget period/category/goal in App, DividendCard, RecurringCard
+x2, Reimbursement, Settings x3) — later gates.
+
+Preserved: all tx types, category/subcategory, budget period
+selector + manual lock, queue add/edit/remove/cancel/save-all
+sequential idempotency + per-item results, impact preview
+(total/per-account/per-liability/budget/allocation before->after,
+ceiling-breach + negative warnings), confirmation card (only
+Confirm save + Discard while open), edit flow, 12-digit amount
+cap, optional fields empty, mask, toast with remaining balance,
+Confirm-only writes. Deslop: bank/card emoji before account names
+in impact rows (BrandLogo replaces them); no error-preventing
+text removed. Exceptions: none inside AddForm/RecentHistory;
+toast rendering still tma- (shared, later gate).
+
+Validation G5 (Muse VM, Node v24.22.1): typecheck pass; build
+pass; frontend tests 133 passed / 2 failed — same pre-existing
+`settings-savings-goal` failures, 2 new G5 tests pass (cancel
+queue Sheet keep/clear + focus default; delete Sheet cancel
+keeps/no DELETE call, confirm deletes once). Screenshot still
+MISSING; phone UAT in TEST still needed before Production.
+
+## G6 — Budget on core components (28 Dec 2026)
+
+`screens/Budget.tsx` rebuilt on pl- components (Card/Row/Pill/Bar/
+Button/EmptyState); zero `tma-` classes in the file. Budget Cycle
+collapse now uses the pl- collapse pattern (was ui-shared
+Collapsible). New CSS is one appended pl-budget section (semantic
+tokens, inputs >=16px, touch >=44px); existing rules untouched.
+Exception: the goalsCard slot from App still renders tma- inside
+(G7); toast rendering still tma- (shared, later gate).
+
+Sheet replaces the 4 native `confirm()` in App.tsx: create period
+(active/next, non-danger, confirm copy preserved), delete
+category, delete savings goal, delete budget period (danger,
+focus default Keep). One generic pendingAction Sheet in App.
+Remaining native confirm(): 7 real calls (DividendCard,
+RecurringCard x2, Reimbursement, Settings x3) — G7/G8.
+
+Preserved: ceiling locked to exact subcategory total when any
+subcategory > 0 (manual only when all zero, locked explanation
+kept), budget-vs-actual always visible (summary rows + Bar,
+remaining-first category rows), period selector active/planning,
+categories per-period manual-open memory + auto-open, inline
+ceiling/allocation edit, plan + overall draft notices, overall
+limit + total-ceiling bottom-up + unallocated/over-allocated +
+auto-fill, Save Budget Config (calendar/payday + anchor 1-28),
+create period with copied ceilings, delete-period rejection,
+mask, toasts, busy states. Deslop: none removed beyond the
+active/planned marker becoming a Pill; no error-preventing text
+removed.
+
+Validation G6 (Muse VM, Node v24.22.1): typecheck pass; build
+pass; frontend tests 135 passed / 2 failed — same pre-existing
+`settings-savings-goal` failures, 2 new G6 tests pass (delete
+period Sheet cancel = no DELETE call + focus default Keep,
+confirm deletes once; create next cycle Sheet cancel = no POST,
+confirm creates). Screenshot still MISSING; phone UAT in TEST
+still needed before Production.
+
+## G7 — Settings + child cards on core components (28 Dec 2026)
+
+`Settings.tsx` rebuilt on pl- components (Card/Pill/Sheet +
+BrandLogo in account/liability rows, initial-chip fallback;
+bank/card emoji before names removed, deslop). Zero `tma-`
+classes in Settings. BrandLogo attribution installed in a new
+Settings About card (`BrandLogoAttribution`, CC BY-NC 4.0).
+Remaining old child cards moved to pl- in the same gate:
+RecurringCard (calendar, due strip + BrandLogo, tap-to-pay,
+`hideDueStrip` unchanged), Reimbursement strip/panel/detail/
+pay sheet (claim status chips now pl- via `claimStatusClass`),
+SetupChecklist (Card/Pill/Bar), DebtHealth/CcUtilization,
+GoalBreakdown, SavingsGoalEditor, allocation/goals slots in
+App (Card/Bar; ui-shared Collapsible now Card), and toast
+rendering (pl-toast, same auto-dismiss/error-sticky behavior).
+New CSS is one appended G7 section (semantic tokens, inputs
+>=16px, touch >=44px); existing rules untouched. Exceptions:
+Shell header/tab bar and App content/tabpane layout classes
+plus DividendCard remain tma- (G8).
+
+Sheet replaces the 6 native `confirm()` in this gate: Settings
+delete savings goal/account/category, RecurringCard delete
+obligation + delete calendar transaction, Reimbursement
+delete settlement — all danger variant, focus default on the
+safe Keep/Simpan button, confirm copy preserved as Sheet
+title/description. Remaining native confirm(): 1 real call
+(DividendCard mark-received) — G8.
+
+Preserved: account/category/goal CRUD incl. inactive accounts,
+linked accounts multi, descriptions, reserved/active, CC
+limit, wife-gift parent setting, suggestion editor, recurring
+calendar navigation + paid/partial/unpaid + overdue,
+reimbursement claim flow + wife visibility (no wife balance),
+setup checklist states/dismissal, debt composition/utilization
+display, goals progress, mask, toasts, busy states, optional
+fields empty. Deslop: bank/card emoji in Settings account rows
+(BrandLogo replaces them); no error-preventing text removed.
+
+Validation G7 (Muse VM, Node v24.22.1): typecheck pass; build
+pass; frontend tests 137 passed / 2 failed — the same
+pre-existing `settings-savings-goal` failures as baseline
+(investigated: unchanged, still the linked-account breakdown
+text expectations; assertions not weakened), 2 new G7 tests
+pass (delete account Sheet cancel = no DELETE + focus default
+Keep, confirm deletes once, attribution visible; delete
+recurring obligation Sheet cancel/confirm). Existing tests
+updated only for markup queries (pl- selectors, Sheet click
+instead of confirm stub). Screenshot still MISSING; phone UAT
+in TEST still needed before Production.
+
+## G8 — Perjalanan + Shell on core components (28 Dec 2026)
+
+`DividendCard.tsx` (Perjalanan) rebuilt on pl- components
+(Card/Pill/Bar/Button/Sheet; Card gained optional `ariaLabel`),
+`Shell.tsx` header/tab bar/page switch rebuilt on pl- classes
+(environment badge, mask + theme toggles, center Add,
+Ledger|Perjalanan switch, safe-area padding, touch >=44px all
+preserved), and App layout classes moved to `pl-content` /
+`pl-tabpane` / `pl-page-back`. New CSS is one appended G8
+section porting the effective tma- values to semantic tokens.
+
+Sheet replaces the last native `confirm()` (mark dividend
+received, non-danger, focus default Batal, copy preserved:
+note-only, balance unchanged, money still recorded via intake).
+**Native `confirm()` in the Mini App: 0** (13 at baseline).
+
+Dead-code cleanup (only gate allowed to delete CSS): every
+`tma-` class was grepped against all `.tsx` — zero usages left
+(no dynamic construction either; styles.css is Mini App only).
+Removed 502 style rules whose selectors were all dead `tma-`,
+trimmed dead selectors from 7 mixed rules (live selectors kept,
+e.g. `body { transition: none; }`, global focus ring,
+touch-action), removed 8 now-empty `@media` blocks and 6
+unreferenced `tma-` keyframes. styles.css 1,985 lines at G7 -> 1,106 after
+G8 section + cleanup. Kept, with reason: `--tma-*` token
+aliases (still referenced by `:root`/`body`/focus ring and
+locked by tokens.test.ts), standalone `.chip-*` rules (not
+`tma-` rules; out of this gate's deletion scope), global
+element rules, and orphan section comments (history).
+
+Preserved: hero = verified RECEIVED only (journey total +
+Diterima YTD; EXPECTED/ESTIMATE never added in), IDR/USD
+separated with no mixing without labelled verified FX,
+mask-aware amounts, wife still sees the switch/page (no
+Alex-only change), cumulative chart + value/delta labels,
+milestones, expected/next list, draft -> Review -> Confirm
+entry, idempotent mark-received, target progress, ESTIMATE
+label with inputs, yield MISSING honest, savings buckets,
+holdings viz, toasts. Deslop: none (copy unchanged; TEST
+DUMMY badge is now a warn Pill, same text).
+
+Validation G8 (Muse VM, Node v24.22.1): typecheck pass; build
+pass (CSS bundle 37.33 kB, gzip 6.87 kB); frontend tests 139
+passed / 2 failed — the same pre-existing
+`settings-savings-goal` failures as baseline, 2 new G8 tests
+pass (hero RECEIVED-only + no tma- classes rendered;
+mark-received Sheet cancel = no call + focus default Batal,
+confirm = one POST). Grep proof: real `confirm(` calls 0;
+`tma-` in non-test `.tsx` 0. Screenshot still MISSING; phone
+UAT in TEST still needed before Production.
+
+## Gate summary G0–G8
+
+| Gate | Scope | Tests (pass/fail) | confirm() left |
+|---|---|---|---|
+| G0 | Audit confirmation | 104/2 baseline | 13 |
+| G1 | Token consolidation, zero visual diff | 104/2 | 13 |
+| G2 | Split App.tsx 1,374 -> 676 | 104/2 | 13 |
+| G3 | Core components + BrandLogo (not installed) | 127/2 | 13 |
+| G4 | Home + BrandLogo rows | 131/2 | 13 |
+| G5 | Transactions/Add + Sheet x2 | 133/2 | 11 |
+| G6 | Budget + Sheet x4 | 135/2 | 7 |
+| G7 | Settings + child cards + Sheet x6, attribution | 137/2 | 1 |
+| G8 | Perjalanan + Shell + Sheet x1, dead tma- cleanup | 139/2 | 0 |
+
+The 2 failures are pre-existing `settings-savings-goal`
+(reproduce on baseline `9fdcd3b`); no gate added failures.
+Remaining before Production: phone UAT in TEST (visuals never
+rendered on a real phone; screenshots MISSING until a tool is
+approved or manual TEST shots are taken), owner decisions on
+general UI icons (emoji vs SVG set) and Mini App vs Web
+typography, then DEVTEST -> UAT -> explicit owner go.
+
+## Logo expansion (post-G8, Alex UAT finding 28 Dec 2026)
+
+- Vendored taf.svg + xl.svg from idn-finlogos (CC BY-NC 4.0,
+  NOTICE.md updated). Mapping order: xl satu/home -> XL Satu,
+  taf/toyota astra/cicilan mobil/car debt -> TAF, xl -> XL.
+- Ajaib/Stockbit logos: brands' own apple-touch-icon assets from
+  official sites (ajaib.co.id, web-assets.stockbit.com), fetched
+  28 Dec 2026, source recorded in NOTICE.md; matched via account
+  description. No Google Images scraping (licence unclear).
+  Sucorinvest: official site unreachable, skipped (MISSING).
+- Non-brand accounts: two-letter monogram or original stroke
+  glyph (cash/leaf/chart/coin) on deterministic fixed-color chip,
+  white text contrast 4.86-9.51:1 across the palette.
+
+## RYUX QA gate (adopted 28 Dec 2026, Alex approved adopt+fix)
+
+- Source: RYUX design intelligence, github.com/ryuxdsgn/design-intelligence,
+  MIT licence. Scanner is a QA tool only: no runtime dependency, the
+  skill is not installed raw into this repo.
+- Run on every UI change, from `features/telegram/`:
+  `npx @ryuxdsgn/design-intelligence scan src`
+- Baseline 28 Dec 2026: 72 files, 2 fail, 58 warn.
+  After material fixes: 72 files, 1 fail, 49 warn.
+- Fixed (real findings): editor dialogs (account/category/goal/
+  suggestion) now share Sheet modal behavior via `EditorSheet`
+  (Esc, focus trap, scroll lock, focus return; RX-A11Y-03);
+  11px badge/pill text raised to 12px (RX-A11Y-02); recurring
+  loading gets `aria-busy` + `role="status"` (RX-IX-02);
+  reduced-transparency/contrast solid-surface fallback added
+  (RX-UI-35, tab bar was already solid, so partly false positive);
+  amount-cap copy now `Rp999.999.999.999` (RX-CD-02 fail);
+  fixed width/height stripped from vendored xl/taf SVG roots
+  (RX-UI-19).
+- Accepted noise, with reasons: the remaining 1 fail is a test
+  fixture regex matching the public FX label `USD/IDR 18.420`
+  (setup-mask.test.tsx), not user copy; test-file Rp-format
+  warnings (fixtures assert exact rendered strings); middle-dot
+  copy joins (established Pocket Ledger copy style); taf.svg
+  embedded raster (vendored brand asset, CC BY-NC, cannot redraw
+  a trademark as vector).
+- Design debt, recorded not fixed: one-off colors in
+  DebtHealth/Home/BrandLogo chip palette, 11 font sizes and 10
+  corner radii vs a 5-7 step type scale / ~3 radii, motion L2
+  enter/exit offers on collapsibles, eslint-disable reasons.
+  Tackle only with a dedicated token-consolidation pass + UAT.
