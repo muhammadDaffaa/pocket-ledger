@@ -60,7 +60,9 @@ Key points:
   net worth), `catalog.py` (read models), and `debt_health.py`
   (deterministic, zero-token whole-debt vs. income: credit cards +
   loans + paylater + personal debts + outstanding reimbursement
-  claims, debt-service ratio, utilization). Routers never write
+  claims, debt-service ratio, utilization, per-liability remaining
+  progress and whole-debt composition from recorded bases only).
+  Routers never write
   tables directly.
 - **Web UI** (`app/templates/`, Jinja + HTMX) is the admin/planning
   surface: master data, budgeting workspace, history, reports.

@@ -180,3 +180,78 @@ def test_debt_health_includes_wife_reimburse_outstanding(session_factory):
     # DSR/monthly service unchanged: claim has no recurring obligation.
     assert h["monthly_debt_service"] == 3_484_835
     assert h["debt_service_ratio_pct"] == 25.4
+
+
+def test_debt_items_visual_remaining(session_factory):
+    """Per-liability remaining + whole composition (28 Dec 2026)."""
+    _seed_debt(session_factory)
+    with session_factory.begin() as db:
+        from sqlalchemy import select
+        from app.models.domain import AccountMovement, MovementRole
+        car = db.scalar(select(Account).where(Account.name == "Car Debt"))
+        bank = db.scalar(select(Account).where(Account.name == "BCA"))
+        food = Category(name="Food", tx_type=CategoryType.EXPENSE)
+        db.add(food)
+        db.flush()
+        # Personal debt: opening 1.000.000, repaid 400.000 recorded.
+        personal = Account(name="Utang ke Budi", kind=AccountKind.LIABILITY,
+                           subtype="PERSONAL_DEBT", opening_balance=1_000_000,
+                           opening_date=date(2026, 12, 1))
+        # No recorded principal basis: opening 0, charge only via
+        # movement would be principal; use owed>principal case instead.
+        odd = Account(name="Paylater", kind=AccountKind.LIABILITY,
+                      subtype="PAYLATER", opening_balance=100_000,
+                      opening_date=date(2026, 12, 1))
+        db.add_all([personal, odd])
+        db.flush()
+        repay_tx = Transaction(tx_type=TransactionType.TRANSFER,
+                               tx_date=date(2026, 12, 20))
+        db.add(repay_tx)
+        db.flush()
+        db.add(AccountMovement(transaction_id=repay_tx.id,
+                               account_id=personal.id,
+                               role=MovementRole.DESTINATION,
+                               balance_delta=-400_000))
+        db.add(AccountMovement(transaction_id=repay_tx.id,
+                               account_id=odd.id,
+                               role=MovementRole.DESTINATION,
+                               balance_delta=50_000))
+        claim = ReimbursementClaim(
+            amount=500_000, purchase_date=date(2026, 12, 27),
+            category_id=food.id, description="Belanja")
+        db.add(claim)
+        db.flush()
+        db.add(ReimbursementSettlement(
+            claim_id=claim.id, amount_paid=200_000, repay_amount=200_000,
+            gift_amount=0, paid_date=date(2026, 12, 28),
+            source_account_id=bank.id))
+    h = get_debt_health(today=date(2026, 12, 28),
+                        session_factory=session_factory)
+    items = {i["name"]: i for i in h["debt_items"]}
+    # Sorted by owed desc, composition shares sum ~100.
+    assert h["debt_items"][0]["name"] == "Car Debt"
+    assert abs(sum(i["share_pct"] for i in h["debt_items"]) - 100) < 0.5
+    car = items["Car Debt"]
+    assert car["owed"] == 115_560_000
+    assert car["recorded_principal"] == 115_560_000
+    assert car["remaining_pct"] == 100.0
+    assert car["installment"]["amount"] == 3_210_000
+    assert car["installment"]["remaining_count"] == 36
+    assert car["installment"]["window_total"] is None  # unbounded
+    assert car["installment"]["next_due"] == "2027-01-05"
+    cc = items["CC BCA"]
+    assert cc["utilization_pct"] == 39.3
+    assert cc["available_limit"] == 4_251_646
+    assert cc["remaining_pct"] is None  # CC basis is the limit
+    personal = items["Utang ke Budi"]
+    assert personal["owed"] == 600_000
+    assert personal["recorded_principal"] == 1_000_000
+    assert personal["paid_recorded"] == 400_000
+    assert personal["remaining_pct"] == 60.0
+    wife = items["Reimburse istri"]
+    assert wife["owed"] == 300_000
+    assert wife["recorded_principal"] == 500_000
+    assert wife["paid_recorded"] == 200_000
+    assert wife["remaining_pct"] == 60.0
+    assert h["wife_reimburse_total_claimed"] == 500_000
+    assert h["wife_reimburse_paid"] == 200_000

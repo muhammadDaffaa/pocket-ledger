@@ -28,9 +28,16 @@ which client created the transaction.
   cards + loans + paylater + personal debts + outstanding household
   reimbursement claims) versus monthly income, plus a debt-service
   ratio from recurring liability payments (with a labelled 10%-of-owed
-  estimate for cards without a recurring bill). Thresholds are shown
-  as proposals, and every figure is deterministic SQL/code — zero
-  LLM/API tokens at runtime.
+  estimate for cards without a recurring bill). A stacked bar shows
+  the whole-debt composition, and each liability shows its remaining
+  balance with a progress bar only where a recorded basis exists:
+  card owed vs. limit, other debt vs. recorded principal (opening
+  balance plus later disbursements), reimbursement outstanding vs.
+  total claims, and installments remaining from the linked recurring
+  payment. No recorded basis = remaining balance only, never an
+  invented original amount. Thresholds are shown as proposals, and
+  every figure is deterministic SQL/code — zero LLM/API tokens at
+  runtime.
 - 🤝 **Personal debts** — money owed to a person is its own liability
   account (one per person, opening balance = amount owed); repayments
   use the Repay flow, never Expense, so budget ceilings are not hit

@@ -1240,3 +1240,9 @@ img, svg { max-width: 100%; }
 .tma-journey-delta { font-size: .62rem; color: var(--tma-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tma-journey-bar.is-last { outline: 2px solid var(--forest); outline-offset: 1px; }
 .tma-journey-caption { margin: 6px 0 0; text-align: center; }
+
+/* Debt composition + remaining per liability (28 Dec 2026) */
+.tma-debt-stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--tma-muted) 25%, transparent); margin: .35rem 0 .5rem; }
+.tma-debt-stack > div { height: 100%; min-width: 2px; }
+.tma-debt-item { margin: .45rem 0; }
+.tma-debt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem; }

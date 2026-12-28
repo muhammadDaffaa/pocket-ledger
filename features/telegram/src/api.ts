@@ -57,9 +57,23 @@ export type BudgetHealth = {
                           linked_accounts?: LinkedAccount[] }[] }[]
 }
 
+export type DebtItem = {
+  account_id: number | null; name: string; subtype: string
+  owed: number; share_pct: number | null
+  credit_limit: number | null; utilization_pct: number | null
+  available_limit: number | null
+  recorded_principal: number | null; paid_recorded: number | null
+  remaining_pct: number | null
+  installment: { amount: number; due_day: number
+    remaining_count: number; window_total: number | null
+    next_due: string | null } | null
+}
+
 export type DebtHealthData = {
   cc_owed: number; other_debt: number; total_debt: number
+  debt_items?: DebtItem[]
   wife_reimburse_owed: number; wife_reimburse_claim_count: number
+  wife_reimburse_total_claimed?: number; wife_reimburse_paid?: number
   monthly_income: number | null; income_period: string | null
   income_is_current_cycle: boolean
   fixed_debt_service: number; cc_debt_service: number

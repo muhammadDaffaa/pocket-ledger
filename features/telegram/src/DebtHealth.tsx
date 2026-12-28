@@ -1,5 +1,5 @@
 import { idr } from './privacy'
-import type { DebtHealthData } from './api'
+import type { DebtHealthData, DebtItem } from './api'
 
 // CC utilization + debt-vs-income (Alex, 28 Dec 2026). Display only:
 // all numbers come from the deterministic backend, zero-token.
@@ -31,6 +31,79 @@ export function CcUtilization({ owed, limit }: {
   )
 }
 
+// Whole-debt composition + remaining per liability (Alex, 28 Dec
+// 2026). Bars only where a recorded basis exists; otherwise the
+// remaining balance alone. Numbers from backend, zero-token.
+const SEGMENT_COLORS = ['#2e7d5b', '#d98a1f', '#4a6fa5', '#9b5de5',
+  '#d9534f', '#5b8e7d', '#bc6c25', '#6c757d']
+
+const fmtPct = (pct: number) => pct.toFixed(1).replace('.', ',')
+
+function DebtItemRow({ item, color }: { item: DebtItem; color: string }) {
+  const barPct = item.utilization_pct ?? item.remaining_pct
+  const inst = item.installment
+  return (
+    <div className="tma-debt-item">
+      <div className="tma-grid-row">
+        <span className="tma-name">
+          <span className="tma-debt-dot" style={{ background: color }} />
+          {item.name}
+          {item.share_pct != null && (
+            <small className="tma-muted"> · {fmtPct(item.share_pct)}% utang</small>
+          )}
+        </span>
+        <strong className="tma-amt">sisa {idr(item.owed)}</strong>
+      </div>
+      {barPct != null && (
+        <div className="tma-bar tma-bar-mini" role="progressbar"
+          aria-valuenow={Math.min(100, barPct)} aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`Sisa ${item.name} ${fmtPct(barPct)}%`}>
+          <div style={{ width: `${Math.min(100, barPct)}%`,
+            background: color }} />
+        </div>
+      )}
+      <small className="tma-muted">
+        {item.utilization_pct != null && item.credit_limit
+          ? `${fmtPct(item.utilization_pct)}% terpakai · sisa limit `
+            + `${idr(item.available_limit ?? 0)} dari ${idr(item.credit_limit)}`
+          : item.remaining_pct != null && item.recorded_principal
+            ? `sisa ${fmtPct(item.remaining_pct)}% dari tercatat awal `
+              + `${idr(item.recorded_principal)} · sudah bayar `
+              + `${idr(item.paid_recorded ?? 0)}`
+            : 'berdasarkan tercatat'}
+        {inst && ` · sisa ${inst.remaining_count}x cicilan `
+          + `${idr(inst.amount)}`
+          + (inst.window_total
+            ? ` dari ${inst.window_total} cicilan tercatat` : '')
+          + (inst.next_due ? ` · berikutnya ${inst.next_due}` : '')}
+      </small>
+    </div>
+  )
+}
+
+export function DebtComposition({ items }: { items?: DebtItem[] }) {
+  const rows = (items ?? []).filter(i => i.owed > 0)
+  if (!rows.length) return null
+  return (
+    <div className="tma-debt-composition">
+      <div className="tma-debt-stack" role="img"
+        aria-label="Komposisi total utang">
+        {rows.map((item, i) => (
+          <div key={`${item.account_id ?? item.name}`}
+            style={{ width: `${item.share_pct ?? 0}%`,
+              background: SEGMENT_COLORS[i % SEGMENT_COLORS.length] }}
+            title={`${item.name} ${item.share_pct ?? 0}%`} />
+        ))}
+      </div>
+      {rows.map((item, i) => (
+        <DebtItemRow key={`${item.account_id ?? item.name}`} item={item}
+          color={SEGMENT_COLORS[i % SEGMENT_COLORS.length]} />
+      ))}
+    </div>
+  )
+}
+
 const DSR_LABEL: Record<string, string> = {
   healthy: '🟢 sehat', watch: '🟡 waspada', heavy: '🔴 berat',
 }
@@ -51,6 +124,7 @@ export default function DebtHealth({ data }: { data?: DebtHealthData | null }) {
             {' '}+ reimburse istri {idr(data.wife_reimburse_owed ?? 0)})</small>
         </span>
       </div>
+      <DebtComposition items={data.debt_items} />
       {data.monthly_income ? (<>
         <div className="tma-grid-row">
           <span className="tma-name">Cicilan/bulan {idr(data.monthly_debt_service)}

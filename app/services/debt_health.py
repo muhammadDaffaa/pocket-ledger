@@ -23,10 +23,22 @@ Formulas (labelled in UI, thresholds are proposals Alex can change):
   Proposal: <30 healthy, 30-40 watch, >40 heavy.
 - total_debt_income_multiple = total_debt / monthly_income.
   Proposal: <=6 light, 6-12 moderate, >12 heavy.
+- debt_items (visual sisa hutang, 28 Dec 2026): one row per active
+  IDR liability + wife reimbursement, share of whole debt, and a
+  remaining-progress basis ONLY when recorded: CC owed vs credit
+  limit; other debt owed vs recorded principal (opening balance +
+  positive movements, labelled "tercatat awal" - not the original
+  loan tenor); wife outstanding vs total claims net of
+  waived/cancelled. Installments remaining = ceil(owed / linked
+  recurring amount); window total only when the recurring has
+  start+end bounds. Missing basis -> remaining_pct None, UI shows
+  the remaining balance only. Nothing is invented.
 """
 from __future__ import annotations
 
+import calendar
 from datetime import date
+from math import ceil
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -38,6 +50,7 @@ from app.models.domain import (
     AccountMovement,
     BudgetPeriod,
     RecurringObligation,
+    ReimbursementClaim,
     Transaction,
     TransactionItem,
     TransactionType,
@@ -52,6 +65,54 @@ def _balances(db: Session) -> dict[int, int]:
                func.coalesce(func.sum(AccountMovement.balance_delta), 0))
         .group_by(AccountMovement.account_id)).all())
     return totals
+
+
+def _movement_splits(db: Session) -> dict[int, tuple[int, int]]:
+    """account_id -> (positive sum, negative sum) of movements."""
+    rows = db.execute(
+        select(AccountMovement.account_id,
+               AccountMovement.balance_delta)).all()
+    splits: dict[int, tuple[int, int]] = {}
+    for account_id, delta in rows:
+        pos, neg = splits.get(account_id, (0, 0))
+        if delta > 0:
+            pos += delta
+        else:
+            neg += delta
+        splits[account_id] = (pos, neg)
+    return splits
+
+
+def _next_due(row: RecurringObligation, today: date) -> date | None:
+    """Next occurrence of a monthly due_day on/after today, bounded."""
+    year, month = today.year, today.month
+    for _ in range(240):
+        day = min(row.due_day, calendar.monthrange(year, month)[1])
+        cand = date(year, month, day)
+        if cand >= today and (row.start_date is None
+                              or cand >= row.start_date):
+            if row.end_date is not None and cand > row.end_date:
+                return None
+            return cand
+        month += 1
+        if month > 12:
+            month, year = 1, year + 1
+    return None
+
+
+def _window_total(row: RecurringObligation) -> int | None:
+    """Occurrences in a bounded recurring window, else None."""
+    if row.start_date is None or row.end_date is None:
+        return None
+    months = ((row.end_date.year - row.start_date.year) * 12
+              + row.end_date.month - row.start_date.month + 1)
+    return months if months > 0 else None
+
+
+def _pct(part: int, whole: int) -> float | None:
+    if not whole:
+        return None
+    return round(part * 100 / whole, 1)
 
 
 def _cycle_income(db: Session, today: date):
@@ -134,6 +195,79 @@ def get_debt_health(*, today: date | None = None,
 
         income, income_period, income_is_current = _cycle_income(db, today)
 
+        # Wife claim basis: total claimed net of waived/cancelled.
+        wife_total_claimed = 0
+        for claim in db.scalars(select(ReimbursementClaim).where(
+                ReimbursementClaim.purchase_date <= today)).all():
+            waived = claim.waived_amount if claim.waived_at \
+                and claim.waived_at.date() <= today else 0
+            cancelled = claim.cancelled_amount if claim.cancelled_at \
+                and claim.cancelled_at.date() <= today else 0
+            wife_total_claimed += max(
+                0, claim.amount - waived - cancelled)
+        wife_paid = max(0, wife_total_claimed - wife_reimburse_owed)
+
+        splits = _movement_splits(db)
+        linked: dict[int, RecurringObligation] = {}
+        for row in obligations:
+            if row.account_id is not None and \
+                    row.account_id not in linked:
+                linked[row.account_id] = row
+        debt_items = []
+        for a in liabilities:
+            balance = owed[a.id]
+            if balance <= 0:
+                continue
+            subtype = a.subtype.upper()
+            pos, neg = splits.get(a.id, (0, 0))
+            item = {
+                "account_id": a.id, "name": a.name, "subtype": subtype,
+                "owed": balance,
+                "share_pct": _pct(balance, total_debt),
+                "credit_limit": a.credit_limit,
+                "utilization_pct": (
+                    _pct(balance, a.credit_limit)
+                    if subtype == "CREDIT_CARD" and a.credit_limit
+                    else None),
+                "available_limit": (
+                    a.credit_limit - balance
+                    if subtype == "CREDIT_CARD" and a.credit_limit
+                    else None),
+                "recorded_principal": None, "paid_recorded": None,
+                "remaining_pct": None, "installment": None,
+            }
+            if subtype != "CREDIT_CARD":
+                principal = a.opening_balance + pos
+                if principal > 0 and balance <= principal:
+                    item["recorded_principal"] = principal
+                    item["paid_recorded"] = principal - balance
+                    item["remaining_pct"] = _pct(balance, principal)
+            row = linked.get(a.id)
+            if row is not None and row.amount > 0:
+                nxt = _next_due(row, today)
+                item["installment"] = {
+                    "amount": row.amount, "due_day": row.due_day,
+                    "remaining_count": ceil(balance / row.amount),
+                    "window_total": _window_total(row),
+                    "next_due": nxt.isoformat() if nxt else None,
+                }
+            debt_items.append(item)
+        if wife_reimburse_owed > 0:
+            debt_items.append({
+                "account_id": None, "name": "Reimburse istri",
+                "subtype": "WIFE_REIMBURSE",
+                "owed": wife_reimburse_owed,
+                "share_pct": _pct(wife_reimburse_owed, total_debt),
+                "credit_limit": None, "utilization_pct": None,
+                "available_limit": None,
+                "recorded_principal": wife_total_claimed or None,
+                "paid_recorded": wife_paid,
+                "remaining_pct": _pct(wife_reimburse_owed,
+                                      wife_total_claimed),
+                "installment": None,
+            })
+        debt_items.sort(key=lambda i: i["owed"], reverse=True)
+
     dsr = (round(monthly_debt_service * 100 / income, 1)
            if income else None)
     multiple = round(total_debt / income, 1) if income else None
@@ -150,6 +284,9 @@ def get_debt_health(*, today: date | None = None,
              "claim_count": wife_reimburse_claim_count},
         ],
         "total_debt": total_debt,
+        "debt_items": debt_items,
+        "wife_reimburse_total_claimed": wife_total_claimed,
+        "wife_reimburse_paid": wife_paid,
         "monthly_income": income,
         "income_period": income_period,
         "income_is_current_cycle": income_is_current,
