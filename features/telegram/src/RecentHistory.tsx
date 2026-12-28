@@ -142,14 +142,18 @@ export default function RecentHistory({ initData, initialItems,
               <Button variant="secondary" className="pl-recent-retry"
                 onClick={() => fetchPage(page)}>↻ Retry</Button>
             </p>)}
-          {items.map((tx) => {
+          {items.map((tx, idx) => {
             const amt = txAmount(tx)
+            const showDate = idx === 0
+              || items[idx - 1].tx_date !== tx.tx_date
             const badge = fundingLabel(tx.funding)
             const label = badge && tx.funding !== 'wife_reimburse'
               ? badge : (tx.description || tx.tx_type)
             const locked = isReimbursementFunding(tx.funding)
-            return (
-              <div className="pl-row pl-recent-row" key={tx.id}>
+            return (<div key={tx.id}>
+              {showDate && (
+                <h3 className="pl-tx-date-head">{fmtDate(tx.tx_date)}</h3>)}
+              <div className="pl-row pl-recent-row">
                 {locked ? (
                   <span className="pl-row-main pl-recent-name">
                     {tx.funding === 'wife_reimburse_gift' ? '🎁'
@@ -159,8 +163,8 @@ export default function RecentHistory({ initData, initialItems,
                     {badge && tx.funding === 'wife_reimburse' && (
                       <Pill tone="warn">{badge}</Pill>)}
                     <small className="pl-row-sub">
-                      {' '}· {fmtDate(tx.tx_date)}
-                      {' '}· kelola dari Reimburse istri</small>
+                      <span className="pl-tx-type">Expense</span>
+                      {', kelola dari Reimburse istri'}</small>
                   </span>
                 ) : (<>
                 {tx.movements[0]?.account && (
@@ -172,7 +176,12 @@ export default function RecentHistory({ initData, initialItems,
                     : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
                   {label}
                   <small className="pl-row-sub">
-                    {' '}· {fmtDate(tx.tx_date)} · tap to edit</small>
+                    <span className="pl-tx-type">
+                      {tx.tx_type === 'INCOME' ? 'Income'
+                        : tx.tx_type === 'EXPENSE' ? 'Expense'
+                        : tx.tx_type === 'TRANSFER' ? 'Transfer'
+                        : 'Repay'}</span>
+                    {', tap to edit ✏️'}</small>
                 </button>
                 </>)}
                 <span className="pl-row-actions">
@@ -185,7 +194,7 @@ export default function RecentHistory({ initData, initialItems,
                   )}
                 </span>
               </div>
-            )
+              </div>)
           })}
           {pages > 1 && (
             <nav className="pl-recent-pager" aria-label="Recent history pages">

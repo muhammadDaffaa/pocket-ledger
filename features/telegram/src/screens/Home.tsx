@@ -141,7 +141,7 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
           { id: 'cashflow', label: 'Cash flow' },
         ]} />
       {empty ? (
-        <EmptyState icon="📭" title="No data yet." />
+        <EmptyState icon="📭" title="No data yet." hint="Monthly income, expense and position appear after transactions are recorded." />
       ) : (<>
         <MonthlyChart monthly={monthly} view={view} />
         {last && (
@@ -225,7 +225,8 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     ?? null
   return (<>
 <section className={`pl-home-hero${heroTone}`}>
-  <p className="pl-home-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
+  <p className="pl-home-hero-hi">Hi {data.user.first_name} 👋</p>
+  <span className="pl-home-hero-label">Available balance</span>
   <h1 className="pl-home-balance">{idr(pos.available_balance)}</h1>
   <p className="pl-home-hero-line">
     🧭 Net worth <strong>{idr(pos.tracked_net_worth)}</strong>
@@ -257,6 +258,10 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
       onClick={() => setSafeOpen((v) => !v)}>
       <span className="pl-home-safe-label">
         🎯 Left today {safeOpen ? '▾' : '▸'}</span>
+      <span className="pl-home-safe-sub">
+        {safe.state === 'over'
+          ? 'Budget period already over its basis'
+          : 'Safe to spend per day, incl. today'}</span>
       <span className={`pl-home-safe-amount${safe.state === 'over' ? ' pl-neg' : ''}`}>
         {safe.state === 'over'
           ? `⚠️ over budget by ${idr(-safe.remaining)}`

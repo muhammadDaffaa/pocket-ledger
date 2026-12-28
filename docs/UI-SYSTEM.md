@@ -453,3 +453,43 @@ Phase 1 log (Muse VM, Node v24.22.1):
   ~4px; ~343px normal / ~609px worst-case of 780px visible.
 - Visual result UNVERIFIED: no screenshot (TEST not deployed),
   phone UAT still required before any Production consideration.
+
+## UI/UX V2 Phase 2 — primary screens (28 Dec 2026)
+
+Alex UAT Phase 1 in TEST: ok, approved Phase 2. Scope Home, Add,
+Budget, Transactions only; Settings/Perjalanan stay Phase 3. No
+business logic, no new dependency, Confirm-only unchanged.
+
+- Home: "Available balance" eyebrow label, liquid at display
+  size, Left-today sub-line states per-day basis (or over-budget),
+  next-due strip 56px, press feedback on due/collapse/safe heads,
+  Monthly empty state gains a hint. Height budget arithmetic
+  390x844: ~395px normal / ~660px worst-case of 780px visible
+  (hero label + safe sub-line added, still above the fold).
+- Add: type picker 2x2 grid (44px+ targets, no squeezed labels),
+  amount input 60px/text-lg, impact preview before muted ->
+  after emphasised (total/account/liability/budget), confirm
+  card accent border + 54px confirm, sticky save 54px with
+  raised shadow and surface fade so keyboard/scroll never hides
+  the action. No shortcut bypasses Confirm.
+- Budget: Remaining at text-lg, status pill Healthy /
+  Approaching ceiling (>=80%) / Exceeded with actual-of-basis
+  text, warn-tone bar at >=80% (text label too, never color
+  alone), per-category approaching label.
+- Transactions: rows grouped under one date heading per date,
+  type word (Income/Expense/Transfer/Repay) in the sub-line so
+  distinction is not color/emoji alone, tap-to-edit affordance
+  explicit, tabular amounts, 48px rows.
+- Spacing one-offs (10/14/18px) resolved to tokens on these
+  screens and shared primitives; duplicate field/collapse-action/
+  segmented rules deduped to stay inside the CSS budget.
+- Contrast computed for changed pairs: lime label on forest
+  7.42:1 / forest-deep 10.6:1, warn pill 5.22 light / 10.3 dark,
+  pos pill 5.51 / 9.17, muted 8.32 / 10.17 — all >=4.5:1.
+- Validation (Node v24.22.1): typecheck pass, build pass,
+  JS 404.25 kB gzip 118.42 kB (budget <=120), CSS 39.99 kB
+  gzip 7.27 kB (budget <=40), tests 152 passed / 0 failed
+  (151 + 1 new date-grouping/type-word test), RYUX 67 files
+  1 fail (accepted fixture) / 44 warn, material zero.
+- Visual result UNVERIFIED until Alex phone UAT in TEST;
+  screenshot still MISSING (no screenshot tool approved).

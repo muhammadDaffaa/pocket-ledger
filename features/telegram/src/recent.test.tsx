@@ -181,4 +181,16 @@ describe('recent history hide/open + paging', () => {
     expect(screen.getByText('Page 1 / 3')).toBeInTheDocument()
     expect(screen.queryByText(/Tx 7/)).not.toBeInTheDocument()
   })
+
+  it('groups rows under one date heading with type word, not color only', () => {
+    stubHistory()
+    render(<RecentHistory initData="x" initialItems={ALL.slice(0, 5)}
+      initialTotal={5} startOpen openSignal={0}
+      onEdit={() => {}} onDelete={async () => false}
+      onRefresh={() => {}} />)
+    expect(screen.getAllByRole('heading',
+      { name: '18 Dec 2026' })).toHaveLength(1)
+    expect(screen.getAllByText('Expense')).toHaveLength(5)
+    expect(screen.getAllByText(/tap to edit/)).toHaveLength(5)
+  })
 })

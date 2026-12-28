@@ -388,7 +388,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   return (
     <div className="pl-card pl-form">
       <h2 className="pl-form-title">{editing ? '✏️ Edit Transaction' : '➕ Add Transaction'}</h2>
-      <div className="pl-seg" role="group" aria-label="Transaction type">
+      <div className="pl-seg pl-type-seg" role="group" aria-label="Transaction type">
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
           <button key={t} type="button" aria-pressed={type === t}
@@ -401,7 +401,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         ))}
       </div>
       <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
-        <input inputMode="numeric" value={amount}
+        <input className="pl-amount-input" inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       {type === 'EXPENSE' && !editing && (
         <label className="pl-field">Dibayar pakai
@@ -515,7 +515,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           <h3>👀 Impact preview{queue.length > 0 ? ` — ${queue.length} transactions` : ''}</h3>
           <div className="pl-row">
             <span>Total balance</span>
-            <strong>{idr(balance)} → <span className={balanceAfter < 0 ? 'pl-neg' : 'pl-pos'}>{idr(balanceAfter)}</span>
+            <strong><span className="pl-impact-before">{idr(balance)}</span>
+              {' '}<span className="pl-impact-arrow" aria-hidden="true">→</span>{' '}
+              <span className={`pl-impact-after ${balanceAfter < 0 ? 'pl-neg' : 'pl-pos'}`}>{idr(balanceAfter)}</span>
               {' '}({signed(impact.total)})</strong>
           </div>
           {impactItems.some((it) => it.wifeReimburse) && (
@@ -533,7 +535,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             return (
               <div className="pl-row" key={accId}>
                 <span className="pl-impact-name"><BrandLogo name={acc.name} size={28} decorative /> {acc.name}</span>
-                <span>{idr(acc.balance_as_of)} → <strong className={after < 0 ? 'pl-neg' : ''}>{idr(after)}</strong> ({signed(delta)})</span>
+                <span><span className="pl-impact-before">{idr(acc.balance_as_of)}</span>
+                  {' '}<span className="pl-impact-arrow" aria-hidden="true">→</span>{' '}
+                  <strong className={`pl-impact-after ${after < 0 ? 'pl-neg' : ''}`}>{idr(after)}</strong> ({signed(delta)})</span>
               </div>
             )
           })}
@@ -544,7 +548,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             return (
               <div className="pl-row" key={liabId}>
                 <span className="pl-impact-name"><BrandLogo name={liab.name} size={28} decorative /> {liab.name}</span>
-                <span>debt {idr(liab.balance_as_of)} → <strong className={after <= 0 ? 'pl-pos' : ''}>{after <= 0 ? 'paid off ✅' : idr(after)}</strong> ({signed(delta)})</span>
+                <span>debt <span className="pl-impact-before">{idr(liab.balance_as_of)}</span>
+                  {' '}<span className="pl-impact-arrow" aria-hidden="true">→</span>{' '}
+                  <strong className={`pl-impact-after ${after <= 0 ? 'pl-pos' : ''}`}>{after <= 0 ? 'paid off ✅' : idr(after)}</strong> ({signed(delta)})</span>
               </div>
             )
           })}
@@ -569,7 +575,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               <div key={parentId}>
                 <div className="pl-row">
                   <span>📊 {b.name}</span>
-                  <span>{idr(b.actual)} → <strong className={over ? 'pl-neg' : ''}>{idr(after)}</strong>
+                  <span><span className="pl-impact-before">{idr(b.actual)}</span>
+                    {' '}<span className="pl-impact-arrow" aria-hidden="true">→</span>{' '}
+                    <strong className={`pl-impact-after ${over ? 'pl-neg' : ''}`}>{idr(after)}</strong>
                     {b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
                 </div>
                 {b.ceiling > 0 && (
