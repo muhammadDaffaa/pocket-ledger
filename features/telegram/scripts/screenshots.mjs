@@ -67,7 +67,9 @@ const formData = {
 }
 
 const browser = await chromium.launch()
-for (const width of [390, 320]) {
+const widths = (process.argv[5] ?? '320,375,390,430,768,1440').split(',').map(Number)
+let overflowFails = 0
+for (const width of widths) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2 })
   await page.addInitScript(() => {
     window.Telegram = { WebApp: { colorScheme: 'light', themeParams: {}, initData: 'dummy-test-init-data', ready() {}, expand() {} } }
@@ -77,6 +79,7 @@ for (const width of [390, 320]) {
   await page.route('**/api/miniapp/**', async (route) => {
     const url = route.request().url()
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    if (url.includes('/insights/cashflow')) return json({ buckets: summary.monthly.map((m) => ({ label: m.label, income: m.income, expense: m.expense, net: m.surplus, is_partial: !!m.is_partial })) })
     if (url.includes('/summary')) return json(summary)
     if (url.includes('/form-data')) return json(formData)
     if (url.includes('/transactions/history')) return json({ items: recent, total: 3, page: 1, page_size: 5, pages: 1 })
@@ -93,15 +96,29 @@ for (const width of [390, 320]) {
   console.log(`${width}px badge=${badge.trim()} bodyFont=${font}`)
   const shot = async (name) => {
     await page.waitForTimeout(350)
+    const ov = await page.evaluate(() => {
+      const de = document.documentElement
+      const bad = [...document.querySelectorAll('body *')]
+        .filter((el) => !el.closest('.pl-ins-tablewrap'))
+        .filter((el) => { const r = el.getBoundingClientRect()
+          return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) })
+        .slice(0, 5).map((el) => `${el.tagName}.${el.className}`)
+      return { scrollW: de.scrollWidth, innerW: innerWidth, bad }
+    })
+    const ok = ov.scrollW <= ov.innerW + 1 && ov.bad.length === 0
+    if (!ok) overflowFails++
+    console.log(`  ${prefix}-${name}-${width}.png overflow=${ok ? 'OK' : JSON.stringify(ov)}`)
     await page.screenshot({ path: `${outDir}/${prefix}-${name}-${width}.png` })
-    console.log(`  ${prefix}-${name}-${width}.png`)
   }
   await shot('home')
   await page.getByRole('button', { name: /Budget/ }).click(); await shot('budget')
   await page.getByRole('button', { name: 'Add transaction' }).click(); await shot('add')
   await page.getByRole('button', { name: /Transactions/ }).click(); await shot('transactions')
   await page.getByRole('button', { name: /Settings/ }).click(); await shot('settings')
+  await page.getByRole('button', { name: /Home/ }).click()
+  await page.getByRole('button', { name: /Insights/ }).click(); await shot('insights')
   await page.close()
 }
 await browser.close()
-console.log('done')
+console.log(`done overflowFails=${overflowFails}`)
+if (overflowFails) process.exit(1)

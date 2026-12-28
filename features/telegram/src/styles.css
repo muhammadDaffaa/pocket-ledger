@@ -1104,3 +1104,4 @@ input, select, textarea { max-width: 100%; }
 .pl-budget-summary{gap:4px}.pl-type-seg{gap:6px}
 @media(max-width:380px){.pl-home-hero{padding:var(--space-4)}}
 .pl-icon{display:block;flex:none}.pl-environment{display:inline-flex;align-items:center;gap:5px}.pl-icon-toggle{display:grid;place-items:center}
+.pl-home-collapse-title{white-space:nowrap}.pl-home-collapse-head .pl-pill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
