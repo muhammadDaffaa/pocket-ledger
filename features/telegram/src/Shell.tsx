@@ -5,8 +5,8 @@ import type { Theme } from './theme'
 
 export type Page = 'ledger' | 'dividend'
 
-// App shell (G2 extraction from App.tsx): header, page switch and
-// bottom tab bar. State stays in App; this only renders + reports taps.
+// App shell (G2 extraction, G8 pl- rebuild): header, page switch
+// and bottom tab bar. State stays in App; renders + reports taps.
 export default function Shell({ hasDividend, isProduction, page, masked, theme,
   tab, onTogglePage, onSelectPage, onToggleTheme, onSelectTab, onAdd, children }: {
   hasDividend: boolean
@@ -23,10 +23,10 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
   children: ReactNode
 }) {
   return (
-    <main className="tma-shell">
-<header className="tma-header">
+    <main className="pl-shell">
+<header className="pl-header">
   {hasDividend ? (
-    <button type="button" className="tma-title-btn"
+    <button type="button" className="pl-title-btn"
       aria-pressed={page === 'dividend'}
       aria-label={page === 'dividend'
         ? 'Kembali ke halaman Pocket Ledger'
@@ -37,22 +37,22 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
       onClick={onTogglePage}>
       <span>{page === 'dividend'
         ? '🌱 Perjalanan' : '💰 Pocket Ledger'}</span>
-      <span className="tma-title-swap" aria-hidden="true">
+      <span className="pl-title-swap" aria-hidden="true">
         {page === 'dividend' ? '⇄ 💰' : '⇄ 🌱'}</span>
     </button>
   ) : <p>💰 Pocket Ledger</p>}
-  <div className="tma-header-actions">
+  <div className="pl-header-actions">
     {isProduction
-      ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
-      : <span className="tma-environment">🧪 TEST</span>}
-    <button type="button" className="tma-theme-toggle tma-mask-toggle"
+      ? <span className="pl-environment pl-env-prod">🚀 PRODUCTION</span>
+      : <span className="pl-environment">🧪 TEST</span>}
+    <button type="button" className="pl-icon-toggle"
       onClick={toggleMasked}
       aria-label={masked ? 'Show balances' : 'Hide balances'}
       aria-pressed={masked}
       title={masked ? 'Show balances' : 'Hide balances'}>
       <span aria-hidden="true">{masked ? '🙈' : '🐵'}</span>
     </button>
-    <button type="button" className="tma-theme-toggle"
+    <button type="button" className="pl-icon-toggle"
       onClick={onToggleTheme}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       aria-pressed={theme === 'dark'}
@@ -62,7 +62,7 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
   </div>
 </header>
 {hasDividend && (
-  <nav className="tma-page-switch" aria-label="Halaman">
+  <nav className="pl-page-switch" aria-label="Halaman">
     <button type="button" aria-pressed={page === 'ledger'}
       className={page === 'ledger' ? 'is-active' : ''}
       onClick={() => onSelectPage('ledger')}>💰 Ledger</button>
@@ -73,26 +73,26 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
   </nav>
 )}
       {children}
-<nav className="tma-tabbar" aria-label="Main">
+<nav className="pl-tabbar" aria-label="Main">
   {TABS.slice(0, 2).map((t) => (
     <button key={t.id} className={tab === t.id ? 'on' : ''}
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
-      <span className="tma-tab-icon">{t.icon}</span>
+      <span className="pl-tab-icon">{t.icon}</span>
       <span>{t.label}</span>
     </button>
   ))}
-  <button type="button" className="tma-tab-add"
+  <button type="button" className="pl-tab-add"
     aria-label="Add transaction"
     onClick={onAdd}>
-    <span className="tma-tab-add-plus" aria-hidden="true">＋</span>
+    <span className="pl-tab-add-plus" aria-hidden="true">＋</span>
     <span>Add</span>
   </button>
   {TABS.slice(2).map((t) => (
     <button key={t.id} className={tab === t.id ? 'on' : ''}
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
-      <span className="tma-tab-icon">{t.icon}</span>
+      <span className="pl-tab-icon">{t.icon}</span>
       <span>{t.label}</span>
     </button>
   ))}

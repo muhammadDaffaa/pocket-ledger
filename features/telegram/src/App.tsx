@@ -540,7 +540,7 @@ export default function App() {
         if (t === 'transactions') showTransactions(true); else setTab(t)
       }}
       onAdd={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
-      <section className="tma-content" aria-live="polite">
+      <section className="pl-content" aria-live="polite">
         {error && (<div className="pl-state pl-state-error" role="alert">
           <p>{error}</p>
           {initData && <button type="button" className="pl-btn pl-btn-secondary"
@@ -548,9 +548,9 @@ export default function App() {
         </div>)}
         {!error && !data && <div className="pl-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
-          <div className="tma-tabpane" key={`${page}-${tab}`}>
+          <div className="pl-tabpane" key={`${page}-${tab}`}>
             {page === 'dividend' && data.dividend && (<>
-              <button type="button" className="tma-secondary tma-page-back"
+              <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
                 onClick={() => setPage('ledger')}>
                 ⬅️ Pocket Ledger</button>
               <DividendCard initData={initData}

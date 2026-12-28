@@ -12,9 +12,7 @@ import BrandLogo from '../components/BrandLogo'
 // Home tab on the new pl- component system (G4, 28 Dec 2026).
 // Order above the fold: hero -> Left today -> next-due strip.
 // State stays in App and arrives as props; MonthlyCard keeps its
-// own view state as before. Child cards not owned by this gate
-// (RecurringCard, SetupChecklist, DebtHealth, ReimbursementStrip,
-// allocation/goals slots) still render their own tma- markup.
+// own view state as before. Child cards moved to pl- in G7.
 
 function mom(cur: number, prev: number | undefined): string {
   if (prev === undefined) return ''

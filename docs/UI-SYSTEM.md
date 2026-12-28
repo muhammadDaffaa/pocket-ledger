@@ -279,3 +279,76 @@ recurring obligation Sheet cancel/confirm). Existing tests
 updated only for markup queries (pl- selectors, Sheet click
 instead of confirm stub). Screenshot still MISSING; phone UAT
 in TEST still needed before Production.
+
+## G8 — Perjalanan + Shell on core components (28 Dec 2026)
+
+`DividendCard.tsx` (Perjalanan) rebuilt on pl- components
+(Card/Pill/Bar/Button/Sheet; Card gained optional `ariaLabel`),
+`Shell.tsx` header/tab bar/page switch rebuilt on pl- classes
+(environment badge, mask + theme toggles, center Add,
+Ledger|Perjalanan switch, safe-area padding, touch >=44px all
+preserved), and App layout classes moved to `pl-content` /
+`pl-tabpane` / `pl-page-back`. New CSS is one appended G8
+section porting the effective tma- values to semantic tokens.
+
+Sheet replaces the last native `confirm()` (mark dividend
+received, non-danger, focus default Batal, copy preserved:
+note-only, balance unchanged, money still recorded via intake).
+**Native `confirm()` in the Mini App: 0** (13 at baseline).
+
+Dead-code cleanup (only gate allowed to delete CSS): every
+`tma-` class was grepped against all `.tsx` — zero usages left
+(no dynamic construction either; styles.css is Mini App only).
+Removed 502 style rules whose selectors were all dead `tma-`,
+trimmed dead selectors from 7 mixed rules (live selectors kept,
+e.g. `body { transition: none; }`, global focus ring,
+touch-action), removed 8 now-empty `@media` blocks and 6
+unreferenced `tma-` keyframes. styles.css 1,985 lines at G7 -> 1,106 after
+G8 section + cleanup. Kept, with reason: `--tma-*` token
+aliases (still referenced by `:root`/`body`/focus ring and
+locked by tokens.test.ts), standalone `.chip-*` rules (not
+`tma-` rules; out of this gate's deletion scope), global
+element rules, and orphan section comments (history).
+
+Preserved: hero = verified RECEIVED only (journey total +
+Diterima YTD; EXPECTED/ESTIMATE never added in), IDR/USD
+separated with no mixing without labelled verified FX,
+mask-aware amounts, wife still sees the switch/page (no
+Alex-only change), cumulative chart + value/delta labels,
+milestones, expected/next list, draft -> Review -> Confirm
+entry, idempotent mark-received, target progress, ESTIMATE
+label with inputs, yield MISSING honest, savings buckets,
+holdings viz, toasts. Deslop: none (copy unchanged; TEST
+DUMMY badge is now a warn Pill, same text).
+
+Validation G8 (Muse VM, Node v24.22.1): typecheck pass; build
+pass (CSS bundle 37.33 kB, gzip 6.87 kB); frontend tests 139
+passed / 2 failed — the same pre-existing
+`settings-savings-goal` failures as baseline, 2 new G8 tests
+pass (hero RECEIVED-only + no tma- classes rendered;
+mark-received Sheet cancel = no call + focus default Batal,
+confirm = one POST). Grep proof: real `confirm(` calls 0;
+`tma-` in non-test `.tsx` 0. Screenshot still MISSING; phone
+UAT in TEST still needed before Production.
+
+## Gate summary G0–G8
+
+| Gate | Scope | Tests (pass/fail) | confirm() left |
+|---|---|---|---|
+| G0 | Audit confirmation | 104/2 baseline | 13 |
+| G1 | Token consolidation, zero visual diff | 104/2 | 13 |
+| G2 | Split App.tsx 1,374 -> 676 | 104/2 | 13 |
+| G3 | Core components + BrandLogo (not installed) | 127/2 | 13 |
+| G4 | Home + BrandLogo rows | 131/2 | 13 |
+| G5 | Transactions/Add + Sheet x2 | 133/2 | 11 |
+| G6 | Budget + Sheet x4 | 135/2 | 7 |
+| G7 | Settings + child cards + Sheet x6, attribution | 137/2 | 1 |
+| G8 | Perjalanan + Shell + Sheet x1, dead tma- cleanup | 139/2 | 0 |
+
+The 2 failures are pre-existing `settings-savings-goal`
+(reproduce on baseline `9fdcd3b`); no gate added failures.
+Remaining before Production: phone UAT in TEST (visuals never
+rendered on a real phone; screenshots MISSING until a tool is
+approved or manual TEST shots are taken), owner decisions on
+general UI icons (emoji vs SVG set) and Mini App vs Web
+typography, then DEVTEST -> UAT -> explicit owner go.

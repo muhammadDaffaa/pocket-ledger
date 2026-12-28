@@ -4,11 +4,13 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 // only (pl- classes in styles.css). Not installed into screens yet;
 // screens migrate per gate G4+.
 
-export function Card({ title, children, className }: {
+export function Card({ title, children, className, ariaLabel }: {
   title?: string; children: ReactNode; className?: string
+  ariaLabel?: string
 }) {
   return (
-    <section className={`pl-card${className ? ` ${className}` : ''}`}>
+    <section aria-label={ariaLabel}
+      className={`pl-card${className ? ` ${className}` : ''}`}>
       {title && <h3 className="pl-card-title">{title}</h3>}
       {children}
     </section>
