@@ -177,7 +177,7 @@ body {
   /* Inherited shell-wide (Phase F dedupe): finance digits tabular,
      long names/amounts wrap instead of overflowing. Per-rule
      repeats removed; nowrap rules still win where set. */
-  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums; overflow-wrap: break-word;
   /* PJS space advance is 170/1000em (narrow); widen word gaps slightly. */
   word-spacing: var(--word-spacing);
 }
@@ -786,7 +786,7 @@ img, svg { max-width: 100%; }
   /* minmax(0,1fr): an auto column sizes to max-content and
      bursts the gutter at 320px (measured card right 319.67). */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto; min-width: 0;
+  grid-template-rows: auto auto 1fr auto; min-width: 0;
   padding:
   max(var(--space-3), env(safe-area-inset-top))
   max(var(--gutter), env(safe-area-inset-right))
@@ -1283,3 +1283,17 @@ input, select, textarea { max-width: 100%; }
 @media (max-width:430px){ .pl-stack-legend li{flex-basis:100%} }
 .pl-stack-month{overflow:visible;text-overflow:clip;letter-spacing:-.02em}
 .pl-stack-col{overflow:visible}
+
+/* Row squeeze fix (28 Dec 2026 phone UAT): labels never collapse
+   to one letter per line. Rows wrap; label keeps a readable
+   minimum, amount/actions move to the next line instead. */
+.pl-account-row,.pl-cat-row,.pl-grid-row{flex-wrap:wrap}
+.pl-account-row .pl-name,.pl-cat-row .pl-name,.pl-grid-row .pl-name{flex:1 1 140px;min-width:120px;overflow-wrap:break-word}
+.pl-account-row .pl-amt,.pl-grid-row .pl-amt{flex:0 1 auto;margin-left:auto;text-align:right;overflow-wrap:break-word}
+.pl-account-row .pl-icon-btn,.pl-grid-row .pl-icon-btn{flex:none}
+.pl-row{flex-wrap:wrap}
+.pl-row-main{flex:1 1 120px;min-width:120px}
+.pl-page-switch{flex:none}
+.pl-page-switch button{height:48px;max-height:48px}
+.pl-row-value{flex:0 1 auto;margin-left:auto}
+.pl-row-label,.pl-row-sub{overflow-wrap:break-word}

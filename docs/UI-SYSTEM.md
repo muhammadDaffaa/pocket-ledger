@@ -723,3 +723,12 @@ loaded): the Mini App now self-hosts Plus Jakarta Sans.
   excluded) and journey monthly `segments` + `tickers` in the
   dividend summary. Production needs a backend deploy before
   these work there; the UI errors honestly until then.
+
+## Row squeeze fix + DESIGN.md adoption (28 Dec 2026)
+- Phone UAT defect: Settings/Home row labels collapsed to one
+  letter per line (`overflow-wrap:anywhere` + label min-width:0
+  squeezed by amount/actions). Fix: body break-word, rows wrap,
+  label flex 1 1 140px min 120px, amount wraps under instead.
+- Adopted technique (MIT sources, original implementation):
+  root `DESIGN.md` as agent design reference, anti-slop +
+  320/390 screenshot gate, finance UX rules subset. See DESIGN.md.
