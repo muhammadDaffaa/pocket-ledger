@@ -352,3 +352,17 @@ rendered on a real phone; screenshots MISSING until a tool is
 approved or manual TEST shots are taken), owner decisions on
 general UI icons (emoji vs SVG set) and Mini App vs Web
 typography, then DEVTEST -> UAT -> explicit owner go.
+
+## Logo expansion (post-G8, Alex UAT finding 28 Dec 2026)
+
+- Vendored taf.svg + xl.svg from idn-finlogos (CC BY-NC 4.0,
+  NOTICE.md updated). Mapping order: xl satu/home -> XL Satu,
+  taf/toyota astra/cicilan mobil/car debt -> TAF, xl -> XL.
+- Ajaib/Stockbit logos: brands' own apple-touch-icon assets from
+  official sites (ajaib.co.id, web-assets.stockbit.com), fetched
+  28 Dec 2026, source recorded in NOTICE.md; matched via account
+  description. No Google Images scraping (licence unclear).
+  Sucorinvest: official site unreachable, skipped (MISSING).
+- Non-brand accounts: two-letter monogram or original stroke
+  glyph (cash/leaf/chart/coin) on deterministic fixed-color chip,
+  white text contrast 4.86-9.51:1 across the palette.

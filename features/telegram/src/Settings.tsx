@@ -388,7 +388,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                 {open.accounts && (<div className="pl-collapse-body">
           {accounts.map((a) => (
             <div className="pl-account-row" key={a.account_id}>
-              <BrandLogo name={a.name} size={32} decorative />
+              <BrandLogo name={a.name} description={a.description} size={32} decorative />
               <span className="pl-name">{a.name}
                 <small className="pl-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}{a.active === false ? ' · inactive' : ''}</small>
                 {a.description && <small className="pl-muted pl-account-description">{a.description}</small>}</span>
@@ -401,7 +401,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
           ))}
           {liabilities.map((l) => (
             <div className="pl-account-row" key={l.account_id}>
-              <BrandLogo name={l.name} size={32} decorative />
+              <BrandLogo name={l.name} description={l.description} size={32} decorative />
               <span className="pl-name">{l.name}
                 <small className="pl-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small>
                 {l.description && <small className="pl-muted pl-account-description">{l.description}</small>}</span>

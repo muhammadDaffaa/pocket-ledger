@@ -87,10 +87,10 @@ describe('G4 home', () => {
     const imgs = [...document.querySelectorAll('img')]
     expect(imgs.length).toBeGreaterThanOrEqual(3)
     expect(imgs.every((i) => i.getAttribute('alt') === '')).toBe(true)
-    // KAS FISIK has no brand: initial chip, account name still text.
+    // KAS FISIK has no brand: glyph chip, account name still text.
     expect(screen.getByText('KAS FISIK')).toBeInTheDocument()
-    expect(document.querySelector('.pl-brand-fallback'))
-      .toHaveTextContent('K')
+    expect(document.querySelector('.pl-brand-fallback svg'))
+      .not.toBeNull()
   })
 
   it('home own markup uses no tma- classes outside child cards', () => {

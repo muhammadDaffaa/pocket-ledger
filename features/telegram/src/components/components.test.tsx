@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Bar, Button, Card, EmptyState, Pill, Row, Segmented } from './primitives'
-import BrandLogo, { BRAND_LOGO_ATTRIBUTION, brandForName } from './BrandLogo'
+import BrandLogo, { BRAND_LOGO_ATTRIBUTION, brandForName, chipColorFor, monogramFor } from './BrandLogo'
 
 afterEach(cleanup)
 
@@ -55,16 +55,42 @@ describe('core primitives', () => {
 describe('BrandLogo', () => {
   it.each([
     ['BCA', 'BCA'], ['CC BCA', 'BCA'], ['Jago - Monthly Tracker', 'Bank Jago'],
-    ['GoPay', 'GoPay'], ['PLN token', 'PLN'], ['XL Home', 'XL'],
+    ['GoPay', 'GoPay'], ['PLN token', 'PLN'], ['XL Home', 'XL Satu'],
+    ['XL Satu', 'XL Satu'], ['XL pulsa', 'XL'],
+    ['Car Debt', 'TAF Toyota Astra Finance'],
+    ['Cicilan Mobil — 12/48', 'TAF Toyota Astra Finance'],
+
   ])('maps %s to %s logo', (name, brand) => {
     render(<BrandLogo name={name} />)
     expect(screen.getByAltText(brand)).toBeInTheDocument()
     expect(brandForName(name)?.brand).toBe(brand)
   })
-  it('unknown account falls back to initial chip', () => {
-    render(<BrandLogo name="KAS FISIK" />)
-    expect(screen.getByRole('img', { name: 'KAS FISIK' }))
-      .toHaveTextContent('K')
+  it('cash account falls back to glyph chip, others to monogram', () => {
+    const { container } = render(<BrandLogo name="KAS FISIK" />)
+    expect(screen.getByRole('img', { name: 'KAS FISIK' })).toBeInTheDocument()
+    expect(container.querySelector('svg')).not.toBeNull()
+    render(<BrandLogo name="Reimburse istri" />)
+    expect(screen.getByRole('img', { name: 'Reimburse istri' }))
+      .toHaveTextContent('RI')
+  })
+  it('monogram letters and deterministic chip color', () => {
+    expect(monogramFor('KAS FISIK')).toBe('KF')
+    expect(monogramFor('Calm Fund')).toBe('CF')
+    expect(monogramFor("Hamzah's Saving IDX")).toBe('HS')
+    expect(monogramFor('RDN')).toBe('RD')
+    expect(monogramFor('Hutang')).toBe('HU')
+    expect(chipColorFor('Calm Fund')).toBe(chipColorFor('calm fund'))
+    expect(chipColorFor('Calm Fund')).toMatch(/^#[0-9a-f]{6}$/)
+  })
+  it('description helps matching (Ajaib/Stockbit accounts)', () => {
+    expect(brandForName("Hamzah's Saving RDPU", 'Ajaib · Sucorinvest')?.brand)
+      .toBe('Ajaib')
+    expect(brandForName("Hamzah's Saving IDX", 'Stockbit · saham')?.brand)
+      .toBe('Stockbit')
+  })
+  it('description helps matching (TAF leasing)', () => {
+    expect(brandForName('Cicilan', 'Leasing · cicilan mobil 12/48')?.brand)
+      .toBe('TAF Toyota Astra Finance')
   })
   it('decorative logo hides alt text', () => {
     const { container } = render(<BrandLogo name="BCA" decorative />)

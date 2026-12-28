@@ -337,7 +337,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     {pos.asset_accounts.filter((a) => a.active !== false).length} accounts</Pill>}>
   {pos.asset_accounts.filter((a) => a.active !== false).map((a) => (
     <Row key={a.account_id}
-      leading={<BrandLogo name={a.name} size={36} decorative />}
+      leading={<BrandLogo name={a.name} description={a.description} size={36} decorative />}
       label={a.name}
       sub={<>{(a.subtype ?? 'ASSET').replaceAll('_', ' ')}
         {a.reserved ? ' · 🔒 reserved' : ''}
@@ -366,7 +366,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     : liabilities.map((l) => (
       <div key={l.account_id}>
         <Row
-          leading={<BrandLogo name={l.name} size={36} decorative />}
+          leading={<BrandLogo name={l.name} description={l.description} size={36} decorative />}
           label={l.name}
           sub={l.subtype
             ? ({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')
