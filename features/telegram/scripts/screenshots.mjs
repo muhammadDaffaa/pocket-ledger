@@ -21,6 +21,10 @@ const budget = {
       children: [{ id: 111, name: 'Groceries TEST', allocated: 1500000, actual: 765432 }, { id: 112, name: 'Transport TEST', allocated: 1500000, actual: 469135 }] },
     { id: 12, name: 'Baby Needs TEST', ceiling: 1000000, actual: 456789, expense_actual: 456789, allocation_actual: 0, remaining: 543211, utilization: 45.7, allocated: 1000000, unallocated: 0,
       children: [{ id: 121, name: 'Milk TEST', allocated: 1000000, actual: 456789 }] },
+    { id: 13, name: 'Financial Allocation TEST Long Name', ceiling: 2500000, actual: 900000, expense_actual: 0, allocation_actual: 900000, remaining: 1600000, utilization: 36, allocated: 2500000, unallocated: 0, children: [] },
+    { id: 14, name: 'Transport TEST', ceiling: 800000, actual: 300000, expense_actual: 300000, allocation_actual: 0, remaining: 500000, utilization: 37.5, allocated: 800000, unallocated: 0, children: [] },
+    { id: 15, name: 'Health TEST', ceiling: 600000, actual: 100000, expense_actual: 100000, allocation_actual: 0, remaining: 500000, utilization: 16.7, allocated: 600000, unallocated: 0, children: [] },
+    { id: 16, name: 'Charity TEST', ceiling: 400000, actual: 50000, expense_actual: 50000, allocation_actual: 0, remaining: 350000, utilization: 12.5, allocated: 400000, unallocated: 0, children: [] },
   ],
 }
 const recent = [
@@ -53,18 +57,55 @@ const summary = {
     { label: 'Nov 2026', income: 11111111, expense: 7654321, surplus: 3456790 },
     { label: 'Dec 2026', income: 11111111, expense: 5432109, surplus: 5679002, is_partial: true },
   ],
-  reimbursement: null,
+  reimbursement: { label: 'Wife reimbursement TEST', amount: 300000, claim_count: 1 },
+  debt_health: {
+    cc_owed: 1234567, other_debt: 11556000, total_debt: 13090667,
+    wife_reimburse_owed: 300000, wife_reimburse_claim_count: 1,
+    monthly_income: 11111111, income_period: '25 Dec 2026 - 24 Jan 2027',
+    income_is_current_cycle: true,
+    fixed_debt_service: 3210000, cc_debt_service: 123457,
+    cc_service_basis: 'estimate_10pct', monthly_debt_service: 3333457,
+    debt_service_ratio_pct: 30.0, dsr_status: 'watch',
+    total_debt_income_multiple: 1.2, multiple_status: 'light',
+    debt_items: [
+      { account_id: 5, name: 'Car Installment TEST Long Name', subtype: 'LOAN',
+        owed: 11556000, share_pct: 88.3, credit_limit: null,
+        utilization_pct: null, available_limit: null,
+        recorded_principal: 15408000, paid_recorded: 3852000,
+        remaining_pct: 75.0,
+        installment: { amount: 3210000, due_day: 5, remaining_count: 4,
+          window_total: null, next_due: '2027-01-05' } },
+      { account_id: 2, name: 'CC TEST', subtype: 'CREDIT_CARD',
+        owed: 1234567, share_pct: 9.4, credit_limit: 7000000,
+        utilization_pct: 17.6, available_limit: 5765433,
+        recorded_principal: null, paid_recorded: null,
+        remaining_pct: null, installment: null },
+      { account_id: null, name: 'Reimburse istri', subtype: 'WIFE_REIMBURSE',
+        owed: 300000, share_pct: 2.3, credit_limit: null,
+        utilization_pct: null, available_limit: null,
+        recorded_principal: 500000, paid_recorded: 200000,
+        remaining_pct: 60.0, installment: null },
+    ],
+  },
   dividend: {
     year: 2026, received_ytd_idr: 1250000, expected_total_idr: 750000,
     target_idr: 2000000, target_percent: 63, estimate_monthly_idr: 166667,
     estimate_inputs: { received_ytd_idr: 1250000, expected_total_idr: 750000, months: 12 },
     yield_status: 'MISSING', received_count: 3,
     next: [{ id: 9, ticker: 'TEST', amount_idr: 750000, cum_date: '2027-01-10', pay_date: '2027-01-24', status: 'EXPECTED' }],
-    journey: { total_received_idr: 1250000, received_count: 3, months_active: 3,
+    journey: { total_received_idr: 1250000, received_count: 5, months_active: 3,
       monthly: [
-        { month: '2026-10', amount_idr: 300000, cumulative_idr: 300000 },
-        { month: '2026-11', amount_idr: 400000, cumulative_idr: 700000 },
-        { month: '2026-12', amount_idr: 550000, cumulative_idr: 1250000 },
+        { month: '2026-10', amount_idr: 300000, cumulative_idr: 300000,
+          segments: [{ ticker: 'TESTA', amount_idr: 200000 }, { ticker: 'TESTB', amount_idr: 100000 }] },
+        { month: '2026-11', amount_idr: 400000, cumulative_idr: 700000,
+          segments: [{ ticker: 'TESTA', amount_idr: 150000 }, { ticker: 'TESTC', amount_idr: 250000 }] },
+        { month: '2026-12', amount_idr: 550000, cumulative_idr: 1250000,
+          segments: [{ ticker: 'TESTB', amount_idr: 350000 }, { ticker: 'TESTC', amount_idr: 200000 }] },
+      ],
+      tickers: [
+        { ticker: 'TESTC', total_idr: 450000 },
+        { ticker: 'TESTB', total_idr: 450000 },
+        { ticker: 'TESTA', total_idr: 350000 },
       ],
       first_received: { date: '2026-10-15', ticker: 'TEST', amount_idr: 300000 },
       best_month: { month: '2026-12', amount_idr: 550000 } },
@@ -84,6 +125,34 @@ const formData = {
   ],
 }
 
+const expenseCats = [
+  { category_id: 11, name: 'Core Living TEST', total: 36000000 },
+  { category_id: 13, name: 'Financial Allocation TEST Long Name', total: 18000000 },
+  { category_id: 12, name: 'Baby Needs TEST', total: 9000000 },
+  { category_id: 14, name: 'Transport TEST', total: 6000000 },
+  { category_id: 15, name: 'Health TEST', total: 3000000 },
+  { category_id: null, name: 'Other', total: 2400000 },
+]
+const expenseByCategory = {
+  as_of: '2026-12-28', months: 12,
+  total: expenseCats.reduce((a, c) => a + c.total, 0),
+  categories: expenseCats,
+  buckets: Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(2026, i, 1)
+    const label = d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+    const scale = 0.6 + (i % 5) * 0.18
+    const segments = expenseCats.map((c) => ({
+      category_id: c.category_id, name: c.name,
+      amount: Math.round((c.total / 12) * scale),
+    }))
+    return {
+      month: `2026-${String(i + 1).padStart(2, '0')}`, label,
+      period_start: `2026-${String(i + 1).padStart(2, '0')}-01`,
+      is_partial: i === 11,
+      total: segments.reduce((a, x) => a + x.amount, 0), segments,
+    }
+  }),
+}
 const browser = await chromium.launch()
 const widths = (process.argv[5] ?? '320,375,390,430,768,1440').split(',').map(Number)
 let overflowFails = 0
@@ -97,6 +166,7 @@ for (const width of widths) {
   await page.route('**/api/miniapp/**', async (route) => {
     const url = route.request().url()
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    if (url.includes('/insights/expense-by-category')) return json(expenseByCategory)
     if (url.includes('/insights/cashflow')) return json({ buckets: summary.monthly.map((m) => ({ label: m.label, income: m.income, expense: m.expense, net: m.surplus, is_partial: !!m.is_partial })) })
     if (url.includes('/summary')) return json(summary)
     if (url.includes('/form-data')) return json(formData)
@@ -120,7 +190,7 @@ for (const width of widths) {
         .filter((el) => !el.closest('.pl-ins-tablewrap'))
         .filter((el) => { const r = el.getBoundingClientRect()
           return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) })
-        .slice(0, 5).map((el) => `${el.tagName}.${el.className}`)
+        .slice(0, 5).map((el) => { const r = el.getBoundingClientRect(); return `${el.tagName}.${el.className} [${Math.round(r.left)}..${Math.round(r.right)}] ${(el.textContent ?? '').slice(0, 60)}` })
       return { scrollW: de.scrollWidth, innerW: innerWidth, bad }
     })
     const ok = ov.scrollW <= ov.innerW + 1 && ov.bad.length === 0
@@ -129,14 +199,30 @@ for (const width of widths) {
     await page.screenshot({ path: `${outDir}/${prefix}-${name}-${width}.png` })
   }
   await shot('home')
+  await page.getByRole('button', { name: /Liabilities/ }).click()
+  await page.getByText('Debt vs salary').scrollIntoViewIfNeeded()
+  await page.evaluate(() => window.scrollBy(0, 420))
+  await shot('home-liabilities')
+  await page.evaluate(() => window.scrollBy(0, 760))
+  await shot('home-dsr')
   await page.getByRole('button', { name: /Budget/ }).click(); await shot('budget')
+  await page.getByText('Category allocation').first().scrollIntoViewIfNeeded()
+  await shot('budget-alloc')
   await page.getByRole('button', { name: 'Add transaction' }).click(); await shot('add')
   await page.getByRole('button', { name: /Transactions/ }).click(); await shot('transactions')
   await page.getByRole('button', { name: /Settings/ }).click(); await shot('settings')
   await page.getByRole('button', { name: /Home/ }).click()
   await page.getByRole('button', { name: /Insights/ }).click(); await shot('insights')
+  await page.getByRole('heading', { name: 'Monthly expense by category' }).scrollIntoViewIfNeeded()
+  await shot('insights-chart')
+  await page.evaluate(() => window.scrollBy(0, 520))
+  await shot('insights-legend')
   await page.getByRole('button', { name: /Back to Home/ }).click()
   await page.getByRole('button', { name: /Open Journey page/ }).click(); await shot('journey')
+  await page.getByText('Total dividends received (verified)').scrollIntoViewIfNeeded()
+  await shot('journey-chart')
+  await page.evaluate(() => window.scrollBy(0, 520))
+  await shot('journey-legend')
   await page.close()
 }
 await browser.close()

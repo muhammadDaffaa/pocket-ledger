@@ -3,9 +3,12 @@ import {
   createDividend, markDividendReceived, setDividendTarget,
   type DividendSummary,
 } from './api'
-import { compactIdr, idr, idrRaw, isMasked } from './privacy'
+import { idr, idrRaw, isMasked } from './privacy'
 import { useToast } from './toast'
 import { Bar, Button, Card, Pill, Segmented, Sheet } from './components'
+import {
+  groupTopSegments, StackLegend, StackedMonthlyBars, SummaryStrip,
+} from './StackedChart'
 
 /** Dividend card Variant A (stock savings record, 22 Dec 2026).
  *  Received != Expected != Estimate: hero counts RECEIVED only,
@@ -432,15 +435,50 @@ const monthLabel = (ym: string) => {
     : d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })
 }
 
-/** Journey (Alex, 24 Dec 2026): one summary screen from
- *  verified RECEIVED dividends only. Cumulative chart per
- *  month + automatic milestones; EXPECTED/estimate excluded. */
+/** Journey (Alex, 24 Dec 2026; stacked by ticker 28 Dec 2026):
+ *  one summary screen from verified RECEIVED dividends only.
+ *  Monthly bars stack by ticker (top 5 + Other, grouped in the
+ *  UI from backend segments; older payloads without segments
+ *  fall back to one honest "Received" segment). EXPECTED and
+ *  estimates never enter. Yield on cost stays MISSING: journey
+ *  receipts are not tied to a verified cost basis per ticker. */
 function Journey({ dividend }: { dividend: DividendSummary }) {
   const j = dividend.journey
+  const [sel, setSel] = useState<number | null>(null)
   if (!j) return null
-  const max = Math.max(1, ...j.monthly.map((m) => m.amount_idr))
   const avgActive = j.months_active > 0
     ? Math.round(j.total_received_idr / j.months_active) : 0
+  const tickerTotals = j.tickers ?? (() => {
+    const totals = new Map<string, number>()
+    for (const m of j.monthly) {
+      for (const seg of m.segments ?? []) {
+        totals.set(seg.ticker,
+          (totals.get(seg.ticker) ?? 0) + seg.amount_idr)
+      }
+    }
+    return [...totals].map(([ticker, total_idr]) => ({ ticker, total_idr }))
+      .sort((a, b) => b.total_idr - a.total_idr)
+  })()
+  const legend = groupTopSegments(
+    tickerTotals.map((t) => ({ name: t.ticker, amount: t.total_idr })))
+  const colorOf = new Map(legend.map((s) => [s.name, s.color]))
+  const months = j.monthly.map((m) => {
+    const grouped = m.segments?.length
+      ? groupTopSegments(m.segments.map((seg) => ({
+          name: seg.ticker, amount: seg.amount_idr })))
+      : [{ name: 'Received', amount: m.amount_idr,
+           color: 'var(--chart-1)' }]
+    return {
+      key: m.month, label: monthLabel(m.month),
+      shortLabel: monthLabel(m.month).slice(0, 3),
+      total: m.amount_idr, cumulative: m.cumulative_idr,
+      segments: grouped.map((seg) => ({
+        ...seg,
+        color: colorOf.get(seg.name) ?? seg.color,
+      })),
+    }
+  })
+  const selected = sel !== null ? months[sel] : null
   return (
     <section className="pl-journey" aria-label="Dividend journey">
       <div className="pl-journey-hero">
@@ -449,34 +487,69 @@ function Journey({ dividend }: { dividend: DividendSummary }) {
         <small>{j.received_count}× received · {j.months_active} active month{j.months_active === 1 ? '' : 's'}
           {avgActive > 0 && <> · average {idr(avgActive)}/active month</>}</small>
       </div>
-      {j.monthly.length > 0 ? (<>
-        <div className="pl-dash-strip" aria-label="Monthly received summary">
-          <span>● <strong>{idr(j.total_received_idr)}</strong> total</span>
-          <span className="sep" aria-hidden="true">|</span>
-          <span><strong>{idr(avgActive)}</strong> / active month</span>
-          {j.best_month && (<>
-            <span className="sep" aria-hidden="true">|</span>
-            <span>Peak <strong>{monthLabel(j.best_month.month)}</strong></span>
-          </>)}
-        </div>
-        <div className="pl-journey-chart pl-journey-bars" role="img"
-          aria-label={`Monthly received dividends over ${j.monthly.length} months, total ${idr(j.total_received_idr)}`}>
-          {j.monthly.map((m, i) => (
-            <div className="pl-journey-col" key={m.month}
-              title={`${monthLabel(m.month)}: +${idr(m.amount_idr)} · cumulative ${idr(m.cumulative_idr)}`}>
-              <span className="pl-journey-val">
-                {compactIdr(m.amount_idr)}</span>
-              <div className={`pl-journey-bar${i === j.monthly.length - 1 ? ' is-last' : ''}`}
-                style={{ height: `${Math.max(8, (m.amount_idr / max) * 84)}px` }} />
-              <small>{monthLabel(m.month)}</small>
-              <span className="pl-journey-delta">
-                Σ {compactIdr(m.cumulative_idr)}</span>
-            </div>
-          ))}
-        </div>
-        <p className="pl-muted pl-hint pl-journey-caption">
-          Bar = received that month · Σ = cumulative (RECEIVED only)</p>
-      </>      ) : (
+      {months.length > 0 ? (<>
+        <SummaryStrip label="Monthly received summary" items={[
+          <><strong>{idr(j.total_received_idr)}</strong> total</>,
+          <><strong>{idr(avgActive)}</strong> / active month</>,
+          ...(j.best_month ? [<>Peak <strong>
+            {monthLabel(j.best_month.month)}</strong>{' '}
+            {idr(j.best_month.amount_idr)}</>] : []),
+          <>Yield on cost <strong>MISSING</strong></>,
+        ]} />
+        <StackedMonthlyBars months={months} selected={sel}
+          onSelect={setSel}
+          ariaLabel={`Monthly received dividends stacked by ticker over ${months.length} months, total ${idr(j.total_received_idr)}. Tap a month for values; data table below.`} />
+        {legend.length > 0 && (
+          <StackLegend items={legend.map((s) => ({
+            name: s.name, color: s.color,
+            detail: `${idr(s.amount)} · ${j.total_received_idr > 0
+              ? Math.round((s.amount / j.total_received_idr) * 100)
+              : 0}%`,
+          }))} />)}
+        {selected ? (
+          <p className="pl-stack-tooltip" aria-live="polite">
+            <strong>{selected.label}</strong>
+            {' · received '}<strong>{idr(selected.total)}</strong>
+            {selected.segments.filter((s) => s.amount > 0)
+              .map((s) => (
+                <span key={s.name}> · {s.name} {idr(s.amount)}</span>
+              ))}
+            {' · cumulative '}{idr(selected.cumulative)}
+          </p>
+        ) : (
+          <p className="pl-muted pl-hint pl-journey-caption">
+            Bar = received that month, stacked by ticker (top 5 +
+            Other) · tap a month for values + cumulative ·
+            RECEIVED only</p>
+        )}
+        <details className="pl-ins-details">
+          <summary>Data table — monthly received by ticker</summary>
+          <div className="pl-ins-tablewrap">
+            <table className="pl-ins-table">
+              <thead><tr>
+                <th scope="col">Month</th>
+                {legend.map((s) => (
+                  <th key={s.name} scope="col">{s.name}</th>))}
+                <th scope="col">Total</th>
+                <th scope="col">Cumulative</th>
+              </tr></thead>
+              <tbody>
+                {months.map((m) => (
+                  <tr key={m.key}>
+                    <th scope="row">{m.label}</th>
+                    {legend.map((s) => (
+                      <td key={s.name}>{idr(
+                        m.segments.find((x) => x.name === s.name)
+                          ?.amount ?? 0)}</td>))}
+                    <td>{idr(m.total)}</td>
+                    <td>{idr(m.cumulative)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </>) : (
         <p className="pl-muted pl-hint">
           No received dividends recorded yet — the journey starts
           with the first RECEIVED record.</p>

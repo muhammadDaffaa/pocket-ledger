@@ -91,6 +91,10 @@
   --debt-tone-warn: #e0a11f;
   --chart-pos: #2e9e6b; --chart-neg: #d9534f;
   --chart-warn: #c47a12; --chart-marker: #b97e00;
+  /* Stacked-chart palette (28 Dec 2026): graphical segments only,
+     never text; index 6 is always the merged "Other". */
+  --chart-1: #1f8a70; --chart-2: #e07a1f; --chart-3: #7c5cbf;
+  --chart-4: #c94f7c; --chart-5: #4a6fa5; --chart-6: #8a9a93;
   font-family: var(--font-sans); font-synthesis: none;
   color: var(--text);
   background: var(--bg);
@@ -1191,3 +1195,91 @@ input, select, textarea { max-width: 100%; }
   .pl-pill, .pl-collapse-badge, .pl-collapse-action,
   .pl-home-collapse-action { padding-inline: var(--space-2); }
 }
+
+/* ===== V3.2 stacked charts + debt (28 Dec 2026) =====
+   Anti-overlap contract (Alex): no text inside segments; legend
+   names ellipsize, values never wrap; summary strip wraps per
+   metric; month labels thin out; footer splits wrap. Verified
+   at 320 + 390 screenshots before report. */
+.pl-summary-strip{row-gap:var(--space-1)}
+.pl-summary-item{display:inline-flex;align-items:baseline;gap:var(--space-2);min-width:0;max-width:100%}
+.pl-summary-text{min-width:0;overflow-wrap:anywhere}
+.pl-summary-text strong{white-space:nowrap}
+.pl-stack-chart{position:relative;display:flex;align-items:stretch;gap:0;background:var(--surface-sage-soft);border-radius:var(--radius-md);padding:var(--space-3) var(--space-2) var(--space-2);max-width:100%}
+.pl-stack-plot{position:absolute;left:var(--space-2);right:var(--space-2);top:var(--space-3);bottom:calc(var(--space-2) + 18px);pointer-events:none}
+.pl-stack-grid{position:absolute;left:0;right:0;border-top:1px dashed color-mix(in srgb,var(--text-muted) 35%,transparent)}
+.pl-stack-col{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:var(--space-1);padding:0;border:0;background:none;color:var(--text);cursor:pointer;border-radius:var(--radius-sm)}
+.pl-stack-col:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
+.pl-stack-barwrap{height:132px;display:flex;align-items:flex-end;justify-content:center}
+.pl-stack-bar{display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:0;width:min(26px,100%);min-width:6px}
+.pl-stack-seg{display:block;width:100%;border-radius:4px;min-height:3px;border-top:2px solid var(--surface-sage-soft)}
+.pl-stack-empty{display:block;width:min(26px,100%);height:4px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text-muted) 30%,transparent)}
+.pl-stack-col.is-selected .pl-stack-bar{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.pl-stack-month{height:16px;font-size:var(--text-micro);line-height:16px;color:var(--text-muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-stack-legend{list-style:none;margin:var(--space-3) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-3)}
+.pl-stack-legend li{display:flex;align-items:center;gap:var(--space-1);flex:1 1 42%;min-width:0;font-size:var(--text-sm)}
+.pl-stack-dot{flex:none;width:10px;height:10px;border-radius:3px}
+.pl-stack-legend-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-semibold)}
+.pl-stack-legend-detail{flex:none;white-space:nowrap;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.pl-hstack{display:flex;gap:0;height:16px;border-radius:var(--radius-sm);overflow:hidden;background:var(--surface-sage-soft);margin-top:var(--space-3);max-width:100%}
+.pl-hstack>div{height:100%;min-width:0;border-radius:3px;border-left:2px solid var(--surface)}
+.pl-stack-tooltip{background:var(--surface-mint);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);font-size:var(--text-sm);margin:var(--space-3) 0 0;overflow-wrap:anywhere}
+.pl-stack-tooltip strong{white-space:nowrap}
+/* Debt: % right, footer split, DSR threshold marker, stat cards */
+.pl-cc-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)}
+.pl-cc-head-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-sm);color:var(--text-muted)}
+.pl-cc-pct{flex:none;font-weight:var(--weight-extrabold);font-variant-numeric:tabular-nums}
+.pl-cc-foot,.pl-debt-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-1) var(--space-3);font-size:var(--text-sm);color:var(--text-muted)}
+.pl-cc-foot strong,.pl-debt-foot strong{color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pl-cc-foot .is-right,.pl-debt-foot .is-right{text-align:right;margin-left:auto}
+.pl-debt-stats{margin-top:var(--space-3)}
+.pl-debt-stats .pl-dash-stat-value{font-size:var(--text-md)}
+.pl-dsr{margin-top:var(--space-3)}
+.pl-dsr-track{position:relative;height:12px;border-radius:var(--radius-pill);background:var(--surface-sage-soft);overflow:visible}
+.pl-dsr-fill{height:100%;border-radius:var(--radius-pill);background:linear-gradient(90deg,var(--chart-1),var(--chart-2))}
+.pl-dsr-fill.is-heavy{background:linear-gradient(90deg,var(--chart-2),var(--chart-neg))}
+.pl-dsr-marker{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);border-radius:1px}
+.pl-dsr-labels{display:flex;justify-content:space-between;gap:var(--space-2);margin-top:var(--space-1);font-size:var(--text-xs);color:var(--text-muted)}
+.pl-dsr-labels span{white-space:nowrap}
+.pl-dsr-labels .is-marker{font-weight:var(--weight-bold);color:var(--text)}
+.pl-debt-item .pl-grid-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)}
+.pl-debt-item .pl-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-debt-item .pl-amt{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pl-debt-stack{gap:0;background:none;overflow:visible}
+.pl-debt-stack>div{border-radius:3px;border-left:2px solid var(--surface)}
+.pl-budget-alloc{margin-top:var(--space-3)}
+.pl-journey .pl-stack-chart{margin-top:var(--space-2)}
+@media (max-width:380px){
+  .pl-dash-foot{flex-wrap:wrap}
+  .pl-stack-legend li{flex-basis:100%}
+  .pl-debt-stats{grid-template-columns:1fr 1fr}
+}
+
+/* Journey data table (same contract as Insights tables; lives in
+   main CSS because Journey is not in the lazy Insights chunk) */
+.pl-journey .pl-ins-details{margin-top:var(--space-2);font-size:var(--text-sm)}
+.pl-journey .pl-ins-details summary{min-height:44px;display:flex;align-items:center;font-weight:var(--weight-semibold);cursor:pointer}
+.pl-journey .pl-ins-tablewrap{overflow-x:auto;max-width:100%}
+.pl-journey .pl-ins-table{border-collapse:collapse;width:100%;font-size:var(--text-sm)}
+.pl-journey .pl-ins-table th,.pl-journey .pl-ins-table td{text-align:right;padding:var(--space-1) var(--space-2);border-bottom:1px solid var(--border);white-space:nowrap}
+.pl-journey .pl-ins-table th:first-child{text-align:left}
+
+/* V3.2 anti-overlap fixes from 320 screenshot QA */
+.pl-debt-item .pl-name{display:flex;align-items:center;gap:var(--space-1)}
+.pl-debt-item .pl-debt-dot{margin-right:0}
+.pl-debt-name-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-debt-share{flex:none;white-space:nowrap}
+.pl-debt-detail{overflow-wrap:anywhere}
+@media (max-width:380px){
+  .pl-dash-stat-value{font-size:var(--text-base);letter-spacing:-.03em}
+  .pl-dividend-stats strong{font-size:var(--text-sm);white-space:nowrap}
+  .pl-dividend-stats>div{min-width:0}
+  .pl-row-label,.pl-row-sub{overflow-wrap:anywhere}
+}
+
+/* V3.2 QA round 2: legend one column on phones (detail values
+   never squeeze names to ellipsis), month labels may use the
+   neighbouring blank-label space instead of ellipsizing. */
+@media (max-width:430px){ .pl-stack-legend li{flex-basis:100%} }
+.pl-stack-month{overflow:visible;text-overflow:clip;letter-spacing:-.02em}
+.pl-stack-col{overflow:visible}

@@ -697,3 +697,29 @@ loaded): the Mini App now self-hosts Plus Jakarta Sans.
   (unchanged), initial CSS 37,617 -> 39,338 B (gzip 7.30 -> 7.69
   kB; @font-face + var() token references), font asset 25,044 B
   counted separately, cached by hashed filename.
+
+## V3.2 chart + debt upgrade (28 Dec 2026, TEST only)
+
+- Stacked monthly bars (rounded segments, dashed axes, summary
+  strip, compact legend, tap tooltip, data table; no text inside
+  segments, month labels thin out, legend one column on phones,
+  names ellipsize while values never wrap — QA at 320 + 390,
+  overflow zero): Insights monthly expense by parent category
+  (top 5 + Other), Journey monthly received stacked by ticker
+  (top 5 + Other, RECEIVED only, yield on cost MISSING until a
+  verified per-ticker cost basis exists), Budget + Insights
+  category-allocation stacked bar by ceiling share.
+- Debt: CC utilization % right with remaining | limit footer
+  split, DSR bar on a 0-50% scale with the existing 30% healthy
+  / 40% watch markers, whole-debt composition stacked bar,
+  installment schedule, payoff projection only as labelled
+  ESTIMATE from recorded balance/installment excluding
+  interest/fees (rate not recorded), stat cards with status
+  pills. English copy; Confirm-only and IDR/USD separation
+  untouched.
+- Backend (additive, read-only, no schema/write change):
+  `GET /api/miniapp/insights/expense-by-category?months=12`
+  (EXPENSE items only, parent-category rollup, transfers
+  excluded) and journey monthly `segments` + `tickers` in the
+  dividend summary. Production needs a backend deploy before
+  these work there; the UI errors honestly until then.

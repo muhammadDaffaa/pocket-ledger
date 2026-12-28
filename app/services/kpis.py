@@ -916,6 +916,114 @@ def get_cashflow_series(
     return {"period": period, "as_of": as_of, "buckets": buckets}
 
 
+def get_expense_by_category(
+    *,
+    as_of: date,
+    months: int = 12,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    """Monthly EXPENSE totals stacked by parent category.
+
+    Read-only (chart upgrade, 28 Dec 2026). Only EXPENSE
+    transaction items count; TRANSFER / INCOME / allocation tags
+    never enter. A subcategory item rolls up to its parent
+    category (one level, matching the category tree). Categories
+    are ranked by their total over the whole window: top 5 keep
+    their name, the rest merge into one "Other" segment. Every
+    month bucket carries every ranked category (0 when absent)
+    so the stacked bars keep a stable colour order. The current
+    month is partial (month to date)."""
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+    if not 1 <= months <= 24:
+        raise KPIQueryError("months must be between 1 and 24")
+    starts = [_shift_month(as_of, offset)
+              for offset in range(-(months - 1), 1)]
+    window_start, window_end = starts[0], _shift_month(as_of, 1)
+    with session_factory() as db:
+        categories = {c.id: c for c in db.scalars(select(Category)).all()}
+        rows = db.execute(
+            select(Transaction.tx_date, TransactionItem.category_id,
+                   TransactionItem.amount)
+            .join(Transaction,
+                  Transaction.id == TransactionItem.transaction_id)
+            .where(Transaction.tx_type == "EXPENSE",
+                   Transaction.tx_date >= window_start,
+                   Transaction.tx_date < window_end,
+                   Transaction.tx_date <= as_of)
+        ).all()
+
+    def parent_of(category_id: int) -> tuple[int | None, str]:
+        cat = categories.get(category_id)
+        if cat is None:
+            return None, "Other"
+        if cat.parent_category_id is not None:
+            parent = categories.get(cat.parent_category_id)
+            if parent is not None:
+                return parent.id, parent.name
+        return cat.id, cat.name
+
+    # (month_key, parent_id) -> amount; parent totals rank the stack.
+    per_month: dict[str, dict[int | None, int]] = {}
+    names: dict[int | None, str] = {}
+    totals: dict[int | None, int] = {}
+    for tx_date, category_id, amount in rows:
+        parent_id, name = parent_of(category_id)
+        names[parent_id] = name
+        key = tx_date.strftime("%Y-%m")
+        bucket = per_month.setdefault(key, {})
+        bucket[parent_id] = bucket.get(parent_id, 0) + int(amount or 0)
+        totals[parent_id] = totals.get(parent_id, 0) + int(amount or 0)
+
+    ranked = sorted(totals, key=lambda pid: (-totals[pid], names[pid]))
+    top, rest = ranked[:5], ranked[5:]
+    # A real category literally named "Other" merges into the
+    # synthetic Other segment instead of duplicating the legend.
+    if any(names[pid] == "Other" for pid in top):
+        top = [pid for pid in top if names[pid] != "Other"]
+        rest = [pid for pid in ranked if pid not in top]
+    has_other = bool(rest)
+    category_rows = [
+        {"category_id": pid, "name": names[pid], "total": totals[pid]}
+        for pid in top
+    ]
+    if has_other:
+        category_rows.append({
+            "category_id": None, "name": "Other",
+            "total": sum(totals[pid] for pid in rest),
+        })
+
+    buckets = []
+    for start in starts:
+        key = start.strftime("%Y-%m")
+        amounts = per_month.get(key, {})
+        segments = [
+            {"category_id": pid, "name": names[pid],
+             "amount": amounts.get(pid, 0)} for pid in top
+        ]
+        if has_other:
+            segments.append({
+                "category_id": None, "name": "Other",
+                "amount": sum(amounts.get(pid, 0) for pid in rest),
+            })
+        buckets.append({
+            "month": key,
+            "label": f"{CASH_FLOW_MONTH_NAMES[start.month - 1]} {start.year}",
+            "period_start": start,
+            "is_partial": start.year == as_of.year
+            and start.month == as_of.month,
+            "total": sum(s["amount"] for s in segments),
+            "segments": segments,
+        })
+    return {
+        "as_of": as_of,
+        "months": months,
+        "categories": category_rows,
+        "buckets": buckets,
+        "total": sum(b["total"] for b in buckets),
+    }
+
+
 def get_monthly_flow_diagram(
     *,
     as_of: date,

@@ -184,6 +184,33 @@ export async function getCashflow(
   return body.buckets
 }
 
+export type ExpenseByCategory = {
+  as_of: string; months: number; total: number
+  categories: { category_id: number | null; name: string
+                total: number }[]
+  buckets: {
+    month: string; label: string; period_start: string
+    is_partial: boolean; total: number
+    segments: { category_id: number | null; name: string
+                amount: number }[]
+  }[]
+}
+
+/** Read-only monthly expense stacked by parent category (chart
+ *  upgrade). EXPENSE items only server-side; transfers excluded.
+ *  Older backends 404 — caller shows an honest error. */
+export async function getExpenseByCategory(
+  initData: string, months = 12,
+): Promise<ExpenseByCategory> {
+  const r = await fetch(
+    `/api/miniapp/insights/expense-by-category?months=${months}`, {
+      headers: { Accept: 'application/json',
+                 'X-Telegram-Init-Data': initData },
+    })
+  if (!r.ok) throw await miniAppError(r, 'Expense by category failed')
+  return r.json() as Promise<ExpenseByCategory>
+}
+
 export type MonthlyFlow = {
   label: string; period_start: string; as_of: string
   is_partial: boolean
@@ -680,7 +707,10 @@ export type DividendSummary = {
     received_count: number
     months_active: number
     monthly: { month: string; amount_idr: number
-               cumulative_idr: number }[]
+               cumulative_idr: number
+               segments?: { ticker: string
+                            amount_idr: number }[] }[]
+    tickers?: { ticker: string; total_idr: number }[]
     first_received: { date: string; ticker: string
                       amount_idr: number } | null
     best_month: { month: string; amount_idr: number } | null

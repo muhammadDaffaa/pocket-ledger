@@ -1,8 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  getCashflow, type BudgetHealth, type CashflowBucket,
-  type CashflowPeriod, type MiniAppSummary,
+  getCashflow, getExpenseByCategory, type BudgetHealth,
+  type CashflowBucket, type CashflowPeriod,
+  type ExpenseByCategory, type MiniAppSummary,
 } from '../api'
+import {
+  CHART_COLORS, StackLegend, StackedMonthlyBars, SummaryStrip,
+} from '../StackedChart'
 import { idr, isMasked } from '../privacy'
 import { Bar, Button, Card, EmptyState, Pill, Segmented } from '../components/primitives'
 import {
@@ -148,6 +152,104 @@ const cashflowSeries = (b: CashflowBucket[]): Series[] => [
     color: 'var(--chart-warn)', dash: '2 3' },
 ]
 
+/** Monthly expense stacked by parent category (chart upgrade,
+ *  28 Dec 2026): top 5 + Other from the additive read-only
+ *  endpoint. EXPENSE items only; transfers never count. Older
+ *  backends 404 -> honest error + retry, never invented bars. */
+function ExpenseStackCard({ initData }: { initData: string }) {
+  const [data, setData] = useState<ExpenseByCategory | null>(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [sel, setSel] = useState<number | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getExpenseByCategory(initData, 12)
+      .then((r) => { if (live) { setData(r); setError('') } })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message
+          : 'Expense by category is unavailable.')
+      })
+    return () => { live = false }
+  }, [initData, attempt])
+
+  const colorOf = (name: string) => {
+    const i = data?.categories.findIndex((c) => c.name === name) ?? -1
+    return CHART_COLORS[Math.min(Math.max(i, 0), 5)]
+  }
+  const months = (data?.buckets ?? []).map((b) => ({
+    key: b.month, label: b.label,
+    shortLabel: b.label.slice(0, 3), total: b.total,
+    isPartial: b.is_partial,
+    segments: b.segments.map((s) => ({
+      name: s.name, amount: s.amount, color: colorOf(s.name),
+    })),
+  }))
+  const peak = months.reduce<typeof months[number] | null>(
+    (best, m) => (!best || m.total > best.total ? m : best), null)
+  const top = data?.categories[0]
+  const selected = sel !== null ? months[sel] : null
+
+  return (
+    <Card title="Monthly expense by category">
+      {!data && !error && (
+        <div className="pl-state" role="status" aria-busy="true">
+          Loading expense by category…</div>)}
+      {error && (
+        <div className="pl-state pl-state-error" role="alert">
+          <p>Expense by category unavailable ({error}). Needs the
+            updated backend; nothing is estimated.</p>
+          <Button variant="secondary"
+            onClick={() => { setError(''); setAttempt((a) => a + 1) }}>
+            ↻ Retry</Button>
+        </div>)}
+      {data && data.total === 0 && (
+        <EmptyState icon="📭" title="No expense in the last 12 months yet."
+          hint="Stacked category bars appear after expense transactions are recorded. Transfers never count." />)}
+      {data && data.total > 0 && (<>
+        <SummaryStrip label="Expense by category summary" items={[
+          <><strong>{idr(data.total)}</strong> · 12 months</>,
+          <><strong>{idr(Math.round(data.total / 12))}</strong> avg / month</>,
+          ...(peak ? [<>Peak <strong>{peak.shortLabel}</strong>{' '}
+            {idr(peak.total)}</>] : []),
+          ...(top ? [<>Top <strong>{top.name}</strong>{' '}
+            {fmtPct((top.total / data.total) * 100)}</>] : []),
+        ]} />
+        <StackedMonthlyBars months={months} selected={sel}
+          onSelect={setSel}
+          ariaLabel={`Monthly expense by category, last 12 months, total ${idr(data.total)}. Tap a month for values; data table below.`} />
+        <StackLegend items={data.categories.map((c) => ({
+          name: c.name, color: colorOf(c.name),
+          detail: `${idr(c.total)} · ${fmtPct((c.total / data.total) * 100)}`,
+        }))} />
+        {selected ? (
+          <p className="pl-stack-tooltip" aria-live="polite">
+            <strong>{selected.label}
+              {selected.isPartial ? ' (so far)' : ''}</strong>
+            {' · total '}<strong>{idr(selected.total)}</strong>
+            {selected.segments.filter((s) => s.amount > 0)
+              .map((s) => (
+                <span key={s.name}> · {s.name} {idr(s.amount)}</span>
+              ))}
+          </p>
+        ) : (
+          <p className="pl-ins-hint">
+            Tap a month for its category values. * = month so far.
+            Parent categories, top 5 + Other; transfers excluded.
+          </p>
+        )}
+        <DataTable caption="monthly expense by category"
+          head={['Month', ...data.categories.map((c) => c.name), 'Total']}
+          rows={data.buckets.map((b) => [
+            b.label + (b.is_partial ? ' *' : ''),
+            ...b.segments.map((s) => idr(s.amount)),
+            idr(b.total),
+          ])} />
+      </>)}
+    </Card>
+  )
+}
+
 export default function Insights({ data, initData, activeBudget, onBack }: {
   data: MiniAppSummary; initData: string
   activeBudget: BudgetHealth | null; onBack: () => void
@@ -224,6 +326,7 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
       </section>
     </div>
 
+    <ExpenseStackCard initData={initData} />
     <HouseholdDiagram data={data} activeBudget={activeBudget} />
     <MonthlyFlowDiagram data={data} initData={initData} />
     <BudgetAllocationDiagram activeBudget={activeBudget} />
