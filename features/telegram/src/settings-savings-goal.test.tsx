@@ -76,9 +76,9 @@ describe('savings goal edit/delete in Settings', () => {
       goals={[educationGoal]} onDone={() => {}} /></ToastProvider>)
 
     fireEvent.click(await screen.findByRole('button', { name: /My Savings Goals/ }))
-    expect(await screen.findByText(/Anak’s Saving RDPU · 📍 Ajaib · Sucorinvest Sharia Money Market Fund · Rp164\.943/))
+    expect(await screen.findByText(/Anak’s Saving RDPU · 📍 Ajaib · Sucorinvest Sharia Money Market Fund · Rp150\.000/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Anak’s Saving US · 📍 Ajaib · AMDY · \$49\.99 ≈ Rp920\.816 est\./))
+    expect(screen.getByText(/Anak’s Saving US · 📍 Ajaib · AMDY · \$49\.99 ≈ Rp900\.000 est\./))
       .toBeInTheDocument()
     expect(screen.getByText(/stale rate/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
@@ -226,7 +226,7 @@ describe('savings goal actions on Home/Budget', () => {
         : json(summary)))
     render(<ToastProvider><App /></ToastProvider>)
     expect(await screen.findByText('🎯 Savings Goals')).toBeInTheDocument()
-    expect(screen.getByText(/Anak’s Saving IDX · 📍 Stockbit · Rp4\.104\.892/))
+    expect(screen.getByText(/Anak’s Saving IDX · 📍 Stockbit · Rp4\.000\.000/))
       .toBeInTheDocument()
     expect(screen.getByText(/Anak’s Saving US · 📍 Ajaib · AMDY · \$49\.99/))
       .toBeInTheDocument()
