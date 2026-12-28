@@ -24,7 +24,7 @@ def test_draft_shows_cycle_button_and_auto_default():
                  for b in row]
     assert any("Cycle: Auto" in label for label in labels)
     assert "intake:edit_cycle" in callbacks
-    assert "Cycle: Auto (ikut tanggal)" in draft_body(
+    assert "Cycle: Auto (by date)" in draft_body(
         draft, "TEST", format_idr)
 
 

@@ -302,13 +302,13 @@ def parse_bca(source: str, subject: str, body: str, email_date: str,
             description = tx_label
         else:
             kind = "hold"
-            hold = f"Jenis '{tx_label}' belum dipetakan aman untuk draft expense."
+            hold = f"Type '{tx_label}' is not mapped safely for an expense draft."
             merchant = merchant or tx_label
             description = tx_label
         if not amount:
             return None
     type_note = {
-        "repay": "Pembayaran CC = Repay, bukan Expense. Pilih liability tujuan.",
+        "repay": "Credit-card payment = Repay, not Expense. Choose the liability.",
         "transfer": "Transfer: cek tujuan akun sendiri; kalau ke orang lain ganti Jenis ke Expense.",
     }.get(kind)
     if kind == "repay":
@@ -561,12 +561,12 @@ def load_token_store(path: Path | None = None) -> dict:
         store = json.loads(path.read_text())
     except (OSError, ValueError) as exc:
         raise GmailAuthError(
-            "Token Gmail belum ada di Pi. Jalankan setup OAuth dulu "
+            Gmail token is missing on the Pi. Run the OAuth setup first "
             "(scripts/gmail_oauth_setup.py).") from exc
     if not store.get("refresh_token"):
         raise GmailAuthError(
-            "Refresh token Gmail belum ada. Selesaikan consent OAuth "
-            "dulu (tombol Cek Gmail akan memandu).")
+            Gmail refresh token is missing. Finish the OAuth consent "
+            "first (the Check Gmail button will guide you).")
     return store
 
 
@@ -582,10 +582,10 @@ def access_token(store: dict | None = None) -> str:
     if set(scope.split()) != {READONLY_SCOPE}:
         raise GmailAuthError(
             "Scope token Gmail bukan gmail.readonly saja; ditolak. "
-            "Revoke lalu consent ulang dengan scope readonly.")
+            "Revoke it, then consent again with the readonly scope.")
     token = result.get("access_token")
     if not token:
-        raise GmailAuthError("Refresh token Gmail gagal; consent ulang "
+        raise GmailAuthError("Gmail refresh token failed; consent again "
                              "diperlukan.")
     return token
 

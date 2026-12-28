@@ -1,4 +1,4 @@
-"""On-demand Cek Gmail bridge tests (27 Dec 2026)."""
+"""On-demand Check Gmail bridge tests (27 Dec 2026)."""
 from __future__ import annotations
 
 import json
@@ -76,13 +76,14 @@ def test_summary_success_warning_and_empty():
         "jago_gopay": {"queued": 0,
                        "watermark": "2026-12-27T06:31:00+07:00"},
     })
-    assert "BCA: 2 draft baru" in text
-    assert "Jago/GoPay: 0 draft baru" in text
+    assert "BCA: 2 new draft(s)" in text
+    assert "Jago/GoPay: 0 new draft(s)" in text
     assert "⚠️ BCA" in text
-    assert "2 draft menunggu" in text
+    assert "Waiting: 2 draft(s) in Gmail Drafts" in text
+    assert "Status: not recorded yet" in text
     empty = gmail_check.format_summary({
         "bca": {"queued": 0}, "jago_gopay": {"queued": 0}})
-    assert "Tidak ada transaksi baru." in empty
+    assert "No new transactions." in empty
 
 
 def test_summary_error_keeps_watermark_note():
@@ -91,9 +92,9 @@ def test_summary_error_keeps_watermark_note():
         "jago_gopay": {"queued": 1,
                        "watermark": "2026-12-27T06:31:00+07:00"},
     })
-    assert "❌ BCA: gagal" in text
-    assert "Watermark tidak maju" in text
-    assert "1 draft menunggu" in text
+    assert "❌ BCA: failed" in text
+    assert "Watermark held before the failed email" in text
+    assert "Waiting: 1 draft(s) in Gmail Drafts" in text
 
 
 def test_label_normalizes():
@@ -116,7 +117,7 @@ def test_keyboard_gated_and_wife_never_sees_button(monkeypatch):
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_ON_DEMAND", "1")
     assert GMAIL_CHECK_LABEL in _labels(
         main_reply_keyboard(111, [111, 222]))
-    # Wife keyboard unchanged: no Cek Gmail, no Draft Gmail.
+    # Wife keyboard unchanged: no Check Gmail, no Gmail Drafts.
     wife = _labels(main_reply_keyboard(222, [111, 222]))
     assert GMAIL_CHECK_LABEL not in wife
     assert "📨 Gmail Drafts" not in wife

@@ -135,10 +135,11 @@ def test_unauthorized_and_group_updates_are_rejected() -> None:
 def test_start_and_help_describe_slim_keyboard(monkeypatch) -> None:
     monkeypatch.delenv(
         "POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", raising=False)
-    assert "Slim keyboard" in _start_text()
+    assert "Keyboard: slim" in _start_text()
     assert "Check Balance" in _start_text()
     assert "Gmail Drafts" in _help_text()
-    assert "Slim keyboard" in _help_text()
+    assert "Keyboard: slim" in _help_text()
+    assert "Nothing is recorded until you tap Confirm" in _help_text()
     assert "Add Transaction" not in _help_text()
     assert "Settings" not in _help_text()
     assert "Claim Reimburse" not in _help_text()
