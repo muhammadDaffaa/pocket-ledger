@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react'
 import ajaibLogo from '../assets/brand/ajaib.png'
-import bcaLogo from '../assets/brand/bca.svg'
-import gopayLogo from '../assets/brand/gopay.svg'
-import jagoLogo from '../assets/brand/jago.svg'
+import bcaLogo from '../assets/brand/bca.png'
+import gopayLogo from '../assets/brand/gopay.png'
+import jagoLogo from '../assets/brand/jago.png'
 import plnLogo from '../assets/brand/pln.svg'
 import stockbitLogo from '../assets/brand/stockbit.png'
 import tafLogo from '../assets/brand/taf.svg'
-import xlLogo from '../assets/brand/xl.svg'
-import xlSatuLogo from '../assets/brand/xl-satu.svg'
+import xlLogo from '../assets/brand/xl.png'
 
 // BrandLogo (G3, expanded post-G8): identifies Alex's own
 // accounts/obligations. Assets vendored from idn-finlogos under
@@ -26,7 +25,7 @@ export function BrandLogoAttribution() {
 // Order matters: specific before generic (xl satu/home before xl;
 // car debt/cicilan mobil -> TAF leasing).
 const BRANDS: { matches: string[]; brand: string; src: string }[] = [
-  { matches: ['xl satu', 'xl home'], brand: 'XL Satu', src: xlSatuLogo },
+  { matches: ['xl satu', 'xl home'], brand: 'XL Satu', src: xlLogo },
   { matches: ['taf', 'toyota astra', 'cicilan mobil', 'car debt'],
     brand: 'TAF Toyota Astra Finance', src: tafLogo },
   { matches: ['bca'], brand: 'BCA', src: bcaLogo },
