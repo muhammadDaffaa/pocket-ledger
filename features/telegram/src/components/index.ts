@@ -1,5 +1,5 @@
 export { Card, Row, Pill, Bar, Segmented, Button, EmptyState } from './primitives'
 export type { PillTone, ButtonVariant } from './primitives'
-export { default as Sheet } from './Sheet'
+export { default as Sheet, EditorSheet } from './Sheet'
 export type { SheetProps } from './Sheet'
 export { default as BrandLogo, BrandLogoAttribution, BRAND_LOGO_ATTRIBUTION, brandForName } from './BrandLogo'

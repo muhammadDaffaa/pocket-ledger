@@ -287,7 +287,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           onClick={() => { setView('payday'); setSelectedDate(null) }}>Payday</button>
       </div>
 
-      <div className="pl-recurring-nav">
+      <div className="pl-recurring-nav" aria-busy={navBusy}>
         <button type="button" aria-label={view === 'calendar'
             ? 'Previous month' : 'Previous period'}
           disabled={navBusy}
@@ -331,7 +331,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
               setCalMonth(currentMonth); setPaydayOffset(0)
             }}>Today</button>
         )}
-        {navBusy && <span className="pl-muted pl-hint">Loading…</span>}
+        {navBusy && <span className="pl-muted pl-hint" role="status">Loading…</span>}
       </div>
 
       <div className="pl-recurring-totals">

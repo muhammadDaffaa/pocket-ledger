@@ -192,7 +192,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
 
   function validate(item: QueueItem | null): string {
     if (!item) return 'Enter an amount first, then save again. Nothing was saved.'
-    if (item.amount > 999_999_999_999) return 'Amount too large — max Rp999,999,999,999'
+    if (item.amount > 999_999_999_999) return 'Amount too large — max Rp999.999.999.999'
     if (!item.accountId && !item.wifeReimburse) return 'Pick an account first. Nothing was saved.'
     if (item.type === 'TRANSFER' && (!item.toAccountId || item.toAccountId === item.accountId))
       return 'Transfer must go to a different account. Pick a different destination account. Nothing was saved.'

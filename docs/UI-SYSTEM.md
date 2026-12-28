@@ -366,3 +366,35 @@ typography, then DEVTEST -> UAT -> explicit owner go.
 - Non-brand accounts: two-letter monogram or original stroke
   glyph (cash/leaf/chart/coin) on deterministic fixed-color chip,
   white text contrast 4.86-9.51:1 across the palette.
+
+## RYUX QA gate (adopted 28 Dec 2026, Alex approved adopt+fix)
+
+- Source: RYUX design intelligence, github.com/ryuxdsgn/design-intelligence,
+  MIT licence. Scanner is a QA tool only: no runtime dependency, the
+  skill is not installed raw into this repo.
+- Run on every UI change, from `features/telegram/`:
+  `npx @ryuxdsgn/design-intelligence scan src`
+- Baseline 28 Dec 2026: 72 files, 2 fail, 58 warn.
+  After material fixes: 72 files, 1 fail, 49 warn.
+- Fixed (real findings): editor dialogs (account/category/goal/
+  suggestion) now share Sheet modal behavior via `EditorSheet`
+  (Esc, focus trap, scroll lock, focus return; RX-A11Y-03);
+  11px badge/pill text raised to 12px (RX-A11Y-02); recurring
+  loading gets `aria-busy` + `role="status"` (RX-IX-02);
+  reduced-transparency/contrast solid-surface fallback added
+  (RX-UI-35, tab bar was already solid, so partly false positive);
+  amount-cap copy now `Rp999.999.999.999` (RX-CD-02 fail);
+  fixed width/height stripped from vendored xl/taf SVG roots
+  (RX-UI-19).
+- Accepted noise, with reasons: the remaining 1 fail is a test
+  fixture regex matching the public FX label `USD/IDR 18.420`
+  (setup-mask.test.tsx), not user copy; test-file Rp-format
+  warnings (fixtures assert exact rendered strings); middle-dot
+  copy joins (established Pocket Ledger copy style); taf.svg
+  embedded raster (vendored brand asset, CC BY-NC, cannot redraw
+  a trademark as vector).
+- Design debt, recorded not fixed: one-off colors in
+  DebtHealth/Home/BrandLogo chip palette, 11 font sizes and 10
+  corner radii vs a 5-7 step type scale / ~3 radii, motion L2
+  enter/exit offers on collapsibles, eslint-disable reasons.
+  Tackle only with a dedicated token-consolidation pass + UAT.

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { updateSavingsGoal, type MiniAppSummary } from './api'
 import { idrRaw, money } from './privacy'
 import { useToast } from './toast'
+import { EditorSheet } from './components'
 
 type Goal = MiniAppSummary['goals'][number]
 type Account = MiniAppSummary['position']['asset_accounts'][number]
@@ -59,10 +60,8 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
   }
 
   return (
-    <div className="pl-sheet-backdrop" onClick={() => !busy && onClose()}>
-      <div className="pl-sheet" role="dialog" aria-modal="true"
-        aria-label={`Edit savings goal ${goal.name}`}
-        onClick={(e) => e.stopPropagation()}>
+    <EditorSheet label={`Edit savings goal ${goal.name}`}
+      busy={busy} onClose={onClose}>
         <div className="pl-sheet-head">
           <strong>✏️ Edit savings goal</strong>
           <button type="button" className="pl-icon-btn" aria-label="Close"
@@ -100,7 +99,6 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
           {busy ? 'Saving…' : 'Save savings goal'}</button>
         <button type="button" className="pl-btn pl-btn-secondary pl-btn-full"
           disabled={busy} onClick={onClose}>Cancel</button>
-      </div>
-    </div>
+    </EditorSheet>
   )
 }

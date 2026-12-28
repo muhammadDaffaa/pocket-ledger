@@ -4,7 +4,7 @@ import SavingsGoalEditor, { formatTargetInput } from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
 import { idr, idrRaw, money } from './privacy'
-import { BrandLogo, BrandLogoAttribution, Card, Pill, Sheet } from './components'
+import { BrandLogo, BrandLogoAttribution, Card, EditorSheet, Pill, Sheet } from './components'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -552,10 +552,8 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       )}
 
       {editingAcc && (
-        <div className="pl-sheet-backdrop" onClick={() => !busy && setEditingAcc(null)}>
-          <div className="pl-sheet" role="dialog" aria-modal="true"
-            aria-label={`Edit account ${editingAcc.name}`}
-            onClick={(e) => e.stopPropagation()}>
+        <EditorSheet label={`Edit account ${editingAcc.name}`}
+          busy={!!busy} onClose={() => setEditingAcc(null)}>
             <div className="pl-sheet-head">
               <strong>✏️ Edit account</strong>
               <button type="button" className="pl-icon-btn" aria-label="Close"
@@ -610,15 +608,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <button type="button" className="pl-btn pl-btn-secondary pl-btn-full"
               disabled={busy === 'editacc'}
               onClick={() => setEditingAcc(null)}>Cancel</button>
-          </div>
-        </div>
+        </EditorSheet>
       )}
 
       {editingCat && (
-        <div className="pl-sheet-backdrop" onClick={() => !busy && setEditingCat(null)}>
-          <div className="pl-sheet" role="dialog" aria-modal="true"
-            aria-label={`Edit category ${editingCat.name}`}
-            onClick={(e) => e.stopPropagation()}>
+        <EditorSheet label={`Edit category ${editingCat.name}`}
+          busy={!!busy} onClose={() => setEditingCat(null)}>
             <div className="pl-sheet-head">
               <strong>✏️ Edit category</strong>
               <button type="button" className="pl-icon-btn" aria-label="Close"
@@ -656,15 +651,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <button type="button" className="pl-btn pl-btn-secondary pl-btn-full"
               disabled={busy === 'editcat'}
               onClick={() => setEditingCat(null)}>Cancel</button>
-          </div>
-        </div>
+        </EditorSheet>
       )}
 
       {editing && (
-        <div className="pl-sheet-backdrop" onClick={() => !busy && setEditing(null)}>
-          <div className="pl-sheet" role="dialog" aria-modal="true"
-            aria-label={`Suggestion for ${editing.name}`}
-            onClick={(e) => e.stopPropagation()}>
+        <EditorSheet label={`Suggestion for ${editing.name}`}
+          busy={!!busy} onClose={() => setEditing(null)}>
             <div className="pl-sheet-head">
               <strong>🟣 {editing.name}</strong>
               <button type="button" className="pl-icon-btn" aria-label="Close"
@@ -690,8 +682,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             <button type="button" className="pl-btn pl-btn-secondary pl-btn-full"
               disabled={busy === 'suggestion'}
               onClick={() => setEditing(null)}>Cancel</button>
-          </div>
-        </div>
+        </EditorSheet>
       )}
       <Sheet open={pending !== null} danger
         title={pending?.title ?? ''}

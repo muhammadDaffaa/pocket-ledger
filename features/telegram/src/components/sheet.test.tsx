@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import Sheet from './Sheet'
+import Sheet, { EditorSheet } from './Sheet'
 
 afterEach(cleanup)
 
@@ -78,5 +78,31 @@ describe('Sheet (confirm replacement)', () => {
     render(<Sheet open={false} title="T" confirmLabel="OK"
       onConfirm={() => {}} onCancel={() => {}} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('EditorSheet (RYUX RX-A11Y-03)', () => {
+  it('Esc closes, Tab traps, initial focus in dialog', () => {
+    const onClose = vi.fn()
+    render(<EditorSheet label="Edit account BCA" onClose={onClose}>
+      <input aria-label="Account name" />
+      <button>Save account</button>
+    </EditorSheet>)
+    const input = screen.getByLabelText('Account name')
+    expect(input).toHaveFocus()
+    const save = screen.getByText('Save account')
+    save.focus()
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(input).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+  it('Esc does not close while busy', () => {
+    const onClose = vi.fn()
+    render(<EditorSheet label="Edit" busy onClose={onClose}>
+      <button>Save</button>
+    </EditorSheet>)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
