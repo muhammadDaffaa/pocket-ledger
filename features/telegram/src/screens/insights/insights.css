@@ -4,7 +4,7 @@
 .pl-ins-chart { width: 100%; height: auto; display: block; color: var(--text); background: var(--surface-sage-soft); border-radius: var(--radius-md); padding: var(--space-2); }
 .pl-ins-hint { color: var(--text-muted); font-size: var(--text-sm); margin: var(--space-2) 0; }
 .pl-ins-legend { color: var(--text-muted); font-size: var(--text-sm); margin: var(--space-3) 0 var(--space-1); }
-.pl-ins-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; border-top: 3px solid var(--chart-pos); border-radius: var(--radius-pill); margin-right: 2px; }
+.pl-ins-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; border-top: 3px solid var(--chart-pos); border-radius: var(--radius-pill); margin-right: var(--space-1); }
 .pl-ins-key-expense { border-top: 3px dashed var(--chart-neg); }
 .pl-ins-key-net { border-top: 3px dotted var(--chart-warn); }
 .pl-ins-tooltip { background: var(--surface-mint); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); margin: var(--space-2) 0; }
@@ -31,7 +31,7 @@
    lazy Insights chunk only. Semantic tokens only, no fixed widths
    so 320px stays overflow-free. */
 .pl-flow { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; align-items: stretch; }
-.pl-flow-node { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sage-soft); padding: var(--space-3); }
+.pl-flow-node { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sage-soft); padding: var(--pad-panel); }
 .pl-flow-pos { border-left-color: var(--chart-pos); }
 .pl-flow-neg { border-left-color: var(--chart-neg); }
 .pl-flow-warn { border-left-color: var(--chart-warn); }
