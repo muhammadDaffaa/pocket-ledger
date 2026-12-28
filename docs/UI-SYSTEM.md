@@ -72,3 +72,37 @@ Validation G2 (Muse VM, Node v24.22.1): typecheck pass; build pass
 (40 modules); frontend tests 104 passed / 2 failed — identical to
 the G1/baseline result (pre-existing `settings-savings-goal`
 failures), no new failures.
+
+## G3 — Core components (28 Dec 2026)
+
+New `src/components/` (not installed into any screen yet):
+`primitives.tsx` (Card, Row, Pill, Bar, Segmented, Button,
+EmptyState), `Sheet.tsx`, `BrandLogo.tsx`, barrel `index.ts`.
+Styling is one appended `pl-` section at the end of `styles.css`,
+semantic tokens only; existing rules untouched (CSS diff is
+additions only). Touch targets >=44px, focus-visible ring,
+tabular-nums on rows, motion 150-250ms state-only with
+prefers-reduced-motion off.
+
+- Sheet replaces native `confirm()` from G4+: role=dialog,
+  aria-modal, labelledby title, focus trap, Esc/backdrop cancel,
+  initial focus on Cancel, danger variant, focus returns to
+  opener, body scroll lock. API: open, title, description?,
+  confirmLabel, cancelLabel?, danger?, onConfirm, onCancel.
+- BrandLogo maps account/obligation name to vendored logo
+  (BCA, Bank Jago, GoPay, PLN, XL; case-insensitive), initial-chip
+  fallback for custom accounts, fixed-size light chip readable in
+  dark mode, decorative option. Assets in `src/assets/brand/`
+  from idn-finlogos v2.5.2, CC BY-NC 4.0, personal use only —
+  see NOTICE.md; `BRAND_LOGO_ATTRIBUTION` /
+  `BrandLogoAttribution` exported for Settings/About (G7).
+  If Pocket Ledger is monetised, logos must be removed or
+  trademark permission obtained.
+
+Validation G3 (Muse VM, Node v24.22.1): typecheck pass; build
+pass (40 modules; components not yet imported by screens, CSS
+grows by the appended section only); frontend tests 127 passed /
+2 failed — the same pre-existing `settings-savings-goal`
+failures as baseline, 23 new component tests pass (Sheet focus
+trap/Esc/backdrop/focus-return/scroll-lock, BrandLogo mapping/
+fallback/attribution, primitives). Screenshots still MISSING.
