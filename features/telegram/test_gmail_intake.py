@@ -47,7 +47,7 @@ def test_rejects_spoof_source_and_dynamic_hold():
     # Confirm stays locked until account + liability are picked.
     assert hold.direction == "repay"
     assert hold.hold_reason is None
-    assert "tujuan" in hold.missing()
+    assert "destination" in hold.missing()
     labels = [b.text for row in draft_keyboard(hold).inline_keyboard for b in row]
     assert any("🔒 Confirm" in label for label in labels)
     unknown = payload_to_draft(validate_payload({
@@ -176,7 +176,8 @@ def test_persistent_draft_roundtrip_timestamp_and_remove(tmp_path, monkeypatch):
     assert draft.gmail_draft_id == "abc123"
     assert draft.draft_received_at is not None
     body = draft_body(draft, "TEST", format_idr)
-    assert "📨 Draft masuk:" in body and "WIB" in body
+    assert "Received:" in body and "WIB" in body
+    assert "Status: not recorded yet" in body
     persist_draft(draft)
     loaded = load_persisted_drafts()
     assert len(loaded) == 1
@@ -238,7 +239,7 @@ def test_expired_gmail_draft_typed_text_offers_resend(tmp_path, monkeypatch):
         active = context.bot_data["intake_sessions"][111]
         assert not active.expired()
         resent = query.message.reply_text.await_args.args[0]
-        assert "Draft masuk:" in resent
+        assert "Received:" in resent
     asyncio.run(exercise())
 
 
@@ -262,7 +263,7 @@ def test_draft_gmail_menu_lists_with_timestamp(tmp_path, monkeypatch):
         })
         await menu.menu_text(update, context)
         body = message.reply_text.await_args.args[0]
-        assert "awaiting Confirm (1)" in body and "WIB" in body
+        assert "Gmail Drafts: 1 waiting" in body and "WIB" in body
         markup = message.reply_text.await_args.kwargs["reply_markup"]
         data = [b.callback_data for row in markup.inline_keyboard
                 for b in row]
@@ -361,7 +362,7 @@ def test_repeat_fingerprint_survives_with_warning(tmp_path, monkeypatch):
         warned = [d for d in drafts if d.duplicate_warning]
         assert len(drafts) == 2
         assert len(warned) == 1
-        assert "berulang" in warned[0].duplicate_warning
+        assert "Possible repeat" in warned[0].duplicate_warning
         assert warned[0].duplicate_override is False
     asyncio.run(exercise())
 

@@ -104,7 +104,7 @@ def test_readonly_screens_use_reply_keyboard_not_inline(monkeypatch) -> None:
     context = _context()
 
     body, markup = _last(_send(context, "💰 Check Balance"))
-    assert "🟢 Available · Rp5.000" in body
+    assert "🟢 Available: Rp5.000" in body
     assert isinstance(markup, ReplyKeyboardMarkup)
     assert _labels(markup) == _labels(main_reply_keyboard())
 
@@ -264,7 +264,8 @@ def test_wife_claim_session_preserved_across_inputs(monkeypatch) -> None:
         telegram_menu, "reimbursement_writes_enabled", lambda: True)
     context = _context()
     body, _markup = _last(_send(context, "🧺 Claim Reimbursement"))
-    assert "How much?" in body
+    assert "Step 1 of 5: Amount" in body
+    assert "How much did you pay?" in body
     wizard = context.bot_data["wizard_sessions"][123]
     body, _markup = _last(_send(context, "bukan angka"))
     assert "Enter a positive amount" in body
@@ -313,19 +314,22 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     assert "🧺 Claim Reimbursement" in _labels(
         main_reply_keyboard(123, [456, 123]))
     body, markup = _last(_send(context, "🧺 Claim Reimbursement"))
-    assert "How much?" in body
+    assert "Step 1 of 5: Amount" in body
+    assert "How much did you pay?" in body
     assert _labels(markup) == ["❌ Cancel"]
 
     body, markup = _last(_send(context, "bukan angka"))
     assert "Enter a positive amount" in body
     body, markup = _last(_send(context, "300rb"))
-    assert "What for?" in body
+    assert "Step 2 of 5: What for" in body
     assert "⬅️ Back" in _labels(markup)
 
     body, markup = _last(_send(context, "⬅️ Back"))
-    assert "How much?" in body
+    assert "Step 1 of 5: Amount" in body
+    assert "How much did you pay?" in body
     _send(context, "Rp300.000")
     body, markup = _last(_send(context, "belanja dapur"))
+    assert "Step 3 of 5: Purchase date" in body
     assert "When was the purchase?" in body
     assert "📅 Today" in _labels(markup)
     assert "📅 Yesterday" in _labels(markup)
@@ -341,6 +345,7 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     yesterday = telegram_menu._jakarta_today() - timedelta(days=1)
     body, markup = _last(_send(
         context, yesterday.strftime("%d-%m-%Y")))
+    assert "Step 4 of 5: Category" in body
     assert "Choose a category" in body
     assert "Food › Groceries" in _labels(markup)
 
@@ -350,7 +355,9 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
     assert "What for: belanja dapur" in body
     assert f"Purchase date: {yesterday.isoformat()}" in body
     assert "similar claim already exists" in body
-    assert "Her balance is not tracked" in body
+    assert "your balance is not tracked" in body
+    assert "Step 5 of 5: Check and Confirm" in body
+    assert "Status: not recorded yet" in body
     assert "✅ Confirm" in _labels(markup)
 
     body, markup = _last(_send(context, "✅ Confirm"))
@@ -431,7 +438,9 @@ def test_show_reimburse_reads_claims(monkeypatch) -> None:
         telegram_menu, "get_reimbursement_claims", fake_claims)
     body, markup = _last(_send(_context(), "🧾 Show Reimburse", user_id=456))
     assert "Outstanding: Rp100.000 (1 claims)" in body
-    assert "#3 · Dibayar sebagian · Rp300.000" in body
+    assert "Claim: #3" in body
+    assert "Status: Dibayar sebagian" in body
+    assert "Amount: Rp300.000" in body
     assert "Remaining: Rp100.000" in body
     assert "🧾 Show Reimburse" in _labels(markup)
 
@@ -450,10 +459,11 @@ def test_dev_test_add_transaction_category_and_alex_claim(monkeypatch) -> None:
     body, markup = _last(_send(context, "⚙️ Settings", user_id=456))
     assert "➕ Expense Category" in _labels(markup)
     body, markup = _last(_send(context, "➕ Expense Category", user_id=456))
-    assert "Ketik nama kategori" in body
+    assert "Type the new category name" in body
     body, markup = _last(_send(context, "Dummy Cat", user_id=456))
-    assert "Kategori dibuat" in body
+    assert "Category created" in body
     created.assert_awaited_once_with(name="Dummy Cat", tx_type="EXPENSE")
     body, markup = _last(_send(
         context, "🧺 Claim Reimbursement", user_id=456))
-    assert "How much?" in body
+    assert "Step 1 of 5: Amount" in body
+    assert "How much did you pay?" in body

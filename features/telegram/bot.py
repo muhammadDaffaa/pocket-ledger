@@ -83,65 +83,74 @@ def _claim_available(user_id=None, ordered_user_ids=None) -> bool:
 
 def _start_text(user_id=None, ordered_user_ids=None) -> str:
     claim = (
-        "🧺 Claim Reimbursement — amount, what for, category\n"
+        "Claim Reimbursement: amount, what for, date, category\n"
         if _claim_available(user_id, ordered_user_ids) else ""
     )
     full = full_feature_enabled()
     features = (
-        "➕ Add Transaction · ⚙️ Settings/categories\n"
+        "Add Transaction: expense, income, transfer\n"
+        "Settings: categories\n"
         if full else "")
     note = (
-        "🧪 DEV/TEST full features for testing.\n"
+        "Mode: DEV/TEST full features for testing.\n"
         if full else
-        "⌨️ Slim keyboard; everything else lives in the Mini App.\n")
+        "Keyboard: slim. Everything else is in the Mini App.\n")
     return (
-    "💰 Welcome to Pocket Ledger!\n\n"
-    "Your personal finance companion,\n"
-    "right inside Telegram.\n\n"
-    "✨ What would you like to do?\n\n"
+    "💰 Pocket Ledger\n"
+    "━━━━━━━━━━━━━━━\n"
+    "Tap a button below.\n\n"
+    "👇 Buttons\n"
     f"{features}"
-    "💰 Check Balance · 📊 Monthly Summary · 📊 Budget\n"
-    "🧾 Show Reimburse · 📨 Gmail Drafts\n"
-    f"{claim}\n"
-    f"{mode_label()}\n\n"
+    "Check Balance: available balance and net worth\n"
+    "Monthly Summary: income, expense, surplus\n"
+    "Budget: ceilings and actuals\n"
+    "Show Reimburse: claims and outstanding\n"
+    "Gmail Drafts: review intake drafts\n"
+    f"{claim}"
+    "\n"
+    f"{mode_label()}\n"
     f"{note}"
     "Send /start anytime to re-issue the buttons."
     )
 
 def _help_text(user_id=None, ordered_user_ids=None) -> str:
     claim = (
-        "🧺 Claim Reimbursement - tap, enter amount + what for + category\n"
-        if _claim_available(user_id, ordered_user_ids) else ""
-    )
+        "Claim Reimbursement: tap, then follow Steps 1-5\n"
+        "  Amount, what for, date, category, check + Confirm\n"
+        "  Nothing is recorded until you tap Confirm.\n"
+        if _claim_available(user_id, ordered_user_ids) else "")
     full = full_feature_enabled()
     features = (
-        "➕ Add Transaction - expense/income/transfer\n"
-        "⚙️ Settings - add expense/income/allocation category\n"
+        "Add Transaction: expense, income, transfer\n"
+        "Settings: add expense, income, allocation category\n"
         if full else "")
     note = (
-        "DEV/TEST full features for testing.\n"
+        "Mode: DEV/TEST full features for testing."
         if full else
-        "Slim keyboard; everything else lives in the Mini App.\n")
+        "Keyboard: slim. Everything else is in the Mini App.")
     return (
-    "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
+    "💰 Pocket Ledger Help\n"
+    "━━━━━━━━━━━━━━━\n\n"
     "⌨️ Commands\n"
-    "/start - 🏠 Main menu\n"
-    "/help - ❓ Show this help\n"
-    "/internal - 🛠️ Internal bot status (owner only)\n\n"
+    "/start: main menu\n"
+    "/help: show this help\n"
+    "/internal: internal bot status (owner only)\n\n"
     "👇 Buttons\n"
     f"{features}"
-    "💰 Check Balance - available balance & net worth\n"
-    "📊 Monthly Summary - income, expense, surplus\n"
-    "📊 Budget - ceilings & actuals\n"
-    "🧾 Show Reimburse - claims and outstanding balance\n"
-    "📨 Gmail Drafts - review intake drafts\n"
+    "Check Balance: available balance and net worth\n"
+    "Monthly Summary: income, expense, surplus\n"
+    "Budget: ceilings and actuals\n"
+    "Show Reimburse: claims and outstanding\n"
+    "Gmail Drafts: review intake drafts\n"
     f"{claim}"
-    
-    "📸 Shortcut intake - share OCR text to the bot, edit the draft, Confirm\n\n"
+    "\n"
+    "📸 Shortcut intake\n"
+    "Share OCR text to the bot.\n"
+    "Check the draft, edit if needed.\n"
+    "Nothing is recorded until you tap Confirm.\n\n"
     f"{note}\n"
     f"{mode_label()}"
     )
-
 
 def _ordered(context) -> list[int]:
     ordered = (
@@ -198,14 +207,15 @@ def _internal_text() -> str:
         db_age = "not found"
     disk = shutil.disk_usage("/")
     return (
-        "🛠️ INTERNAL — POCKET LEDGER BOT\n"
+        "🛠️ Internal — Pocket Ledger Bot\n"
         "━━━━━━━━━━━━━━━\n"
-        "✅ Bot alive · polling running\n"
-        f"⏱️ Process up: {up_min // 60}h {up_min % 60}m\n"
-        f"{mode_label()} · API health: {health}\n"
-        f"✍️ Writes: {'enabled' if writes_enabled() else 'disabled'}\n"
-        f"🗂️ Production DB changed: {db_age}\n"
-        f"💾 Disk free: {disk.free / 1e9:.1f} GB "
+        "Bot: alive, polling running\n"
+        f"Process up: {up_min // 60}h {up_min % 60}m\n"
+        f"Mode: {mode_label()}\n"
+        f"API health: {health}\n"
+        f"Writes: {'enabled' if writes_enabled() else 'disabled'}\n"
+        f"Production DB changed: {db_age}\n"
+        f"Disk free: {disk.free / 1e9:.1f} GB "
         f"({100 * disk.used / disk.total:.0f}% used)"
     )
 
@@ -243,8 +253,10 @@ async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if update.message is not None:
         await update.message.reply_text(
-            f"Telegram numeric user ID: {user_id}\n"
-            "This ID was not added to the allowlist automatically."
+            "🪪 Telegram ID\n"
+            "━━━━━━━━━━━━━━━\n"
+            f"User ID: {user_id}\n"
+            "Allowlist: not added automatically"
         )
 
 

@@ -239,18 +239,18 @@ class IntakeDraft:
         if self.hold_reason:
             gaps.append("hold")
         if not self.amount:
-            gaps.append("nominal")
+            gaps.append("amount")
         if self.account_id is None:
             gaps.append("account")
         if self.direction in ("transfer", "repay"):
             if self.destination_account_id is None:
-                gaps.append("tujuan")
+                gaps.append("destination")
             elif self.destination_account_id == self.account_id:
-                gaps.append("tujuan harus beda")
+                gaps.append("destination must differ")
         elif self.category_id is None:
             gaps.append("category")
         # Subcategory is optional (Alex, 23 Dec 2026): it may stay
-        # empty and the detail is clarified in Deskripsi instead,
+        # empty and the detail is clarified in Description instead,
         # so an unpicked subcategory never blocks Confirm.
         return gaps
 
@@ -330,11 +330,11 @@ def parse_intake(text: str) -> IntakeDraft:
                 w in low for w in ("pembayaran", "bayar", "payment", "repay")):
             draft.direction = "repay"
             draft.destination_hint = "CC BCA"
-            draft.type_note = "Pembayaran CC = Repay, bukan Expense."
+            draft.type_note = "Credit card payment = Repay, not Expense."
         elif any(w in low for w in ("transfer antar", "pindah saldo",
                                      "top up flazz", "flazz top up")):
             draft.direction = "transfer"
-            draft.type_note = "Transfer antar akun sendiri; cek tujuan."
+            draft.type_note = "Transfer between your own accounts; check the destination."
         merchant = re.search(
             r"(?:ke|di|at|merchant|toko)\s+([A-Za-z][A-Za-z0-9 .&-]{2,40}?)"
             r"(?=\s+(?:Rp|IDR)\b|\s+\d|$)", clean)
@@ -352,9 +352,9 @@ def parse_intake(text: str) -> IntakeDraft:
         if pocket:
             draft.account_hint = f"Jago - {pocket.title()}"
             if not draft.description:
-                draft.description = f"Transaksi Kantong {pocket.title()}"
+                draft.description = f"Jago pocket: {pocket.title()}"
             draft.source_label = (
-                "🧾 Draft dari paste Jago — belum tercatat")
+                "🧾 Draft from Jago paste — not recorded yet")
 
     for needle, hint in _ACCOUNT_HINTS:
         if needle in low:
@@ -457,59 +457,61 @@ def resolve_category(draft: IntakeDraft, categories: list[dict]) -> None:
 def _hint_label(hint: str | None) -> str:
     """Unresolved hint must not look selected (Alex UAT 22 Dec 2026:
     "Account: GoPay" shown while account was still missing)."""
-    return f"— pilih — (hint: {hint}, belum cocok)" if hint else "— pilih —"
+    return f"— choose — (hint: {hint}, no match yet)" if hint else "— choose —"
 
 
 def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
     when = draft.tx_datetime.strftime("%d %b %Y %H:%M")
-    defaulted = " (hari ini — edit kalau beda)" if draft.datetime_defaulted else ""
+    defaulted = " (today — edit if different)" if draft.datetime_defaulted else ""
     lines = [
-        draft.source_label or "🧾 Draft dari Shortcut — belum tercatat",
+        draft.source_label or "🧾 Draft from Shortcut — not recorded yet",
         "━━━━━━━━━━━━━━━",
-        f"Jenis: {TX_TYPES.get(draft.direction, draft.direction)}",
-        f"💰 Nominal: {format_idr(draft.amount) if draft.amount else '— belum terbaca —'}",
-        f"🏦 {'Dari' if draft.direction in ('transfer', 'repay') else 'Account'}: "
+        f"Type: {draft.direction.title()}",
+        f"Amount: {format_idr(draft.amount) if draft.amount else '— not read yet —'}",
+        f"{'From' if draft.direction in ('transfer', 'repay') else 'Account'}: "
         f"{draft.account_name or _hint_label(draft.account_hint)}",
     ]
     if draft.direction in ("transfer", "repay"):
-        label = "💳 Ke liability" if draft.direction == "repay" else "🎯 Ke account"
+        label = "To liability" if draft.direction == "repay" else "To account"
         lines.append(
             f"{label}: {draft.destination_account_name or _hint_label(draft.destination_hint)}")
         lines.append(
-            f"🟣 Allocation: {draft.allocation_category_name or '— opsional —'}")
+            f"Allocation: {draft.allocation_category_name or '— optional —'}")
     else:
         lines.append(
-            f"🏷️ Category: {draft.category_name or _hint_label(draft.category_hint)}")
+            f"Category: {draft.category_name or _hint_label(draft.category_hint)}")
         lines.append(
-            "↳ Subcategory: " + (draft.subcategory_name or (
-                "— tanpa subcat, detail di Deskripsi —"
+            "Subcategory: " + (draft.subcategory_name or (
+                "— none, detail goes in Description —"
                 if draft.has_subcategories else "—")))
     lines += [
-        f"🔄 Cycle: {draft.budget_period_label or 'Auto (ikut tanggal)'}",
-        f"🗓️ Datetime: {when} WIB{defaulted}",
-        f"📝 Deskripsi: {draft.description or '—'}",
+        f"Cycle: {draft.budget_period_label or 'Auto (by date)'}",
+        f"Date & time: {when} WIB{defaulted}",
+        f"Description: {draft.description or '—'}",
     ]
     if draft.draft_received_at is not None:
         lines.append(
-            "📨 Draft masuk: "
+            "Received: "
             + draft.draft_received_at.strftime("%d %b %Y %H:%M")
-            + " WIB · belum tercatat, tap 📨 Draft Gmail untuk resend")
+            + " WIB")
+        lines.append("Tap Gmail Drafts to resend this draft.")
     if draft.type_note:
-        lines.append(f"ℹ️ {draft.type_note}")
+        lines.append(f"Note: {draft.type_note}")
     if draft.hold_reason:
         lines.append(f"⛔ HOLD: {draft.hold_reason}")
-        lines.append("Ganti Jenis kalau sudah yakin, atau Cancel draft.")
+        lines.append("Change Type only if you are sure, or Cancel this draft.")
     if draft.duplicate_warning:
         lines.append(f"⚠️ {draft.duplicate_warning}")
         if not draft.duplicate_override:
-            lines.append("Tap Confirm sekali untuk override duplikat, "
-                         "tap lagi untuk simpan.")
+            lines.append("Tap Confirm once to override the duplicate warning.")
+            lines.append("Tap Confirm again to save.")
     gaps = [g for g in draft.missing() if g != "hold"]
     if gaps:
-        lines.append(f"✏️ Lengkapi dulu: {', '.join(gaps)}")
+        lines.append(f"✏️ Still needed: {', '.join(gaps)}")
+    lines.append("Status: not recorded yet")
+    lines.append("Tap Confirm to save. Tap Cancel to discard.")
     lines.append(mode_label)
     return "\n".join(lines)
-
 
 def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
     """Compact 3-row draft keyboard (Alex, 22 Dec 2026).
@@ -520,15 +522,15 @@ def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
     confirm = "✅ Confirm" if not draft.missing() else "🔒 Confirm"
     if draft.direction in ("transfer", "repay"):
         middle = [
-            InlineKeyboardButton("🎯 Tujuan", callback_data="intake:edit_destination"),
+            InlineKeyboardButton("🎯 Destination", callback_data="intake:edit_destination"),
             InlineKeyboardButton("🟣 Allocation", callback_data="intake:edit_allocation"),
-            InlineKeyboardButton("🗓️ Tanggal", callback_data="intake:edit_datetime"),
+            InlineKeyboardButton("🗓️ Date", callback_data="intake:edit_datetime"),
         ]
     else:
         middle = [
             InlineKeyboardButton("🏷️ Category", callback_data="intake:edit_category"),
             InlineKeyboardButton("↳ Subcat", callback_data="intake:edit_subcategory"),
-            InlineKeyboardButton("🗓️ Tanggal", callback_data="intake:edit_datetime"),
+            InlineKeyboardButton("🗓️ Date", callback_data="intake:edit_datetime"),
         ]
     cycle_label = draft.budget_period_label or "Auto"
     return InlineKeyboardMarkup([
@@ -537,10 +539,10 @@ def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
             callback_data="intake:edit_cycle")],
         [InlineKeyboardButton(TX_TYPES[draft.direction],
                               callback_data="intake:edit_type"),
-         InlineKeyboardButton("💰 Nominal", callback_data="intake:edit_amount"),
+         InlineKeyboardButton("💰 Amount", callback_data="intake:edit_amount"),
          InlineKeyboardButton("🏦 Account", callback_data="intake:edit_account")],
         middle,
-        [InlineKeyboardButton("📝 Deskripsi", callback_data="intake:edit_description"),
+        [InlineKeyboardButton("📝 Description", callback_data="intake:edit_description"),
          InlineKeyboardButton(confirm, callback_data="intake:confirm"),
          InlineKeyboardButton("❌ Cancel", callback_data="intake:cancel")],
     ])

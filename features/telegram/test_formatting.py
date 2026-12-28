@@ -80,21 +80,21 @@ def test_check_balance_menu_renders_account_breakdown(monkeypatch) -> None:
     context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
     asyncio.run(menu.menu_text(update, context))
     body = message.reply_text.await_args.args[0]
-    assert "🟢 Available · Rp0" in body
-    assert "💵 KAS FISIK — Rp0" in body
-    assert "🏦 Saving · Rp0" in body
-    assert "🏦 BCA — Rp0" in body
-    assert "🔒 Anak’s Saving — Rp0" in body
-    assert "📈 Investment ·" not in body  # no group subtotal (duplicates Total assets)
-    assert "📈 Investment RDPU — Rp164.943" in body
-    assert "📈 Investment Indonesia Stock — Rp4.104.892" in body
-    assert "🔴 Liabilities · Rp115.560.000" in body
-    assert "🚗 Car Debt — Rp115.560.000" in body
-    assert "💳 CC BCA — Rp0" in body
-    assert body.index("Investment Indonesia Stock") < body.index(chr(10) + "📈 Investment RDPU —")
+    assert "🟢 Available: Rp0" in body
+    assert "KAS FISIK: Rp0" in body
+    assert "🏦 Saving: Rp0" in body
+    assert "BCA: Rp0" in body
+    assert "Anak’s Saving: Rp0" in body
+    assert "📈 Investment:" not in body  # no group subtotal (duplicates Total assets)
+    assert "Investment RDPU: Rp164.943" in body
+    assert "Investment Indonesia Stock: Rp4.104.892" in body
+    assert "🔴 Liabilities: Rp115.560.000" in body
+    assert "Car Debt: Rp115.560.000" in body
+    assert "CC BCA: Rp0" in body
+    assert body.index("Investment Indonesia Stock") < body.index(chr(10) + "Investment RDPU:")
     assert body.index("Car Debt") < body.index("CC BCA")
-    assert "Total assets — Rp4.269.835" in body
-    assert "Net worth — -Rp111.290.165" in body
+    assert "Total assets: Rp4.269.835" in body
+    assert "Net worth: -Rp111.290.165" in body
 
 
 def test_balance_body_excludes_inactive_and_keeps_summary_fallback() -> None:
@@ -111,7 +111,7 @@ def test_balance_body_excludes_inactive_and_keeps_summary_fallback() -> None:
         ],
         "liability_accounts": [],
     })
-    assert "💵 Cash — Rp1.000" in body
+    assert "Cash: Rp1.000" in body
     assert "Old Bank" not in body
     assert "🔴 Liabilities" not in body
 
@@ -119,8 +119,8 @@ def test_balance_body_excludes_inactive_and_keeps_summary_fallback() -> None:
         "available_balance": 1487500,
         "tracked_net_worth": -12500,
     })
-    assert "Available\n   Rp1.487.500" in fallback
-    assert "Tracked net worth\n   -Rp12.500" in fallback
+    assert "Available: Rp1.487.500" in fallback
+    assert "Tracked net worth: -Rp12.500" in fallback
 
 
 def test_accounts_menu_renders_formatted_amounts(monkeypatch) -> None:

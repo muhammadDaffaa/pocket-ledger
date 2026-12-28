@@ -40,11 +40,12 @@ def test_bca_financial_diary_format():
     assert draft.category_name == "Food"
     assert draft.has_subcategories is True
     # Subcategory is optional (Alex, 23 Dec 2026): unpicked never
-    # blocks Confirm; detail is clarified in Deskripsi instead.
+    # blocks Confirm; detail is clarified in Description instead.
     assert draft.missing() == []
     body = draft_body(draft, "TEST", format_idr)
     assert "67.000" in body and "BCA" in body and "Food" in body
-    assert "tanpa subcat, detail di Deskripsi" in body
+    assert "Subcategory: — none, detail goes in Description —" in body
+    assert "Status: not recorded yet" in body
 
 
 def test_redaction_and_amount_formats():
@@ -78,12 +79,12 @@ def test_jago_kantong_paste_becomes_draft():
     assert draft.direction == "expense"
     assert draft.amount == 32000
     assert draft.account_hint == "Jago - Monthly Tracker"
-    assert draft.description == "Transaksi Kantong Monthly Tracker"
+    assert draft.description == "Jago pocket: Monthly Tracker"
     resolve_account(draft, JAGO_ACCOUNTS)
     assert draft.account_id == 2
     assert draft.account_name == "Jago - Monthly Tracker"
     # Category is Alex to pick; subcategory optional, detail in
-    # Deskripsi. Confirm stays locked only on category.
+    # Description. Confirm stays locked only on category.
     assert draft.missing() == ["category"]
 
 
@@ -340,13 +341,13 @@ def test_dynamic_type_switch_clears_incompatible_and_compact_keyboard():
     assert all(len(row) == 3 for row in kb.inline_keyboard[1:])
     draft.set_type("repay")
     assert draft.category_id is None and draft.subcategory_id is None
-    assert draft.missing() == ["tujuan"]
+    assert draft.missing() == ["destination"]
     draft.destination_account_id, draft.destination_account_name = 9, "CC BCA"
     draft.destination_kind = "LIABILITY"
     assert draft.missing() == []
     draft.set_type("transfer")  # liability destination incompatible
     assert draft.destination_account_id is None
-    assert draft.missing() == ["tujuan"]
+    assert draft.missing() == ["destination"]
     rows = [{"id": i, "name": f"Cat {i}"} for i in range(20)]
     page0 = picker_keyboard("category", rows, 0)
     labels = [b.text for row in page0.inline_keyboard for b in row]
@@ -419,7 +420,7 @@ def test_unresolved_account_hint_not_shown_as_selected():
     assert "account" in draft.missing()
     body = draft_body(draft, "TEST", format_idr)
     assert "Account: GoPay" not in body
-    assert "hint: GoPay, belum cocok" in body
+    assert "hint: GoPay, no match yet" in body
 
 
 def test_bca_hint_prefers_asset_over_cc_liability():
@@ -469,7 +470,7 @@ def test_edit_not_modified_never_resends():
 
 
 def test_subcategory_optional_tanpa_subcat_confirm_writes_root():
-    """Picker offers Tanpa subcat; clearing a pick keeps Confirm
+    """Picker offers No subcategory; clearing a pick keeps Confirm
     open and the write uses the parent category id."""
     async def exercise():
         context = SimpleNamespace(bot_data={
@@ -490,10 +491,10 @@ def test_subcategory_optional_tanpa_subcat_confirm_writes_root():
                           AsyncMock(return_value=CATEGORIES)):
             title, rows = await menu._intake_picker_rows(
                 draft, "subcategory")
-        assert "opsional" in title
-        assert rows[0] == {"id": 0, "name": "— Tanpa subcat —"}
+        assert "optional" in title
+        assert rows[0] == {"id": 0, "name": "— No subcategory —"}
         assert [r["id"] for r in rows[1:]] == [11]
-        # Tap Tanpa subcat -> pick cleared, Confirm still open.
+        # Tap No subcategory -> pick cleared, Confirm still open.
         query = SimpleNamespace(
             data="intake:subcategory:0", answer=AsyncMock(),
             message=SimpleNamespace(reply_text=AsyncMock()))

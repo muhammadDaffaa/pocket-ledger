@@ -155,7 +155,7 @@ def validate_payload(raw: dict) -> dict:
     if kind != "hold" and not amount:
         raise ValueError("amount missing")
     if kind == "hold" and not payload["hold_reason"]:
-        payload["hold_reason"] = "Jenis transaksi belum aman untuk draft otomatis."
+        payload["hold_reason"] = "Transaction type is not safe to auto-draft yet."
     return payload
 
 
@@ -171,7 +171,7 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
         # so the draft stays but is visibly flagged for Alex.
         warning = ("⚠️ Pengirim email tidak terverifikasi "
                    "(SPF/DKIM/DMARC tidak terbukti pass). "
-                   "Cek dulu sebelum Confirm.")
+                   "Check it before you tap Confirm.")
         note = f"{warning} {note}" if note else warning
     if kind == "hold" and hold:
         low = hold.lower()

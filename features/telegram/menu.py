@@ -150,32 +150,10 @@ def _account_subtype(row: dict) -> str:
     return str(row.get("subtype") or "").upper()
 
 
-def _account_icon(row: dict, group: str) -> str:
-    subtype = _account_subtype(row)
-    name = str(row.get("name") or "").lower()
-    if group == "investment":
-        return "📈"
-    if group == "liabilities":
-        if subtype == "CREDIT_CARD":
-            return "💳"
-        if subtype == "PAYLATER":
-            return "🧾"
-        if "car" in name:
-            return "🚗"
-        return "🔴"
-    if row.get("reserved"):
-        return "🔒"
-    if subtype == "CASH":
-        return "💵"
-    if subtype in {"E_WALLET", "EWALLET"}:
-        return "📱"
-    return "🏦"
-
-
 def _account_balance_line(row: dict, group: str) -> str:
     name = str(row.get("name") or "Unnamed account")
     return (
-        f"{_account_icon(row, group)} {name} — "
+        f"{name}: "
         f"{format_money(row.get('balance_as_of'), row.get('currency'))}"
     )
 
@@ -195,7 +173,7 @@ def _rows_subtotal(rows: list[dict]) -> Decimal:
 def _balance_section(title: str, rows: list[dict], group: str, subtotal, show_subtotal: bool = True) -> list[str]:
     # Investment subtotal is omitted: it duplicates Total assets when it is
     # the only funded asset group and reads as a third account (Alex, 18 Dec).
-    lines = [f"{title} · {format_idr(subtotal)}" if show_subtotal else title]
+    lines = [f"{title}: {format_idr(subtotal)}" if show_subtotal else title]
     if rows:
         ordered = sorted(
             rows,
@@ -218,8 +196,8 @@ def _balance_body(position) -> str:
     if "asset_accounts" not in position and "liability_accounts" not in position:
         return (
             "💰 Your Balance\n" + DIVIDER + "\n"
-            f"🟢 Available\n   {format_idr(position.get('available_balance'))}\n\n"
-            f"🏦 Tracked net worth\n   {format_idr(position.get('tracked_net_worth'))}\n"
+            f"Available: {format_idr(position.get('available_balance'))}\n"
+            f"Tracked net worth: {format_idr(position.get('tracked_net_worth'))}\n"
             + DIVIDER + f"\n{mode_label()}"
         )
 
@@ -281,8 +259,8 @@ def _balance_body(position) -> str:
         ))
     lines.extend([
         DIVIDER,
-        f"Total assets — {format_idr(tracked_assets)}",
-        f"Net worth — {format_idr(tracked_net_worth)}",
+        f"Total assets: {format_idr(tracked_assets)}",
+        f"Net worth: {format_idr(tracked_net_worth)}",
     ])
     fx = position.get("fx_estimate")
     if fx:
@@ -293,18 +271,18 @@ def _balance_body(position) -> str:
         except ValueError:
             pass
         lines.extend([
-            f"🇺🇸 US assets — {format_money(fx['usd_cents'], 'USD')}"
+            f"US assets: {format_money(fx['usd_cents'], 'USD')}"
             f" ≈ {format_idr(fx['estimated_usd_idr'])} (est.)",
-            f"📊 Est. total assets — {format_idr(fx['estimated_total_assets'])}"
+            f"Est. total assets: {format_idr(fx['estimated_total_assets'])}"
             f" (IDR {format_idr(tracked_assets)} + US est.)",
-            f"📊 Est. net worth — {format_idr(fx['estimated_net_worth'])}",
-            f"💱 USD/IDR {fx['rate']:,.0f}".replace(",", ".")
+            f"Est. net worth: {format_idr(fx['estimated_net_worth'])}",
+            f"USD/IDR: {fx['rate']:,.0f}".replace(",", ".")
             + f" · {rate_date} · {fx.get('source') or 'unknown'}"
             + (" · ⚠️ stale" if fx.get("stale") else ""),
         ])
     else:
         lines.extend(
-            f"🇺🇸 US assets — {format_money(amount, code)} (separate, not converted)"
+            f"US assets: {format_money(amount, code)} (separate, not converted)"
             for code, amount in sorted(
                 (position.get("foreign_assets") or {}).items()
             )
@@ -315,22 +293,19 @@ def _balance_body(position) -> str:
 
 
 def _monthly_body(bucket) -> str:
-    surplus = bucket.get("surplus") or 0
-    icon = "📈" if surplus >= 0 else "📉"
     return (
         "📊 Monthly Summary\n" + DIVIDER + "\n"
-        f"🟢 Income    {format_idr(bucket.get('income'))}\n"
-        f"🔴 Expense   {format_idr(bucket.get('expense'))}\n"
-        + DIVIDER + f"\n{icon} Surplus   {format_idr(bucket.get('surplus'))}"
+        f"Income: {format_idr(bucket.get('income'))}\n"
+        f"Expense: {format_idr(bucket.get('expense'))}\n"
+        + DIVIDER + f"\nSurplus: {format_idr(bucket.get('surplus'))}"
     )
 
 
 def _recent_body(items) -> str:
     if not items:
         return "🧾 Recent Activity\n" + DIVIDER + "\nNo recent transactions."
-    icons = {"INCOME": "🟢", "EXPENSE": "🔴", "TRANSFER": "🔁"}
     lines = [
-        f"{icons.get(row.get('tx_type'), '•')} #{row['id']} "
+        f"#{row['id']} {(row.get('tx_type') or '').title()} · "
         f"{row.get('description') or row.get('counterparty') or row['tx_type']}"
         f"{_transaction_amount_suffix(row)}"
         for row in items[:10]
@@ -342,7 +317,7 @@ def _accounts_body(accounts) -> str:
     if not accounts:
         return "🏦 Accounts\n" + DIVIDER + "\nNo accounts found."
     lines = [
-        f"▸ {row['name']}\n   {format_money(row.get('current_balance', row.get('opening_balance')), row.get('currency'))}"
+        f"{row['name']}: {format_money(row.get('current_balance', row.get('opening_balance')), row.get('currency'))}"
         for row in accounts
     ]
     return "🏦 Accounts\n" + DIVIDER + "\n" + "\n".join(lines)
@@ -353,7 +328,7 @@ def _categories_body(categories) -> str:
     for tx_type, icon in (("EXPENSE", "🔴"), ("INCOME", "🟢"), ("ALLOCATION", "🟣")):
         rows = [c for c in categories if c.get("tx_type") == tx_type]
         lines.append(f"{icon} {tx_type.title()}")
-        lines += [f"   ▸ {c['name']}" for c in rows] or ["   (none)"]
+        lines += [f"{c['name']}" for c in rows] or ["(none)"]
     return "\n".join(lines)
 
 
@@ -362,21 +337,21 @@ def _budget_body(payload) -> str:
         return "📊 Budget\n" + DIVIDER + "\nNo current budget period."
     period = payload.get("period", {})
     lines = ["📊 Budget", DIVIDER,
-             f"🗓️ {period.get('start_date')} → {period.get('end_date')}"]
+             f"Period: {period.get('start_date')} → {period.get('end_date')}"]
     overall = period.get("overall_limit")
     if overall:
-        lines.append(f"🎯 Overall limit: {format_idr(overall)}")
+        lines.append(f"Overall limit: {format_idr(overall)}")
     for parent in payload.get("parents", []):
         ceiling = parent.get("ceiling") or 0
         actual = parent.get("actual") or 0
         if ceiling:
-            badge = " 🟣" if parent.get("tx_type") == "ALLOCATION" else ""
+            badge = " (allocation)" if parent.get("tx_type") == "ALLOCATION" else ""
             lines.append(
-                f"▸ {parent.get('name')}{badge}: {format_idr(actual)} / "
+                f"{parent.get('name')}{badge}: {format_idr(actual)} / "
                 f"{format_idr(ceiling)}"
             )
         else:
-            lines.append(f"▸ {parent.get('name')}: {format_idr(actual)} spent · no ceiling set")
+            lines.append(f"{parent.get('name')}: {format_idr(actual)} spent, no ceiling set")
     return "\n".join(lines)
 
 
@@ -570,15 +545,16 @@ def settings_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboar
 def _main_menu_body(refreshed: bool = False) -> str:
     title = "🔄 Menu refreshed" if refreshed else "🏠 Main Menu"
     return (
-        f"{title}\n{DIVIDER}\n{mode_label()}\n"
-        "👇 Tap a button below."
+        f"{title}\n{DIVIDER}\n"
+        "Tap a button below.\n"
+        f"{mode_label()}"
     )
 
 
 def _settings_body() -> str:
     return (
         "⚙️ Settings\n" + DIVIDER
-        + "\nView categories & budget, or add a category."
+        + "\nView: categories, budget\nAdd: a new category"
     )
 
 
@@ -624,17 +600,18 @@ def _reimbursement_body(payload) -> str:
         desc = claim.get("description") or "-"
         category = claim.get("category_name") or "-"
         lines.append("")
-        lines.append(
-            f"#{claim.get('id')} · {status} · "
-            f"{format_idr(claim.get('amount'))}")
-        lines.append(f"{desc} · {category}")
+        lines.append(f"Claim: #{claim.get('id')}")
+        lines.append(f"Status: {status}")
+        lines.append(f"Amount: {format_idr(claim.get('amount'))}")
+        lines.append(f"What for: {desc}")
+        lines.append(f"Category: {category}")
         lines.append(
             f"Purchase date: {claim.get('purchase_date') or '-'}")
         if (claim.get("outstanding_amount") or 0) > 0:
             lines.append(
                 "Remaining: " + format_idr(claim.get("outstanding_amount")))
     if len(claims) > 10:
-        lines.append(f"\n…and {len(claims) - 10} more claims in the Mini App.")
+        lines.append(f"\nMore: {len(claims) - 10} more claims in the Mini App")
     return "\n".join(lines)
 
 
@@ -668,7 +645,9 @@ async def _prompt_amount(message, wizard: TransactionWizard, prefix: str = "") -
     wizard.choices = {}
     wizard.choice_rows = []
     await message.reply_text(
-        f"{prefix}Enter a positive whole-Rupiah amount.",
+        f"{prefix}How much?\n"
+        "Enter a positive whole-Rupiah amount.\n"
+        "Example: 300000, 300.000, or 300rb.",
         reply_markup=wizard_cancel_keyboard(),
     )
 
@@ -678,7 +657,7 @@ async def _prompt_description(message, wizard: TransactionWizard) -> None:
     wizard.choices = {}
     wizard.choice_rows = []
     await message.reply_text(
-        "Enter a description, or tap Skip for none.",
+        "Description: type one, or tap Skip for none.",
         reply_markup=wizard_description_keyboard(),
     )
 
@@ -692,7 +671,9 @@ def _review_body(wizard: TransactionWizard) -> str:
         f"Destination: {wizard.destination_name or wizard.destination_account_id or '-'}\n"
         f"Category: {wizard.category_name or wizard.category_id or '-'}\n"
         f"Allocation: {wizard.allocation_name or '— none —'}\n"
-        f"Description: {wizard.description or '-'}"
+        f"Description: {wizard.description or '-'}\n"
+        "Status: not recorded yet\n"
+        "Tap Confirm to save. Tap Cancel to discard."
     )
 
 
@@ -709,7 +690,7 @@ async def _prompt_review(message, wizard: TransactionWizard) -> None:
 async def _cancel_wizard(message, sessions: dict, user_id) -> None:
     sessions.pop(user_id, None)
     await message.reply_text(
-        "Wizard cancelled. No transaction was changed.",
+        "Cancelled. Nothing was recorded.",
         reply_markup=main_reply_keyboard(user_id),
     )
 
@@ -718,7 +699,8 @@ async def _submit_wizard(message, context, sessions: dict, user_id,
                          wizard: TransactionWizard) -> None:
     if not writes_enabled():
         await message.reply_text(
-            "Confirmation is preview-only. No transaction was submitted.",
+            "Preview only: Confirm is disabled on this bot.\n"
+            "Nothing was recorded.",
             reply_markup=wizard_review_keyboard(confirm_enabled=False),
         )
         return
@@ -738,7 +720,7 @@ async def _submit_wizard(message, context, sessions: dict, user_id,
     )
     if incomplete:
         await message.reply_text(
-            "Wizard review is incomplete.",
+            "Review is incomplete. Check the fields above.",
             reply_markup=wizard_review_keyboard(confirm_enabled=True),
         )
         return
@@ -783,13 +765,14 @@ async def _submit_wizard(message, context, sessions: dict, user_id,
     except Exception:
         wizard.confirmed = False
         await message.reply_text(
-            "⚠️ Submission failed safely. No success was assumed.",
+            "⚠️ Save failed. Nothing was assumed saved.\n"
+            "Check Recent Activity before you retry.",
             reply_markup=wizard_review_keyboard(confirm_enabled=True),
         )
         return
     sessions.pop(user_id, None)
     await message.reply_text(
-        f"✅ Transaction submitted!\n{DIVIDER}\n"
+        f"✅ Transaction recorded\n{DIVIDER}\n"
         f"Amount: {format_idr(wizard.amount)}\n"
         f"{'ID' if 'id' in result else 'IDs'}: "
         f"{result.get('id') or result.get('transaction_ids')}",
@@ -810,7 +793,11 @@ async def _prompt_claim_amount(message, wizard: TransactionWizard) -> None:
     await message.reply_text(
         "🧺 Claim Reimbursement\n"
         f"{DIVIDER}\n"
-        "How much? Example: 300000, 300.000, or 300rb.",
+        "Step 1 of 5: Amount\n"
+        "How much did you pay?\n"
+        "Example: 300000, 300.000, or 300rb.\n"
+        "Nothing is recorded until you tap Confirm at the end.\n"
+        "Tap Cancel anytime to stop.",
         reply_markup=wizard_cancel_keyboard(),
     )
 
@@ -820,8 +807,11 @@ async def _prompt_claim_purpose(message, wizard: TransactionWizard) -> None:
     wizard.choices = {}
     wizard.choice_rows = []
     await message.reply_text(
+        "🧺 Claim Reimbursement\n"
+        f"{DIVIDER}\n"
         f"Amount: {format_idr(wizard.amount)}\n"
-        "What for? Keep it short, e.g. groceries.",
+        "Step 2 of 5: What for\n"
+        "What was it for? Keep it short, e.g. groceries.",
         reply_markup=wizard_purpose_keyboard(),
     )
 
@@ -893,11 +883,14 @@ async def _prompt_claim_date(message, wizard: TransactionWizard) -> None:
     wizard.choice_rows = []
     today = _jakarta_today()
     await message.reply_text(
+        "🧺 Claim Reimbursement\n"
+        f"{DIVIDER}\n"
+        f"Amount: {format_idr(wizard.amount)}\n"
         f"What for: {wizard.description}\n"
-        "When was the purchase? Default today "
-        f"({today.strftime('%d-%m-%Y')}).\n"
-        "Tap a button, or type DD-MM-YYYY if it was "
-        "another day.",
+        "Step 3 of 5: Purchase date\n"
+        "When was the purchase?\n"
+        f"Default: today ({today.strftime('%d-%m-%Y')})\n"
+        "Tap Today or Yesterday, or type DD-MM-YYYY.",
         reply_markup=_claim_date_keyboard(),
     )
 
@@ -907,7 +900,7 @@ async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
         categories = await get_categories("EXPENSE")
     except Exception:
         await message.reply_text(
-            "Pocket Ledger API is unreachable. Please try again.",
+            "Pocket Ledger API is unavailable. Please try again.",
             reply_markup=wizard_purpose_keyboard(),
         )
         return False
@@ -923,7 +916,13 @@ async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
     built = _choice_keyboard(
         _claim_category_rows(categories), extra_rows=[[BACK_LABEL]])
     await message.reply_text(
-        f"What for: {wizard.description}\nChoose a category:",
+        "🧺 Claim Reimbursement\n"
+        f"{DIVIDER}\n"
+        f"Amount: {format_idr(wizard.amount)}\n"
+        f"What for: {wizard.description}\n"
+        f"Purchase date: {wizard.purchase_date or '-'}\n"
+        "Step 4 of 5: Category\n"
+        "Choose a category:",
         reply_markup=_store_choices(wizard, built),
     )
     return True
@@ -933,7 +932,8 @@ async def _claim_duplicate_warning(wizard: TransactionWizard) -> str | None:
     try:
         payload = await get_reimbursement_claims(outstanding_only=True)
     except Exception:
-        return "Cek duplikat belum tersedia; periksa nominal dan keperluan."
+        return ("⚠️ Duplicate check is unavailable right now.\n"
+                "Check the amount and what it was for before Confirm.")
     claim_date = wizard.purchase_date or _jakarta_today().isoformat()
     purpose = (wizard.description or "").casefold()
     matches = []
@@ -951,8 +951,8 @@ async def _claim_duplicate_warning(wizard: TransactionWizard) -> str | None:
     if matches:
         return (
             "⚠️ A similar claim already exists on that date "
-            f"(ID {', '.join(str(x) for x in matches)}). "
-            "Confirm only if this is a different purchase."
+            f"(ID {', '.join(str(x) for x in matches)}).\n"
+            "Tap Confirm only if this is a different purchase."
         )
     return None
 
@@ -961,13 +961,18 @@ def _claim_review_body(wizard: TransactionWizard) -> str:
     lines = [
         "🧺 Review Reimbursement Claim",
         DIVIDER,
+        "Step 5 of 5: Check and Confirm",
         f"Amount: {format_idr(wizard.amount)}",
         f"What for: {wizard.description or '-'}",
         f"Category: {wizard.category_name or '-'}",
         "Purchase date: "
         f"{wizard.purchase_date or _jakarta_today().isoformat()}",
-        "Paid with: wife's money (reimbursement)",
-        "Becomes reimbursement owed to your wife. Her balance is not tracked.",
+        "Paid with: your own money",
+        "After Confirm: recorded as owed back to you",
+        "Note: your balance is not tracked.",
+        "Status: not recorded yet",
+        "Tap Confirm to save. Tap Back or Edit to fix. "
+        "Tap Cancel to discard.",
     ]
     if wizard.duplicate_warning:
         lines.append(wizard.duplicate_warning)
@@ -1010,7 +1015,7 @@ async def _submit_claim(message, context, sessions: dict, user_id,
                         wizard: TransactionWizard) -> None:
     if not reimbursement_writes_enabled():
         await message.reply_text(
-            "Reimbursement claims are not enabled on this bot. "
+            "Claim Reimbursement is not enabled on this bot.\n"
             "Nothing was recorded.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=False, include_back=True),
@@ -1026,7 +1031,7 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     if wizard.amount is None or wizard.category_id is None \
             or not wizard.description:
         await message.reply_text(
-            "Claim data is incomplete. Please check again.",
+            "Claim is incomplete. Check amount, what for, and category.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=True, include_back=True),
         )
@@ -1047,8 +1052,8 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     except Exception:
         wizard.confirmed = False
         await message.reply_text(
-            "⚠️ Claim failed to record. Nothing was saved — "
-            "your input is kept, tap Confirm again or Cancel.",
+            "⚠️ Claim failed to save. Nothing was recorded.\n"
+            "Your input is kept. Tap Confirm again, or Cancel.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=True, include_back=True),
         )
@@ -1064,12 +1069,14 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     )
     duplicate = result.get("duplicate_warning")
     duplicate_line = (
-        "⚠️ Backend found a similar open claim.\n"
+        "⚠️ A similar open claim already exists.\n"
         if duplicate else ""
     )
     notify_text = (
         "🧺 New reimbursement claim\n"
-        f"{format_idr(wizard.amount)} · {wizard.description}\n"
+        f"{DIVIDER}\n"
+        f"Amount: {format_idr(wizard.amount)}\n"
+        f"What for: {wizard.description}\n"
         f"Category: {wizard.category_name}\n"
         "Purchase date: "
         f"{wizard.purchase_date or _jakarta_today().isoformat()}\n"
@@ -1084,7 +1091,7 @@ async def _submit_claim(message, context, sessions: dict, user_id,
         notification_line = (
             "⚠️ Claim recorded, but the notification failed.\n")
     await message.reply_text(
-        "✅ Reimbursement claim recorded!\n"
+        "✅ Reimbursement claim recorded\n"
         f"{DIVIDER}\n"
         f"Amount: {format_idr(wizard.amount)}\n"
         f"What for: {wizard.description}\n"
@@ -1119,7 +1126,7 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
         purpose = " ".join(text.split())
         if not purpose or len(purpose) > 200:
             await message.reply_text(
-                "Tulis untuk apa, maksimal 200 karakter.",
+                "What was it for? Type it in 200 characters or less.",
                 reply_markup=wizard_purpose_keyboard(),
             )
             return
@@ -1145,7 +1152,7 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
             return
         if text not in wizard.choices:
             await message.reply_text(
-                "Pilih kategori pakai tombol di bawah ya.",
+                "Choose a category with the buttons below.",
                 reply_markup=_choice_reprompt_keyboard(wizard),
             )
             return
@@ -1166,7 +1173,8 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
             await _submit_claim(message, context, sessions, user_id, wizard)
             return
         await message.reply_text(
-            "Tap Edit, Back, Confirm, or Cancel below.",
+            "Tap Edit, Back, Confirm, or Cancel below.\n"
+            "Nothing is recorded until you tap Confirm.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=reimbursement_writes_enabled(),
                 include_back=True),
@@ -1174,7 +1182,8 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
         return
     sessions.pop(user_id, None)
     await message.reply_text(
-        "Claim session expired. Nothing was recorded.",
+        "Claim timed out. Nothing was recorded.\n"
+        "Tap Claim Reimbursement to start again.",
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
@@ -1190,7 +1199,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
         tx_type = _TYPE_LABELS.get(text)
         if tx_type is None:
             await message.reply_text(
-                "Please choose a transaction type with the buttons below.",
+                "Choose a type with the buttons below.",
                 reply_markup=wizard_type_keyboard(),
             )
             return
@@ -1222,8 +1231,9 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
             return
         wizard.state = "account"
         prompt = (
-            "Choose a source account." if wizard.type == "transfer"
-            else "Choose an account."
+            f"Amount: {format_idr(wizard.amount)}\n"
+            + ("Choose a source account." if wizard.type == "transfer"
+               else "Choose an account.")
         )
         await message.reply_text(
             prompt,
@@ -1235,7 +1245,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
     if wizard.state == "account":
         if text not in wizard.choices:
             await message.reply_text(
-                "Please choose an account with the buttons below.",
+                "Choose an account with the buttons below.",
                 reply_markup=_choice_reprompt_keyboard(wizard),
             )
             return
@@ -1293,7 +1303,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
     if wizard.state == "destination":
         if text not in wizard.choices:
             await message.reply_text(
-                "Please choose a destination account with the buttons below.",
+                "Choose a destination account with the buttons below.",
                 reply_markup=_choice_reprompt_keyboard(wizard),
             )
             return
@@ -1319,9 +1329,10 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
             return
         wizard.state = "allocation"
         await message.reply_text(
-            "🟣 Allocation (optional intent — fills that allocation "
-            "budget, not spending). ⭐ = default suggestion for this "
-            "destination.",
+            "🟣 Allocation (optional)\n"
+            "Intent tag only: fills that allocation budget, "
+            "not spending.\n"
+            "⭐ = default suggestion for this destination.",
             reply_markup=_store_choices(wizard, wizard_allocation_keyboard(
                 categories, wizard.destination_account_id)),
         )
@@ -1330,7 +1341,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
     if wizard.state == "allocation":
         if text not in wizard.choices:
             await message.reply_text(
-                "Please choose an allocation with the buttons below.",
+                "Choose an allocation with the buttons below.",
                 reply_markup=_choice_reprompt_keyboard(wizard),
             )
             return
@@ -1352,7 +1363,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
             return
         if text not in wizard.choices:
             await message.reply_text(
-                "Please choose a category with the buttons below.",
+                "Choose a category with the buttons below.",
                 reply_markup=_choice_reprompt_keyboard(wizard),
             )
             return
@@ -1378,7 +1389,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
             await _submit_wizard(message, context, sessions, user_id, wizard)
             return
         await message.reply_text(
-            "Please tap Edit, Confirm, or Cancel below.",
+            "Tap Edit, Confirm, or Cancel below.\nNothing is recorded until you tap Confirm.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=writes_enabled()),
         )
@@ -1386,7 +1397,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
 
     sessions.pop(user_id, None)
     await message.reply_text(
-        "Wizard session expired. No transaction was changed.",
+        "Session timed out. Nothing was recorded.",
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
@@ -1394,7 +1405,7 @@ async def _handle_wizard_text(update, context, sessions: dict, user_id,
 
 # --------------------------------------- iOS Shortcut intake (non-token)
 # Shortcut OCRs on-device and shares text into this chat. Telegram auth
-# + allowlist replace any device token. Draft is editable (nominal,
+# + allowlist replace any device token. Draft is editable (amount,
 # account, category, subcategory, datetime, description); a write
 # happens only on Confirm, behind its own intake gate.
 
@@ -1434,7 +1445,7 @@ async def _intake_duplicate_check(draft: IntakeDraft) -> None:
         if needle and needle not in desc and desc not in needle:
             continue
         draft.duplicate_warning = (
-            f"Mirip transaksi #{row.get('id')} yang sudah tercatat "
+            f"Similar to recorded transaction #{row.get('id')} "
             f"({format_idr(draft.amount)}, {want_date}).")
         return
 
@@ -1546,14 +1557,15 @@ async def _run_gmail_check(message, context, user_id, keyboard) -> None:
     if _os.getenv("POCKET_LEDGER_GMAIL_LOCAL") == "1":
         if context.bot_data.get("gmail_check_running"):
             await message.reply_text(
-                "🔍 Check Gmail is already running, please wait.",
+                "🔍 Check Gmail: already running. Please wait.",
                 reply_markup=keyboard)
             return
         context.bot_data["gmail_check_running"] = True
         try:
             await message.reply_text(
-                "🔍 Checking Gmail… BCA + Jago/GoPay in one pass, "
-                "new drafts appear right here.",
+                "🔍 Checking Gmail…\n"
+                "Sources: BCA, Jago/GoPay\n"
+                "New drafts appear right here.",
                 reply_markup=keyboard)
             from features.telegram.gmail_poller import run_all
             result = await asyncio.to_thread(run_all)
@@ -1564,20 +1576,21 @@ async def _run_gmail_check(message, context, user_id, keyboard) -> None:
         return
     if context.bot_data.get("gmail_check_running"):
         await message.reply_text(
-            "🔍 Check Gmail is already running, please wait.",
+            "🔍 Check Gmail: already running. Please wait.",
             reply_markup=keyboard)
         return
     request = create_request(user_id)
     if request is None:
         await message.reply_text(
-            "🔍 Check Gmail is already running, please wait.",
+            "🔍 Check Gmail: already running. Please wait.",
             reply_markup=keyboard)
         return
     context.bot_data["gmail_check_running"] = True
     try:
         await message.reply_text(
-            "🔍 Checking Gmail… BCA + Jago/GoPay in one pass, "
-            "new drafts appear right here.",
+            "🔍 Checking Gmail…\n"
+            "Sources: BCA, Jago/GoPay\n"
+            "New drafts appear right here.",
             reply_markup=keyboard)
         result = None
         for _ in range(60):  # up to ~2 minutes
@@ -1587,10 +1600,10 @@ async def _run_gmail_check(message, context, user_id, keyboard) -> None:
                 break
         if result is None:
             await message.reply_text(
-                "⏰ No Gmail check result within 2 minutes. "
-                "The request is saved and will be processed; "
-                "drafts found will still appear in Gmail Drafts. "
-                "Tap again later to re-check.",
+                "⏰ Check Gmail: no result within 2 minutes\n"
+                "Request: saved, will still be processed\n"
+                "Drafts found appear in Gmail Drafts.\n"
+                "Tap Check Gmail again later.",
                 reply_markup=keyboard)
             return
         await message.reply_text(
@@ -1604,13 +1617,14 @@ async def _show_gmail_drafts(message, context, user_id) -> None:
     if not drafts:
         await message.reply_text(
             "📨 Gmail Drafts\n" + DIVIDER
-            + "\nTidak ada draft Gmail yang belum di-Confirm.",
+            + "\nNo Gmail drafts waiting for Confirm.",
             reply_markup=main_reply_keyboard(
                 user_id, _ordered_user_ids(context)))
         return
-    lines = [f"📨 Gmail drafts awaiting Confirm ({len(drafts)})", DIVIDER]
+    lines = [f"📨 Gmail Drafts: {len(drafts)} waiting", DIVIDER]
     lines += [_gmail_draft_line(d) for d in drafts[:10]]
-    lines.append("Tap Resend to reopen the draft.")
+    lines.append("Status: not recorded yet")
+    lines.append("Tap Resend to reopen a draft, then Confirm to save.")
     await message.reply_text(
         "\n".join(lines),
         reply_markup=_gmail_resend_keyboard(drafts))
@@ -1755,9 +1769,9 @@ async def process_gmail_intake_queue(context) -> int:
         new_draft = payload_to_draft(payload)
         if repeat_fingerprint:
             new_draft.duplicate_warning = (
-                "Transaksi berulang terdeteksi: nominal, tanggal, "
-                "merchant, dan akun sama dengan draft/transaksi "
-                "sebelumnya. Cek dulu sebelum Confirm.")
+                "Possible repeat: amount, date, merchant, and account "
+                "match an earlier draft or transaction. "
+                "Check before you tap Confirm.")
         persist_draft(new_draft)
         context.bot_data.setdefault("gmail_pending_drafts", []).append(
             new_draft)
@@ -1782,7 +1796,7 @@ async def _handle_intake_edit_text(update, context, user_id,
         context.bot_data.get("intake_sessions", {}).pop(user_id, None)
         remove_draft(draft.gmail_draft_id)
         await update.message.reply_text(
-            "Draft dibatalkan. Tidak ada transaksi tercatat.",
+            "Draft cancelled. Nothing was recorded.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
         return True
     try:
@@ -1792,7 +1806,7 @@ async def _handle_intake_edit_text(update, context, user_id,
             parsed = parse_datetime_text(raw_text)
             if parsed is None:
                 raise ValueError(
-                    "Format: 21-12-2026 17:30 atau 21-12-2026.")
+                    "Use format: 21-12-2026 17:30, or 21-12-2026.")
             draft.tx_datetime = parsed
             draft.datetime_defaulted = False
         elif draft.state == "edit_description":
@@ -1801,7 +1815,8 @@ async def _handle_intake_edit_text(update, context, user_id,
             return False
     except ValueError as exc:
         await update.message.reply_text(
-            f"⚠️ {exc}\n⬅️ Back = balik ke draft, tidak cancel.",
+            f"⚠️ {exc}\nTap Back to return to the draft. "
+            "Back does not cancel it.",
             reply_markup=edit_prompt_keyboard())
         return True
     draft.duplicate_override = False
@@ -1831,22 +1846,23 @@ async def _notify_wife_intake_approved(context, user_id,
         return False
     kind = TX_TYPES.get(draft.direction, draft.direction)
     detail = (
-        f"🎯 {draft.destination_account_name or '-'}"
-        + (f" · 🟣 {draft.allocation_category_name}"
+        f"To: {draft.destination_account_name or '-'}"
+        + (f"\nAllocation: {draft.allocation_category_name}"
            if draft.allocation_category_name else "")
         if draft.direction in ("transfer", "repay") else
-        f"🏷️ {draft.category_name or '-'}"
+        f"Category: {draft.category_name or '-'}"
         + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""))
     lines = [
-        "✅ Transaksi tercatat (disetujui Alex)",
+        "✅ Transaction recorded (approved by Alex)",
         DIVIDER,
-        f"{kind} {format_idr(draft.amount)}",
+        f"Type: {kind}",
+        f"Amount: {format_idr(draft.amount)}",
         detail,
-        f"🏦 {draft.account_name or '-'}",
-        f"🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB",
+        f"Account: {draft.account_name or '-'}",
+        f"Date & time: {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB",
     ]
     if draft.description:
-        lines.append(f"📝 {draft.description}")
+        lines.append(f"Description: {draft.description}")
     if balance_line.strip():
         lines.append(balance_line.strip())
     lines.append(mode_label())
@@ -1898,7 +1914,7 @@ async def _revalidate_intake_accounts(draft: IntakeDraft) -> bool:
 async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
     sessions = context.bot_data.setdefault("intake_sessions", {})
     if draft.missing():
-        # Body already carries the "Lengkapi dulu" line; prepending
+        # Body already carries the "Still needed" line; prepending
         # it again duplicated the line on every Confirm tap.
         await _intake_message(
             message, draft_body(draft, mode_label(), format_idr),
@@ -1909,20 +1925,21 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         await _intake_message(
             message,
             "⚠️ " + draft.duplicate_warning
-            + "\nTap Confirm sekali lagi kalau ini memang transaksi baru.",
+            + "\nStatus: not recorded yet"
+            + "\nTap Confirm again only if this is a new transaction.",
             draft_keyboard(draft), edit=True)
         return
     if not intake_writes_enabled():
         await _intake_message(
             message,
-            "🔒 Intake write belum diaktifkan di bot ini. "
-            "Draft tidak tercatat.",
+            "🔒 Intake saving is not enabled on this bot.\n"
+            "Status: draft not recorded",
             draft_keyboard(draft), edit=True)
         return
     if draft.confirmed:
         sessions.pop(user_id, None)
         await message.reply_text(
-            "Draft ini sudah diproses.",
+            "This draft was already processed.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
         return
     draft.confirmed = True
@@ -1979,8 +1996,8 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         draft.confirmed = False
         await _intake_message(
             message,
-            "⚠️ Gagal simpan. Tidak ada sukses yang diasumsikan; "
-            "cek Recent Activity sebelum retry.",
+            "⚠️ Save failed. Nothing was assumed saved.\n"
+            "Check Recent Activity before you retry.",
             draft_keyboard(draft), edit=True)
         return
     sessions.pop(user_id, None)
@@ -1992,38 +2009,39 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
                    None)
         if row is not None:
             balance_line = (
-                f"\n🏦 {draft.account_name} sisa: "
+                f"\n{draft.account_name} remaining: "
                 f"{format_money(row.get('current_balance'), row.get('currency'))}")
         dest = next((a for a in accounts
                      if a.get("id") == draft.destination_account_id), None)
         if dest is not None:
             balance_line += (
-                f"\n🎯 {draft.destination_account_name} sisa: "
+                f"\n{draft.destination_account_name} remaining: "
                 f"{format_money(dest.get('current_balance'), dest.get('currency'))}")
         position = await get_financial_position()
         liquid = position.get("available_balance")
         if liquid is not None:
-            balance_line += f"\n💧 Total liquid: {format_idr(liquid)}"
+            balance_line += f"\nTotal liquid: {format_idr(liquid)}"
     except Exception:
         pass
     wife_notified = await _notify_wife_intake_approved(
         context, user_id, draft, balance_line)
     notify_line = (
-        "\n📩 Istri sudah dinotif." if wife_notified is True else
-        "\n⚠️ Notif ke istri gagal; transaksi tetap tercatat."
+        "\nNotification: sent to your wife" if wife_notified is True else
+        "\n⚠️ Notification to your wife failed. "
+        "The transaction is still recorded."
         if wife_notified is False else "")
     await message.reply_text(
-        "✅ Tercatat dari Shortcut!\n" + DIVIDER + "\n"
-        f"{TX_TYPES.get(draft.direction, draft.direction)} "
-        f"{format_idr(draft.amount)}\n"
-        + (f"🎯 {draft.destination_account_name}"
-           + (f" · 🟣 {draft.allocation_category_name}"
+        "✅ Recorded from Shortcut\n" + DIVIDER + "\n"
+        f"Type: {TX_TYPES.get(draft.direction, draft.direction)}\n"
+        f"Amount: {format_idr(draft.amount)}\n"
+        + (f"To: {draft.destination_account_name}"
+           + (f"\nAllocation: {draft.allocation_category_name}"
               if draft.allocation_category_name else "")
            if draft.direction in ("transfer", "repay") else
-           f"🏷️ {draft.category_name}"
+           f"Category: {draft.category_name}"
            + (f" › {draft.subcategory_name}" if draft.subcategory_name else ""))
-        + f"\n🔄 Cycle: {draft.budget_period_label or 'Auto (ikut tanggal)'}"
-        + f"\n🗓️ {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB"
+        + f"\nCycle: {draft.budget_period_label or 'Auto (by date)'}"
+        + f"\nDate & time: {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB"
         + balance_line
         + f"\nID: {result.get('id') or result.get('transaction_ids')}"
         + notify_line,
@@ -2037,16 +2055,16 @@ async def _intake_picker_rows(draft: IntakeDraft, kind: str):
     if kind == "cycle":
         rows = [{"id": 0, "name": (
             "✓ " if draft.budget_period_id is None else "")
-            + "Auto (ikut tanggal)"}]
+            + "Auto (by date)"}]
         for period in await get_budget_periods():
             label = period.get("label") or (
                 f"{period.get('start_date')}–{period.get('end_date')}")
             mark = "✓ " if period.get("id") == draft.budget_period_id else ""
-            current = " · sekarang" if period.get("is_current") else ""
+            current = " · current" if period.get("is_current") else ""
             rows.append({"id": period.get("id"),
                          "name": f"{mark}{label}{current}",
                          "label": label})
-        return "🔄 Pilih cycle payday", rows
+        return "🔄 Choose payday cycle", rows
     if kind in ("account", "destination"):
         accounts = [a for a in await get_accounts()
                     if a.get("active", True)
@@ -2054,37 +2072,38 @@ async def _intake_picker_rows(draft: IntakeDraft, kind: str):
         if kind == "account":
             if draft.direction != "expense":
                 accounts = [a for a in accounts if a.get("kind") == "ASSET"]
-            return "🏦 Pilih account", accounts
+            return "🏦 Choose account", accounts
         want = "LIABILITY" if draft.direction == "repay" else "ASSET"
         rows = [a for a in accounts if a.get("kind") == want
                 and a.get("id") != draft.account_id]
-        title = ("💳 Pilih liability (CC/cicilan)"
-                 if draft.direction == "repay" else "🎯 Pilih account tujuan")
+        title = ("💳 Choose liability (credit card / instalment)"
+                 if draft.direction == "repay"
+                 else "🎯 Choose destination account")
         return title, rows
     categories = await _intake_categories(draft)
     if kind == "category":
-        return "🏷️ Pilih category", [
+        return "🏷️ Choose category", [
             c for c in categories if not c.get("parent_category_id")]
     if kind == "subcategory":
-        # Optional (Alex, 23 Dec 2026): "Tanpa subcat" leaves it
-        # empty; the detail is clarified in Deskripsi instead.
+        # Optional (Alex, 23 Dec 2026): "No subcategory" leaves it
+        # empty; the detail is clarified in Description instead.
         if draft.category_id is None:
-            return "↳ Subcategory (opsional)", []
-        rows = [{"id": 0, "name": "— Tanpa subcat —"}]
+            return "↳ Subcategory (optional)", []
+        rows = [{"id": 0, "name": "— No subcategory —"}]
         rows += [c for c in categories
                  if c.get("parent_category_id") == draft.category_id]
-        return "↳ Subcategory (opsional)", rows
+        return "↳ Subcategory (optional)", rows
     if kind == "allocation":
         # Optional intent tag; parent + subcategory both valid tags,
         # shown flat with parent prefix so paging stays compact.
         by_id = {c.get("id"): c for c in categories}
-        rows = [{"id": 0, "name": "— Tanpa allocation —"}]
+        rows = [{"id": 0, "name": "— No allocation —"}]
         for c in categories:
             parent = by_id.get(c.get("parent_category_id"))
             name = (f"{parent.get('name')} › {c.get('name')}"
                     if parent else c.get("name"))
             rows.append({"id": c.get("id"), "name": name})
-        return "🟣 Allocation (opsional)", rows
+        return "🟣 Allocation (optional)", rows
     return "", []
 
 
@@ -2117,15 +2136,15 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
                     "but saved.\n" + _gmail_draft_line(draft),
                     reply_markup=_gmail_resend_keyboard([draft]))
             return
-        await query.answer("Draft kedaluwarsa. Kirim ulang dari Shortcut.",
+        await query.answer("Draft expired. Send it again from Shortcut.",
                            show_alert=True)
         return
     draft.touch()
     persist_draft(draft)
     if action == "confirm" and draft.missing():
         await query.answer(
-            "🔒 Lengkapi dulu: " + ", ".join(draft.missing())
-            + ". Tap field-nya untuk memilih.",
+            "🔒 Still needed: " + ", ".join(draft.missing())
+            + ". Tap a field below to choose.",
             show_alert=True)
         return
     await query.answer()
@@ -2135,7 +2154,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         sessions.pop(user_id, None)
         remove_draft(draft.gmail_draft_id)
         await message.reply_text(
-            "Draft dibatalkan. Tidak ada transaksi tercatat.",
+            "Draft cancelled. Nothing was recorded.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)))
         await _activate_next_gmail_draft(context, user_id)
         return
@@ -2151,27 +2170,30 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
     if action in ("edit_amount", "edit_datetime", "edit_description"):
         draft.state = action
         prompts = {
-            "edit_amount": "💰 Nominal baru? Contoh: 67000, 67.000, 67rb.",
-            "edit_datetime": "🗓️ Datetime baru? Contoh: 21-12-2026 17:30.",
+            "edit_amount": "💰 New amount? Example: 67000, 67.000, 67rb.",
+            "edit_datetime": "🗓️ New date & time? Example: 21-12-2026 17:30.",
             "edit_description": (
-                "📝 Deskripsi baru? Tanpa subcat, perjelas detailnya "
-                "di sini ya." if (draft.direction in ("expense", "income")
-                                  and draft.has_subcategories
-                                  and draft.subcategory_id is None)
-                else "📝 Deskripsi baru?"),
+                "📝 New description? No subcategory picked, "
+                "so put the detail here."
+                if (draft.direction in ("expense", "income")
+                    and draft.has_subcategories
+                    and draft.subcategory_id is None)
+                else "📝 New description?"),
         }
         await _intake_message(
             message,
             prompts[action]
-            + "\n⬅️ Back = balik ke draft, tidak cancel.",
+            + "\nTap Back to return to the draft. "
+            "Back does not cancel it.",
             edit_prompt_keyboard(), edit=True)
         return
     if action == "noop":
         return
     if action == "edit_type":
         await _intake_message(
-            message, "Jenis transaksi? Allocation = tag opsional di "
-            "Transfer/Repay, bukan transaksi sendiri.",
+            message, "🔀 Choose type\n"
+            "Allocation is an optional tag on Transfer/Repay, "
+            "not its own transaction.",
             type_keyboard(draft.direction), edit=True)
         return
     if action.startswith("type:"):
@@ -2209,8 +2231,10 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         if not rows:
             await _intake_message(
                 message,
-                "Tidak ada pilihan (pilih category dulu untuk subcategory)."
-                "\n⬅️ Back = balik ke draft, tidak cancel.",
+                "No choices here. Choose a category first "
+                "for subcategory."
+                "\nTap Back to return to the draft. "
+                "Back does not cancel it.",
                 edit_prompt_keyboard(), edit=True)
             return
         await _intake_message(
@@ -2274,7 +2298,8 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
                     draft.subcategory_id = row_id
                     draft.subcategory_name = row.get("name")
         except Exception:
-            await message.reply_text("Pilihan tidak ditemukan, coba lagi.")
+            await message.reply_text(
+                "That choice was not found. Please try again.")
             return
         draft.duplicate_override = False
         await _show_intake_draft(message, draft, edit=True)
@@ -2300,9 +2325,9 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     async def reject_write() -> None:
         await update.message.reply_text(
-            "⌨️ Keyboard bot sekarang read-only.\n"
-            "Input transaksi/kategori lewat Mini App ya — "
-            "confirmation, ceiling, dan auditnya lengkap di sana.",
+            "⌨️ This bot keyboard is read-only.\n"
+            "Add transactions and categories in the Mini App.\n"
+            "Confirmation, ceilings, and audit are complete there.",
             reply_markup=keyboard,
         )
 
@@ -2319,8 +2344,8 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not name or len(name) > 100:
             pending[user_id] = tx_type
             await update.message.reply_text(
-                "⚠️ Nama kategori belum valid. Ketik nama kategori "
-                "(maksimal 100 karakter), atau Cancel.",
+                "⚠️ Category name is not valid yet.\n"
+                "Type a category name (100 characters max), or Cancel.",
                 reply_markup=_reply_keyboard([[CANCEL_LABEL]]),
             )
             return
@@ -2328,15 +2353,15 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             result = await create_category(name=name, tx_type=tx_type)
         except Exception:
             await update.message.reply_text(
-                f"⚠️ Kategori {name} gagal dibuat. "
-                "Cek nama duplikat lalu coba lagi lewat Settings.",
+                f"⚠️ Category {name} could not be created.\n"
+                "Check for a duplicate name, then try again in Settings.",
                 reply_markup=settings_reply_keyboard(user_id, ordered),
             )
             return
         await update.message.reply_text(
-            "✅ Kategori dibuat!\n" + DIVIDER + "\n"
+            "✅ Category created\n" + DIVIDER + "\n"
             f"{tx_type.title()}: {result.get('name') or name}\n"
-            f"ID kategori: {result.get('id')}",
+            f"Category ID: {result.get('id')}",
             reply_markup=settings_reply_keyboard(user_id, ordered),
         )
         return
@@ -2351,8 +2376,8 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 # plainly + Resend, never "Unknown menu action".
                 persist_draft(intake_draft)
                 await update.message.reply_text(
-                    "⏰ Gmail draft expired (not confirmed), "
-                    "but saved. Your typed text was not entered.\n"
+                    "⏰ Gmail draft expired, not confirmed, but saved.\n"
+                    "Your typed text was not entered.\n"
                     + _gmail_draft_line(intake_draft)
                     + "\nTap Resend, then edit again.",
                     reply_markup=_gmail_resend_keyboard(
@@ -2367,7 +2392,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if wizard.expired():
             sessions.pop(user_id, None)
             await update.message.reply_text(
-                "Wizard session expired. No transaction was changed.",
+                "Session timed out. Nothing was recorded.",
                 reply_markup=keyboard,
             )
             return
@@ -2411,11 +2436,11 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             # dead-end as "Unknown menu action" (Jago paste,
             # 24 Dec 2026): tell Alex how to force a draft.
             await update.message.reply_text(
-                f"🧾 Nominal {format_idr(probe.amount)} kebaca, tapi "
-                "formatnya belum dikenal bot.\n"
-                "Paste ulang dengan awalan PLINTAKE: biar jadi draft "
-                "editable, atau lengkapi kata transaksinya "
-                "(mis. pembayaran / transfer masuk).",
+                f"🧾 Amount read: {format_idr(probe.amount)}\n"
+                "Format: not recognised by the bot yet\n"
+                "Paste again starting with PLINTAKE: to make an "
+                "editable draft, or add the transaction words "
+                "(e.g. payment / transfer in).",
                 reply_markup=keyboard,
             )
             return
@@ -2448,19 +2473,19 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         raw = text[len("/gmailauth"):].strip()
         if not raw:
             await update.message.reply_text(
-                "Kirim: /gmailauth <url redirect atau code>",
+                "Send: /gmailauth <redirect url or code>",
                 reply_markup=keyboard)
             return
         try:
             from scripts.gmail_oauth_setup import exchange_code
             await asyncio.to_thread(exchange_code, raw)
             await update.message.reply_text(
-                "✅ Token Gmail readonly tersimpan di Pi (0600). "
-                "Tap 🔍 Check Gmail to test.",
+                "✅ Gmail read-only token saved on the Pi (0600).\n"
+                "Tap Check Gmail to test.",
                 reply_markup=keyboard)
         except Exception as exc:
             await update.message.reply_text(
-                f"❌ Consent Gmail gagal: {str(exc)[:200]}",
+                f"❌ Gmail consent failed: {str(exc)[:200]}",
                 reply_markup=keyboard)
         return
     if text == "Check Gmail":
@@ -2495,7 +2520,9 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         sessions[user_id] = wizard
         wizard.state = "type"
         await update.message.reply_text(
-            "➕ Add Transaction\n" + DIVIDER + "\nChoose a type.",
+            "➕ Add Transaction\n" + DIVIDER +
+            "\nStep 1: Choose a type.\n"
+            "Nothing is recorded until you tap Confirm at the end.",
             reply_markup=wizard_type_keyboard(),
         )
         return
@@ -2505,7 +2532,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         pending[user_id] = tx_type
         await update.message.reply_text(
             f"➕ {tx_type.title()} Category\n" + DIVIDER +
-            "\nKetik nama kategori baru.",
+            "\nType the new category name.",
             reply_markup=_reply_keyboard([[CANCEL_LABEL]]),
         )
         return
@@ -2531,7 +2558,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if text in REVOKED_READ_LABELS and not full_feature_enabled():
         await update.message.reply_text(
-            f"ℹ️ {text} moved to the Mini App. "
+            f"ℹ️ {text}: moved to the Mini App\n"
             "Open Pocket Ledger from the menu button below.",
             reply_markup=keyboard)
         return

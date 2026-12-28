@@ -6,7 +6,7 @@ outbound-only, so the Pi cannot invoke them directly). Bridge =
 request/result files in the same owner-only store as the draft
 queue:
 
-- Tap "Cek Gmail" -> bot writes data/gmail-check-<env>-request.json
+- Tap "Check Gmail" -> bot writes data/gmail-check-<env>-request.json
   (0600) and waits for the matching result file.
 - The VM-side runner (hidden_files/gmail-bca-intake/
   run_on_demand.py) sees the request over SSH, runs BOTH existing
@@ -130,30 +130,31 @@ def _watermark_label(raw) -> str:
 
 def format_summary(result: dict) -> str:
     """Compact Telegram summary of one on-demand run."""
-    lines = ["🔍 Cek Gmail selesai"]
+    lines = ["🔍 Check Gmail: done", "━━━━━━━━━━━━━━━"]
     total = 0
     for key, label in SOURCE_LABELS.items():
         entry = result.get(key) or {}
         if entry.get("error"):
             lines.append(
-                f"❌ {label}: gagal — {str(entry['error'])[:160]}")
+                f"❌ {label}: failed — {str(entry['error'])[:160]}")
             lines.append(
-                "Watermark tidak maju melewati email yang gagal; "
-                "tap lagi nanti.")
+                "Watermark held before the failed email. "
+                "Tap Check Gmail again later.")
             continue
         queued = entry.get("queued")
         queued = queued if isinstance(queued, int) else 0
         total += queued
         lines.append(
-            f"• {label}: {queued} draft baru "
+            f"{label}: {queued} new draft(s) "
             f"(watermark {_watermark_label(entry.get('watermark'))})")
         if entry.get("warning"):
             lines.append(f"⚠️ {label}: {str(entry['warning'])[:200]}")
     if total:
         lines.append(
-            f"📨 {total} draft menunggu di menu Draft Gmail — "
-            "Confirm baru tercatat.")
+            f"📨 Waiting: {total} draft(s) in Gmail Drafts\n"
+            "Status: not recorded yet\n"
+            "Tap Confirm on a draft to save it.")
     elif not any((result.get(k) or {}).get("error")
                  for k in SOURCE_LABELS):
-        lines.append("Tidak ada transaksi baru.")
+        lines.append("No new transactions.")
     return "\n".join(lines)
