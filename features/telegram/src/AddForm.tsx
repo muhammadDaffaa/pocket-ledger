@@ -3,6 +3,7 @@ import { createReimbursementClaim, createTransaction, getFormData, listReimburse
 import { claimCreatedMessage } from './reimbursement'
 import { useToast } from './toast'
 import { idr, idrRaw, signedIdr } from './privacy'
+import { Bar, BrandLogo, Button, Pill, Sheet } from './components'
 
 export type EditInitial = {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
@@ -87,6 +88,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   // P0 phase 3: explicit confirmation card before any write, and
   // system-defaulted fields flagged until the user touches them.
   const [confirming, setConfirming] = useState<'single' | 'queue' | null>(null)
+  const [cancelQueueOpen, setCancelQueueOpen] = useState(false)
   const [paySource, setPaySource] = useState<'account' | 'wife'>('account')
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const mark = (k: string) => setTouched((t) => ({ ...t, [k]: true }))
@@ -377,19 +379,20 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   }
 
   if (!form) return loadMsg
-    ? (<div className="tma-state tma-error" role="alert"><p>{loadMsg}</p>
-        <button type="button" className="tma-secondary" onClick={loadForm}>↻ Retry</button></div>)
-    : <div className="tma-state" role="status" aria-busy="true">Loading form…</div>
-  if (!form.writes_enabled) return <div className="tma-state" role="status">🔒 Writes disabled in this environment.</div>
+    ? (<div className="pl-state pl-state-error" role="alert"><p>{loadMsg}</p>
+        <Button variant="secondary" onClick={loadForm}>↻ Retry</Button></div>)
+    : <div className="pl-state" role="status" aria-busy="true">Loading form…</div>
+  if (!form.writes_enabled) return <div className="pl-state" role="status">🔒 Writes disabled in this environment.</div>
 
   const balanceAfter = balance + impact.total
   return (
-    <div className="tma-form tma-card">
-      <h2>{editing ? '✏️ Edit Transaction' : '➕ Add Transaction'}</h2>
-      <div className="tma-seg">
+    <div className="pl-card pl-form">
+      <h2 className="pl-form-title">{editing ? '✏️ Edit Transaction' : '➕ Add Transaction'}</h2>
+      <div className="pl-seg" role="group" aria-label="Transaction type">
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
-          <button key={t} className={`${type === t ? 'on' : ''} seg-${t.toLowerCase()}`}
+          <button key={t} type="button" aria-pressed={type === t}
+            className={type === t ? 'on' : ''}
             onClick={() => { setType(t); setTouched((x) => ({ ...x, category: false }))
               // CC is an expense-only source; leaving Expense with a
               // CC picked would post income/transfer/repay from debt.
@@ -397,11 +400,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 setAccount(accounts[0]?.account_id ?? 0) }}>{chip(t)}</button>
         ))}
       </div>
-      <label>Amount (Rp){amt > 0 && <span className="tma-amt-preview">{idrRaw(amt)}</span>}
+      <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
         <input inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       {type === 'EXPENSE' && !editing && (
-        <label>Dibayar pakai
+        <label className="pl-field">Dibayar pakai
           <select aria-label="Dibayar pakai" value={paySource}
             onChange={(e) => setPaySource(
               e.target.value === 'wife' ? 'wife' : 'account')}>
@@ -409,13 +412,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             <option value="wife">Uang istri (reimburse)</option>
           </select>
           {wifeMode && (
-            <small className="tma-muted">
+            <small className="pl-muted">
               Istri nalangi dulu — expense tercatat sekarang, jadi
               utang reimburse istri. Saldo istri tidak dilacak.</small>)}
         </label>
       )}
       {!wifeMode && (
-      <label>{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
+      <label className="pl-field">{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           {type === 'EXPENSE' && creditCards.map((a) => (
@@ -423,23 +426,23 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         </select></label>
       )}
       {type === 'TRANSFER' ? (
-        <label>To account
+        <label className="pl-field">To account
           <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
             {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : type === 'LIABILITY_REPAYMENT' ? (
-        <label>Liability
+        <label className="pl-field">Liability
           <select value={liability} onChange={(e) => { setLiability(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
             {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
-        <label>Category
+        <label className="pl-field">Category
           <select value={category} onChange={(e) => { setCategory(Number(e.target.value)); mark('category') }}>
             {cats.map((c) => <option key={c.id} value={c.id}>{catLabel(c)}</option>)}
           </select></label>
       )}
       {(type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') && (
-        <label>🟣 Allocation (optional)
+        <label className="pl-field">🟣 Allocation (optional)
           <select aria-label="Allocation" value={allocation ?? ''}
             onChange={(e) => {
               setAllocation(e.target.value ? Number(e.target.value) : null)
@@ -450,56 +453,57 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               <option key={c.id} value={c.id}>{allocLabel(c)}</option>
             ))}
           </select>
-          <small className="tma-muted">
+          <small className="pl-muted">
             {allocation !== null && allocation === suggestedAllocationId
               ? '💡 Default suggestion for this destination — change or clear it freely.'
               : 'Fills allocation. Not spending.'}
           </small>
         </label>
       )}
-      <label>{wifeMode ? 'Tanggal transaksi' : 'Date'}<input type="date" value={date} max={jakartaTodayIso()}
+      <label className="pl-field">{wifeMode ? 'Tanggal transaksi' : 'Date'}<input type="date" value={date} max={jakartaTodayIso()}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       {type === 'EXPENSE' && !wifeMode && periods.length > 0 && (
-        <label>Budget Period
+        <label className="pl-field">Budget Period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
             {periods.map((w) => (
               <option key={w.id} value={w.id}>{w.start_date} → {w.end_date}{w.is_current ? ' (aktif)' : ''}</option>
             ))}
           </select>
-          <small className="tma-muted">{periodManual
+          <small className="pl-muted">{periodManual
             ? 'Date must be in this period.'
             : 'Auto from date.'}</small>
         </label>
       )}
-      <label>Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description (optional)" /></label>
+      <label className="pl-field">Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description (optional)" /></label>
 
       {!editing && !confirming && !wifeMode && (
-        <button className="tma-secondary" disabled={busy} onClick={addToQueue}>
+        <Button variant="secondary" className="pl-btn-full" disabled={busy} onClick={addToQueue}>
           ➕ Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
-        </button>
+        </Button>
       )}
 
       {queue.length > 0 && (
-        <div className="tma-queue">
+        <div className="pl-queue">
           <h3>🧺 Queue ({queue.length})</h3>
-          <button className="tma-secondary" disabled={busy}
-            onClick={() => { if (confirm(`Cancel all ${queue.length} queued items?`)) { setQueue([]); setResults([]); toast.info('Queue cancelled — nothing was saved.') } }}>
+          <Button variant="secondary" className="pl-btn-full" disabled={busy}
+            onClick={() => setCancelQueueOpen(true)}>
             🗑️ Cancel queue
-          </button>
+          </Button>
           {queue.map((it) => (
-            <div className="tma-row" key={it.localId}>
-              <span><span className={`tma-chip chip-${it.type.toLowerCase()}`}>{chip(it.type)}</span>{' '}
+            <div className="pl-row pl-queue-row" key={it.localId}>
+              <BrandLogo name={it.accountName} size={32} decorative />
+              <span className="pl-row-main"><span><Pill tone={it.type === 'EXPENSE' ? 'neg' : it.type === 'INCOME' ? 'pos' : 'accent'}>{chip(it.type)}</Pill>{' '}
                 {it.description || it.categoryName || it.toAccountName || ''}
-                <br /><small className="tma-muted">{it.accountName}
+                <small className="pl-row-sub">{it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
                   {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''} · {it.date}
-                  {it.budgetPeriodLabel ? ` · 📊 ${it.budgetPeriodLabel}` : ''}</small></span>
-              <span><strong>{idrRaw(it.amount)}</strong>{' '}
-                <button className="tma-del" aria-label="Edit queue item" title="Edit"
-                  onClick={() => editQueueItem(it)}>✏️</button>{' '}
-                <button className="tma-del" aria-label="Remove from queue"
+                  {it.budgetPeriodLabel ? ` · 📊 ${it.budgetPeriodLabel}` : ''}</small></span></span>
+              <span className="pl-row-actions"><strong>{idrRaw(it.amount)}</strong>
+                <button type="button" className="pl-icon-btn" aria-label="Edit queue item" title="Edit"
+                  onClick={() => editQueueItem(it)}>✏️</button>
+                <button type="button" className="pl-icon-btn" aria-label="Remove from queue"
                   onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idrRaw(it.amount)}. It was not saved.`) }}>✖️</button></span>
             </div>
           ))}
@@ -507,15 +511,15 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       )}
 
       {impactItems.length > 0 && (
-        <div className="tma-impact">
+        <div className="pl-impact">
           <h3>👀 Impact preview{queue.length > 0 ? ` — ${queue.length} transactions` : ''}</h3>
-          <div className="tma-row">
+          <div className="pl-row">
             <span>Total balance</span>
-            <strong>{idr(balance)} → <span className={balanceAfter < 0 ? 'tma-neg' : 'tma-pos'}>{idr(balanceAfter)}</span>
+            <strong>{idr(balance)} → <span className={balanceAfter < 0 ? 'pl-neg' : 'pl-pos'}>{idr(balanceAfter)}</span>
               {' '}({signed(impact.total)})</strong>
           </div>
           {impactItems.some((it) => it.wifeReimburse) && (
-            <div className="tma-row">
+            <div className="pl-row">
               <span>🧾 Utang reimburse istri</span>
               <strong>+{idrRaw(impactItems
                 .filter((it) => it.wifeReimburse)
@@ -527,9 +531,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             if (!acc) return null
             const after = acc.balance_as_of + delta
             return (
-              <div className="tma-row" key={accId}>
-                <span>🏦 {acc.name}</span>
-                <span>{idr(acc.balance_as_of)} → <strong className={after < 0 ? 'tma-neg' : ''}>{idr(after)}</strong> ({signed(delta)})</span>
+              <div className="pl-row" key={accId}>
+                <span className="pl-impact-name"><BrandLogo name={acc.name} size={28} decorative /> {acc.name}</span>
+                <span>{idr(acc.balance_as_of)} → <strong className={after < 0 ? 'pl-neg' : ''}>{idr(after)}</strong> ({signed(delta)})</span>
               </div>
             )
           })}
@@ -538,9 +542,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             if (!liab) return null
             const after = liab.balance_as_of + delta
             return (
-              <div className="tma-row" key={liabId}>
-                <span>💳 {liab.name}</span>
-                <span>debt {idr(liab.balance_as_of)} → <strong className={after <= 0 ? 'tma-pos' : ''}>{after <= 0 ? 'paid off ✅' : idr(after)}</strong> ({signed(delta)})</span>
+              <div className="pl-row" key={liabId}>
+                <span className="pl-impact-name"><BrandLogo name={liab.name} size={28} decorative /> {liab.name}</span>
+                <span>debt {idr(liab.balance_as_of)} → <strong className={after <= 0 ? 'pl-pos' : ''}>{after <= 0 ? 'paid off ✅' : idr(after)}</strong> ({signed(delta)})</span>
               </div>
             )
           })}
@@ -550,7 +554,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             const nwDelta = impact.total
               - [...impact.perLiability.values()].reduce((a, b) => a + b, 0)
             return (
-            <div className="tma-row">
+            <div className="pl-row">
               <span>🧭 Net worth</span>
               <span>{idr(netWorth)} → <strong>{idr(netWorth + nwDelta)}</strong>
                 {' '}({nwDelta === 0 ? 'unchanged' : signed(nwDelta)})</span>
@@ -560,32 +564,31 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             const b = budgetParents.find((p) => p.id === parentId)
             if (!b) return null
             const after = b.actual + add
-            const pct = b.ceiling > 0 ? Math.min(100, (after / b.ceiling) * 100) : 0
             const over = b.ceiling > 0 && after > b.ceiling
             return (
               <div key={parentId}>
-                <div className="tma-row">
+                <div className="pl-row">
                   <span>📊 {b.name}</span>
-                  <span>{idr(b.actual)} → <strong className={over ? 'tma-neg' : ''}>{idr(after)}</strong>
+                  <span>{idr(b.actual)} → <strong className={over ? 'pl-neg' : ''}>{idr(after)}</strong>
                     {b.ceiling > 0 ? ` / ${idr(b.ceiling)}` : ' · no ceiling'}</span>
                 </div>
                 {b.ceiling > 0 && (
-                  <div className="tma-bar"><div className={over ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} /></div>
+                  <Bar value={after} max={b.ceiling} over={over} label={`${b.name} budget`} />
                 )}
-                {over && <p className="tma-warn">⚠️ Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
+                {over && <p className="pl-warn">⚠️ Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
               </div>
             )
           })}
           {[...impact.perAllocation.entries()].map(([name, delta]) => (
-            <div className="tma-row" key={name}>
+            <div className="pl-row" key={name}>
               <span>🟣 Allocation · {name}</span>
               <strong>{signed(delta)}</strong>
             </div>
           ))}
           {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
-            <p className="tma-muted">📊 Other periods excluded.</p>
+            <p className="pl-muted">📊 Other periods excluded.</p>
           )}
-          {balanceAfter < 0 && <p className="tma-warn">⚠️ Total balance goes negative — sure?</p>}
+          {balanceAfter < 0 && <p className="pl-warn">⚠️ Total balance goes negative — sure?</p>}
         </div>
       )}
 
@@ -611,11 +614,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           ? budgetParents.find((b) => b.id === single.parentCategoryId)
           : undefined
         return (
-          <div className="tma-confirm" role="dialog"
+          <div className="pl-confirm" role="dialog"
             aria-label="Confirm transaction">
             <h3>✅ Confirm</h3>
             {items.map((it) => (
-              <div className="tma-row" key={it.localId}>
+              <div className="pl-row" key={it.localId}>
                 <span>{chip(it.type)} · {it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
@@ -626,55 +629,64 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               </div>
             ))}
             {single?.wifeReimburse ? (<>
-              <div className="tma-row">
+              <div className="pl-row">
                 <span>🧾 Jadi utang reimburse istri</span>
                 <strong>{idrRaw(single.amount)}</strong></div>
-              <p className="tma-muted tma-hint">
+              <p className="pl-muted pl-hint">
                 Expense tercatat sekali di tanggal transaksi
                 {single.date} dan
                 mengurangi ceiling kategori. Tidak ada saldo akun
                 yang berubah; saldo istri tidak dilacak.</p>
             </>) : (
-            <div className="tma-row"><span>Balance after</span>
+            <div className="pl-row"><span>Balance after</span>
               <strong>{idr(balanceAfter)}</strong></div>
             )}
             {parent && single && parent.ceiling > 0 && (
-              <div className="tma-row">
+              <div className="pl-row">
                 <span>📊 {parent.name} remaining after</span>
-                <strong className={parent.ceiling - parent.actual - single.amount < 0 ? 'tma-neg' : ''}>
+                <strong className={parent.ceiling - parent.actual - single.amount < 0 ? 'pl-neg' : ''}>
                   {idr(parent.ceiling - parent.actual - single.amount)}</strong>
               </div>)}
             {defaults.length > 0 && (
-              <p className="tma-warn">⚠️ Default — check: {defaults.join(', ')}.
+              <p className="pl-warn">⚠️ Default — check: {defaults.join(', ')}.
                 These were picked for you; Discard to change them.</p>)}
-            <button className="tma-submit" disabled={busy}
+            <Button className="pl-btn-full" disabled={busy}
               onClick={() => confirming === 'queue' ? saveAll() : submitSingle()}>
               {busy ? 'Saving…' : confirming === 'queue'
                 ? `✅ Confirm save all (${queue.length})`
                 : '✅ Confirm save'}
-            </button>
-            <button className="tma-secondary" disabled={busy}
+            </Button>
+            <Button variant="secondary" className="pl-btn-full" disabled={busy}
               onClick={() => setConfirming(null)}>
               ✖️ Discard — back to form (input kept)
-            </button>
+            </Button>
           </div>
         )
       })()}
 
-      {!confirming && (<div className="tma-sticky">
+      {!confirming && (<div className="pl-sticky">
         {queue.length > 0 ? (
-          <button className="tma-submit" disabled={busy} onClick={() => setConfirming('queue')}>
+          <Button className="pl-btn-full" disabled={busy} onClick={() => setConfirming('queue')}>
             {busy ? 'Saving…' : `💾 Save all (${queue.length})`}
-          </button>
+          </Button>
         ) : (
-          <button className="tma-submit" disabled={busy} onClick={requestSingle}>
+          <Button className="pl-btn-full" disabled={busy} onClick={requestSingle}>
             {busy ? 'Saving…' : editing ? '💾 Save Edit'
               : wifeMode ? '💾 Catat klaim reimburse istri'
               : '💾 Save Transaction'}
-          </button>
+          </Button>
         )}
       </div>)}
-      {results.map((r, i) => <p className="tma-muted" key={i}>{r}</p>)}
+      {results.map((r, i) => <p className="pl-muted pl-result" key={i}>{r}</p>)}
+          <Sheet open={cancelQueueOpen} danger
+        title={`Cancel all ${queue.length} queued items?`}
+        description="Nothing in the queue has been saved yet. Cancelling discards every queued item."
+        confirmLabel="🗑️ Cancel all" cancelLabel="Keep queue"
+        onCancel={() => setCancelQueueOpen(false)}
+        onConfirm={() => {
+          setCancelQueueOpen(false); setQueue([]); setResults([])
+          toast.info('Queue cancelled — nothing was saved.')
+        }} />
     </div>
   )
 }

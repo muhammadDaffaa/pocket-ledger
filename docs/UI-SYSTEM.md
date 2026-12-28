@@ -150,3 +150,44 @@ pass (brand SVGs now bundled); frontend tests 131 passed /
 4 new Home tests pass (hero + honest empty state, next-due strip
 single + tap-to-pay, BrandLogo rows + fallback, no tma- hero/safe).
 styles.css diff is additions only (pl-home section appended).
+
+## G5 — Transactions/Add on core components (28 Dec 2026)
+
+`AddForm.tsx` + `RecentHistory.tsx` rebuilt on pl- components
+(Card/Button/Pill/Bar/EmptyState + BrandLogo in queue, impact
+preview account/liability, and recent rows; initial-chip fallback
+for custom accounts). Zero `tma-` classes in both files; the
+Transactions tab wrapper + cancel-edit/delete buttons in App also
+moved to Card/Button. New CSS is one appended pl-form/pl-recent
+section (semantic tokens, inputs 16px, touch >=44px); existing
+rules untouched. Type picker keeps button semantics
+(aria-pressed) instead of tablist Segmented, matching existing
+tests and screen-reader behavior.
+
+Sheet replaces native `confirm()` on this screen (2 of 13):
+cancel-queue in AddForm (danger, focus default Keep queue) and
+delete-transaction in App `removeTx` (danger, focus default Keep;
+promise resolves false on cancel so RecentHistory keeps its page,
+true only after delete succeeds; toast copy and balance/allocation
+revert semantics unchanged). Remaining native confirm(): 11
+(budget period/category/goal in App, DividendCard, RecurringCard
+x2, Reimbursement, Settings x3) — later gates.
+
+Preserved: all tx types, category/subcategory, budget period
+selector + manual lock, queue add/edit/remove/cancel/save-all
+sequential idempotency + per-item results, impact preview
+(total/per-account/per-liability/budget/allocation before->after,
+ceiling-breach + negative warnings), confirmation card (only
+Confirm save + Discard while open), edit flow, 12-digit amount
+cap, optional fields empty, mask, toast with remaining balance,
+Confirm-only writes. Deslop: bank/card emoji before account names
+in impact rows (BrandLogo replaces them); no error-preventing
+text removed. Exceptions: none inside AddForm/RecentHistory;
+toast rendering still tma- (shared, later gate).
+
+Validation G5 (Muse VM, Node v24.22.1): typecheck pass; build
+pass; frontend tests 133 passed / 2 failed — same pre-existing
+`settings-savings-goal` failures, 2 new G5 tests pass (cancel
+queue Sheet keep/clear + focus default; delete Sheet cancel
+keeps/no DELETE call, confirm deletes once). Screenshot still
+MISSING; phone UAT in TEST still needed before Production.

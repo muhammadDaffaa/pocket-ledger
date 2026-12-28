@@ -4,6 +4,7 @@ import {
 } from './api'
 import { idr } from './privacy'
 import { fundingLabel, isReimbursementFunding } from './reimbursement'
+import { BrandLogo, Button, EmptyState, Pill } from './components'
 
 export const RECENT_PAGE_SIZE = 5
 
@@ -115,31 +116,31 @@ export default function RecentHistory({ initData, initialItems,
   }
 
   if (total === 0 && items.length === 0) {
-    return <p className="tma-muted tma-hint">📭 No transactions yet.</p>
+    return <EmptyState icon="📭" title="No transactions yet." />
   }
 
   return (
-    <div className="tma-recent-list">
-      <button type="button" className="tma-recent-head"
-        aria-expanded={open} aria-controls="tma-recent-body"
+    <div className="pl-recent">
+      <button type="button" className="pl-recent-head"
+        aria-expanded={open} aria-controls="pl-recent-body"
         aria-label={open ? 'Hide recent transactions'
           : 'Show recent transactions'}
         onClick={() => setOpen((v) => !v)}>
-        <span className="tma-recent-title">Recent</span>
-        <span className="tma-muted tma-recent-summary">
+        <span className="pl-recent-title">Recent</span>
+        <span className="pl-muted pl-recent-summary">
           {total} transaction{total === 1 ? '' : 's'}
           {latest ? ` · latest ${fmtDate(latest.tx_date)}` : ''}
         </span>
-        <span className="tma-collapse-action">
+        <span className="pl-home-collapse-action">
           {open ? 'Hide ▾' : 'Open ▸'}</span>
       </button>
       {open && (
-        <div id="tma-recent-body">
+        <div id="pl-recent-body">
           {error && (
-            <p className="tma-hint tma-recent-error" role="alert">
+            <p className="pl-hint pl-recent-error" role="alert">
               {error}{' '}
-              <button type="button" className="tma-secondary tma-recent-retry"
-                onClick={() => fetchPage(page)}>↻ Retry</button>
+              <Button variant="secondary" className="pl-recent-retry"
+                onClick={() => fetchPage(page)}>↻ Retry</Button>
             </p>)}
           {items.map((tx) => {
             const amt = txAmount(tx)
@@ -148,35 +149,37 @@ export default function RecentHistory({ initData, initialItems,
               ? badge : (tx.description || tx.tx_type)
             const locked = isReimbursementFunding(tx.funding)
             return (
-              <div className="tma-grid-row" key={tx.id}>
+              <div className="pl-row pl-recent-row" key={tx.id}>
                 {locked ? (
-                  <span className="tma-name">
+                  <span className="pl-row-main pl-recent-name">
                     {tx.funding === 'wife_reimburse_gift' ? '🎁'
                       : tx.funding === 'wife_reimburse_repay' ? '↩️'
                       : '🔴'}{' '}
                     {label}
                     {badge && tx.funding === 'wife_reimburse' && (
-                      <span className="tma-reimb-badge">{badge}</span>)}
-                    <small className="tma-muted">
+                      <Pill tone="warn">{badge}</Pill>)}
+                    <small className="pl-row-sub">
                       {' '}· {fmtDate(tx.tx_date)}
                       {' '}· kelola dari Reimburse istri</small>
                   </span>
-                ) : (
-                <button type="button" className="tma-name tma-tx-open"
+                ) : (<>
+                {tx.movements[0]?.account && (
+                  <BrandLogo name={tx.movements[0].account} size={32} decorative />)}
+                <button type="button" className="pl-row-main pl-tx-open"
                   aria-label={`Edit transaction ${label}`}
                   onClick={() => onEdit(tx, amt)}>
                   {tx.tx_type === 'INCOME' ? '🟢'
                     : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
                   {label}
-                  <small className="tma-muted">
+                  <small className="pl-row-sub">
                     {' '}· {fmtDate(tx.tx_date)} · tap to edit</small>
                 </button>
-                )}
-                <span className="tma-actions">
-                  <strong className={`tma-amt ${amt < 0 ? 'tma-neg' : 'tma-pos'}`}>
+                </>)}
+                <span className="pl-row-actions">
+                  <strong className={`pl-amt ${amt < 0 ? 'pl-neg' : 'pl-pos'}`}>
                     {idr(amt)}</strong>
                   {!locked && (
-                  <button type="button" className="tma-del"
+                  <button type="button" className="pl-icon-btn"
                     aria-label={`Delete transaction ${label}`}
                     onClick={() => remove(tx, amt)}>🗑️</button>
                   )}
@@ -185,17 +188,17 @@ export default function RecentHistory({ initData, initialItems,
             )
           })}
           {pages > 1 && (
-            <nav className="tma-recent-pager" aria-label="Recent history pages">
-              <button type="button" className="tma-secondary tma-pager-btn"
+            <nav className="pl-recent-pager" aria-label="Recent history pages">
+              <Button variant="secondary" className="pl-pager-btn"
                 aria-label="Previous page of recent transactions"
                 disabled={loading || page <= 1}
-                onClick={() => fetchPage(page - 1)}>‹ Prev</button>
-              <span className="tma-muted" aria-live="polite">
+                onClick={() => fetchPage(page - 1)}>‹ Prev</Button>
+              <span className="pl-muted" aria-live="polite">
                 Page {page} / {pages}</span>
-              <button type="button" className="tma-secondary tma-pager-btn"
+              <Button variant="secondary" className="pl-pager-btn"
                 aria-label="Next page of recent transactions"
                 disabled={loading || page >= pages}
-                onClick={() => fetchPage(page + 1)}>Next ›</button>
+                onClick={() => fetchPage(page + 1)}>Next ›</Button>
             </nav>)}
         </div>)}
     </div>

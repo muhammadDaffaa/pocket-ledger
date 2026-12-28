@@ -17,6 +17,7 @@ import Shell, { type Page } from './Shell'
 import HomeScreen from './screens/Home'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
+import { Button, Card, Sheet } from './components'
 
 export default function App() {
   const toast = useToast()
@@ -24,6 +25,13 @@ export default function App() {
   const [error, setError] = useState('')
   const [tab, setTab] = useState<Tab>('home')
   const [edit, setEdit] = useState<{ id: number; initial: EditInitial } | null>(null)
+  // G5: delete-transaction confirmation via Sheet (was native
+  // confirm()); removeTx resolves false on cancel so RecentHistory
+  // keeps its page, true only after the delete actually succeeds.
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: number; label: string; amount: number; refresh: boolean
+    resolve: (done: boolean) => void
+  } | null>(null)
   const [addDate, setAddDate] = useState<string | null>(null)
   const [payInitial, setPayInitial] = useState<EditInitial | null>(null)
   const [initData, setInitData] = useState('')
@@ -329,18 +337,25 @@ export default function App() {
       data?.position.asset_accounts[0]?.account_id ?? 0) })
     setTab('transactions')
   }
-  const removeTx = async (id: number, label: string, amount: number,
-                          refresh = true): Promise<boolean> => {
-    if (!confirm(`Delete transaction "${label}" (${idrRaw(Math.abs(amount))})?\n\nBalances and allocation actuals will revert.`)) return false
+  const removeTx = (id: number, label: string, amount: number,
+                    refresh = true): Promise<boolean> =>
+    new Promise((resolve) => {
+      setPendingDelete({ id, label, amount, refresh, resolve })
+    })
+
+  async function confirmRemoveTx() {
+    const pending = pendingDelete
+    if (!pending) return
+    setPendingDelete(null)
     try {
-      await deleteTransaction(initData, id)
-      toast.success(`Transaction ${label} ${idrRaw(Math.abs(amount))} deleted. Balances reverted.`)
+      await deleteTransaction(initData, pending.id)
+      toast.success(`Transaction ${pending.label} ${idrRaw(Math.abs(pending.amount))} deleted. Balances reverted.`)
       setEdit(null)
-      if (refresh) load(initData)
-      return true
+      if (pending.refresh) load(initData)
+      pending.resolve(true)
     } catch (e) {
-      toast.error(`Failed to delete transaction ${label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
-      return false
+      toast.error(`Failed to delete transaction ${pending.label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
+      pending.resolve(false)
     }
   }
 
@@ -583,8 +598,8 @@ export default function App() {
             )}
 
             {page === 'ledger' && tab === 'transactions' && (
-              <div className="tma-card">
-                <h2 className="tma-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
+              <Card>
+                <h2 className="pl-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
                 <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
                   accounts={data.position.asset_accounts.filter((a) => a.currency !== 'USD')}
                   liabilities={liabilities}
@@ -599,15 +614,15 @@ export default function App() {
                   onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null); setTab('home') } : undefined}
                   onDone={() => load(initData)} />
                 {edit && (<>
-                  <button className="tma-secondary" onClick={() => { setEdit(null); setTab('home') }}>
+                  <Button variant="secondary" className="pl-btn-full" onClick={() => { setEdit(null); setTab('home') }}>
                     ✖️ Cancel edit
-                  </button>
-                  <button className="tma-secondary tma-danger"
+                  </Button>
+                  <Button variant="danger" className="pl-btn-full"
                     onClick={() => removeTx(edit.id,
                       edit.initial.description || `Transaction #${edit.id}`,
                       edit.initial.amount)}>
                     🗑️ Delete transaction
-                  </button>
+                  </Button>
                 </>)}
                 {!edit && (
                   <RecentHistory initData={initData}
@@ -629,7 +644,7 @@ export default function App() {
                       tx.id, tx.description || tx.tx_type, amt, false)}
                     onRefresh={() => load(initData)} />
                 )}
-              </div>
+              </Card>
             )}
 
 
@@ -671,6 +686,16 @@ export default function App() {
           onClose={() => setEditingGoal(null)}
           onDone={() => load(initData)} />
       )}
+      <Sheet open={pendingDelete !== null} danger
+        title={pendingDelete
+          ? `Delete transaction "${pendingDelete.label}" (${idrRaw(Math.abs(pendingDelete.amount))})?`
+          : ''}
+        description="Balances and allocation actuals will revert."
+        confirmLabel="🗑️ Delete" cancelLabel="Keep"
+        onCancel={() => {
+          pendingDelete?.resolve(false); setPendingDelete(null)
+        }}
+        onConfirm={confirmRemoveTx} />
     </Shell>
   )
 }
