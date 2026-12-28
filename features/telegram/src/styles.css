@@ -1,19 +1,66 @@
+/* ===== Design tokens — single source (G1, 28 Dec 2026) =====
+   Consolidated from the dated override layers (11-21 Dec 2026).
+   Values are the exact effective values of the last layer, so this
+   phase is zero visual diff. Semantic names are primary; legacy
+   legacy tma/card/border names stay as aliases until components
+   migrate (G3+). Do not add new dated :root overrides below. */
 :root {
-  --tma-bg: #f3f6f2;
-  --tma-text: #1d2927;
-  --tma-muted: #6b7975;
-  --tma-accent: #174e43;
-  --tma-accent-text: #ffffff;
+  color-scheme: light;
+  --bg: #f2f7f0;
+  --surface: #ffffff;
+  --surface-sage: #dcebe0;
+  --surface-sage-soft: #eaf3ea;
+  --surface-mint: #e2efe4;
+  --surface-due: #fbe9e7;
+  --surface-input: #ffffff;
+  --text: #14201d;
+  --text-muted: #3f524c;
+  --text-accent: #174e43;
+  --accent: #174e43;
+  --accent-text: #ffffff;
+  --border: #cfdfd2;
+  --pos: #146c2e;
+  --neg: #b42318;
+  --warn: #8a5a00;
   --forest: rgb(23 78 67);
   --forest-deep: rgb(13 52 45);
   --lime: rgb(212 239 113);
   --paper: rgb(243 246 242);
   --ink: rgb(29 41 39);
-  --card: color-mix(in srgb, var(--tma-bg) 82%, #ffffff 18%);
-  --border: color-mix(in srgb, var(--tma-muted) 35%, transparent);
+  /* Legacy aliases (same values, pre-G3 components) */
+  --tma-bg: var(--bg);
+  --tma-text: var(--text);
+  --tma-muted: var(--text-muted);
+  --tma-accent: var(--accent);
+  --tma-accent-text: var(--accent-text);
+  --card: var(--surface);
+  --sage: var(--surface-sage);
+  --sage-soft: var(--surface-sage-soft);
+  --mint-bar: var(--surface-mint);
+  --due-bg: var(--surface-due);
+  --input-bg: var(--surface-input);
+  --forest-text: var(--text-accent);
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--tma-text);
   background: var(--tma-bg);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1512;
+  --surface: #18231d;
+  --surface-sage: #1d2f27;
+  --surface-sage-soft: #182620;
+  --surface-mint: #14201a;
+  --surface-due: #3a2222;
+  --surface-input: #121a17;
+  --text: #f2f5f3;
+  --text-muted: #c3d0ca;
+  --text-accent: #a7e8c5;
+  --accent: #2e9e6b;
+  --border: #33463b;
+  --pos: #5fd68a;
+  --neg: #ff8a7a;
+  --warn: #ffc95e;
 }
 
 * { box-sizing: border-box; }
@@ -328,35 +375,13 @@ button { font: inherit; }
 .tma-budget-row .tma-name-btn { padding: .45rem 0; min-height: 40px; }
 .tma-budget-row .tma-del { min-width: 36px; min-height: 40px; }
 
-/* ===== Readability restyle: contrast tokens + larger type (light + dark) =====
+/* ===== Readability restyle (tokens consolidated at top, G1) =====
    Contrast (WCAG ratio, text on its background):
    light text 16.8:1, muted 8.3:1, pos 6.5:1, neg 6.6:1, warn 5.9:1
    dark  text 14.5:1, muted 10.0:1, pos 8.7:1, neg 7.0:1, warn 10.5:1 */
 :root {
-  --tma-bg: #f3f6f2;
-  --tma-text: #14201d;
-  --tma-muted: #3f524c;
-  --tma-accent: #174e43;
-  --card: #ffffff;
-  --border: #b9c8c0;
-  --pos: #146c2e;
-  --neg: #b42318;
-  --warn: #8a5a00;
-  --input-bg: #ffffff;
   font-size: 16px;
   line-height: 1.55;
-}
-:root[data-theme="dark"] {
-  --tma-bg: #101815;
-  --tma-text: #f2f5f3;
-  --tma-muted: #c3d0ca;
-  --tma-accent: #2e9e6b;
-  --card: #1a2420;
-  --border: #3d4f47;
-  --pos: #5fd68a;
-  --neg: #ff8a7a;
-  --warn: #ffc95e;
-  --input-bg: #121a17;
 }
 body { font-size: 1rem; line-height: 1.55; }
 .tma-content p { color: var(--tma-muted); }
@@ -438,26 +463,8 @@ button:disabled { opacity: .7; }
 
 /* ===== Sage/mint refresh + recurring calendar + center add (15 Dec 2026) =====
    Reference: pale sage surfaces, dark-green accents, red only for
-   money out, large-radius cards, soft shadows. Light primary;
-   dark tokens keep the same structure. */
-:root {
-  --tma-bg: #edf3ec;
-  --sage: #dcebe0;
-  --sage-soft: #e7f0e8;
-  --mint-bar: #e2efe4;
-  --due-bg: #fbe9e7;
-  --card: #ffffff;
-  --border: #c4d6c8;
-}
-:root[data-theme="dark"] {
-  --tma-bg: #0e1512;
-  --sage: #1d2f27;
-  --sage-soft: #182620;
-  --mint-bar: #14201a;
-  --due-bg: #3a2222;
-  --card: #18231d;
-  --border: #33463b;
-}
+   money out, large-radius cards, soft shadows.
+   Tokens consolidated at top (G1). */
 .tma-card {
   border-radius: 24px;
   box-shadow: 0 10px 28px rgb(20 60 45 / .10);
@@ -742,8 +749,6 @@ button:disabled { opacity: .7; }
    --forest-text keeps forest-green text readable on dark surfaces
    (dark #a7e8c5 on card #18231d = 11.6:1; light #174e43 on white
    = 9.5:1). Sage/mint identity unchanged in both themes. */
-:root { --forest-text: #174e43; color-scheme: light; }
-:root[data-theme="dark"] { --forest-text: #a7e8c5; color-scheme: dark; }
 body, .tma-card, .tma-tabbar, .tma-sheet {
   transition: background-color .2s ease, color .2s ease,
     border-color .2s ease;
@@ -990,8 +995,7 @@ a:focus-visible {
    surfaces (tab switch, theme flip, money signal) are instant.
    No data/model/copy change; mask + env badges preserved. */
 
-/* Brighter airy surface, softer border (light); dark unchanged. */
-:root { --tma-bg: #f2f7f0; --border: #cfdfd2; --sage-soft: #eaf3ea; }
+/* Brighter airy surface values live in the token block at top (G1). */
 
 /* Mobile-native platform layer: no tap flash (own :active below),
    no double-tap-zoom delay, no scroll chaining, controls not
