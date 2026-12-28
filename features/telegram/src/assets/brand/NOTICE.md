@@ -1,7 +1,6 @@
 # Brand logo assets
 
-The SVG files in this folder (bca.svg, jago.svg, gopay.svg, pln.svg,
-xl-satu.svg, xl.svg, taf.svg) come from the idn-finlogos project
+pln.svg and taf.svg come from the idn-finlogos project
 (https://github.com/hafidznoor/idn-finlogos), version 2.5.2,
 vendored 28 Dec 2026 for personal, non-commercial use in Pocket
 Ledger only.
@@ -16,11 +15,19 @@ and does not imply endorsement. If Pocket Ledger is ever
 monetised, these assets must be removed or trademark permission
 obtained first.
 
-ajaib.png and stockbit.png are the brands' own apple-touch-icon
-assets, fetched 28 Dec 2026 from their official sites
-(https://ajaib.co.id/apple-touch-icon.png and
-https://web-assets.stockbit.com/apple-touch-icon.png, referenced
-by https://stockbit.com/). Trademarks belong to Ajaib and
-Stockbit respectively; personal, non-commercial identification
-use only, no endorsement implied. Remove or obtain permission
-before any monetisation.
+The PNG files are the brands' own square app-icon assets, fetched
+28 Dec 2026 from their official sites (the wide wordmark SVGs were
+illegible in the square logo chip):
+- ajaib.png: https://ajaib.co.id/apple-touch-icon.png
+- bca.png: https://pustaka.bca.co.id/public-assets/favicon-bca.png
+  (referenced as icon/apple-touch-icon by https://www.bca.co.id/)
+- gopay.png: https://gopay.co.id/apple-touch-icon.png
+- jago.png: largest frame of https://www.jago.com/favicon.ico
+- stockbit.png: https://web-assets.stockbit.com/apple-touch-icon.png
+  (referenced by https://stockbit.com/)
+- xl.png: https://www.xl.co.id/icons/apple-icon-180x180.png
+  (referenced by https://www.xl.co.id/; used for XL and XL Satu)
+
+Trademarks belong to their respective owners; personal,
+non-commercial identification use only, no endorsement implied.
+Remove or obtain permission before any monetisation.
