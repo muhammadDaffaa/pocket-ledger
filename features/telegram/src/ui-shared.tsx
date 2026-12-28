@@ -24,11 +24,11 @@ export const errText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message ? e.message : fallback
 
 export type Tab = 'home' | 'transactions' | 'budget' | 'settings'
-export const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: 'home', icon: '🏠', label: 'Home' },
-  { id: 'budget', icon: '📊', label: 'Budget' },
-  { id: 'transactions', icon: '🧾', label: 'Transactions' },
-  { id: 'settings', icon: '⚙️', label: 'Settings' },
+export const TABS: { id: Tab; label: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'budget', label: 'Budget' },
+  { id: 'transactions', label: 'Transactions' },
+  { id: 'settings', label: 'Settings' },
 ]
 
 export function Collapsible({ title, open, onToggle, badge, summary, children }: {

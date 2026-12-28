@@ -1,7 +1,7 @@
 /* Architecture diagram (V2.2 Phase E) — imported by the lazy
    Settings chunk only. Semantic tokens only. */
 .pl-arch { margin-top: var(--space-3); font-size: var(--text-sm); }
-.pl-arch > summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.pl-arch > summary { min-height: 44px; display: flex; align-items: center; font-weight: var(--weight-semibold); }
 .pl-arch-flow { list-style: none; margin: var(--space-2) 0; padding: 0; display: flex; flex-direction: column; }
 .pl-arch-item { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .pl-arch-arrow { width: 24px; height: 28px; align-self: center; color: var(--text-muted); }
@@ -9,5 +9,5 @@
 .pl-arch-boundary { border-left-color: var(--accent); background: var(--surface-mint); }
 .pl-arch-node span { font-size: var(--text-sm); color: var(--text-muted); }
 .pl-arch-text { margin-top: var(--space-2); font-size: var(--text-sm); }
-.pl-arch-text summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.pl-arch-text summary { min-height: 44px; display: flex; align-items: center; font-weight: var(--weight-semibold); }
 .pl-arch-text ol { margin: var(--space-2) 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }

@@ -45,3 +45,26 @@ describe('design token consolidation', () => {
     expect(css).toContain('--surface-sage-soft: #182620')
   })
 })
+
+describe('V2.3 typography foundation', () => {
+  it('Plus Jakarta Sans self-hosted variable, swap, no CDN, no Inter', () => {
+    expect(css).toContain('@font-face')
+    expect(css).toContain('font-family: "Plus Jakarta Sans"')
+    expect(css).toContain('plus-jakarta-sans-latin-wght-normal.woff2')
+    expect(css).toContain('font-weight: 200 800')
+    expect(css).toContain('font-display: swap')
+    expect(css).toContain('--font-sans: "Plus Jakarta Sans", system-ui')
+    expect(css).not.toContain('Inter')
+    expect(css).not.toContain('fonts.googleapis')
+    expect(css).not.toContain('fonts.gstatic')
+  })
+  it('weight/leading tokens used, stray 650 gone', () => {
+    for (const name of ['--weight-regular', '--weight-semibold',
+      '--weight-bold', '--weight-extrabold', '--leading-tight',
+      '--leading-snug', '--leading-normal', '--leading-relaxed']) {
+      expect(css).toContain(`${name}:`)
+    }
+    expect(css).not.toContain('font-weight: 650')
+    expect(css).toContain('font-variant-numeric: tabular-nums')
+  })
+})

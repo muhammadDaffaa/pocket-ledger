@@ -152,11 +152,11 @@ describe('setup checklist + balance mask', () => {
 
     const monkey = screen.getByRole('button', { name: 'Hide balances' })
     expect(monkey).toHaveAttribute('aria-pressed', 'false')
-    expect(monkey).toHaveTextContent('🐵')
+    expect(monkey.querySelector('[data-icon="eye"]')).not.toBeNull()
     expect(monkey).not.toHaveTextContent('👁️')
     fireEvent.click(monkey)
-    expect(screen.getByRole('button', { name: 'Show balances' }))
-      .toHaveTextContent('🙈')
+    expect(screen.getByRole('button', { name: 'Show balances' })
+      .querySelector('[data-icon="eyeOff"]')).not.toBeNull()
 
     expect(screen.getByRole('button', { name: 'Show balances' }))
       .toHaveAttribute('aria-pressed', 'true')
