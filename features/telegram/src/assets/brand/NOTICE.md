@@ -3,7 +3,10 @@
 pln.svg and taf.svg come from the idn-finlogos project
 (https://github.com/hafidznoor/idn-finlogos), version 2.5.2,
 vendored 28 Dec 2026 for personal, non-commercial use in Pocket
-Ledger only.
+Ledger only. taf.svg embedded rasters were downscaled/quantised
+28 Dec 2026 (32,634 -> 16,923 bytes) for bundle size; artwork
+and licence unchanged. The official taf.co.id square icon was
+not retrievable (SPA fallback; favicon only 16x16).
 
 Logo assets are licensed under Creative Commons
 Attribution-NonCommercial 4.0 International (CC BY-NC 4.0):

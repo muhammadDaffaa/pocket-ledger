@@ -113,7 +113,7 @@ export default function BrandLogo({ name, description, size = 36, decorative }: 
   }
   return (
     <span className="pl-brand" style={style}>
-      <img src={brand.src} alt={decorative ? '' : brand.brand}
+      <img src={brand.src} decoding="async" alt={decorative ? '' : brand.brand}
         aria-hidden={decorative || undefined} />
     </span>
   )

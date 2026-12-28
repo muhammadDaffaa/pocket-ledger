@@ -531,3 +531,40 @@ Confirm-only, sheet focus trap/Esc/safe default all preserved.
   material zero.
 - Visual result UNVERIFIED until Alex phone UAT in TEST;
   screenshot still MISSING.
+
+## UI/UX V2 Phase 4 — performance & accessibility (28 Dec 2026)
+
+Alex UAT Phase 3 in TEST: ok, approved Phase 4.
+
+- Code-split: Settings and Perjalanan (DividendCard) are
+  React.lazy chunks with aria-busy Suspense fallback, prefetched
+  on requestIdleCallback (setTimeout fallback) so navigation
+  stays instant. Initial JS 404.57 kB gzip 118.52 kB ->
+  367.50 kB gzip 110.98 kB; lazy chunks Settings 25.26 kB
+  gzip 6.15 kB, DividendCard 14.52 kB gzip 4.31 kB.
+- taf.svg 32,634 -> 16,923 bytes (embedded PNGs halved +
+  128-color quantise; display size unchanged). Official
+  taf.co.id square icon not retrievable (SPA fallback,
+  favicon 16x16 only); NOTICE updated, licence unchanged.
+- Re-render audit: lists are paged (RecentHistory page size 5),
+  Add impact already useMemo, toast callbacks useCallback;
+  no React.memo added — no proven hotspot, memo would be
+  indiscriminate at this scale. App state stays central.
+- BrandLogo img decoding=async. CSS unchanged 39.92 kB.
+- A11y audit: contrast computed light/dark — text/bg
+  15.42/16.86, muted/surface 8.32/10.17, primary button
+  8.76/5.48, pos 5.51/9.17, neg 5.61/6.40, warn 5.22/10.30,
+  text-accent 7.70/10.07, lime/forest 7.42 — all >=4.5:1.
+  Touch: interactive targets >=44px (pills/chips 24px are
+  non-interactive labels; 22px checkbox sits in a >=44px
+  label row). Focus ring token, sheet trap/Esc/focus-return,
+  reduced-motion/transparency rules verified by grep/tests.
+  No material a11y defect found; no fix needed.
+- Performance vs Phase 0 baseline: initial JS gzip
+  118.07 -> 110.98 kB (-6.0%), CSS 37.50 -> 39.92 kB
+  (budget <=40), dist total ~498 kB, deps React only.
+- Validation (Node v24.22.1): typecheck pass, build pass,
+  tests 152/0, RYUX 67 files 1 fail (accepted fixture) /
+  44 warn, material zero.
+- UNVERIFIED: lazy navigation feel + taf logo sharpness
+  until Alex phone UAT in TEST; screenshot MISSING.
