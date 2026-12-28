@@ -55,6 +55,15 @@ which client created the transaction.
   types, delete-or-deactivate semantics that preserve history.
 - 🎯 **Savings goals** — target amount/date linked to a reserved account,
   per-period planned allocations.
+- 🌱 **Journey (dividend tracker)** — verified received dividends only in
+  the hero total, per-position P/L and total return including received
+  dividends, a dividend calendar that keeps EXPECTED and RECEIVED
+  separate (never summed), and a next-dividend card with cum/pay
+  countdown. Projections come only from announced dividends with the
+  basis written out; otherwise the UI says "no estimate". Missing
+  prices stay MISSING, never zero. A broker-PDF import that parses
+  into an editable Confirm-only draft exists behind a test-only gate
+  and returns 404 in Production until explicitly enabled.
 - 📈 **Insights** — monthly income vs. expense bar chart (6 months) with
   month-to-month deltas, budget health, spending summaries.
 - 📱 **Telegram Mini App** — bottom-tab mobile UI (Home / Transactions /
