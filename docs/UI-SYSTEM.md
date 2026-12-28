@@ -647,3 +647,53 @@ responsive arithmetic, rollback, Production recommendation:
 UAT first, frontend+backend together; frontend-only degrades
 honestly). Screenshots MISSING; owner phone UAT pending.
 TEST only; Production untouched.
+
+## V2.3 Phase 2 — Typography foundation + Playwright (28 Dec 2026)
+
+Branch `feature/ui-ux-v2.3` from Production `7bc10bb`. TEST only;
+Production untouched. Fixes Phase 0 finding #1 (Inter named, never
+loaded): the Mini App now self-hosts Plus Jakarta Sans.
+
+- Font, verified at source: official `google/fonts`
+  `ofl/plusjakartasans/PlusJakartaSans[wght].ttf` (upstream
+  github.com/tokotype/PlusJakartaSans, designer Gumpita Rahayu /
+  Tokotype), SIL OFL 1.1, no Reserved Font Name; copyright line
+  "Copyright 2020 The Plus Jakarta Sans Project Authors". Variable
+  wght 200-800 (named 200/300/400/500/600/700/800), GSUB `tnum`
+  present. Latin subset made locally with fontTools keeping
+  tnum/pnum/liga/kern/ccmp/locl/case: tabular digits all 600 units
+  (proportional default digits are not tabular, so the global
+  `tabular-nums` matters). Shipped asset
+  `plus-jakarta-sans-latin-wght-normal.woff2` = 25,044 B
+  (sha256 c0895618...), `@font-face` font-weight 200 800,
+  font-display swap, unicode-range = the subset, preload in
+  index.html, fallback system-ui stack via `--font-sans`. No font
+  CDN. OFL text in `src/assets/fonts/PlusJakartaSans-OFL.txt` and
+  shipped at `/miniapp/plus-jakarta-sans-OFL.txt`.
+- Tokens: `--weight-regular/semibold/bold/extrabold`
+  (400/600/700/800) and `--leading-tight/snug/normal/relaxed`
+  (1.15/1.35/1.45/1.5) replace literal weight/leading values in
+  styles.css + lazy CSS; stray `font-weight:650` -> semibold.
+  PJS space advance is narrow (170/1000em), so body gets
+  `--word-spacing: .03em`. `font-synthesis: none`.
+- Playwright security review: official `playwright` npm package
+  (Microsoft maintainers, Apache-2.0, playwright.dev), pinned
+  1.66.1 as a devDependency only — runtime dependencies unchanged
+  (React only), nothing Playwright in the bundle. Browser binary
+  (Chromium for Testing, ~208 MiB) downloads on explicit
+  `npx playwright install chromium` into the local cache, never on
+  the Pi/Production. Harness `features/telegram/scripts/
+  screenshots.mjs` (`npm run screenshots`) intercepts every
+  `/api/miniapp/*` call with TEST dummy data and asserts the TEST
+  badge before shooting, so screenshots cannot contain production
+  data. Before/after at 390 + 320 (Home/Budget/Add/Transactions/
+  Settings) captured against the local preview of the built dist;
+  TEST-live phone UAT still required (auth initData cannot be
+  faked against the real TEST API, by design).
+- Validation (Node v24.22.1): typecheck pass, build pass, suite
+  177/0 (175 baseline + 2 typography contract tests), RYUX 77 files
+  1 accepted fixture fail / 47 warn, material zero (same as V2.2).
+  Bundle vs V2.2 baseline: initial JS gzip 110.05 -> 110.05 kB
+  (unchanged), initial CSS 37,617 -> 39,338 B (gzip 7.30 -> 7.69
+  kB; @font-face + var() token references), font asset 25,044 B
+  counted separately, cached by hashed filename.
