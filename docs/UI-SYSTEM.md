@@ -624,3 +624,26 @@ Initial JS 111.56 -> 111.61 kB gzip, initial CSS unchanged;
 lazy Insights gzip 4.48 -> 7.48 kB, Settings gzip 7.08 kB.
 Suite 177/0, typecheck/build pass, RYUX 77 files 1 accepted
 fail / 47 warn material zero. TEST only; Production untouched.
+
+## V2.2 Phase F+G — Polish, QA & handover (28 Dec 2026)
+
+Phase F (small fixes only, no logic): chart-warn/marker darkened
+for light graphical contrast (both themes >=3:1), warn pill gets
+`--surface-warn` token both themes, Insights/architecture lazy
+CSS font sizes tokenised to `--text-sm`, Insights bar radius
+pill, header icon-toggle glyph aligned to tab icon,
+`summary:focus-visible` added to the global focus ring. CSS
+dedupe by inheritance/defaults only (tabular-nums +
+overflow-wrap:anywhere once on body, cursor:pointer as
+button/summary default): initial CSS 42.23 -> 39.97 kB
+(39,974 B, back under the 40 kB budget; gzip 7.66 kB).
+Phase G fresh QA: typecheck/build pass, suite 177/0, RYUX
+77 files 1 accepted fail / 47 warn material zero, backend
+insights endpoint tests 6/6. Bundle vs V2: initial JS gzip
+110.98 -> 111.61 kB, initial CSS 39,923 -> 39,974 B, dist
+497,866 -> 532,324 B (lazy Insights/Settings growth).
+Handover: `docs/V2.2_HANDOVER.md` (acceptance checklist,
+responsive arithmetic, rollback, Production recommendation:
+UAT first, frontend+backend together; frontend-only degrades
+honestly). Screenshots MISSING; owner phone UAT pending.
+TEST only; Production untouched.
