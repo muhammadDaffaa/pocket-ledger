@@ -341,8 +341,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     hideDueStrip
     onPayObligation={onPayObligation}
     onAddTransaction={onAddTransaction}
-    onEditTransaction={onEditTransaction}
-    onAddOnDate={onAddOnDate} />
+/>
 )}
 
 <PlCollapsible title="🏦 Accounts" open={openCards.accounts}

@@ -22,11 +22,11 @@ describe('responsive layout (V2.2 Phase C)', () => {
     expect(css).toContain('width: min(100%, var(--layout-form))')
     expect(css).toContain('width: min(100%, var(--layout-read))')
   })
-  it('no page overflow; sheet/toast/calendar stay in viewport', () => {
+  it('no page overflow; sheet/toast stay in viewport', () => {
     expect(css).toContain('overflow-x: clip')
     expect(css).toContain('width: min(100vw, var(--sheet-max))')
     expect(css).toContain('width: min(calc(100vw - var(--space-6)), 440px)')
-    expect(css).toContain('repeat(7, minmax(var(--touch-min), 1fr))')
+    expect(css).not.toContain('.pl-cal')
     expect(css).toContain('--touch-min: 44px')
   })
 })

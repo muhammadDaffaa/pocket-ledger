@@ -501,21 +501,6 @@ export async function deleteRecurringObligation(
 }
 
 
-/** One recurring calendar window for a selected month / payday
- *  offset (Alex 15 Dec 2026: selectable calendar months). */
-export async function getRecurringCalendar(
-  initData: string, view: 'calendar' | 'payday',
-  month?: string, offset = 0,
-): Promise<RecurringCalendar> {
-  const q = new URLSearchParams({ view, offset: String(offset) })
-  if (view === 'calendar' && month) q.set('month', month)
-  const r = await fetch(`/api/miniapp/recurring-calendar?${q}`, {
-    headers: { Accept: 'application/json',
-               'X-Telegram-Init-Data': initData },
-  })
-  if (!r.ok) throw await miniAppError(r, 'Calendar request failed')
-  return r.json() as Promise<RecurringCalendar>
-}
 
 /** Wife reimbursement (Model A accrual, 20 Dec 2026). The wife is
  *  never an account: no wife balance exists in any payload. Only

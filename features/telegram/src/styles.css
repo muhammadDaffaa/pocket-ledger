@@ -254,17 +254,13 @@ img, svg { max-width: 100%; }
   transition: transform var(--motion-slow) var(--ease-out);
 }
 .pl-bar-fill.over { background: linear-gradient(90deg, var(--warn), var(--neg)); }
-.pl-seg, .pl-recurring-toggle {
-  display: flex; gap: .4rem; background: var(--surface-sage-soft);
-  border-radius: var(--radius-lg); padding: var(--space-1);
-}
-.pl-seg button, .pl-recurring-toggle button {
+.pl-seg, .pl-seg button {
   flex: 1; min-height: 44px; border: 0; border-radius: var(--radius-md);
   background: transparent; color: var(--text-muted); 
   font-weight: 600;
   transition: background-color var(--motion-base) var(--ease-out), color var(--motion-base) var(--ease-out);
 }
-.pl-seg button.on, .pl-recurring-toggle button.active { background: var(--surface); color: var(--text); }
+.pl-seg button.on { background: var(--surface); color: var(--text); }
 .pl-btn {
   min-height: 48px; padding: var(--space-3) var(--space-5); border-radius: var(--radius-lg);
   border: 1px solid transparent; font-weight: 700;
@@ -581,7 +577,7 @@ img, svg { max-width: 100%; }
 .pl-sheet .pl-btn-full { margin-top: var(--space-2); }
 .pl-sheet-accounts { display: flex; flex-direction: column; }
 .pl-danger { color: var(--neg); border-color: var(--neg); }
-/* Recurring calendar */
+/* Upcoming obligations */
 .pl-recurring-head { display: flex; align-items: center; gap: 10px; }
 .pl-recurring-icon {
   flex: none; width: 40px; height: 40px; display: grid;
@@ -596,22 +592,6 @@ img, svg { max-width: 100%; }
   border: 1px solid var(--border); background: var(--surface-sage);
   color: var(--text-accent); font-weight: 700;
 }
-.pl-recurring-toggle { margin-top: 10px; }
-.pl-recurring-nav {
-  display: flex; align-items: center; gap: 6px; margin-top: var(--space-2);
-}
-.pl-recurring-nav > button {
-  min-width: 44px; min-height: 44px; border: 1px solid var(--border);
-  border-radius: var(--radius-md); background: var(--surface-sage-soft);
-  color: var(--text); font-size: var(--text-lg);
-}
-.pl-recurring-nav select {
-  flex: 1; min-width: 0; min-height: 44px; border-radius: var(--radius-md);
-  border: 1px solid var(--border); background: var(--surface-input);
-  color: var(--text); font-size: var(--text-md); padding: var(--space-2);
-}
-.pl-recurring-nav-label { flex: 1; text-align: center; font-weight: 600; }
-.pl-recurring-nav .pl-recurring-nav-reset { font-size: var(--text-sm); font-weight: 700; padding: var(--space-2) var(--space-3); }
 .pl-recurring-totals {
   display: flex; justify-content: space-between; gap: var(--space-3);
   margin-top: 10px;
@@ -628,45 +608,11 @@ img, svg { max-width: 100%; }
   font-size: var(--text-sm); text-align: left;
 }
 .pl-recurring-nextdue.overdue { background: var(--surface-due); border-color: var(--neg); }
-.pl-recurring-expand, .pl-recurring-add-obligation {
+.pl-recurring-add-obligation {
   width: 100%; min-height: 44px; margin-top: 10px; padding: 10px;
   border: 1px dashed var(--border); border-radius: var(--radius-lg);
   background: none; color: var(--text-accent); 
   font-weight: 700;
-}
-.pl-cal {
-  display: grid; grid-template-columns: repeat(7, minmax(var(--touch-min), 1fr));
-  overflow-x: auto; padding-bottom: var(--space-1);
-  gap: var(--space-1); margin-top: 10px;
-}
-.pl-cal-weekday {
-  text-align: center; font-size: var(--text-micro); font-weight: 700;
-  color: var(--text-muted); padding: 2px 0;
-}
-.pl-cal-day {
-  min-height: 48px; border: 0; border-radius: var(--radius-md);
-  background: none; color: var(--text); 
-  display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 1px; padding: var(--space-1) 1px; min-width: 0;
-}
-.pl-cal-day.due { background: var(--surface-due); }
-.pl-cal-day.today { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pl-cal-day.past { opacity: .5; }
-.pl-cal-day.selected { background: var(--surface-sage); }
-.pl-cal-num { font-weight: 700; font-size: var(--text-sm); }
-.pl-cal-amt {
-  font-size: var(--text-micro); font-weight: 800; color: var(--neg);
-  line-height: 1.1; text-align: center;
-}
-.pl-cal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.pl-cal-panel { margin-top: 10px; border-top: 1px solid var(--border); padding-top: var(--space-2); }
-.pl-cal-close {
-  min-width: 44px; min-height: 44px; border: 0; border-radius: var(--radius-md);
-  background: transparent; color: var(--text);
-}
-.pl-recurring-subhead {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: var(--space-2); margin-top: var(--space-3); font-weight: 800; font-size: var(--text-sm);
 }
 .pl-recurring-form { margin-top: 10px; }
 /* Reimbursement */
@@ -1069,7 +1015,7 @@ html, body { overflow-x: clip; }
 .pl-header { flex-wrap: wrap; row-gap: var(--space-1); }
 .pl-header > *, .pl-content, .pl-tabpane, .pl-card, .pl-form { min-width: 0; }
 .pl-title-btn { max-width: 100%; }
-.pl-seg button, .pl-recurring-toggle button {
+.pl-seg button {
   min-width: 0;
 }
 input, select, textarea { max-width: 100%; }
@@ -1081,8 +1027,6 @@ input, select, textarea { max-width: 100%; }
 .pl-journey-col small, .pl-journey-val, .pl-journey-delta {
   white-space: normal; text-align: center;
 }
-.pl-recurring-nav { flex-wrap: wrap; }
-.pl-recurring-nav select { flex: 1 1 120px; }
 .pl-tabbar { width: min(100%, var(--layout-phone)); margin-inline: auto; }
 @media (max-width: 380px) {
   .pl-card { padding: var(--space-3); }
