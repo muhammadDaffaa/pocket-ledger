@@ -568,3 +568,23 @@ Alex UAT Phase 3 in TEST: ok, approved Phase 4.
   44 warn, material zero.
 - UNVERIFIED: lazy navigation feel + taf logo sharpness
   until Alex phone UAT in TEST; screenshot MISSING.
+
+## UI/UX V2 Phase 5 — final QA & handover (28 Dec 2026)
+
+Alex UAT Phase 4 in TEST: ok, approved Phase 5.
+
+- Fresh QA (Node v24.22.1): typecheck pass, build pass,
+  suite 152/0, RYUX 67 files 1 fail (accepted fixture) /
+  44 warn material zero. Grep gates: real confirm( 0,
+  tma- markup 0, tsx hex only BrandLogo chip palette,
+  deps react only.
+- Bundle vs Phase 0: initial JS gzip 118.07 -> 110.98 kB,
+  CSS 37.50 -> 39.92 kB, dist 497,866 B. Lazy Settings
+  gzip 6.15 kB, Perjalanan 4.31 kB.
+- Diff vs 65b7853: 17 files +633/-478, Mini App UI +
+  brand asset + tests + docs only; no backend or
+  business-logic file changed.
+- DoD: all PASS except TEST screenshots MISSING
+  (Playwright not approved). Handover EN document
+  delivered to owner with rollback + Production go
+  procedure (not executed; Production still 65b7853).
