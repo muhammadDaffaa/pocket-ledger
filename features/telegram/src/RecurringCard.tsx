@@ -33,7 +33,7 @@ const monthLabel = (ym: string) =>
  *  invites adding the first obligation, nothing is invented. */
 export default function RecurringCard({ recurring: payload, initData, onDone,
   onAddTransaction, onEditTransaction, onAddOnDate, onPayObligation,
-  liabilities = [], openAddSignal = 0, prefillName = null }: {
+  liabilities = [], openAddSignal = 0, prefillName = null, hideDueStrip = false }: {
   recurring: RecurringCalendar
   initData: string
   onDone: () => void
@@ -46,6 +46,9 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
    *  the expected name (amount/day stay Alex's to enter). */
   openAddSignal?: number
   prefillName?: string | null
+  /** Home renders the due strip above the fold (G4); hide the
+   *  duplicate inside this card. Default keeps it (tests/other). */
+  hideDueStrip?: boolean
 }) {
   // Alex UAT 15 Dec 2026: calendar month is the default view,
   // payday period (25th-24th) stays one tap away.
@@ -328,7 +331,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         </div>
       </div>
 
-      {dueSafety && (
+      {dueSafety && !hideDueStrip && (
         <button type="button"
           className={'tma-recurring-nextdue'
             + (dueSafety.overdue ? ' overdue' : '')}

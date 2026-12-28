@@ -106,3 +106,47 @@ grows by the appended section only); frontend tests 127 passed /
 failures as baseline, 23 new component tests pass (Sheet focus
 trap/Esc/backdrop/focus-return/scroll-lock, BrandLogo mapping/
 fallback/attribution, primitives). Screenshots still MISSING.
+
+## G4 — Home on core components (28 Dec 2026)
+
+`screens/Home.tsx` rebuilt on pl- components (Card/Row/Pill/Bar/
+Segmented/Button/EmptyState + BrandLogo in account, liability and
+next-due rows; initial-chip fallback for custom accounts).
+Home's own markup uses no `tma-` classes. Exceptions (child cards
+not owned by this gate, still tma- inside): RecurringCard,
+SetupChecklist, DebtHealth/CcUtilization, ReimbursementStrip, and
+the allocation/goals slots from App. Their gates: G5-G7 cleanup.
+Now-unused Home tma- rules (hero/safe/collapse/grid-row/monthly)
+stay in styles.css for other screens; removal is a later gate.
+
+Order: hero -> Left today -> next-due/overdue strip ->
+ReimbursementStrip -> setup -> recurring calendar -> Accounts ->
+Liabilities -> Monthly -> allocation/goals. The due strip moved
+above the fold (was inside RecurringCard below setup); Home now
+renders it from the same overdue-first derivation and
+RecurringCard hides its duplicate via new optional `hideDueStrip`
+prop (default off, direct-render tests unchanged). Tap-to-pay,
+mask, moral signal (green/amber-top-bar/red), safe-to-spend math
++ expandable breakdown + honest empty state (never fake Rp0),
+collapse state, Monthly view state, FX/USD + reserved lines all
+preserved. Left today gained a spent/basis Bar. Deslop removals:
+bank/card emoji before account/liability names (BrandLogo or
+initial chip replaces them); no error-preventing text removed.
+
+Above-fold height budget, 390x844 (CSS arithmetic, screenshot
+MISSING — no screenshot tool approved; phone UAT still needed):
+shell top padding 12 + header 44 + content top padding 8
++ hero ~105 (padding 28 + greeting 21 + balance 36 + net-worth
+line 20) + gap 10 + Left today ~98 (padding 28 + label/amount
+47 + bar 23) + gap 10 + next-due strip 52 = ~339px. Fixed tab
+bar ~64px leaves 780px visible; headroom ~441px. Worst-case
+extras still fit: page switch 68 (dividend page only), five
+hero sub-lines (reserved/USD/FX) ~108, ceilings hint ~26,
+reimbursement strip ~64 — total ~605px < 780px.
+
+Validation G4 (Muse VM, Node v24.22.1): typecheck pass; build
+pass (brand SVGs now bundled); frontend tests 131 passed /
+2 failed — same pre-existing `settings-savings-goal` failures,
+4 new Home tests pass (hero + honest empty state, next-due strip
+single + tap-to-pay, BrandLogo rows + fallback, no tma- hero/safe).
+styles.css diff is additions only (pl-home section appended).

@@ -6,14 +6,45 @@ import DebtHealth, { CcUtilization } from '../DebtHealth'
 import { ReimbursementStrip } from '../Reimbursement'
 import { computeSafeToSpend } from '../safeToSpend'
 import { idr, money } from '../privacy'
-import { Collapsible } from '../ui-shared'
+import { Bar, Button, Card, EmptyState, Pill, Row, Segmented } from '../components/primitives'
+import BrandLogo from '../components/BrandLogo'
 
+// Home tab on the new pl- component system (G4, 28 Dec 2026).
+// Order above the fold: hero -> Left today -> next-due strip.
+// State stays in App and arrives as props; MonthlyCard keeps its
+// own view state as before. Child cards not owned by this gate
+// (RecurringCard, SetupChecklist, DebtHealth, ReimbursementStrip,
+// allocation/goals slots) still render their own tma- markup.
 
 function mom(cur: number, prev: number | undefined): string {
   if (prev === undefined) return ''
   if (prev === 0) return cur === 0 ? ' · MoM 0%' : ' · MoM new'
   const pct = ((cur - prev) / Math.abs(prev)) * 100
   return ` · MoM ${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%`
+}
+
+const fmtDay = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(d.getTime()) ? iso
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+function PlCollapsible({ title, open, onToggle, badge, children }: {
+  title: string; open: boolean; onToggle: () => void
+  badge?: ReactNode; children: ReactNode
+}) {
+  return (
+    <Card className="pl-home-card">
+      <button type="button" className="pl-home-collapse-head"
+        onClick={onToggle} aria-expanded={open}>
+        <span className="pl-home-collapse-title">{title}</span>
+        {badge}
+        <span className="pl-home-collapse-action">
+          {open ? 'Close ▾' : 'Open ▸'}</span>
+      </button>
+      {open && <div className="pl-home-collapse-body">{children}</div>}
+    </Card>
+  )
 }
 
 type MonthlyView = 'cashflow' | 'position'
@@ -32,7 +63,7 @@ function MonthlyChart({ monthly, view }: {
   const sel = selected !== null ? monthly[selected] : null
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="tma-chart" role="img"
+      <svg viewBox={`0 0 ${W} ${H}`} className="pl-home-chart" role="img"
         aria-label={view === 'cashflow'
           ? 'Income versus expense, last 6 months'
           : 'Assets versus liabilities with net worth marker, last 6 months'}>
@@ -66,14 +97,14 @@ function MonthlyChart({ monthly, view }: {
           )
         })}
       </svg>
-      <p className="tma-muted tma-hint">
+      <p className="pl-home-hint">
         {view === 'cashflow'
           ? '🟢 Income · 🔴 Expense · 🟡 Surplus dot'
           : '🟢 Assets · 🟠 Liabilities · 🟡 Net worth dot (🔴 when negative)'}
         {monthly.some((m) => m.is_partial) ? ' · * month to date' : ''}
       </p>
       {sel && (
-        <p className="tma-hint" aria-live="polite">
+        <p className="pl-home-hint pl-home-hint-strong" aria-live="polite">
           <strong>{sel.label}{sel.is_partial ? ' (month to date)' : ''}:</strong>{' '}
           {view === 'cashflow'
             ? <>income {idr(sel.income)} · expense {idr(sel.expense)} · surplus {idr(sel.surplus)}</>
@@ -106,21 +137,18 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
     ? (last.tracked_net_worth ?? 0) - (first.tracked_net_worth ?? 0) : 0
   return (
     <div>
-      <div className="tma-seg" role="tablist" aria-label="Monthly view">
-        <button role="tab" aria-selected={view === 'position'}
-          className={view === 'position' ? 'on' : ''}
-          onClick={() => pick('position')}>Assets vs Liabilities</button>
-        <button role="tab" aria-selected={view === 'cashflow'}
-          className={view === 'cashflow' ? 'on' : ''}
-          onClick={() => pick('cashflow')}>Cash flow</button>
-      </div>
+      <Segmented ariaLabel="Monthly view" value={view} onChange={pick}
+        options={[
+          { id: 'position', label: 'Assets vs Liabilities' },
+          { id: 'cashflow', label: 'Cash flow' },
+        ]} />
       {empty ? (
-        <p className="tma-muted tma-hint">📭 No data yet.</p>
+        <EmptyState icon="📭" title="No data yet." />
       ) : (<>
         <MonthlyChart monthly={monthly} view={view} />
         {last && (
-          <p className="tma-hint">
-            Net worth {nwChange >= 0 ? 'up' : 'down'} <strong className={nwChange < 0 ? 'tma-neg' : 'tma-pos'}>
+          <p className="pl-home-hint pl-home-hint-strong">
+            Net worth {nwChange >= 0 ? 'up' : 'down'} <strong className={nwChange < 0 ? 'pl-neg' : 'pl-pos'}>
               {idr(Math.abs(nwChange))}</strong> over 6 months
             {last.debt_to_asset_ratio != null
               ? <> · debt-to-asset <strong>{(last.debt_to_asset_ratio * 100).toFixed(0)}%</strong></>
@@ -131,17 +159,17 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
       {monthly.map((m, i) => {
         const prev = monthly[i - 1]
         return (
-          <div className="tma-grid-block" key={m.label}>
-            <div className="tma-grid-row">
-              <span className="tma-name">{m.label}{m.is_partial ? ' *' : ''}
-                <small className="tma-muted"> · 🟢 {idr(m.income)}{mom(m.income, prev?.income)}
-                  {' '}· 🔴 {idr(m.expense)}{mom(m.expense, prev?.expense)}</small></span>
-              <strong className={`tma-amt ${m.surplus < 0 ? 'tma-neg' : 'tma-pos'}`}>
-                {idr(m.surplus)}<small className="tma-muted">{mom(m.surplus, prev?.surplus)}</small></strong>
-            </div>
-            <p className="tma-muted tma-hint tma-monthly-position">
+          <div className="pl-home-month" key={m.label}>
+            <Row
+              label={<>{m.label}{m.is_partial ? ' *' : ''}</>}
+              sub={<>🟢 {idr(m.income)}{mom(m.income, prev?.income)}
+                {' '}· 🔴 {idr(m.expense)}{mom(m.expense, prev?.expense)}</>}
+              value={<span className={m.surplus < 0 ? 'pl-neg' : 'pl-pos'}>
+                {idr(m.surplus)}<small className="pl-home-sub">
+                  {mom(m.surplus, prev?.surplus)}</small></span>} />
+            <p className="pl-home-hint">
               Assets {idr(m.tracked_assets ?? 0)} · Liabilities {idr(m.tracked_liabilities ?? 0)}
-              {' '}· Net worth <strong className={(m.tracked_net_worth ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
+              {' '}· Net worth <strong className={(m.tracked_net_worth ?? 0) < 0 ? 'pl-neg' : 'pl-pos'}>
                 {idr(m.tracked_net_worth ?? 0)}</strong>
               {m.net_worth_change != null && <> · Δ {idr(m.net_worth_change)}</>}
               {m.debt_to_asset_ratio != null
@@ -154,8 +182,6 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
   )
 }
 
-// Home tab (G2 extraction from App.tsx). All state stays in App and
-// arrives as props; MonthlyCard keeps its own view state as before.
 export default function HomeScreen({ data, liabilities, initData, activeBudget,
   openCards, toggleCard, safeOpen, setSafeOpen, recurringAddSignal,
   recurringPrefill, allocationCard, goalsCard, onOpenReimburse,
@@ -185,83 +211,109 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   onEditTransaction: (tx: CalendarTx, date: string) => void
   onAddOnDate: (date: string) => void
 }) {
+  const pos = data.position
+  const heroTone = pos.tracked_net_worth < 0 ? ' pl-home-hero-danger'
+    : pos.tracked_liabilities > 0 ? ' pl-home-hero-debt' : ''
+  const today = data.recurring?.today
+    ?? new Date().toISOString().slice(0, 10)
+  const safe = computeSafeToSpend(activeBudget, today)
+  // Same due-safety derivation RecurringCard used (overdue first,
+  // else nearest unpaid); strip now sits above the fold and the
+  // card below hides its duplicate via hideDueStrip.
+  const dueSafety = data.recurring?.overdue?.[0]
+    ?? data.recurring?.global_next_due
+    ?? data.recurring?.views?.calendar?.overdue?.[0]
+    ?? data.recurring?.views?.calendar?.global_next_due
+    ?? null
   return (<>
-<div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
-  <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
-  <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
-  <p className="tma-hero-line">
-    🧭 Net worth <strong>{idr(data.position.tracked_net_worth)}</strong>
-    {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
-      ? <span className="tma-hero-warn"> · ⚠️ debt &gt; assets</span>
-      : data.position.tracked_net_worth < 0
-        ? <span className="tma-hero-warn"> · ⚠️ negative asset account</span>
-      : data.position.tracked_liabilities > 0
-        ? <span className="tma-hero-debt-text"> · debt {idr(data.position.tracked_liabilities)}</span>
+<section className={`pl-home-hero${heroTone}`}>
+  <p className="pl-home-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
+  <h1 className="pl-home-balance">{idr(pos.available_balance)}</h1>
+  <p className="pl-home-hero-line">
+    🧭 Net worth <strong>{idr(pos.tracked_net_worth)}</strong>
+    {pos.tracked_net_worth < 0 && pos.tracked_liabilities > 0
+      ? <span className="pl-home-hero-warn"> · ⚠️ debt &gt; assets</span>
+      : pos.tracked_net_worth < 0
+        ? <span className="pl-home-hero-warn"> · ⚠️ negative asset account</span>
+      : pos.tracked_liabilities > 0
+        ? <span className="pl-home-hero-debt-text"> · debt {idr(pos.tracked_liabilities)}</span>
         : ' · debt-free 🎉'}
   </p>
-  {data.position.asset_accounts.some((a) => a.reserved && a.currency !== 'USD') && (
-    <p className="tma-hero-sub">🔒 {idr(data.position.asset_accounts
+  {pos.asset_accounts.some((a) => a.reserved && a.currency !== 'USD') && (
+    <p className="pl-home-hero-sub">🔒 {idr(pos.asset_accounts
       .filter((a) => a.reserved && a.currency !== 'USD')
       .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
-  {data.position.asset_accounts.filter((a) => a.currency === 'USD' && a.active !== false).map((a) => (
-    <p className="tma-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong>{data.position.fx_estimate ? <> ≈ <strong>{idr(data.position.fx_estimate.estimated_usd_idr)}</strong> est.</> : ' · separate, not converted'}</p>))}
-  {data.position.fx_estimate && (<>
-    <p className="tma-hero-sub">📊 Est. total assets <strong>{idr(data.position.fx_estimate.estimated_total_assets)}</strong> (IDR {idr(data.position.tracked_assets)} + US est.)</p>
-    <p className="tma-hero-sub">📊 Est. net worth <strong>{idr(data.position.fx_estimate.estimated_net_worth)}</strong></p>
-    <p className="tma-hero-sub">💱 USD/IDR {data.position.fx_estimate.rate.toLocaleString('id-ID')} · {data.position.fx_estimate.rate_date} · {data.position.fx_estimate.source}{data.position.fx_estimate.stale ? ' · ⚠️ stale' : ''}</p>
+  {pos.asset_accounts.filter((a) => a.currency === 'USD' && a.active !== false).map((a) => (
+    <p className="pl-home-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong>{pos.fx_estimate ? <> ≈ <strong>{idr(pos.fx_estimate.estimated_usd_idr)}</strong> est.</> : ' · separate, not converted'}</p>))}
+  {pos.fx_estimate && (<>
+    <p className="pl-home-hero-sub">📊 Est. total assets <strong>{idr(pos.fx_estimate.estimated_total_assets)}</strong> (IDR {idr(pos.tracked_assets)} + US est.)</p>
+    <p className="pl-home-hero-sub">📊 Est. net worth <strong>{idr(pos.fx_estimate.estimated_net_worth)}</strong></p>
+    <p className="pl-home-hero-sub">💱 USD/IDR {pos.fx_estimate.rate.toLocaleString('id-ID')} · {pos.fx_estimate.rate_date} · {pos.fx_estimate.source}{pos.fx_estimate.stale ? ' · ⚠️ stale' : ''}</p>
   </>)}
-</div>
+</section>
+
+<Card className="pl-home-card pl-home-safe">
+  {safe.state === 'ok' || safe.state === 'over' ? (<>
+    <button type="button" className="pl-home-safe-main"
+      aria-expanded={safeOpen}
+      onClick={() => setSafeOpen((v) => !v)}>
+      <span className="pl-home-safe-label">
+        🎯 Left today {safeOpen ? '▾' : '▸'}</span>
+      <span className={`pl-home-safe-amount${safe.state === 'over' ? ' pl-neg' : ''}`}>
+        {safe.state === 'over'
+          ? `⚠️ over budget by ${idr(-safe.remaining)}`
+          : idr(safe.daily)}
+      </span>
+    </button>
+    <Bar value={safe.expenseActual} max={safe.basis}
+      over={safe.state === 'over'}
+      label="Budget spent this period" />
+    {safe.filled < safe.total && (
+      <p className="pl-home-hint">
+        {safe.filled}/{safe.total} ceilings set</p>)}
+    {safeOpen && (
+      <p className="pl-home-hint">
+        {idr(safe.remaining)} left ÷ {safe.daysLeft} day
+        {safe.daysLeft === 1 ? '' : 's'} incl. today · basis{' '}
+        {idr(safe.basis)}
+        {safe.overallCapped
+          ? ' (overall limit caps ceilings)' : ''}
+        {' '}· spent {idr(safe.expenseActual)} · allocation excluded
+      </p>)}
+  </>) : (<>
+    <p className="pl-home-safe-label">🎯 Left today</p>
+    <p className="pl-home-hint">
+      {safe.state === 'no-ceilings'
+        ? 'Set ceilings to see daily safe-to-spend.'
+        : 'No active period — set one up first.'}
+    </p>
+    <Button variant="secondary" onClick={onOpenBudgetTab}>
+      📊 Open Budget</Button>
+  </>)}
+</Card>
+
+{dueSafety && (
+  <button type="button"
+    className={`pl-home-due${dueSafety.overdue ? ' pl-home-due-overdue' : ''}`}
+    aria-label={`Pay ${dueSafety.name} ${idr(dueSafety.remaining_amount)} due ${fmtDay(dueSafety.date)}`}
+    onClick={() => onPayObligation(dueSafety)}>
+    <BrandLogo name={dueSafety.name} size={32} decorative />
+    <span className="pl-home-due-main">
+      {dueSafety.overdue ? '🚨 Overdue' : '⏰ Next due'}{' '}
+      <strong>{fmtDay(dueSafety.date)}</strong>
+      {' · '}{dueSafety.name}
+      {dueSafety.overdue ? ` · ${dueSafety.days_late}d late` : ''}
+      {dueSafety.payment_status === 'partial' ? ' · partial' : ''}
+    </span>
+    <strong className="pl-neg">{idr(dueSafety.remaining_amount)}</strong>
+    <span aria-hidden="true">Pay ›</span>
+  </button>
+)}
 
 <ReimbursementStrip
   amount={data.reimbursement?.amount ?? 0}
   claimCount={data.reimbursement?.claim_count ?? 0}
   onOpen={onOpenReimburse} />
-
-{(() => {
-  const active = activeBudget
-  const today = data.recurring?.today
-    ?? new Date().toISOString().slice(0, 10)
-  const safe = computeSafeToSpend(active, today)
-  return (
-    <div className="tma-card tma-safe">
-      {safe.state === 'ok' || safe.state === 'over' ? (<>
-        <button type="button" className="tma-safe-main"
-          aria-expanded={safeOpen}
-          onClick={() => setSafeOpen((v) => !v)}>
-          <span className="tma-safe-label">
-            🎯 Left today {safeOpen ? '▾' : '▸'}</span>
-          <span className={`tma-safe-amount${safe.state === 'over' ? ' tma-safe-over' : ''}`}>
-            {safe.state === 'over'
-              ? `⚠️ over budget by ${idr(-safe.remaining)}`
-              : idr(safe.daily)}
-          </span>
-        </button>
-        {safe.filled < safe.total && (
-          <p className="tma-muted tma-hint">
-            {safe.filled}/{safe.total} ceilings set</p>)}
-        {safeOpen && (
-          <p className="tma-muted tma-hint tma-safe-math">
-            {idr(safe.remaining)} left ÷ {safe.daysLeft} day
-            {safe.daysLeft === 1 ? '' : 's'} incl. today · basis{' '}
-            {idr(safe.basis)}
-            {safe.overallCapped
-              ? ' (overall limit caps ceilings)' : ''}
-            {' '}· spent {idr(safe.expenseActual)} · allocation excluded
-          </p>)}
-      </>) : (<>
-        <p className="tma-safe-label">🎯 Left today</p>
-        <p className="tma-muted tma-hint">
-          {safe.state === 'no-ceilings'
-            ? 'Set ceilings to see daily safe-to-spend.'
-            : 'No active period — set one up first.'}
-        </p>
-        <button type="button" className="tma-secondary tma-safe-cta"
-          onClick={onOpenBudgetTab}>
-          📊 Open Budget</button>
-      </>)}
-    </div>
-  )
-})()}
 
 <SetupChecklist data={data}
   onOpenBudget={onOpenBudgetSetup}
@@ -274,60 +326,65 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     prefillName={recurringPrefill}
     initData={initData} onDone={onRecurringDone}
     liabilities={liabilities}
+    hideDueStrip
     onPayObligation={onPayObligation}
     onAddTransaction={onAddTransaction}
     onEditTransaction={onEditTransaction}
     onAddOnDate={onAddOnDate} />
 )}
 
-<Collapsible title="🏦 Accounts" open={openCards.accounts}
+<PlCollapsible title="🏦 Accounts" open={openCards.accounts}
   onToggle={() => toggleCard('accounts')}
-  badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length} accounts`}>
-  {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
-    <div className="tma-grid-row" key={a.account_id}>
-      <span className="tma-name">🏦 {a.name}
-        <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒 reserved' : ''}</small>
-        {a.description && <small className="tma-muted tma-account-description">{a.description}</small>}</span>
-      <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
-    </div>
+  badge={<Pill tone="accent">
+    {pos.asset_accounts.filter((a) => a.active !== false).length} accounts</Pill>}>
+  {pos.asset_accounts.filter((a) => a.active !== false).map((a) => (
+    <Row key={a.account_id}
+      leading={<BrandLogo name={a.name} size={36} decorative />}
+      label={a.name}
+      sub={<>{(a.subtype ?? 'ASSET').replaceAll('_', ' ')}
+        {a.reserved ? ' · 🔒 reserved' : ''}
+        {a.description && <span className="pl-home-desc">{a.description}</span>}</>}
+      value={<span className={a.balance_as_of < 0 ? 'pl-neg' : undefined}>
+        {money(a.balance_as_of, a.currency)}</span>} />
   ))}
-</Collapsible>
+</PlCollapsible>
 
-<Collapsible title="💳 Liabilities" open={openCards.liabilities}
+<PlCollapsible title="💳 Liabilities" open={openCards.liabilities}
   onToggle={() => toggleCard('liabilities')}
-  badge={data.position.tracked_liabilities > 0 ? idr(data.position.tracked_liabilities) : 'clear 🎉'}>
+  badge={<Pill tone={pos.tracked_liabilities > 0 ? 'neg' : 'pos'}>
+    {pos.tracked_liabilities > 0 ? idr(pos.tracked_liabilities) : 'clear 🎉'}</Pill>}>
   {(data.reimbursement?.amount ?? 0) > 0 && (
-    <button type="button"
-      className="tma-grid-row tma-row-btn"
-      onClick={onOpenReimburse}
-      aria-label="Buka daftar klaim reimburse istri">
-      <span className="tma-name">🧾 Reimburse istri
-        <small className="tma-muted"> · {data.reimbursement?.claim_count ?? 0} klaim · tap untuk bayar</small></span>
-      <strong className="tma-amt tma-neg">
-        debt {idr(data.reimbursement?.amount ?? 0)}</strong>
-    </button>
+    <Row onClick={onOpenReimburse}
+      ariaLabel="Buka daftar klaim reimburse istri"
+      leading={<BrandLogo name="Reimburse istri" size={36} decorative />}
+      label="🧾 Reimburse istri"
+      sub={<>{data.reimbursement?.claim_count ?? 0} klaim · tap untuk bayar</>}
+      value={<span className="pl-neg">
+        debt {idr(data.reimbursement?.amount ?? 0)}</span>} />
   )}
   {liabilities.length === 0
     && (data.reimbursement?.amount ?? 0) === 0
-    ? <p className="tma-muted tma-hint">No liabilities 🎉</p>
+    ? <EmptyState icon="🎉" title="No liabilities" />
     : liabilities.map((l) => (
       <div key={l.account_id}>
-        <div className="tma-grid-row tma-liability-row">
-          <span className="tma-name">💳 {l.name}
-            {l.subtype ? <small className="tma-muted tma-debt-detail">{({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')}</small> : null}</span>
-          <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-            {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
-        </div>
+        <Row
+          leading={<BrandLogo name={l.name} size={36} decorative />}
+          label={l.name}
+          sub={l.subtype
+            ? ({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')
+            : undefined}
+          value={<span className={l.balance_as_of > 0 ? 'pl-neg' : 'pl-pos'}>
+            {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</span>} />
         <CcUtilization owed={l.balance_as_of} limit={l.credit_limit} />
       </div>
     ))}
   <DebtHealth data={data.debt_health} />
-</Collapsible>
+</PlCollapsible>
 
-<Collapsible title="📅 Monthly" open={openCards.monthly}
+<PlCollapsible title="📅 Monthly" open={openCards.monthly}
   onToggle={() => toggleCard('monthly')}>
   <MonthlyCard monthly={data.monthly} />
-</Collapsible>
+</PlCollapsible>
 
 {allocationCard}
 {goalsCard}

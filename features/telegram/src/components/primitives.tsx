@@ -15,9 +15,9 @@ export function Card({ title, children, className }: {
   )
 }
 
-export function Row({ label, sub, value, leading, onClick }: {
+export function Row({ label, sub, value, leading, onClick, ariaLabel }: {
   label: ReactNode; sub?: ReactNode; value?: ReactNode
-  leading?: ReactNode; onClick?: () => void
+  leading?: ReactNode; onClick?: () => void; ariaLabel?: string
 }) {
   const body = (<>
     {leading && <span className="pl-row-leading">{leading}</span>}
@@ -28,7 +28,8 @@ export function Row({ label, sub, value, leading, onClick }: {
     {value !== undefined && <strong className="pl-row-value">{value}</strong>}
   </>)
   return onClick
-    ? <button type="button" className="pl-row pl-row-button" onClick={onClick}>{body}</button>
+    ? <button type="button" className="pl-row pl-row-button" onClick={onClick}
+        aria-label={ariaLabel}>{body}</button>
     : <div className="pl-row">{body}</div>
 }
 
