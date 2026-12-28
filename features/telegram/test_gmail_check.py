@@ -97,8 +97,8 @@ def test_summary_error_keeps_watermark_note():
 
 
 def test_label_normalizes():
-    assert normalize_menu_text(GMAIL_CHECK_LABEL) == "Cek Gmail"
-    assert normalize_menu_text("Cek Gmail") == "Cek Gmail"
+    assert normalize_menu_text(GMAIL_CHECK_LABEL) == "Check Gmail"
+    assert normalize_menu_text("Cek Gmail") == "Check Gmail"
 
 
 def _labels(keyboard):
@@ -119,4 +119,4 @@ def test_keyboard_gated_and_wife_never_sees_button(monkeypatch):
     # Wife keyboard unchanged: no Cek Gmail, no Draft Gmail.
     wife = _labels(main_reply_keyboard(222, [111, 222]))
     assert GMAIL_CHECK_LABEL not in wife
-    assert "📨 Draft Gmail" not in wife
+    assert "📨 Gmail Drafts" not in wife

@@ -83,7 +83,7 @@ def _claim_available(user_id=None, ordered_user_ids=None) -> bool:
 
 def _start_text(user_id=None, ordered_user_ids=None) -> str:
     claim = (
-        "🧺 Claim Reimburse Istri — nominal, untuk apa, kategori\n"
+        "🧺 Claim Reimbursement — amount, what for, category\n"
         if _claim_available(user_id, ordered_user_ids) else ""
     )
     full = full_feature_enabled()
@@ -91,30 +91,26 @@ def _start_text(user_id=None, ordered_user_ids=None) -> str:
         "➕ Add Transaction · ⚙️ Settings/categories\n"
         if full else "")
     note = (
-        "🧪 DEV/TEST full feature untuk testing.\n"
+        "🧪 DEV/TEST full features for testing.\n"
         if full else
-        "⌨️ Keyboard Production read-only; input lain lewat Mini App.\n")
+        "⌨️ Slim keyboard; everything else lives in the Mini App.\n")
     return (
     "💰 Welcome to Pocket Ledger!\n\n"
     "Your personal finance companion,\n"
     "right inside Telegram.\n\n"
     "✨ What would you like to do?\n\n"
     f"{features}"
-    "💰 Check your balance\n"
-    "📊 View monthly summary\n"
-    "🧾 Explore recent activity\n"
-    "🏦 Browse your accounts\n"
-    "📊 Budget · 🏷️ Categories\n"
-    "🧾 Show Reimburse\n"
+    "💰 Check Balance · 📊 Monthly Summary · 📊 Budget\n"
+    "🧾 Show Reimburse · 📨 Gmail Drafts\n"
     f"{claim}\n"
     f"{mode_label()}\n\n"
     f"{note}"
-    "🔄 Refresh re-issues the buttons anytime."
+    "Send /start anytime to re-issue the buttons."
     )
 
 def _help_text(user_id=None, ordered_user_ids=None) -> str:
     claim = (
-        "🧺 Claim Reimburse Istri - tap, isi nominal + untuk apa + kategori\n"
+        "🧺 Claim Reimbursement - tap, enter amount + what for + category\n"
         if _claim_available(user_id, ordered_user_ids) else ""
     )
     full = full_feature_enabled()
@@ -123,9 +119,9 @@ def _help_text(user_id=None, ordered_user_ids=None) -> str:
         "⚙️ Settings - add expense/income/allocation category\n"
         if full else "")
     note = (
-        "DEV/TEST full feature untuk testing.\n"
+        "DEV/TEST full features for testing.\n"
         if full else
-        "Keyboard Production read-only; input lain lewat Mini App.\n")
+        "Slim keyboard; everything else lives in the Mini App.\n")
     return (
     "💰 Pocket Ledger Help\n━━━━━━━━━━━━━━━\n\n"
     "⌨️ Commands\n"
@@ -136,14 +132,12 @@ def _help_text(user_id=None, ordered_user_ids=None) -> str:
     f"{features}"
     "💰 Check Balance - available balance & net worth\n"
     "📊 Monthly Summary - income, expense, surplus\n"
-    "🧾 Recent Activity - latest transactions\n"
-    "🏦 Accounts - balances per account\n"
     "📊 Budget - ceilings & actuals\n"
-    "🏷️ Categories - category list\n"
-    "🧾 Show Reimburse - klaim dan sisa belum dibayar\n"
+    "🧾 Show Reimburse - claims and outstanding balance\n"
+    "📨 Gmail Drafts - review intake drafts\n"
     f"{claim}"
-    "🔄 Refresh - re-issue the reply keyboard\n"
-    "📸 Shortcut intake - share OCR text ke bot, edit draft, Confirm\n\n"
+    
+    "📸 Shortcut intake - share OCR text to the bot, edit the draft, Confirm\n\n"
     f"{note}\n"
     f"{mode_label()}"
     )

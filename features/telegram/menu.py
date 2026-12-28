@@ -385,7 +385,7 @@ def _budget_body(payload) -> str:
 # expires, so there is no inline menu to go stale. Inline keyboards
 # are not generated anymore; legacy inline callbacks from old
 # messages are retired safely in callback() below.
-CLAIM_LABEL = "Claim Reimburse Istri"
+CLAIM_LABEL = "Claim Reimbursement"
 SHOW_REIMBURSE_LABEL = "Show Reimburse"
 ADD_TRANSACTION_LABEL = "Add Transaction"
 SETTINGS_LABEL = "Settings"
@@ -408,8 +408,11 @@ MENU_ITEMS = (
 )
 MAIN_LABELS = tuple(label for label, _icon in MENU_ITEMS)
 REFRESH_LABEL = "🔄 Refresh"
-GMAIL_DRAFTS_LABEL = "📨 Draft Gmail"
-GMAIL_CHECK_LABEL = "🔍 Cek Gmail"
+REVOKED_READ_LABELS = (
+    "Recent Activity", "Accounts", "Categories", "Refresh",
+)
+GMAIL_DRAFTS_LABEL = "📨 Gmail Drafts"
+GMAIL_CHECK_LABEL = "🔍 Check Gmail"
 
 # Legacy labels from keyboards already on phones. They are still
 # recognised so the handler can reject them explicitly and re-issue
@@ -453,15 +456,17 @@ def normalize_menu_text(text: str) -> str | None:
     """Map icon or legacy plain menu text to the plain label, else None."""
     cleaned = (text or "").strip()
     labels = MAIN_LABELS + LEGACY_MENU_LABELS + (
-        "Refresh", "Draft Gmail", "Cek Gmail")
+        "Refresh", "Gmail Drafts", "Check Gmail")
     if cleaned in labels:
         return cleaned
     if cleaned == REFRESH_LABEL:
         return "Refresh"
-    if cleaned == GMAIL_DRAFTS_LABEL:
-        return "Draft Gmail"
-    if cleaned == GMAIL_CHECK_LABEL:
-        return "Cek Gmail"
+    if cleaned in (GMAIL_DRAFTS_LABEL, "📨 Draft Gmail", "Draft Gmail"):
+        return "Gmail Drafts"
+    if cleaned in (GMAIL_CHECK_LABEL, "🔍 Cek Gmail", "Cek Gmail"):
+        return "Check Gmail"
+    if cleaned in ("🧺 Claim Reimburse Istri", "Claim Reimburse Istri"):
+        return CLAIM_LABEL
     for label, icon in MENU_ITEMS:
         if cleaned == f"{icon} {label}":
             return label
@@ -514,11 +519,9 @@ def claim_allowed(user_id=None, ordered_user_ids=None) -> bool:
 
 
 def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMarkup:
-    read_rows = [
-        [menu_label("Check Balance"), menu_label("Monthly Summary")],
-        [menu_label("Recent Activity"), menu_label("Accounts")],
-        [menu_label("Budget"), menu_label("Categories")],
-    ]
+    # DEVTEST full-feature keyboard unchanged (Alex, 28 Dec 2026).
+    # Production slim: quick-insight buttons stay (Balance, Monthly,
+    # Budget for Alex); Recent/Accounts/Categories/Refresh revoked.
     if full_feature_enabled():
         rows = [
             [menu_label(ADD_TRANSACTION_LABEL), menu_label("Check Balance")],
@@ -536,18 +539,20 @@ def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMar
             gmail_row.insert(0, GMAIL_CHECK_LABEL)
         rows.append(gmail_row)
         return _reply_keyboard(rows)
-    rows = list(read_rows)
     if claim_allowed(user_id, ordered_user_ids):
-        # Wife: no Gmail drafts (Alex-only intake), keyboard unchanged.
-        rows.append([
-            menu_label(CLAIM_LABEL), menu_label(SHOW_REIMBURSE_LABEL)])
-        rows.append([REFRESH_LABEL])
-    else:
-        rows.append([menu_label(SHOW_REIMBURSE_LABEL), REFRESH_LABEL])
-        gmail_row = [GMAIL_DRAFTS_LABEL]
-        if on_demand_enabled():
-            gmail_row.insert(0, GMAIL_CHECK_LABEL)
-        rows.append(gmail_row)
+        # Wife: Claim is the sole Production write, never revoked.
+        return _reply_keyboard([
+            [menu_label(CLAIM_LABEL), menu_label(SHOW_REIMBURSE_LABEL)],
+            [menu_label("Check Balance"), menu_label("Monthly Summary")],
+        ])
+    rows = [
+        [menu_label("Check Balance"), menu_label("Monthly Summary")],
+        [menu_label("Budget"), menu_label(SHOW_REIMBURSE_LABEL)],
+    ]
+    gmail_row = [GMAIL_DRAFTS_LABEL]
+    if on_demand_enabled():
+        gmail_row.insert(0, GMAIL_CHECK_LABEL)
+    rows.append(gmail_row)
     return _reply_keyboard(rows)
 
 
@@ -594,11 +599,11 @@ def _reimbursement_body(payload) -> str:
             and c["outstanding_amount"] > 0)
     lines = [
         "🧾 Show Reimburse", DIVIDER,
-        f"Belum dibayar: {format_idr(outstanding_total)} "
-        f"({outstanding_count} klaim)",
+        f"Outstanding: {format_idr(outstanding_total)} "
+        f"({outstanding_count} claims)",
     ]
     if not claims:
-        lines.append("Belum ada klaim reimburse.")
+        lines.append("No reimbursement claims yet.")
         return "\n".join(lines)
     # Open claims first, then most recent settled/cancelled history.
     ordered = sorted(
@@ -624,12 +629,12 @@ def _reimbursement_body(payload) -> str:
             f"{format_idr(claim.get('amount'))}")
         lines.append(f"{desc} · {category}")
         lines.append(
-            f"Tanggal transaksi: {claim.get('purchase_date') or '-'}")
+            f"Purchase date: {claim.get('purchase_date') or '-'}")
         if (claim.get("outstanding_amount") or 0) > 0:
             lines.append(
-                "Sisa: " + format_idr(claim.get("outstanding_amount")))
+                "Remaining: " + format_idr(claim.get("outstanding_amount")))
     if len(claims) > 10:
-        lines.append(f"\n…dan {len(claims) - 10} klaim lain di Mini App.")
+        lines.append(f"\n…and {len(claims) - 10} more claims in the Mini App.")
     return "\n".join(lines)
 
 
@@ -803,9 +808,9 @@ async def _prompt_claim_amount(message, wizard: TransactionWizard) -> None:
     wizard.choices = {}
     wizard.choice_rows = []
     await message.reply_text(
-        "🧺 Claim Reimburse Istri\n"
+        "🧺 Claim Reimbursement\n"
         f"{DIVIDER}\n"
-        "Berapa nominalnya? Contoh: 300000, 300.000, atau 300rb.",
+        "How much? Example: 300000, 300.000, or 300rb.",
         reply_markup=wizard_cancel_keyboard(),
     )
 
@@ -815,8 +820,8 @@ async def _prompt_claim_purpose(message, wizard: TransactionWizard) -> None:
     wizard.choices = {}
     wizard.choice_rows = []
     await message.reply_text(
-        f"Nominal: {format_idr(wizard.amount)}\n"
-        "Untuk apa? Tulis singkat, contoh: belanja dapur.",
+        f"Amount: {format_idr(wizard.amount)}\n"
+        "What for? Keep it short, e.g. groceries.",
         reply_markup=wizard_purpose_keyboard(),
     )
 
@@ -833,8 +838,8 @@ def _claim_category_rows(categories: list[dict]) -> list[tuple[str, dict]]:
     return sorted(labelled, key=lambda item: item[0].casefold())
 
 
-CLAIM_DATE_TODAY_LABEL = "📅 Hari ini"
-CLAIM_DATE_YESTERDAY_LABEL = "📅 Kemarin"
+CLAIM_DATE_TODAY_LABEL = "📅 Today"
+CLAIM_DATE_YESTERDAY_LABEL = "📅 Yesterday"
 
 
 def _claim_date_keyboard():
@@ -851,9 +856,9 @@ def parse_claim_date(text: str) -> date:
     (mirrors the backend _check_reimbursement_date rule)."""
     today = _jakarta_today()
     value = " ".join(text.split())
-    if value == CLAIM_DATE_TODAY_LABEL:
+    if value in (CLAIM_DATE_TODAY_LABEL, "📅 Hari ini"):
         return today
-    if value == CLAIM_DATE_YESTERDAY_LABEL:
+    if value in (CLAIM_DATE_YESTERDAY_LABEL, "📅 Kemarin"):
         return today - timedelta(days=1)
     parsed = None
     for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"):
@@ -864,12 +869,12 @@ def parse_claim_date(text: str) -> date:
             continue
     if parsed is None:
         raise ValueError(
-            "Tanggal belum kebaca. Tap Hari ini/Kemarin, atau "
-            "ketik DD-MM-YYYY, contoh 18-12-2026.")
+            "Date not readable. Tap Today/Yesterday, or "
+            "type DD-MM-YYYY, e.g. 18-12-2026.")
     if parsed > today:
         raise ValueError(
-            "Tanggal transaksi tidak boleh di masa depan. "
-            f"Hari ini {today.strftime('%d-%m-%Y')}.")
+            "Purchase date cannot be in the future. "
+            f"Today is {today.strftime('%d-%m-%Y')}.")
     month_index = today.year * 12 + today.month - 1 - 2
     year, month = month_index // 12, month_index % 12 + 1
     from calendar import monthrange
@@ -877,7 +882,7 @@ def parse_claim_date(text: str) -> date:
                     min(today.day, monthrange(year, month)[1]))
     if parsed < min_date:
         raise ValueError(
-            "Backdate maksimal 2 bulan — paling awal "
+            "Backdating is limited to 2 months — earliest "
             f"{min_date.strftime('%d-%m-%Y')}.")
     return parsed
 
@@ -888,11 +893,11 @@ async def _prompt_claim_date(message, wizard: TransactionWizard) -> None:
     wizard.choice_rows = []
     today = _jakarta_today()
     await message.reply_text(
-        f"Untuk apa: {wizard.description}\n"
-        "Tanggal transaksinya kapan? Default hari ini "
+        f"What for: {wizard.description}\n"
+        "When was the purchase? Default today "
         f"({today.strftime('%d-%m-%Y')}).\n"
-        "Tap tombol, atau ketik DD-MM-YYYY kalau belanjanya "
-        "hari lain.",
+        "Tap a button, or type DD-MM-YYYY if it was "
+        "another day.",
         reply_markup=_claim_date_keyboard(),
     )
 
@@ -902,13 +907,13 @@ async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
         categories = await get_categories("EXPENSE")
     except Exception:
         await message.reply_text(
-            "Pocket Ledger API belum bisa dihubungi. Coba lagi ya.",
+            "Pocket Ledger API is unreachable. Please try again.",
             reply_markup=wizard_purpose_keyboard(),
         )
         return False
     if not categories:
         await message.reply_text(
-            "Kategori expense belum tersedia.",
+            "No expense categories available yet.",
             reply_markup=main_reply_keyboard(),
         )
         return False
@@ -918,7 +923,7 @@ async def _prompt_claim_category(message, wizard: TransactionWizard) -> bool:
     built = _choice_keyboard(
         _claim_category_rows(categories), extra_rows=[[BACK_LABEL]])
     await message.reply_text(
-        f"Untuk apa: {wizard.description}\nPilih kategori:",
+        f"What for: {wizard.description}\nChoose a category:",
         reply_markup=_store_choices(wizard, built),
     )
     return True
@@ -945,24 +950,24 @@ async def _claim_duplicate_warning(wizard: TransactionWizard) -> str | None:
             matches.append(claim.get("id"))
     if matches:
         return (
-            "⚠️ Klaim mirip sudah ada di tanggal itu "
+            "⚠️ A similar claim already exists on that date "
             f"(ID {', '.join(str(x) for x in matches)}). "
-            "Confirm hanya kalau ini memang belanja berbeda."
+            "Confirm only if this is a different purchase."
         )
     return None
 
 
 def _claim_review_body(wizard: TransactionWizard) -> str:
     lines = [
-        "🧺 Review Claim Reimburse Istri",
+        "🧺 Review Reimbursement Claim",
         DIVIDER,
-        f"Nominal: {format_idr(wizard.amount)}",
-        f"Untuk apa: {wizard.description or '-'}",
-        f"Kategori: {wizard.category_name or '-'}",
-        "Tanggal transaksi: "
+        f"Amount: {format_idr(wizard.amount)}",
+        f"What for: {wizard.description or '-'}",
+        f"Category: {wizard.category_name or '-'}",
+        "Purchase date: "
         f"{wizard.purchase_date or _jakarta_today().isoformat()}",
-        "Dibayar pakai: Uang istri (reimburse)",
-        "Jadi utang reimburse ke istri. Saldo istri tidak dilacak.",
+        "Paid with: wife's money (reimbursement)",
+        "Becomes reimbursement owed to your wife. Her balance is not tracked.",
     ]
     if wizard.duplicate_warning:
         lines.append(wizard.duplicate_warning)
@@ -1005,8 +1010,8 @@ async def _submit_claim(message, context, sessions: dict, user_id,
                         wizard: TransactionWizard) -> None:
     if not reimbursement_writes_enabled():
         await message.reply_text(
-            "Claim reimburse belum diaktifkan di bot ini. "
-            "Belum ada yang tercatat.",
+            "Reimbursement claims are not enabled on this bot. "
+            "Nothing was recorded.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=False, include_back=True),
         )
@@ -1014,14 +1019,14 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     if wizard.confirmed:
         sessions.pop(user_id, None)
         await message.reply_text(
-            "Konfirmasi ini sudah diproses.",
+            "This confirmation was already processed.",
             reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
         )
         return
     if wizard.amount is None or wizard.category_id is None \
             or not wizard.description:
         await message.reply_text(
-            "Data klaim belum lengkap. Periksa lagi ya.",
+            "Claim data is incomplete. Please check again.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=True, include_back=True),
         )
@@ -1042,8 +1047,8 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     except Exception:
         wizard.confirmed = False
         await message.reply_text(
-            "⚠️ Klaim gagal dicatat. Belum ada yang tersimpan — "
-            "input tetap ada, tap Confirm lagi atau Cancel.",
+            "⚠️ Claim failed to record. Nothing was saved — "
+            "your input is kept, tap Confirm again or Cancel.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=True, include_back=True),
         )
@@ -1052,21 +1057,21 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     outstanding_total = result.get("outstanding_total")
     outstanding_count = result.get("outstanding_count")
     total_line = (
-        f"Total belum dibayar: {format_idr(outstanding_total)} "
-        f"({outstanding_count} klaim)\n"
+        f"Total outstanding: {format_idr(outstanding_total)} "
+        f"({outstanding_count} claims)\n"
         if isinstance(outstanding_total, int)
         and isinstance(outstanding_count, int) else ""
     )
     duplicate = result.get("duplicate_warning")
     duplicate_line = (
-        "⚠️ Backend menemukan klaim mirip yang masih terbuka.\n"
+        "⚠️ Backend found a similar open claim.\n"
         if duplicate else ""
     )
     notify_text = (
-        "🧺 Claim reimburse istri baru\n"
+        "🧺 New reimbursement claim\n"
         f"{format_idr(wizard.amount)} · {wizard.description}\n"
-        f"Kategori: {wizard.category_name}\n"
-        "Tanggal transaksi: "
+        f"Category: {wizard.category_name}\n"
+        "Purchase date: "
         f"{wizard.purchase_date or _jakarta_today().isoformat()}\n"
         f"{total_line}".rstrip()
     )
@@ -1074,20 +1079,20 @@ async def _submit_claim(message, context, sessions: dict, user_id,
     try:
         message_ids = await _notify_claim(context, user_id, notify_text)
         if message_ids:
-            notification_line = "Notifikasi terkirim.\n"
+            notification_line = "Notification sent.\n"
     except Exception:
         notification_line = (
-            "⚠️ Klaim tercatat, tapi notifikasi gagal terkirim.\n")
+            "⚠️ Claim recorded, but the notification failed.\n")
     await message.reply_text(
-        "✅ Klaim reimburse istri tercatat!\n"
+        "✅ Reimbursement claim recorded!\n"
         f"{DIVIDER}\n"
-        f"Nominal: {format_idr(wizard.amount)}\n"
-        f"Untuk apa: {wizard.description}\n"
-        f"Kategori: {wizard.category_name}\n"
-        "Tanggal transaksi: "
+        f"Amount: {format_idr(wizard.amount)}\n"
+        f"What for: {wizard.description}\n"
+        f"Category: {wizard.category_name}\n"
+        "Purchase date: "
         f"{wizard.purchase_date or _jakarta_today().isoformat()}\n"
         f"{total_line}{duplicate_line}{notification_line}"
-        f"ID klaim: {result.get('id')}",
+        f"Claim ID: {result.get('id')}",
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
@@ -1161,7 +1166,7 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
             await _submit_claim(message, context, sessions, user_id, wizard)
             return
         await message.reply_text(
-            "Tap Edit, Back, Confirm, atau Cancel di bawah ya.",
+            "Tap Edit, Back, Confirm, or Cancel below.",
             reply_markup=wizard_review_keyboard(
                 confirm_enabled=reimbursement_writes_enabled(),
                 include_back=True),
@@ -1169,7 +1174,7 @@ async def _handle_claim_text(update, context, sessions: dict, user_id,
         return
     sessions.pop(user_id, None)
     await message.reply_text(
-        "Sesi klaim kedaluwarsa. Belum ada yang tercatat.",
+        "Claim session expired. Nothing was recorded.",
         reply_markup=main_reply_keyboard(user_id, _ordered_user_ids(context)),
     )
 
@@ -1541,14 +1546,14 @@ async def _run_gmail_check(message, context, user_id, keyboard) -> None:
     if _os.getenv("POCKET_LEDGER_GMAIL_LOCAL") == "1":
         if context.bot_data.get("gmail_check_running"):
             await message.reply_text(
-                "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
+                "🔍 Check Gmail is already running, please wait.",
                 reply_markup=keyboard)
             return
         context.bot_data["gmail_check_running"] = True
         try:
             await message.reply_text(
-                "🔍 Cek Gmail jalan… BCA + Jago/GoPay sekali jalan, "
-                "draft baru langsung muncul di sini.",
+                "🔍 Checking Gmail… BCA + Jago/GoPay in one pass, "
+                "new drafts appear right here.",
                 reply_markup=keyboard)
             from features.telegram.gmail_poller import run_all
             result = await asyncio.to_thread(run_all)
@@ -1559,20 +1564,20 @@ async def _run_gmail_check(message, context, user_id, keyboard) -> None:
         return
     if context.bot_data.get("gmail_check_running"):
         await message.reply_text(
-            "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
+            "🔍 Check Gmail is already running, please wait.",
             reply_markup=keyboard)
         return
     request = create_request(user_id)
     if request is None:
         await message.reply_text(
-            "🔍 Cek Gmail lagi jalan bro, tunggu hasilnya ya.",
+            "🔍 Check Gmail is already running, please wait.",
             reply_markup=keyboard)
         return
     context.bot_data["gmail_check_running"] = True
     try:
         await message.reply_text(
-            "🔍 Cek Gmail jalan… BCA + Jago/GoPay sekali jalan, "
-            "draft baru langsung muncul di sini.",
+            "🔍 Checking Gmail… BCA + Jago/GoPay in one pass, "
+            "new drafts appear right here.",
             reply_markup=keyboard)
         result = None
         for _ in range(60):  # up to ~2 minutes
@@ -1582,10 +1587,10 @@ async def _run_gmail_check(message, context, user_id, keyboard) -> None:
                 break
         if result is None:
             await message.reply_text(
-                "⏰ Cek Gmail belum ada hasil dalam 2 menit. "
-                "Request tetap tersimpan dan akan diproses runner; "
-                "draft yang ketemu tetap muncul di Draft Gmail. "
-                "Tap lagi nanti buat cek ulang.",
+                "⏰ No Gmail check result within 2 minutes. "
+                "The request is saved and will be processed; "
+                "drafts found will still appear in Gmail Drafts. "
+                "Tap again later to re-check.",
                 reply_markup=keyboard)
             return
         await message.reply_text(
@@ -1598,14 +1603,14 @@ async def _show_gmail_drafts(message, context, user_id) -> None:
     drafts = _gmail_drafts_all(context, user_id)
     if not drafts:
         await message.reply_text(
-            "📨 Draft Gmail\n" + DIVIDER
+            "📨 Gmail Drafts\n" + DIVIDER
             + "\nTidak ada draft Gmail yang belum di-Confirm.",
             reply_markup=main_reply_keyboard(
                 user_id, _ordered_user_ids(context)))
         return
-    lines = [f"📨 Draft Gmail belum Confirm ({len(drafts)})", DIVIDER]
+    lines = [f"📨 Gmail drafts awaiting Confirm ({len(drafts)})", DIVIDER]
     lines += [_gmail_draft_line(d) for d in drafts[:10]]
-    lines.append("Tap Resend untuk membuka draft-nya lagi.")
+    lines.append("Tap Resend to reopen the draft.")
     await message.reply_text(
         "\n".join(lines),
         reply_markup=_gmail_resend_keyboard(drafts))
@@ -2094,7 +2099,7 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         if message is not None and await _resend_gmail_draft(
                 message, context, user_id, action.split(":", 1)[1]):
             return
-        await query.answer("Draft Gmail tidak ditemukan.",
+        await query.answer("Gmail draft not found.",
                            show_alert=True)
         return
     if draft is None or draft.expired():
@@ -2104,12 +2109,12 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             # dead button — offer Resend with its timestamp.
             persist_draft(draft)
             await query.answer(
-                "Draft Gmail kedaluwarsa, tapi tersimpan. "
-                "Tap Resend untuk membuka lagi.", show_alert=True)
+                "Gmail draft expired, but saved. "
+                "Tap Resend to reopen it.", show_alert=True)
             if message is not None:
                 await message.reply_text(
-                    "⏰ Draft Gmail kedaluwarsa (belum Confirm), "
-                    "tapi tersimpan.\n" + _gmail_draft_line(draft),
+                    "⏰ Gmail draft expired (not confirmed), "
+                    "but saved.\n" + _gmail_draft_line(draft),
                     reply_markup=_gmail_resend_keyboard([draft]))
             return
         await query.answer("Draft kedaluwarsa. Kirim ulang dari Shortcut.",
@@ -2346,10 +2351,10 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 # plainly + Resend, never "Unknown menu action".
                 persist_draft(intake_draft)
                 await update.message.reply_text(
-                    "⏰ Draft Gmail kedaluwarsa (belum Confirm), "
-                    "tapi tersimpan. Ketikan tadi belum masuk.\n"
+                    "⏰ Gmail draft expired (not confirmed), "
+                    "but saved. Your typed text was not entered.\n"
                     + _gmail_draft_line(intake_draft)
-                    + "\nTap Resend, lalu edit lagi.",
+                    + "\nTap Resend, then edit again.",
                     reply_markup=_gmail_resend_keyboard(
                         [intake_draft]))
                 return
@@ -2371,17 +2376,17 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             if not full_feature_enabled() and not is_wife_user(user_id, ordered):
                 sessions.pop(user_id, None)
                 await update.message.reply_text(
-                    "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
-                    "Tombol ini khusus istri. "
-                    "Input lain lewat Mini App ya.",
+                    "🧺 Claim Reimbursement\n" + DIVIDER + "\n"
+                    "This button is for Alex's wife. "
+                    "Use the Mini App for everything else.",
                     reply_markup=keyboard,
                 )
                 return
             if not reimbursement_writes_enabled():
                 sessions.pop(user_id, None)
                 await update.message.reply_text(
-                    "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
-                    "Fitur ini belum diaktifkan di bot ini.",
+                    "🧺 Claim Reimbursement\n" + DIVIDER + "\n"
+                    "This feature is not enabled on this bot.",
                     reply_markup=keyboard,
                 )
                 return
@@ -2422,10 +2427,10 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if text in LEGACY_WRITE_LABELS and not full_feature_enabled():
         await reject_write()
         return
-    if text == "Draft Gmail":
+    if text == "Gmail Drafts":
         if not full_feature_enabled() and is_wife_user(user_id, ordered):
             await update.message.reply_text(
-                "📨 Draft Gmail khusus Alex ya.",
+                "📨 Gmail Drafts is Alex-only.",
                 reply_markup=keyboard)
             return
         await _show_gmail_drafts(update.message, context, user_id)
@@ -2451,22 +2456,22 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await asyncio.to_thread(exchange_code, raw)
             await update.message.reply_text(
                 "✅ Token Gmail readonly tersimpan di Pi (0600). "
-                "Tap 🔍 Cek Gmail buat tes.",
+                "Tap 🔍 Check Gmail to test.",
                 reply_markup=keyboard)
         except Exception as exc:
             await update.message.reply_text(
                 f"❌ Consent Gmail gagal: {str(exc)[:200]}",
                 reply_markup=keyboard)
         return
-    if text == "Cek Gmail":
+    if text == "Check Gmail":
         if not on_demand_enabled():
             await update.message.reply_text(
-                "🔍 Cek Gmail belum diaktifkan di bot ini.",
+                "🔍 Check Gmail is not enabled on this bot.",
                 reply_markup=keyboard)
             return
         if is_wife_user(user_id, ordered):
             await update.message.reply_text(
-                "🔍 Cek Gmail khusus Alex ya.",
+                "🔍 Check Gmail is Alex-only.",
                 reply_markup=keyboard)
             return
         await _run_gmail_check(
@@ -2507,22 +2512,28 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if text == CLAIM_LABEL:
         if not full_feature_enabled() and not is_wife_user(user_id, ordered):
             await update.message.reply_text(
-                "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
-                "Tombol ini khusus istri. "
-                "Input lain lewat Mini App ya.",
+                "🧺 Claim Reimbursement\n" + DIVIDER + "\n"
+                "This button is for Alex's wife. "
+                "Use the Mini App for everything else.",
                 reply_markup=keyboard,
             )
             return
         if not reimbursement_writes_enabled():
             await update.message.reply_text(
-                "🧺 Claim Reimburse Istri\n" + DIVIDER + "\n"
-                "Fitur ini belum diaktifkan di bot ini.",
+                "🧺 Claim Reimbursement\n" + DIVIDER + "\n"
+                "This feature is not enabled on this bot.",
                 reply_markup=keyboard,
             )
             return
         wizard = TransactionWizard(type="reimbursement_claim")
         sessions[user_id] = wizard
         await _prompt_claim_amount(update.message, wizard)
+        return
+    if text in REVOKED_READ_LABELS and not full_feature_enabled():
+        await update.message.reply_text(
+            f"ℹ️ {text} moved to the Mini App. "
+            "Open Pocket Ledger from the menu button below.",
+            reply_markup=keyboard)
         return
     try:
         if text == "Accounts":
