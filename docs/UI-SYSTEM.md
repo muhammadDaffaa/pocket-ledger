@@ -493,3 +493,41 @@ business logic, no new dependency, Confirm-only unchanged.
   1 fail (accepted fixture) / 44 warn, material zero.
 - Visual result UNVERIFIED until Alex phone UAT in TEST;
   screenshot still MISSING (no screenshot tool approved).
+
+## UI/UX V2 Phase 3 — secondary screens (28 Dec 2026)
+
+Alex UAT Phase 2 in TEST: ok, approved Phase 3. Scope Settings,
+Perjalanan, bottom nav/Shell, Sheet/EditorSheet, states. No
+business logic, no new dependency; RECEIVED-only hero, IDR/USD
+separation, expected labels, idempotent mark-received, wife
+visibility, mask, environment badge, attribution, CRUD and
+Confirm-only, sheet focus trap/Esc/safe default all preserved.
+
+- Settings: empty states now name the next action (accounts,
+  categories, goals); grouping/badges unchanged, sensitive
+  details stay masked as before.
+- Perjalanan: hero labelled "Received · Diterima YTD (verified)",
+  Expected stat gains "belum diterima" sub-label, next-dividend
+  rows carry a warn "Expected" pill (text, not color alone),
+  empty schedule hints the draft action below.
+- Nav: active tab bolder with icon scale-up (motion token,
+  reduced-motion covered by global rule), page-switch spacing
+  tokenised, center Add unchanged.
+- Sheets: action buttons 52px; presentation/safe-area/busy
+  behaviour unchanged.
+- States: loading/error block centered with gap, error state
+  bordered card with existing Retry; aria-busy/status/role
+  unchanged.
+- CSS budget held by dedupe: global font:inherit for
+  button/input/select/textarea replaces 30 per-rule copies,
+  tabular-nums rules merged; secondary spacing one-offs
+  (10/14px margins) snapped to space tokens.
+- Contrast: changed pairs reuse Phase 2 computed values
+  (warn pill 5.22 light / 10.3 dark, muted 8.32 / 10.17).
+- Validation (Node v24.22.1): typecheck pass, build pass,
+  JS 404.57 kB gzip 118.52 kB (budget <=120), CSS 39.92 kB
+  gzip 7.31 kB (budget <=40), tests 152 passed / 0 failed,
+  RYUX 67 files 1 fail (accepted fixture) / 44 warn,
+  material zero.
+- Visual result UNVERIFIED until Alex phone UAT in TEST;
+  screenshot still MISSING.

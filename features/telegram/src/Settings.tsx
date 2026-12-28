@@ -414,7 +414,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             </div>
           ))}
           {activeAccounts.length + liabilities.length === 0 &&
-            <p className="pl-muted pl-hint">No accounts yet.</p>}
+            <p className="pl-muted pl-hint">No accounts yet — add one below to start tracking.</p>}
         </div>)}
       </Card>
 
@@ -427,7 +427,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             {wifeGift?.parent_category_id === c.id && giftRow}
           </div>))}
           {wifeGift && !roots.some((c) => c.id === wifeGift.parent_category_id) && giftRow}
-          {visibleCats.length === 0 && <p className="pl-muted pl-hint">No categories yet.</p>}
+          {visibleCats.length === 0 && <p className="pl-muted pl-hint">No categories yet — add one in New Category below.</p>}
         </div>)}
       </Card>
 
@@ -450,7 +450,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             </div>
           ))}
           {(goals ?? []).length === 0 &&
-            <p className="pl-muted pl-hint">No savings goals yet.</p>}
+            <p className="pl-muted pl-hint">No savings goals yet — create one below and link accounts.</p>}
         </div>)}
       </Card>
 
@@ -674,7 +674,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                 </label>
               ))}
               {allAccounts.length === 0 &&
-                <p className="pl-muted pl-hint">No accounts yet.</p>}
+                <p className="pl-muted pl-hint">No accounts yet — add one below to start tracking.</p>}
             </div>
             <button type="button" className="pl-btn pl-btn-primary pl-btn-full"
               disabled={busy === 'suggestion'} onClick={saveSuggestion}>
