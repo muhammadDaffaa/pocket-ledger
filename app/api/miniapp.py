@@ -322,6 +322,30 @@ def miniapp_insights_cashflow(
     }
 
 
+@router.get("/insights/monthly-flow")
+def miniapp_insights_monthly_flow(
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only current-month flow diagram figures (V2.2 Phase E).
+
+    Additive endpoint, same initData auth as summary, no schema or
+    write change. Transfers are a separate net figure, never
+    income/expense; an exact residual reconciles opening to
+    closing available. Production needs a backend deploy before
+    this works there — the UI falls back to summary figures with
+    the transfer node marked MISSING until then."""
+    _authorize(x_telegram_init_data)
+    from app.services.kpis import get_monthly_flow_diagram
+    result = get_monthly_flow_diagram(as_of=date.today(),
+                                      session_factory=session_factory)
+    return {
+        **result,
+        "period_start": result["period_start"].isoformat(),
+        "as_of": result["as_of"].isoformat(),
+    }
+
+
 @router.get("/recurring-calendar")
 def miniapp_recurring_calendar(
     view: str = "calendar",

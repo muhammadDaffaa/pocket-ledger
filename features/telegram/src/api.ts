@@ -184,6 +184,28 @@ export async function getCashflow(
   return body.buckets
 }
 
+export type MonthlyFlow = {
+  label: string; period_start: string; as_of: string
+  is_partial: boolean
+  opening_available: number; income: number; expense: number
+  surplus: number
+  transfers_net: number; transfers_in: number; transfers_out: number
+  other_movements: number; closing_available: number
+}
+
+/** Read-only monthly flow diagram figures (V2.2 Phase E). Transfers
+ *  are separate, never income/expense. Older backends 404 — caller
+ *  falls back to summary figures with transfers marked MISSING. */
+export async function getMonthlyFlow(
+  initData: string,
+): Promise<MonthlyFlow> {
+  const r = await fetch('/api/miniapp/insights/monthly-flow', {
+    headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw await miniAppError(r, 'Monthly flow failed')
+  return r.json() as Promise<MonthlyFlow>
+}
+
 export async function getTransactionHistory(
   initData: string, page: number, pageSize = 5,
 ): Promise<TransactionHistoryPage> {

@@ -10,6 +10,9 @@ import {
   labelEvery, linePath, momInsight, savingsProgress, scalePoints,
   signedPct, yDomain, zeroY,
 } from './insights/chartMath'
+import {
+  BudgetAllocationDiagram, HouseholdDiagram, MonthlyFlowDiagram,
+} from './insights/Diagrams'
 import './insights/insights.css'
 
 // Insights (V2.2 Phase D): lazy page behind a Home entry card, so
@@ -198,6 +201,10 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
       Transfers are never counted as income or expense.
       {' '}<span aria-hidden="true">*</span> = period so far, not complete.
     </p>
+
+    <HouseholdDiagram data={data} activeBudget={activeBudget} />
+    <MonthlyFlowDiagram data={data} initData={initData} />
+    <BudgetAllocationDiagram activeBudget={activeBudget} />
 
     <Card title="Cash flow trend">
       <Segmented ariaLabel="Cash flow period" value={period} onChange={pick}
