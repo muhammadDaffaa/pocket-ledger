@@ -847,6 +847,75 @@ def get_pay_cycle_trend(
     }
 
 
+CASHFLOW_PERIODS = ("7d", "30d", "3m", "6m", "12m")
+
+
+def get_cashflow_series(
+    *,
+    as_of: date,
+    period: str,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    """Read-only income/expense/net buckets for Insights charts
+    (V2.2 Phase D). Only INCOME and EXPENSE transaction items count;
+    TRANSFER / BALANCE_CORRECTION / allocation-tagged movements are
+    never income or expense. Daily periods bucket per calendar day
+    ending today (today is_partial); monthly periods reuse the
+    calendar-month trend so figures match the summary payload."""
+    if period not in CASHFLOW_PERIODS:
+        raise KPIQueryError(
+            "Period must be one of " + ", ".join(CASHFLOW_PERIODS))
+    if period.endswith("m"):
+        trend = get_pay_cycle_trend(
+            as_of=as_of, mode="CALENDAR_MONTH",
+            cycle_count=int(period[:-1]),
+            session_factory=session_factory)
+        buckets = [{
+            "label": b["label"],
+            "period_start": b["period_start"],
+            "period_end_exclusive": b["period_end_exclusive"],
+            "income": int(b["income"] or 0),
+            "expense": int(b["expense"] or 0),
+            "net": int(b["income"] or 0) - int(b["expense"] or 0),
+            "is_partial": bool(b.get("is_partial")),
+        } for b in trend["buckets"]]
+        return {"period": period, "as_of": as_of, "buckets": buckets}
+    days = int(period[:-1])
+    start = as_of - timedelta(days=days - 1)
+    with session_factory() as db:
+        rows = db.execute(
+            select(Transaction.tx_date, Transaction.tx_type,
+                   func.coalesce(func.sum(TransactionItem.amount), 0))
+            .join(Transaction,
+                  Transaction.id == TransactionItem.transaction_id)
+            .where(
+                Transaction.tx_type.in_(("INCOME", "EXPENSE")),
+                Transaction.tx_date >= start,
+                Transaction.tx_date <= as_of,
+            )
+            .group_by(Transaction.tx_date, Transaction.tx_type)
+        ).all()
+    totals: dict[date, dict[str, int]] = {}
+    for tx_date, tx_type, amount in rows:
+        kind = tx_type.value if hasattr(tx_type, "value") else str(tx_type)
+        totals.setdefault(tx_date, {})[kind] = int(amount or 0)
+    buckets = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        income = totals.get(day, {}).get("INCOME", 0)
+        expense = totals.get(day, {}).get("EXPENSE", 0)
+        buckets.append({
+            "label": day.strftime("%d %b %Y"),
+            "period_start": day,
+            "period_end_exclusive": day + timedelta(days=1),
+            "income": income,
+            "expense": expense,
+            "net": income - expense,
+            "is_partial": day == as_of,
+        })
+    return {"period": period, "as_of": as_of, "buckets": buckets}
+
+
 @dataclass(frozen=True)
 class KPIResult:
     net_worth: int

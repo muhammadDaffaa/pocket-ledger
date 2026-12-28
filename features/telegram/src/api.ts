@@ -164,6 +164,26 @@ export async function getMiniAppSummary(initData: string): Promise<MiniAppSummar
   return response.json() as Promise<MiniAppSummary>
 }
 
+export type CashflowPeriod = '7d' | '30d' | '3m' | '6m' | '12m'
+export type CashflowBucket = {
+  label: string; period_start?: string; period_end_exclusive?: string
+  income: number; expense: number; net: number; is_partial?: boolean
+}
+
+/** Read-only Insights buckets (V2.2 Phase D). Transfers are never
+ *  income/expense server-side. Older backends 404 — caller shows an
+ *  honest error; the 6m view is seeded from the summary payload. */
+export async function getCashflow(
+  initData: string, period: CashflowPeriod,
+): Promise<CashflowBucket[]> {
+  const r = await fetch(`/api/miniapp/insights/cashflow?period=${period}`, {
+    headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw await miniAppError(r, 'Cash flow failed')
+  const body = await r.json() as { buckets: CashflowBucket[] }
+  return body.buckets
+}
+
 export async function getTransactionHistory(
   initData: string, page: number, pageSize = 5,
 ): Promise<TransactionHistoryPage> {

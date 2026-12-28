@@ -588,3 +588,17 @@ Alex UAT Phase 4 in TEST: ok, approved Phase 5.
   (Playwright not approved). Handover EN document
   delivered to owner with rollback + Production go
   procedure (not executed; Production still 65b7853).
+
+## V2.2 Phase D — Insights charts (28 Dec 2026)
+
+Lazy Insights page from a Home entry card (5-tab pattern unchanged,
+Back to Home), hand-rolled SVG/CSS, no new deps. Five charts: cash
+flow trend line (7D/30D/3M/6M/12M), expense breakdown bars, budget
+utilization, monthly trend area/line, savings progress (no history:
+goal balances are not snapshotted, stated in UI). MoM insight gated
+at >=3 full months with data. Additive read-only backend endpoint
+`GET /api/miniapp/insights/cashflow` (transfers never income/expense);
+Production needs a backend deploy for non-6m periods, 6m seeds from
+the summary payload. Spec: `docs/V2.2_CHART_SPECIFICATION.md`.
+Initial JS 111.23 -> 111.56 kB gzip; lazy Insights 4.48 kB gzip
++ 0.70 kB CSS gzip; initial CSS unchanged.

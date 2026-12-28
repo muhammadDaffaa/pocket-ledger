@@ -193,7 +193,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   recurringPrefill, allocationCard, goalsCard, onOpenReimburse,
   onOpenBudgetTab, onOpenBudgetSetup, onOpenAccounts, onOpenRecurring,
   onRecurringDone, onPayObligation, onAddTransaction, onEditTransaction,
-  onAddOnDate }: {
+  onAddOnDate, onOpenInsights }: {
   data: MiniAppSummary
   liabilities: MiniAppSummary['position']['liability_accounts']
   initData: string
@@ -216,6 +216,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   onAddTransaction: () => void
   onEditTransaction: (tx: CalendarTx, date: string) => void
   onAddOnDate: (date: string) => void
+  onOpenInsights?: () => void
 }) {
   const pos = data.position
   const heroTone = pos.tracked_net_worth < 0 ? ' pl-home-hero-danger'
@@ -397,6 +398,15 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   badge={data.monthly.length > 0 ? <Pill tone={data.monthly[data.monthly.length - 1].surplus < 0 ? 'neg' : 'pos'}>{data.monthly[data.monthly.length - 1].label.slice(0, 3)} surplus {idr(data.monthly[data.monthly.length - 1].surplus)}</Pill> : undefined}>
   <MonthlyCard monthly={data.monthly} />
 </PlCollapsible>
+
+{onOpenInsights && (
+  <Card className="pl-home-card">
+    <Button variant="secondary" className="pl-btn-full"
+      onClick={onOpenInsights}>
+      📊 Insights — cash flow, spending, budget &amp; savings charts ›
+    </Button>
+  </Card>
+)}
 
 {allocationCard}
 {goalsCard}

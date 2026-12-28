@@ -23,6 +23,9 @@ const loadSettings = () => import('./Settings')
 const loadDividend = () => import('./DividendCard')
 const Settings = lazy(loadSettings)
 const DividendCard = lazy(loadDividend)
+// Phase D: Insights charts lazy only — not prefetched, so the
+// initial chunk stays at the V2.2 baseline until first opened.
+const Insights = lazy(() => import('./screens/Insights'))
 const ScreenFallback = (
   <div className="pl-state" role="status" aria-busy="true">Loading…</div>
 )
@@ -98,6 +101,7 @@ export default function App() {
   }
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [reimbOpen, setReimbOpen] = useState(false)
+  const [insightsOpen, setInsightsOpen] = useState(false)
   // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
   // title swaps to the Dividend page and back. Only reachable
   // when the summary carries dividend data (DEVTEST today;
@@ -539,16 +543,16 @@ export default function App() {
       isProduction={data?.environment === 'production'}
       page={page} masked={masked} theme={theme} tab={tab}
       onTogglePage={() => {
-        setReimbOpen(false)
+        setReimbOpen(false); setInsightsOpen(false)
         setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
       }}
       onSelectPage={(p) => {
-        if (p === 'dividend') setReimbOpen(false)
+        if (p === 'dividend') { setReimbOpen(false); setInsightsOpen(false) }
         setPage(p)
       }}
       onToggleTheme={toggleTheme}
       onSelectTab={(t) => {
-        setReimbOpen(false); setPage('ledger')
+        setReimbOpen(false); setInsightsOpen(false); setPage('ledger')
         if (t === 'transactions') showTransactions(true); else setTab(t)
       }}
       onAdd={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
@@ -580,7 +584,15 @@ export default function App() {
                 onBack={() => setReimbOpen(false)}
                 onChanged={() => load(initData)} />
             )}
-            {page === 'ledger' && tab === 'home' && !reimbOpen && (
+            {page === 'ledger' && tab === 'home' && insightsOpen && !reimbOpen && (
+              <Suspense fallback={ScreenFallback}>
+              <Insights data={data} initData={initData}
+                activeBudget={planningBudgets(data)
+                  .find((b) => b.period.is_current) ?? null}
+                onBack={() => setInsightsOpen(false)} />
+              </Suspense>
+            )}
+            {page === 'ledger' && tab === 'home' && !reimbOpen && !insightsOpen && (
               <HomeScreen data={data} liabilities={liabilities}
                 initData={initData}
                 activeBudget={planningBudgets(data)
@@ -591,6 +603,7 @@ export default function App() {
                 recurringPrefill={recurringPrefill}
                 allocationCard={allocationCard} goalsCard={goalsCard}
                 onOpenReimburse={() => setReimbOpen(true)}
+                onOpenInsights={() => setInsightsOpen(true)}
                 onOpenBudgetTab={() => setTab('budget')}
                 onOpenBudgetSetup={(periodId, categoryId) => {
                   const target = planningBudgets(data).find(

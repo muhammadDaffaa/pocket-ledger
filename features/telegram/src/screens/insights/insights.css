@@ -1,0 +1,28 @@
+/* Insights (V2.2 Phase D) — imported by the lazy Insights chunk
+   only, so initial CSS is unchanged. Semantic tokens only. */
+.pl-ins-title { margin: var(--space-2) 0 0; font-size: var(--text-lg, 20px); }
+.pl-ins-chart { width: 100%; height: auto; display: block; color: var(--text); }
+.pl-ins-hint { color: var(--text-muted); font-size: 13px; margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.pl-ins-legend { color: var(--text-muted); font-size: 13px; margin: var(--space-3) 0 var(--space-1); }
+.pl-ins-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; border-top: 3px solid var(--chart-pos); }
+.pl-ins-key-expense { border-top: 3px dashed var(--chart-neg); }
+.pl-ins-key-net { border-top: 3px dotted var(--chart-warn); }
+.pl-ins-tooltip { background: var(--surface-sage-soft); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: 14px; margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.pl-ins-insight { font-size: 14px; margin: var(--space-3) 0 0; overflow-wrap: anywhere; }
+.pl-ins-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.pl-ins-row:last-of-type { border-bottom: 0; }
+.pl-ins-row-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; font-size: 14px; margin-bottom: var(--space-1); }
+.pl-ins-row-head > span { min-width: 0; overflow-wrap: anywhere; }
+.pl-ins-row-head strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-ins-hbar { height: 14px; border-radius: var(--radius-md); background: var(--surface-sage-soft); overflow: hidden; }
+.pl-ins-hbar-fill { height: 100%; width: 100%; transform-origin: left center; background: var(--chart-neg); border-radius: var(--radius-md); }
+.pl-ins-details { margin-top: var(--space-2); font-size: 14px; }
+.pl-ins-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.pl-ins-tablewrap { overflow-x: auto; max-width: 100%; }
+.pl-ins-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pl-ins-table th, .pl-ins-table td { text-align: right; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pl-ins-table th:first-child { text-align: left; }
+.pl-ins-entry { width: 100%; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .pl-ins-hbar-fill { transition: none; }
+}

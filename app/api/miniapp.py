@@ -290,6 +290,38 @@ def miniapp_transaction_history(
     }
 
 
+@router.get("/insights/cashflow")
+def miniapp_insights_cashflow(
+    period: str = "6m",
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only Insights cash-flow buckets (V2.2 Phase D).
+
+    Additive endpoint: period=7d|30d daily buckets, 3m|6m|12m
+    calendar-month buckets. Income/expense count INCOME/EXPENSE
+    items only — transfers are neither. No schema or write change;
+    Production needs a backend deploy before non-6m periods work
+    there (the UI seeds 6m from the summary payload). Same
+    initData auth as summary."""
+    _authorize(x_telegram_init_data)
+    from app.services.kpis import CASHFLOW_PERIODS, get_cashflow_series
+    if period not in CASHFLOW_PERIODS:
+        raise HTTPException(
+            422, "period must be one of " + ", ".join(CASHFLOW_PERIODS))
+    result = get_cashflow_series(as_of=date.today(), period=period,
+                                 session_factory=session_factory)
+    return {
+        "period": result["period"],
+        "as_of": result["as_of"].isoformat(),
+        "buckets": [{
+            **b,
+            "period_start": b["period_start"].isoformat(),
+            "period_end_exclusive": b["period_end_exclusive"].isoformat(),
+        } for b in result["buckets"]],
+    }
+
+
 @router.get("/recurring-calendar")
 def miniapp_recurring_calendar(
     view: str = "calendar",
