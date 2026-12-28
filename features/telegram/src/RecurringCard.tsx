@@ -258,7 +258,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   }
 
   return (
-    <div ref={cardRef}><Card className="pl-recurring">
+    <div ref={cardRef} className="pl-recurring-wrap"><Card className="pl-recurring">
       <div className="pl-recurring-head">
         <span className="pl-recurring-icon" aria-hidden="true">🔁</span>
         <div className="pl-recurring-title">

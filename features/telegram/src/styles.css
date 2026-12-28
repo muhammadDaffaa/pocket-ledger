@@ -42,6 +42,12 @@
   --focus-ring: var(--accent);
   --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;
   --ease-out: cubic-bezier(.2, .7, .3, 1);
+  /* V2.2 Phase C layout tokens: phone cap, wide cap, form/read
+     caps, touch floor, sheet cap. Breakpoints stay literals in
+     @media (CSS vars cannot be used there): 380/768/1024. */
+  --layout-phone: 560px; --layout-wide: 1120px;
+  --layout-form: 720px; --layout-read: 880px;
+  --touch-min: 44px; --sheet-max: 480px;
   /* Data palettes (graphical, same both themes; not text colors) */
   --debt-loan: #1f8a70; --debt-credit-card: #e07a1f;
   --debt-personal: #7c5cbf; --debt-paylater: #c94f7c;
@@ -218,7 +224,7 @@ img, svg { max-width: 100%; }
 .pl-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pl-row-label { overflow-wrap: anywhere; }
 .pl-row-sub { color: var(--text-muted); font-size: var(--text-sm); }
-.pl-row-value { flex: none; font-variant-numeric: tabular-nums; }
+.pl-row-value { flex: 0 1 auto; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .pl-pill {
   display: inline-flex; align-items: center; min-height: 24px;
   padding: 2px var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-xs);
@@ -276,7 +282,7 @@ img, svg { max-width: 100%; }
   background: color-mix(in srgb, var(--forest-deep) 45%, transparent);
 }
 .pl-sheet {
-  width: min(100%, 480px); background: var(--surface);
+  width: min(100vw, var(--sheet-max)); background: var(--surface);
   color: var(--text); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
   animation: pl-sheet-in var(--motion-slow) var(--ease-out);
@@ -641,7 +647,8 @@ img, svg { max-width: 100%; }
   font-weight: 700; cursor: pointer;
 }
 .pl-cal {
-  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(7, minmax(var(--touch-min), 1fr));
+  overflow-x: auto; padding-bottom: var(--space-1);
   gap: var(--space-1); margin-top: 10px; font-variant-numeric: tabular-nums;
 }
 .pl-cal-weekday {
@@ -700,7 +707,6 @@ img, svg { max-width: 100%; }
 .pl-reimb-settlement { border-bottom: 1px solid var(--border); padding: var(--space-2) 0; }
 .pl-reimb-settlement:last-child { border-bottom: 0; }
 .pl-reimb-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-.pl-reimb-actions .pl-btn { flex: 1; min-width: 140px; }
 .pl-reimb-close { margin-top: var(--space-3); }
 .pl-reimb-gift { color: var(--warn); font-weight: 700; }
 .pl-reimb-owing {
@@ -769,7 +775,7 @@ img, svg { max-width: 100%; }
 .pl-toast-stack {
   position: fixed; top: calc(10px + env(safe-area-inset-top));
   left: 50%; transform: translateX(-50%); z-index: 80;
-  width: min(92vw, 440px); display: flex; flex-direction: column;
+  width: min(calc(100vw - var(--space-6)), 440px); display: flex; flex-direction: column;
   gap: var(--space-2); pointer-events: none;
 }
 .pl-toast {
@@ -932,7 +938,7 @@ img, svg { max-width: 100%; }
 }
 .pl-dividend-notarget { color: var(--accent-text); opacity: .85; }
 .pl-dividend-stats {
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2); margin-bottom: 6px;
 }
 .pl-dividend-stats > div {
@@ -1081,4 +1087,74 @@ img, svg { max-width: 100%; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .pl-tabbar, .pl-sheet-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .pl-tabbar { background: var(--surface); }
+}
+
+/* ===== V2.2 Phase C responsive (28 Dec 2026) =====
+   Phone-first cap + wide multi-column. Arithmetic per width in
+   docs/V2.2_RESPONSIVE_DESIGN_SPEC.md. No logic/copy change. */
+html, body { overflow-x: clip; }
+.pl-shell { width: min(100%, var(--layout-phone)); margin-inline: auto; }
+.pl-header { flex-wrap: wrap; row-gap: var(--space-1); }
+.pl-header > *, .pl-content, .pl-tabpane, .pl-card, .pl-form { min-width: 0; }
+.pl-title-btn { max-width: 100%; }
+.pl-amt { overflow-wrap: anywhere; }
+.pl-seg button, .pl-recurring-toggle button {
+  min-width: 0; overflow-wrap: anywhere;
+}
+input, select, textarea { max-width: 100%; }
+.pl-sheet-actions .pl-btn, .pl-dividend-actions > button {
+  min-width: 0; overflow-wrap: anywhere;
+}
+.pl-reimb-actions .pl-btn { flex: 1 1 140px; min-width: min(140px, 100%); }
+.pl-home-chart, .pl-journey-chart, .pl-debt-stack, .pl-bar { max-width: 100%; }
+.pl-journey-col small, .pl-journey-val, .pl-journey-delta {
+  white-space: normal; overflow-wrap: anywhere; text-align: center;
+}
+.pl-recurring-nav { flex-wrap: wrap; }
+.pl-recurring-nav select { flex: 1 1 120px; }
+.pl-tabbar { width: min(100%, var(--layout-phone)); margin-inline: auto; }
+@media (max-width: 380px) {
+  .pl-card { padding: var(--space-3); }
+  .pl-sheet { padding-inline: var(--space-4); }
+  .pl-dividend-stats { gap: var(--space-1); }
+  .pl-dividend-stats > div { padding: var(--space-2); }
+}
+@media (min-width: 768px) {
+  .pl-shell {
+    max-width: var(--layout-wide);
+    padding-left: max(var(--space-5), env(safe-area-inset-left));
+    padding-right: max(var(--space-5), env(safe-area-inset-right));
+  }
+  .pl-tabbar { max-width: var(--layout-form); }
+  .pl-tabpane-home, .pl-tabpane-budget, .pl-settings {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start; gap: var(--space-4);
+  }
+  .pl-tabpane-home > *, .pl-tabpane-budget > *, .pl-settings > * {
+    min-width: 0; margin: 0;
+  }
+  .pl-home-hero, .pl-tabpane-home > .pl-card:only-child,
+  .pl-tabpane-budget > .pl-card:first-child { grid-column: 1 / -1; }
+  .pl-tabpane-transactions {
+    width: min(100%, var(--layout-form)); margin-inline: auto;
+  }
+  .pl-tabpane-dividend {
+    width: min(100%, var(--layout-read)); margin-inline: auto;
+  }
+  .pl-sheet {
+    border-radius: var(--radius-xl);
+    margin-bottom: var(--space-5);
+    max-height: calc(100dvh - var(--space-6));
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  /* Calendar needs 7x44 + 6x4 = 332px; a 768px half column is
+     356px outer / 322px card-inner, so recurring spans full. */
+  .pl-recurring-wrap { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .pl-shell {
+    padding-left: max(var(--space-6), env(safe-area-inset-left));
+    padding-right: max(var(--space-6), env(safe-area-inset-right));
+  }
 }

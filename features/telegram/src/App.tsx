@@ -560,7 +560,7 @@ export default function App() {
         </div>)}
         {!error && !data && <div className="pl-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
-          <div className="pl-tabpane" key={`${page}-${tab}`}>
+          <div className={`pl-tabpane pl-tabpane-${page === 'dividend' ? 'dividend' : tab}`} key={`${page}-${tab}`}>
             {page === 'dividend' && data.dividend && (<>
               <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
                 onClick={() => setPage('ledger')}>
