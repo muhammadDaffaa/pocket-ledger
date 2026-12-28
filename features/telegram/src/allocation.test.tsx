@@ -72,10 +72,12 @@ describe('allocation categories', () => {
 
     // Home saving/allocation progress card.
     expect(await screen.findByText(/🟣 Allocation/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /🟣 Allocation/ }))
     expect(screen.getByText(/Financial Allocation/)).toBeInTheDocument()
     expect(screen.getByText(/Transport \/ Car Installment/)).toBeInTheDocument()
 
     fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Details/ }))
     expect(await screen.findByText(/Spent/)).toBeInTheDocument()
     expect(screen.getByText(/Allocated/)).toBeInTheDocument()
     // Expense actual excludes allocation: Rp200.000, filled Rp2.500.000.

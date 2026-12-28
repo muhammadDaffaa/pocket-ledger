@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createSavingsGoal, deleteAccount, deleteCategory, deleteSavingsGoal, getFormData, updateCategory, linkCategoryAccount, miniAppError, setWifeGiftParent, unlinkCategoryAccount, updateAccount, type FormData, type MiniAppSummary } from './api'
 import SavingsGoalEditor, { formatTargetInput } from './SavingsGoalEditor'
+import ArchitectureDiagram from './ArchitectureDiagram'
 import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
 import { idr, idrRaw, money } from './privacy'
@@ -36,7 +37,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
     title: string; description: string; run: () => Promise<void>
   } | null>(null)
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    const fallback = { accounts: false, categories: false, addCat: false, addAcc: false, addGoal: false, goals: false }
+    const fallback = { accounts: false, categories: false, addCat: false, addAcc: false, addGoal: false, goals: false, about: false }
     try {
       const raw = sessionStorage.getItem('pl-ui-settings')
       return raw ? { ...fallback, ...JSON.parse(raw) } : fallback
@@ -541,8 +542,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       </>)}
       </Card>
 
-      <Card title="ℹ️ About">
-        <BrandLogoAttribution />
+      <Card>
+        {head('about', 'ℹ️ About')}
+        {open.about && (<div className="pl-collapse-body">
+          <BrandLogoAttribution />
+          <ArchitectureDiagram />
+        </div>)}
       </Card>
 
       {editingGoal && (

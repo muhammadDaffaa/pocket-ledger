@@ -290,6 +290,62 @@ def miniapp_transaction_history(
     }
 
 
+@router.get("/insights/cashflow")
+def miniapp_insights_cashflow(
+    period: str = "6m",
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only Insights cash-flow buckets (V2.2 Phase D).
+
+    Additive endpoint: period=7d|30d daily buckets, 3m|6m|12m
+    calendar-month buckets. Income/expense count INCOME/EXPENSE
+    items only — transfers are neither. No schema or write change;
+    Production needs a backend deploy before non-6m periods work
+    there (the UI seeds 6m from the summary payload). Same
+    initData auth as summary."""
+    _authorize(x_telegram_init_data)
+    from app.services.kpis import CASHFLOW_PERIODS, get_cashflow_series
+    if period not in CASHFLOW_PERIODS:
+        raise HTTPException(
+            422, "period must be one of " + ", ".join(CASHFLOW_PERIODS))
+    result = get_cashflow_series(as_of=date.today(), period=period,
+                                 session_factory=session_factory)
+    return {
+        "period": result["period"],
+        "as_of": result["as_of"].isoformat(),
+        "buckets": [{
+            **b,
+            "period_start": b["period_start"].isoformat(),
+            "period_end_exclusive": b["period_end_exclusive"].isoformat(),
+        } for b in result["buckets"]],
+    }
+
+
+@router.get("/insights/monthly-flow")
+def miniapp_insights_monthly_flow(
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only current-month flow diagram figures (V2.2 Phase E).
+
+    Additive endpoint, same initData auth as summary, no schema or
+    write change. Transfers are a separate net figure, never
+    income/expense; an exact residual reconciles opening to
+    closing available. Production needs a backend deploy before
+    this works there — the UI falls back to summary figures with
+    the transfer node marked MISSING until then."""
+    _authorize(x_telegram_init_data)
+    from app.services.kpis import get_monthly_flow_diagram
+    result = get_monthly_flow_diagram(as_of=date.today(),
+                                      session_factory=session_factory)
+    return {
+        **result,
+        "period_start": result["period_start"].isoformat(),
+        "as_of": result["as_of"].isoformat(),
+    }
+
+
 @router.get("/recurring-calendar")
 def miniapp_recurring_calendar(
     view: str = "calendar",

@@ -117,6 +117,7 @@ function MonthlyChart({ monthly, view }: {
 }
 
 function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
+  const [detailOpen, setDetailOpen] = useState(false)
   const [view, setView] = useState<MonthlyView>(() => {
     try {
       const raw = sessionStorage.getItem('pl-ui-monthly-view')
@@ -154,7 +155,14 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
           </p>
         )}
       </>)}
-      {monthly.map((m, i) => {
+      <button type="button" className="pl-home-collapse-head"
+        aria-expanded={detailOpen}
+        onClick={() => setDetailOpen((v) => !v)}>
+        <span className="pl-home-collapse-title">Month detail</span>
+        <span className="pl-home-collapse-action">
+          {detailOpen ? 'Close ▾' : 'Open ▸'}</span>
+      </button>
+      {detailOpen && monthly.map((m, i) => {
         const prev = monthly[i - 1]
         return (
           <div className="pl-home-month" key={m.label}>
@@ -185,7 +193,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   recurringPrefill, allocationCard, goalsCard, onOpenReimburse,
   onOpenBudgetTab, onOpenBudgetSetup, onOpenAccounts, onOpenRecurring,
   onRecurringDone, onPayObligation, onAddTransaction, onEditTransaction,
-  onAddOnDate }: {
+  onAddOnDate, onOpenInsights }: {
   data: MiniAppSummary
   liabilities: MiniAppSummary['position']['liability_accounts']
   initData: string
@@ -208,6 +216,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   onAddTransaction: () => void
   onEditTransaction: (tx: CalendarTx, date: string) => void
   onAddOnDate: (date: string) => void
+  onOpenInsights?: () => void
 }) {
   const pos = data.position
   const heroTone = pos.tracked_net_worth < 0 ? ' pl-home-hero-danger'
@@ -332,8 +341,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
     hideDueStrip
     onPayObligation={onPayObligation}
     onAddTransaction={onAddTransaction}
-    onEditTransaction={onEditTransaction}
-    onAddOnDate={onAddOnDate} />
+/>
 )}
 
 <PlCollapsible title="🏦 Accounts" open={openCards.accounts}
@@ -377,7 +385,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
             ? ({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')
             : undefined}
           value={<span className={l.balance_as_of > 0 ? 'pl-neg' : 'pl-pos'}>
-            {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</span>} />
+            {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</span>} />
         <CcUtilization owed={l.balance_as_of} limit={l.credit_limit} />
       </div>
     ))}
@@ -385,9 +393,19 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
 </PlCollapsible>
 
 <PlCollapsible title="📅 Monthly" open={openCards.monthly}
-  onToggle={() => toggleCard('monthly')}>
+  onToggle={() => toggleCard('monthly')}
+  badge={data.monthly.length > 0 ? <Pill tone={data.monthly[data.monthly.length - 1].surplus < 0 ? 'neg' : 'pos'}>{data.monthly[data.monthly.length - 1].label.slice(0, 3)} surplus {idr(data.monthly[data.monthly.length - 1].surplus)}</Pill> : undefined}>
   <MonthlyCard monthly={data.monthly} />
 </PlCollapsible>
+
+{onOpenInsights && (
+  <Card className="pl-home-card">
+    <Button variant="secondary" className="pl-btn-full"
+      onClick={onOpenInsights}>
+      📊 Insights — cash flow, spending, budget &amp; savings charts ›
+    </Button>
+  </Card>
+)}
 
 {allocationCard}
 {goalsCard}

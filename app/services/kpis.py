@@ -847,6 +847,156 @@ def get_pay_cycle_trend(
     }
 
 
+CASHFLOW_PERIODS = ("7d", "30d", "3m", "6m", "12m")
+
+
+def get_cashflow_series(
+    *,
+    as_of: date,
+    period: str,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    """Read-only income/expense/net buckets for Insights charts
+    (V2.2 Phase D). Only INCOME and EXPENSE transaction items count;
+    TRANSFER / BALANCE_CORRECTION / allocation-tagged movements are
+    never income or expense. Daily periods bucket per calendar day
+    ending today (today is_partial); monthly periods reuse the
+    calendar-month trend so figures match the summary payload."""
+    if period not in CASHFLOW_PERIODS:
+        raise KPIQueryError(
+            "Period must be one of " + ", ".join(CASHFLOW_PERIODS))
+    if period.endswith("m"):
+        trend = get_pay_cycle_trend(
+            as_of=as_of, mode="CALENDAR_MONTH",
+            cycle_count=int(period[:-1]),
+            session_factory=session_factory)
+        buckets = [{
+            "label": b["label"],
+            "period_start": b["period_start"],
+            "period_end_exclusive": b["period_end_exclusive"],
+            "income": int(b["income"] or 0),
+            "expense": int(b["expense"] or 0),
+            "net": int(b["income"] or 0) - int(b["expense"] or 0),
+            "is_partial": bool(b.get("is_partial")),
+        } for b in trend["buckets"]]
+        return {"period": period, "as_of": as_of, "buckets": buckets}
+    days = int(period[:-1])
+    start = as_of - timedelta(days=days - 1)
+    with session_factory() as db:
+        rows = db.execute(
+            select(Transaction.tx_date, Transaction.tx_type,
+                   func.coalesce(func.sum(TransactionItem.amount), 0))
+            .join(Transaction,
+                  Transaction.id == TransactionItem.transaction_id)
+            .where(
+                Transaction.tx_type.in_(("INCOME", "EXPENSE")),
+                Transaction.tx_date >= start,
+                Transaction.tx_date <= as_of,
+            )
+            .group_by(Transaction.tx_date, Transaction.tx_type)
+        ).all()
+    totals: dict[date, dict[str, int]] = {}
+    for tx_date, tx_type, amount in rows:
+        kind = tx_type.value if hasattr(tx_type, "value") else str(tx_type)
+        totals.setdefault(tx_date, {})[kind] = int(amount or 0)
+    buckets = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        income = totals.get(day, {}).get("INCOME", 0)
+        expense = totals.get(day, {}).get("EXPENSE", 0)
+        buckets.append({
+            "label": day.strftime("%d %b %Y"),
+            "period_start": day,
+            "period_end_exclusive": day + timedelta(days=1),
+            "income": income,
+            "expense": expense,
+            "net": income - expense,
+            "is_partial": day == as_of,
+        })
+    return {"period": period, "as_of": as_of, "buckets": buckets}
+
+
+def get_monthly_flow_diagram(
+    *,
+    as_of: date,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    """Read-only current-month cash-flow diagram figures (Phase E).
+
+    Opening/closing are available-balance snapshots (liquid,
+    unreserved IDR — same definition as the hero). Income/expense
+    count INCOME/EXPENSE items only. Transfers are reported
+    separately as their net effect on available-eligible accounts
+    (a transfer between two available accounts nets to zero; money
+    moved to a reserved/investment account is negative here) and
+    are never income or expense. ``other_movements`` is the exact
+    residual that reconciles opening to closing: liability
+    repayments, balance corrections, opening balances, valuations,
+    and income/expense that never touched an available account
+    (e.g. credit-card expense). Nothing is estimated:
+    closing == opening + income - expense + transfers_net + other.
+    """
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+    month_start = as_of.replace(day=1)
+    opening = get_financial_position(
+        as_of=month_start - timedelta(days=1),
+        clamp_negative_liabilities=True,
+        session_factory=session_factory)["available_balance"]
+    closing = get_financial_position(
+        as_of=as_of, clamp_negative_liabilities=True,
+        session_factory=session_factory)["available_balance"]
+    with session_factory() as db:
+        def _items(tx_type: str) -> int:
+            return int(db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction,
+                      Transaction.id == TransactionItem.transaction_id)
+                .where(Transaction.tx_type == tx_type,
+                       Transaction.tx_date >= month_start,
+                       Transaction.tx_date <= as_of)) or 0)
+        income = _items("INCOME")
+        expense = _items("EXPENSE")
+        # Net transfer effect on accounts that count as available
+        # today (active, IDR, unreserved, liquid subtype).
+        eligible = [
+            a.id for a in db.scalars(select(Account)).all()
+            if a.kind is AccountKind.ASSET and a.active
+            and (a.currency or "IDR") == "IDR" and not a.is_reserved
+            and is_liquid_subtype(a.subtype)
+        ]
+        transfers_net = transfers_in = transfers_out = 0
+        if eligible:
+            deltas = db.scalars(
+                select(AccountMovement.balance_delta)
+                .join(Transaction,
+                      Transaction.id == AccountMovement.transaction_id)
+                .where(Transaction.tx_type == "TRANSFER",
+                       Transaction.tx_date >= month_start,
+                       Transaction.tx_date <= as_of,
+                       AccountMovement.account_id.in_(eligible))
+            ).all()
+            transfers_net = int(sum(deltas))
+            transfers_in = int(sum(d for d in deltas if d > 0))
+            transfers_out = int(-sum(d for d in deltas if d < 0))
+    other = closing - opening - income + expense - transfers_net
+    return {
+        "label": month_start.strftime("%b %Y"),
+        "period_start": month_start,
+        "as_of": as_of,
+        "is_partial": True,
+        "opening_available": int(opening),
+        "income": income,
+        "expense": expense,
+        "surplus": income - expense,
+        "transfers_net": transfers_net,
+        "transfers_in": transfers_in,
+        "transfers_out": transfers_out,
+        "other_movements": int(other),
+        "closing_available": int(closing),
+    }
+
+
 @dataclass(frozen=True)
 class KPIResult:
     net_worth: int

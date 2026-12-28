@@ -588,3 +588,62 @@ Alex UAT Phase 4 in TEST: ok, approved Phase 5.
   (Playwright not approved). Handover EN document
   delivered to owner with rollback + Production go
   procedure (not executed; Production still 65b7853).
+
+## V2.2 Phase D — Insights charts (28 Dec 2026)
+
+Lazy Insights page from a Home entry card (5-tab pattern unchanged,
+Back to Home), hand-rolled SVG/CSS, no new deps. Five charts: cash
+flow trend line (7D/30D/3M/6M/12M), expense breakdown bars, budget
+utilization, monthly trend area/line, savings progress (no history:
+goal balances are not snapshotted, stated in UI). MoM insight gated
+at >=3 full months with data. Additive read-only backend endpoint
+`GET /api/miniapp/insights/cashflow` (transfers never income/expense);
+Production needs a backend deploy for non-6m periods, 6m seeds from
+the summary payload. Spec: `docs/V2.2_CHART_SPECIFICATION.md`.
+Initial JS 111.23 -> 111.56 kB gzip; lazy Insights 4.48 kB gzip
++ 0.70 kB CSS gzip; initial CSS unchanged.
+
+## V2.2 Phase E — Diagrams (28 Dec 2026)
+
+Three flow diagrams at the top of lazy Insights (household
+financial flow, monthly cash flow, budget allocation) plus a
+compact architecture expandable in Settings > About (lazy
+Settings chunk). Hand-rolled CSS nodes + SVG arrows, vertical
+mobile flow, ordered-list semantics, `<details>` text version
+per diagram, mask-aware amounts, honest empty/MISSING states.
+Household scopes labelled per node (not one equation);
+allocation buckets mirror Home and are never subtracted from
+available twice. Monthly transfers are a separate node, never
+income/expense; the transfer split uses one additive read-only
+endpoint `GET /api/miniapp/insights/monthly-flow` (flagged,
+tested; exact residual reconciles opening to closing). Older
+backends fall back to summary snapshots with transfers MISSING.
+Spec: `docs/V2.2_DIAGRAM_SPECIFICATION.md` (mermaid for all
+four diagrams, auth boundary explicit).
+Initial JS 111.56 -> 111.61 kB gzip, initial CSS unchanged;
+lazy Insights gzip 4.48 -> 7.48 kB, Settings gzip 7.08 kB.
+Suite 177/0, typecheck/build pass, RYUX 77 files 1 accepted
+fail / 47 warn material zero. TEST only; Production untouched.
+
+## V2.2 Phase F+G — Polish, QA & handover (28 Dec 2026)
+
+Phase F (small fixes only, no logic): chart-warn/marker darkened
+for light graphical contrast (both themes >=3:1), warn pill gets
+`--surface-warn` token both themes, Insights/architecture lazy
+CSS font sizes tokenised to `--text-sm`, Insights bar radius
+pill, header icon-toggle glyph aligned to tab icon,
+`summary:focus-visible` added to the global focus ring. CSS
+dedupe by inheritance/defaults only (tabular-nums +
+overflow-wrap:anywhere once on body, cursor:pointer as
+button/summary default): initial CSS 42.23 -> 39.97 kB
+(39,974 B, back under the 40 kB budget; gzip 7.66 kB).
+Phase G fresh QA: typecheck/build pass, suite 177/0, RYUX
+77 files 1 accepted fail / 47 warn material zero, backend
+insights endpoint tests 6/6. Bundle vs V2: initial JS gzip
+110.98 -> 111.61 kB, initial CSS 39,923 -> 39,974 B, dist
+497,866 -> 532,324 B (lazy Insights/Settings growth).
+Handover: `docs/V2.2_HANDOVER.md` (acceptance checklist,
+responsive arithmetic, rollback, Production recommendation:
+UAT first, frontend+backend together; frontend-only degrades
+honestly). Screenshots MISSING; owner phone UAT pending.
+TEST only; Production untouched.

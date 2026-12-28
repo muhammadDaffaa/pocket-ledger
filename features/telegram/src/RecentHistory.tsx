@@ -132,10 +132,11 @@ export default function RecentHistory({ initData, initialItems,
           {latest ? ` · latest ${fmtDate(latest.tx_date)}` : ''}
         </span>
         <span className="pl-home-collapse-action">
-          {open ? 'Hide ▾' : 'Open ▸'}</span>
+          {open ? 'Close ▾' : 'Open ▸'}</span>
       </button>
       {open && (
         <div id="pl-recent-body">
+          <p className="pl-hint pl-muted">Tap a transaction to edit ✏️</p>
           {error && (
             <p className="pl-hint pl-recent-error" role="alert">
               {error}{' '}
@@ -181,7 +182,7 @@ export default function RecentHistory({ initData, initialItems,
                         : tx.tx_type === 'EXPENSE' ? 'Expense'
                         : tx.tx_type === 'TRANSFER' ? 'Transfer'
                         : 'Repay'}</span>
-                    {', tap to edit ✏️'}</small>
+</small>
                 </button>
                 </>)}
                 <span className="pl-row-actions">

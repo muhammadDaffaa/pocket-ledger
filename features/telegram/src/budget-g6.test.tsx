@@ -64,7 +64,7 @@ function stubFetch() {
 async function openBudget() {
   render(<ToastProvider><App /></ToastProvider>)
   fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
-  expect(await screen.findByText(/Overall limit/)).toBeInTheDocument()
+  expect(await screen.findByText(/^Remaining$/)).toBeInTheDocument()
 }
 
 describe('G6 Sheet replaces native confirm on Budget', () => {

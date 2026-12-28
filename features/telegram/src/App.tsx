@@ -23,6 +23,9 @@ const loadSettings = () => import('./Settings')
 const loadDividend = () => import('./DividendCard')
 const Settings = lazy(loadSettings)
 const DividendCard = lazy(loadDividend)
+// Phase D: Insights charts lazy only — not prefetched, so the
+// initial chunk stays at the V2.2 baseline until first opened.
+const Insights = lazy(() => import('./screens/Insights'))
 const ScreenFallback = (
   <div className="pl-state" role="status" aria-busy="true">Loading…</div>
 )
@@ -68,7 +71,7 @@ export default function App() {
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
   const [openCards, setOpenCards] = useState<Record<string, boolean>>(() =>
     loadUiState('cards', {
-      accounts: true, liabilities: true, monthly: false, goals: false, allocation: true, recent: true, cycle: false, budgetCategories: false,
+      accounts: false, liabilities: false, monthly: false, goals: false, allocation: false, recent: true, cycle: false, budgetCategories: false,
     }))
   const toggleCard = (k: string) =>
     setOpenCards((s) => { const next = { ...s, [k]: !s[k] }; saveUiState('cards', next); return next })
@@ -98,6 +101,7 @@ export default function App() {
   }
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [reimbOpen, setReimbOpen] = useState(false)
+  const [insightsOpen, setInsightsOpen] = useState(false)
   // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
   // title swaps to the Dividend page and back. Only reachable
   // when the summary carries dividend data (DEVTEST today;
@@ -424,11 +428,9 @@ export default function App() {
   }
 
   const goalsCard = data && data.goals.length > 0 && (
-    <Card>
-      <div className="pl-collapse-head" aria-label="Savings Goals">
-        <span className="pl-card-title">🎯 Savings Goals</span>
-      </div>
-      <div className="pl-collapse-body">
+    <Collapsible title="🎯 Savings Goals" open={openCards.goals ?? false}
+      onToggle={() => toggleCard('goals')}
+      summary={<>{data.goals.length} goal{data.goals.length === 1 ? '' : 's'} · saved {idr(data.goals.reduce((a, g) => a + (g.current_saved ?? g.current_amount ?? 0), 0))}{data.goals.some((g) => g.target_amount) ? <> / {idr(data.goals.reduce((a, g) => a + (g.target_amount ?? 0), 0))}</> : null}</>}>
       {data.goals.map((g) => {
         const current = g.current_saved ?? g.current_amount ?? 0
         const pct = g.target_amount
@@ -454,8 +456,7 @@ export default function App() {
           </div>
         )
       })}
-      </div>
-    </Card>
+    </Collapsible>
   )
 
   const allocationRows = (data?.budget?.parents ?? []).flatMap((b) => [
@@ -469,8 +470,9 @@ export default function App() {
                      actual: c.actual, planned: c.allocated })),
   ]).filter((r) => r.planned > 0 || r.actual !== 0)
   const allocationCard = allocationRows.length > 0 && (
-    <Collapsible title="🟣 Allocation" open={openCards.allocation ?? true}
-      onToggle={() => toggleCard('allocation')}>
+    <Collapsible title="🟣 Allocation" open={openCards.allocation ?? false}
+      onToggle={() => toggleCard('allocation')}
+      summary={<>filled {idr(allocationRows.reduce((a, r) => a + r.actual, 0))}{allocationRows.some((r) => r.planned > 0) ? <> / {idr(allocationRows.reduce((a, r) => a + r.planned, 0))}</> : null} · not spending</>}>
       {allocationRows.map((r) => {
         const pct = r.planned > 0
           ? Math.min(100, Math.max(0, (r.actual / r.planned) * 100)) : 0
@@ -541,16 +543,16 @@ export default function App() {
       isProduction={data?.environment === 'production'}
       page={page} masked={masked} theme={theme} tab={tab}
       onTogglePage={() => {
-        setReimbOpen(false)
+        setReimbOpen(false); setInsightsOpen(false)
         setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
       }}
       onSelectPage={(p) => {
-        if (p === 'dividend') setReimbOpen(false)
+        if (p === 'dividend') { setReimbOpen(false); setInsightsOpen(false) }
         setPage(p)
       }}
       onToggleTheme={toggleTheme}
       onSelectTab={(t) => {
-        setReimbOpen(false); setPage('ledger')
+        setReimbOpen(false); setInsightsOpen(false); setPage('ledger')
         if (t === 'transactions') showTransactions(true); else setTab(t)
       }}
       onAdd={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
@@ -562,7 +564,7 @@ export default function App() {
         </div>)}
         {!error && !data && <div className="pl-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
-          <div className="pl-tabpane" key={`${page}-${tab}`}>
+          <div className={`pl-tabpane pl-tabpane-${page === 'dividend' ? 'dividend' : tab}`} key={`${page}-${tab}`}>
             {page === 'dividend' && data.dividend && (<>
               <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
                 onClick={() => setPage('ledger')}>
@@ -582,7 +584,15 @@ export default function App() {
                 onBack={() => setReimbOpen(false)}
                 onChanged={() => load(initData)} />
             )}
-            {page === 'ledger' && tab === 'home' && !reimbOpen && (
+            {page === 'ledger' && tab === 'home' && insightsOpen && !reimbOpen && (
+              <Suspense fallback={ScreenFallback}>
+              <Insights data={data} initData={initData}
+                activeBudget={planningBudgets(data)
+                  .find((b) => b.period.is_current) ?? null}
+                onBack={() => setInsightsOpen(false)} />
+              </Suspense>
+            )}
+            {page === 'ledger' && tab === 'home' && !reimbOpen && !insightsOpen && (
               <HomeScreen data={data} liabilities={liabilities}
                 initData={initData}
                 activeBudget={planningBudgets(data)
@@ -593,6 +603,7 @@ export default function App() {
                 recurringPrefill={recurringPrefill}
                 allocationCard={allocationCard} goalsCard={goalsCard}
                 onOpenReimburse={() => setReimbOpen(true)}
+                onOpenInsights={() => setInsightsOpen(true)}
                 onOpenBudgetTab={() => setTab('budget')}
                 onOpenBudgetSetup={(periodId, categoryId) => {
                   const target = planningBudgets(data).find(

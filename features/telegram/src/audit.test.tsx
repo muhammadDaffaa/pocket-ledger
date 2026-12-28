@@ -53,6 +53,8 @@ describe('all-tabs audit fixes', () => {
         : new Response(JSON.stringify(summary), { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<ToastProvider><App /></ToastProvider>)
     await screen.findByText(/Available/)
+    fireEvent.click(screen.getByRole('button', { name: /Accounts/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Liabilities/ }))
     // CC TEST appears once (Liabilities card), not again in Accounts.
     expect(screen.getAllByText(/CC TEST/)).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))

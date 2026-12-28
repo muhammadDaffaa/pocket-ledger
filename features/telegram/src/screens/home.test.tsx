@@ -70,11 +70,13 @@ describe('G4 home', () => {
 
   it('next-due strip shows brand + tap pays the obligation once', () => {
     const onPay = renderHome(fixture())
-    const strip = screen.getByRole('button', { name: /Pay XL Home/ })
-    expect(strip).toHaveTextContent(/Next due/)
-    // RecurringCard duplicate strip is hidden on Home.
-    expect(screen.getAllByRole('button', { name: /Pay XL Home/ }))
-      .toHaveLength(1)
+    const pays = screen.getAllByRole('button', { name: /Pay XL Home/ })
+    const strip = pays.find((b) => /Next due/.test(b.textContent ?? ''))!
+    expect(strip).toBeTruthy()
+    // Strip + upcoming-list Pay (calendar revoked 28 Dec 2026);
+    // XL still surfaces in the list.
+    expect(pays).toHaveLength(2)
+    expect(screen.getByText('Upcoming obligations')).toBeInTheDocument()
     fireEvent.click(strip)
     expect(onPay).toHaveBeenCalledTimes(1)
     expect(onPay.mock.calls[0][0].name).toBe('XL Home')

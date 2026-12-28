@@ -38,6 +38,7 @@ describe('DividendCard Variant A', () => {
       .toBeInTheDocument()
     expect(screen.getByText('25%')).toBeInTheDocument()
     expect(screen.getByText(/Saham yang dibeli/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Saham yang dibeli/ }))
     expect(screen.getByText('AMDY')).toBeInTheDocument()
     expect(screen.getByText(/Total return \+ dividen/)).toBeInTheDocument()
   })

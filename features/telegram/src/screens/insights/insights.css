@@ -1,0 +1,49 @@
+/* Insights (V2.2 Phase D) — imported by the lazy Insights chunk
+   only, so initial CSS is unchanged. Semantic tokens only. */
+.pl-ins-title { margin: var(--space-2) 0 0; font-size: var(--text-lg); }
+.pl-ins-chart { width: 100%; height: auto; display: block; color: var(--text); }
+.pl-ins-hint { color: var(--text-muted); font-size: var(--text-sm); margin: var(--space-2) 0; }
+.pl-ins-legend { color: var(--text-muted); font-size: var(--text-sm); margin: var(--space-3) 0 var(--space-1); }
+.pl-ins-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; border-top: 3px solid var(--chart-pos); }
+.pl-ins-key-expense { border-top: 3px dashed var(--chart-neg); }
+.pl-ins-key-net { border-top: 3px dotted var(--chart-warn); }
+.pl-ins-tooltip { background: var(--surface-sage-soft); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); margin: var(--space-2) 0; }
+.pl-ins-insight { font-size: var(--text-sm); margin: var(--space-3) 0 0; }
+.pl-ins-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.pl-ins-row:last-of-type { border-bottom: 0; }
+.pl-ins-row-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; font-size: var(--text-sm); margin-bottom: var(--space-1); }
+.pl-ins-row-head > span { min-width: 0; }
+.pl-ins-row-head strong { white-space: nowrap; }
+.pl-ins-hbar { height: 14px; border-radius: var(--radius-pill); background: var(--surface-sage-soft); overflow: hidden; }
+.pl-ins-hbar-fill { height: 100%; width: 100%; transform-origin: left center; background: var(--chart-neg); border-radius: var(--radius-pill); }
+.pl-ins-details { margin-top: var(--space-2); font-size: var(--text-sm); }
+.pl-ins-details summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.pl-ins-tablewrap { overflow-x: auto; max-width: 100%; }
+.pl-ins-table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+.pl-ins-table th, .pl-ins-table td { text-align: right; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pl-ins-table th:first-child { text-align: left; }
+.pl-ins-entry { width: 100%; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .pl-ins-hbar-fill { transition: none; }
+}
+
+/* Flow diagrams (V2.2 Phase E) — vertical nodes + SVG arrows,
+   lazy Insights chunk only. Semantic tokens only, no fixed widths
+   so 320px stays overflow-free. */
+.pl-flow { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; align-items: stretch; }
+.pl-flow-node { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sage-soft); padding: var(--space-3); }
+.pl-flow-pos { border-left-color: var(--chart-pos); }
+.pl-flow-neg { border-left-color: var(--chart-neg); }
+.pl-flow-warn { border-left-color: var(--chart-warn); }
+.pl-flow-result { border-left-color: var(--accent); background: var(--surface-mint); }
+.pl-flow-label { font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); }
+.pl-flow-value { font-size: var(--text-lg); }
+.pl-flow-note { font-size: var(--text-sm); color: var(--text-muted); }
+.pl-flow-arrow-li { display: flex; justify-content: center; padding: var(--space-1) 0; color: var(--text-muted); }
+.pl-flow-arrow { width: 24px; height: 28px; display: block; }
+.pl-flow-buckets { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.pl-flow-buckets > li { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.pl-flow-text { margin: var(--space-2) 0; padding-left: var(--space-5); font-size: var(--text-sm); display: flex; flex-direction: column; gap: var(--space-1); }
+@media (min-width: 560px) {
+  .pl-flow-node { padding: var(--space-4); }
+}

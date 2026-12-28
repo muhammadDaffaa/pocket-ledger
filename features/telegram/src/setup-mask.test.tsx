@@ -147,6 +147,7 @@ describe('setup checklist + balance mask', () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
     expect((await screen.findAllByText('Rp123.456.789')).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: /Accounts/ }))
     expect(screen.getAllByText(/\$49\.99/).length).toBeGreaterThan(0)
 
     const monkey = screen.getByRole('button', { name: 'Hide balances' })

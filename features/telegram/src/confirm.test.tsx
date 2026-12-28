@@ -115,7 +115,7 @@ describe('quick-entry confirmation card (P0 phase 3)', () => {
     </ToastProvider>)
     expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
     // Description prefilled with obligation name, not placeholder.
-    expect(screen.getByPlaceholderText('Description (optional)'))
+    expect(screen.getByPlaceholderText('Optional'))
       .toHaveValue('CC BCA bill')
     fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
     const card = await screen.findByRole('dialog',

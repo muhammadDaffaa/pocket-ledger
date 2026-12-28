@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { BudgetHealth, MiniAppSummary } from '../api'
 import { periodDraftKey, saveOverallDraft, savePlanDraft } from '../budgetDrafts'
 import { Bar, Button, Card, EmptyState, Pill, Row } from '../components'
@@ -53,6 +53,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   onSaveBudgetConfig: () => void
   onDeletePeriod: (period: BudgetPeriod) => void
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const periodSelect = (label: string) => (
     <div className="pl-form">
       <label className="pl-field">{label}
@@ -100,12 +101,6 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       <p className="pl-hint pl-muted">⏭️ Not started.</p>
     )}
     <div className="pl-budget-summary" aria-label="Budget versus actual summary">
-      <Row label="Overall limit"
-        value={overallLimit > 0 ? idr(overallLimit) : 'not set'} />
-      <Row label={`Category ceilings (${filled}/${sel.parents.length})`}
-        value={idr(totalCeiling)} />
-      <Row label="🔴 Spent" value={idr(expenseActual)} />
-      <Row label="🟣 Allocated" value={idr(allocationActual)} />
       <Row label="Remaining"
         value={<span className={`pl-budget-remaining ${remaining < 0 ? 'pl-neg' : 'pl-pos'}`}>{idr(remaining)}</span>} />
       {basis > 0 && (
@@ -116,23 +111,36 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
               ? <Pill tone="warn">Approaching ceiling</Pill>
               : <Pill tone="pos">Healthy</Pill>}
           <span className="pl-muted pl-hint">
-            {idr(actualTotal)} actual of {idr(basis)} basis</span>
+            {usedPct.toFixed(0)}% used · {idr(actualTotal)} of {idr(basis)}</span>
         </p>)}
       {basis > 0 && (
         <Bar value={actualTotal} max={basis} over={actualTotal > basis}
           warn={usedPct >= 80}
           label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`} />
       )}
-      <p className="pl-hint pl-muted">
-        {basis > 0
-          ? `${usedPct.toFixed(0)}% used · `
-          : 'No limit set · '}
-        {overallLimit > 0
-          ? (unallocated >= 0
-            ? <>unallocated <strong className="pl-pos">{idr(unallocated)}</strong></>
-            : <>⚠️ over-allocated <strong className="pl-neg">{idr(-unallocated)}</strong></>)
-          : 'overall limit not set'}
-      </p>
+      {basis <= 0 && <p className="pl-hint pl-muted">No limit set.</p>}
+      <button type="button" className="pl-home-collapse-head"
+        aria-expanded={detailsOpen}
+        onClick={() => setDetailsOpen((v) => !v)}>
+        <span className="pl-home-collapse-title">Details</span>
+        <span className="pl-home-collapse-action">
+          {detailsOpen ? 'Close ▾' : 'Open ▸'}</span>
+      </button>
+      {detailsOpen && (<>
+        <Row label="Overall limit"
+          value={overallLimit > 0 ? idr(overallLimit) : 'not set'} />
+        <Row label={`Category ceilings (${filled}/${sel.parents.length})`}
+          value={idr(totalCeiling)} />
+        <Row label="🔴 Spent" value={idr(expenseActual)} />
+        <Row label="🟣 Allocated" value={idr(allocationActual)} />
+        <p className="pl-hint pl-muted">
+          {overallLimit > 0
+            ? (unallocated >= 0
+              ? <>unallocated <strong className="pl-pos">{idr(unallocated)}</strong></>
+              : <>⚠️ over-allocated <strong className="pl-neg">{idr(-unallocated)}</strong></>)
+            : 'overall limit not set'}
+        </p>
+      </>)}
     </div>
     {planning && !planning.has_active && planning.active_start_date && (
       <Button className="pl-btn-full" disabled={busy === 'period'}
@@ -162,7 +170,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       className="pl-budget-categories-head"
       aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
       onClick={() => setCategoriesOpen(categoriesKey, !categoriesOpen)}>
-      <span className="pl-budget-categories-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
+      <span className="pl-budget-categories-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings</span>
       <span className="pl-home-collapse-action">{categoriesOpen ? 'Close ▾' : 'Open ▸'}</span>
     </button>
     {categoriesOpen && (<div id="budget-categories-list">
