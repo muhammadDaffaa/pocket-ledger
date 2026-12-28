@@ -57,6 +57,16 @@ export type BudgetHealth = {
                           linked_accounts?: LinkedAccount[] }[] }[]
 }
 
+export type DebtHealthData = {
+  cc_owed: number; other_debt: number; total_debt: number
+  monthly_income: number | null; income_period: string | null
+  income_is_current_cycle: boolean
+  fixed_debt_service: number; cc_debt_service: number
+  cc_service_basis: string; monthly_debt_service: number
+  debt_service_ratio_pct: number | null; dsr_status: string | null
+  total_debt_income_multiple: number | null; multiple_status: string | null
+}
+
 export type MiniAppSummary = {
   environment?: 'production' | 'test'
   user: { first_name: string }
@@ -67,7 +77,8 @@ export type MiniAppSummary = {
     tracked_net_worth: number
     asset_accounts: { account_id: number; name: string; subtype?: string; balance_as_of: number; currency?: string; description?: string | null; reserved?: boolean; active?: boolean; opening_balance?: number; movement_count?: number }[]
     liability_accounts: { account_id: number; name: string; subtype?: string;
-                          balance_as_of: number; description?: string | null; active?: boolean; opening_balance?: number; movement_count?: number }[]
+                          balance_as_of: number; description?: string | null; active?: boolean; opening_balance?: number; movement_count?: number;
+                          credit_limit?: number | null; utilization_pct?: number | null; available_limit?: number | null }[]
     fx_estimate?: {
       rate: number; rate_date: string; source: string; stale: boolean
       usd_cents: number; estimated_usd_idr: number
@@ -75,6 +86,7 @@ export type MiniAppSummary = {
     } | null
   }
   budget: BudgetHealth | null
+  debt_health?: DebtHealthData | null
   budgets?: BudgetHealth[]
   budget_periods?: { id: number; start_date: string; end_date: string;
                      overall_limit: number; is_current: boolean; tx_count: number }[]
@@ -336,10 +348,11 @@ export async function deleteCategory(initData: string, id: number):
 
 export async function updateAccount(initData: string, id: number, body: {
   name?: string; subtype?: string; is_reserved?: boolean; active?: boolean
-  description?: string | null
+  description?: string | null; credit_limit?: number | null
 }): Promise<{ id: number; name: string; subtype: string;
               is_reserved: boolean; active: boolean;
-              description: string | null; currency: string }> {
+              description: string | null; currency: string;
+              credit_limit?: number | null }> {
   const r = await fetch(`/api/miniapp/accounts/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json',

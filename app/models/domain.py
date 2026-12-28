@@ -76,6 +76,10 @@ class Account(Base):
     __table_args__ = (
         CheckConstraint("opening_balance >= 0", name="ck_account_opening_nonnegative"),
         CheckConstraint("kind = 'ASSET' OR is_reserved = 0", name="ck_reserved_asset_only"),
+        CheckConstraint(
+            "credit_limit IS NULL OR credit_limit > 0",
+            name="ck_account_credit_limit_positive",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -100,6 +104,9 @@ class Account(Base):
     # Optional free-text note (Alex, 21 Dec 2026). Blank is stored
     # as NULL by the service layer; never required.
     description: Mapped[Optional[str]] = mapped_column(String(500))
+    # Optional credit-card limit (Alex, 28 Dec 2026). NULL = not set,
+    # utilization is not displayed. Only LIABILITY/CREDIT_CARD.
+    credit_limit: Mapped[Optional[int]] = mapped_column(Integer)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     movements: Mapped[list["AccountMovement"]] = relationship(back_populates="account")

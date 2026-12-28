@@ -88,6 +88,16 @@ def _history_items(history: list[dict]) -> list[dict]:
     ]
 
 
+def _debt_health(session_factory) -> dict | None:
+    # Deterministic zero-token debt-vs-income (28 Dec 2026); a
+    # pre-migration DB must not break the whole summary.
+    try:
+        from app.services.debt_health import get_debt_health
+        return get_debt_health(session_factory=session_factory)
+    except Exception:
+        return None
+
+
 @router.get("/summary")
 def miniapp_summary(
     x_telegram_init_data: str = Header(default=""),
@@ -242,6 +252,7 @@ def miniapp_summary(
         "recent_total": recent_total,
         "reimbursement": position.get("reimbursement_payable"),
         "dividend": _dividend_summary(session_factory),
+        "debt_health": _debt_health(session_factory),
     }
 
 
@@ -635,6 +646,8 @@ class MiniAppAccount(BaseModel):
     opening_balance: int = Field(default=0, ge=0)
     # Optional note; blank is stored as null.
     description: str | None = Field(default=None, max_length=500)
+    # Optional CC limit; blank/null = not set, no utilization shown.
+    credit_limit: int | None = Field(default=None, gt=0)
 
 
 def _require_writes() -> None:
@@ -811,6 +824,7 @@ def miniapp_create_account(
                              opening_balance=payload.opening_balance,
                              opening_date=date.today(),
                              description=payload.description,
+                             credit_limit=payload.credit_limit,
                              session_factory=session_factory)
     except SettingsValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -818,7 +832,8 @@ def miniapp_create_account(
     with session_factory() as db:
         created = db.get(_Account, aid)
         return {"id": aid,
-                "description": created.description if created else None}
+                "description": created.description if created else None,
+                "credit_limit": created.credit_limit if created else None}
 
 
 from sqlalchemy import select
@@ -1327,6 +1342,8 @@ class MiniAppAccountEdit(BaseModel):
     active: bool | None = None
     # Optional note; send ""/null explicitly to clear it.
     description: str | None = Field(default=None, max_length=500)
+    # Optional CC limit; send null explicitly to clear it.
+    credit_limit: int | None = Field(default=None, gt=0)
 
 
 @router.patch("/accounts/{account_id}")
@@ -1347,6 +1364,8 @@ def miniapp_edit_account(
             is_reserved=payload.is_reserved, active=payload.active,
             description=payload.description,
             update_description="description" in payload.model_fields_set,
+            credit_limit=payload.credit_limit,
+            update_credit_limit="credit_limit" in payload.model_fields_set,
             session_factory=session_factory)
     except SettingsValidationError as exc:
         status = 404 if "does not exist" in str(exc) else 422
@@ -1359,6 +1378,7 @@ def miniapp_edit_account(
                 "is_reserved": account.is_reserved,
                 "active": account.active,
                 "description": account.description,
+                "credit_limit": account.credit_limit,
                 "currency": account.currency or "IDR"}
 
 

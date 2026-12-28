@@ -35,7 +35,7 @@ def test_edit_account_name_subtype_reserved_active(session_factory):
     assert result == {"id": acc_id, "name": "Anak Saving",
                       "subtype": "SAVINGS", "is_reserved": True,
                       "active": True, "description": None,
-                      "currency": "IDR"}
+                      "credit_limit": None, "currency": "IDR"}
     with session_factory() as db:
         acc = db.get(Account, acc_id)
         assert acc.opening_balance == 164943  # balance untouched

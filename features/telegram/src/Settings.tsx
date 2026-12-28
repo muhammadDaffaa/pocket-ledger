@@ -96,6 +96,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
   const [accSubtype, setAccSubtype] = useState('CASH')
   const [accBalance, setAccBalance] = useState('0')
   const [accDescription, setAccDescription] = useState('')
+  const [accCreditLimit, setAccCreditLimit] = useState('')
   const [goalName, setGoalName] = useState('')
   const [goalAccounts, setGoalAccounts] = useState<number[]>([])
   const [goalTarget, setGoalTarget] = useState('')
@@ -143,9 +144,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         name: accName.trim(), kind: accKind, subtype: accSubtype,
         opening_balance: opening,
         description: accDescription.trim() || null,
+        ...(accKind === 'LIABILITY' && accSubtype === 'CREDIT_CARD'
+          ? { credit_limit: Number(accCreditLimit.replace(/\D/g, '')) || null }
+          : {}),
       })
       toast.success(`Account ${accName.trim()} added (${accKind === 'LIABILITY' ? 'liability' : 'asset'}, ${accSubtype.replaceAll('_', ' ')}, ${accKind === 'LIABILITY' ? 'owed' : 'opening balance'} ${idrRaw(opening)}).`)
-      setAccName(''); setAccBalance('0'); setAccDescription(''); onDone()
+      setAccName(''); setAccBalance('0'); setAccDescription(''); setAccCreditLimit(''); onDone()
     } catch (e) {
       toast.error(`Failed to add account ${accName.trim()}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
     } finally { setBusy('') }
@@ -190,12 +194,14 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
 
   const [editingAcc, setEditingAcc] = useState<{
     id: number; kind: string; name: string; subtype: string;
-    reserved: boolean; active: boolean; description: string } | null>(null)
-  function openAccEditor(a: AccountRow, kind: string) {
+    reserved: boolean; active: boolean; description: string;
+    creditLimit: string } | null>(null)
+  function openAccEditor(a: AccountRow & { credit_limit?: number | null }, kind: string) {
     setEditingAcc({ id: a.account_id, kind, name: a.name,
       subtype: a.subtype ?? (kind === 'LIABILITY' ? 'LOAN' : 'CASH'),
       reserved: !!a.reserved, active: a.active !== false,
-      description: a.description ?? '' })
+      description: a.description ?? '',
+      creditLimit: a.credit_limit ? String(a.credit_limit) : '' })
   }
   async function saveAccEdit() {
     if (!editingAcc || busy) return
@@ -205,11 +211,14 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
     const acc = editingAcc
     setBusy('editacc')
     try {
+      const creditLimit = Number(acc.creditLimit.replace(/\D/g, '')) || null
       const r = await updateAccount(initData, acc.id, {
         name: acc.name.trim(), subtype: acc.subtype,
         ...(acc.kind === 'ASSET' ? { is_reserved: acc.reserved } : {}),
         active: acc.active,
         description: acc.description.trim() || null,
+        ...(acc.kind === 'LIABILITY' && acc.subtype === 'CREDIT_CARD'
+          ? { credit_limit: creditLimit } : {}),
       })
       toast.success(`Account ${r.name} updated (${r.subtype.replaceAll('_', ' ')}${r.is_reserved ? ', reserved 🔒' : ''}${r.active ? '' : ', inactive'}). Balance and history unchanged.`)
       setEditingAcc(null); onDone()
@@ -466,6 +475,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         <input value={accDescription} maxLength={500}
           onChange={(e) => setAccDescription(e.target.value)}
           placeholder="e.g. Stockbit, Ajaib, BCA …" /></label>
+      {accKind === 'LIABILITY' && accSubtype === 'CREDIT_CARD' && (
+        <label>Limit CC (Rp, optional)
+          <input inputMode="numeric" value={accCreditLimit}
+            onChange={(e) => setAccCreditLimit(e.target.value.replace(/\D/g, ''))}
+            placeholder="cth 7000000 — kosong = tidak ditampilkan" /></label>
+      )}
       <button className="tma-submit" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : '➕ Add Account'}</button>
       </>)}
       {head('addGoal', '🎯 New Savings Goal')}
@@ -539,6 +554,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                    .includes(editingAcc.subtype) &&
                   <option value={editingAcc.subtype}>{editingAcc.subtype}</option>}
               </select></label>
+            {editingAcc.kind === 'LIABILITY' && editingAcc.subtype === 'CREDIT_CARD' && (
+              <label>Limit CC (Rp, optional)
+                <input value={editingAcc.creditLimit} inputMode="numeric"
+                  placeholder="cth 7000000 — kosong = tidak ditampilkan"
+                  onChange={(e) => setEditingAcc({ ...editingAcc, creditLimit: e.target.value })} /></label>
+            )}
             {editingAcc.kind === 'ASSET' && (
               <label className="tma-check-row">
                 <input type="checkbox" checked={editingAcc.reserved}

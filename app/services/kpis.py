@@ -651,6 +651,15 @@ def get_financial_position(
                     "reserved": account.is_reserved,
                     "opening_balance": account.opening_balance,
                     "movement_count": movement_count,
+                    "credit_limit": account.credit_limit,
+                    # Utilization from recorded owed balance only;
+                    # None when no limit set (display stays hidden).
+                    "utilization_pct": (
+                        round(max(0, balance) * 100 / account.credit_limit, 1)
+                        if account.credit_limit else None),
+                    "available_limit": (
+                        account.credit_limit - max(0, balance)
+                        if account.credit_limit else None),
                 })
 
         fx = None

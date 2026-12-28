@@ -13,6 +13,7 @@ import DividendCard from './DividendCard'
 import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
 import { idr, idrRaw, money, toggleMasked, useMasked } from './privacy'
+import DebtHealth, { CcUtilization } from './DebtHealth'
 import SetupChecklist from './SetupChecklist'
 import RecentHistory from './RecentHistory'
 import ReimbursementPanel, { ReimbursementStrip, toSourceAccounts } from './Reimbursement'
@@ -881,13 +882,17 @@ export default function App() {
                   && (data.reimbursement?.amount ?? 0) === 0
                   ? <p className="tma-muted tma-hint">No liabilities 🎉</p>
                   : liabilities.map((l) => (
-                    <div className="tma-grid-row" key={l.account_id}>
-                      <span className="tma-name">💳 {l.name}
-                        {l.subtype ? <small className="tma-muted"> · {l.subtype.replaceAll('_', ' ')}</small> : null}</span>
-                      <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                        {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
+                    <div key={l.account_id}>
+                      <div className="tma-grid-row">
+                        <span className="tma-name">💳 {l.name}
+                          {l.subtype ? <small className="tma-muted"> · {l.subtype.replaceAll('_', ' ')}</small> : null}</span>
+                        <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
+                          {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
+                      </div>
+                      <CcUtilization owed={l.balance_as_of} limit={l.credit_limit} />
                     </div>
                   ))}
+                <DebtHealth data={data.debt_health} />
               </Collapsible>
 
               <Collapsible title="📅 Monthly" open={openCards.monthly}

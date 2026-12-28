@@ -102,6 +102,7 @@ class AccountCreateRequest(BaseModel):
     is_reserved: bool = False
     is_emergency_eligible: bool = False
     description: str | None = None
+    credit_limit: int | None = None
 
 
 class AccountResponse(BaseModel):
@@ -116,6 +117,7 @@ class AccountResponse(BaseModel):
     is_emergency_eligible: bool
     currency: str = "IDR"
     description: str | None = None
+    credit_limit: int | None = None
     suggested_allocation_category_id: int | None = None
     suggested_allocation_category_ids: list[int] = []
 
@@ -312,6 +314,7 @@ def api_v1_create_account(
         is_reserved=payload.is_reserved,
         is_emergency_eligible=payload.is_emergency_eligible,
         description=payload.description,
+        credit_limit=payload.credit_limit,
         session_factory=session_factory,
     )
     return {"id": account_id}

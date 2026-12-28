@@ -65,6 +65,22 @@ def normalize_account_description(
     return normalized
 
 
+def normalize_credit_limit(credit_limit, *, kind, subtype):
+    """Optional CC limit: None stays None (no display); when set it
+    must be a positive amount on a LIABILITY/CREDIT_CARD account."""
+    if credit_limit is None:
+        return None
+    if isinstance(credit_limit, bool) or not isinstance(credit_limit, int):
+        raise SettingsValidationError("Credit limit must be a whole amount")
+    if credit_limit <= 0:
+        raise SettingsValidationError(
+            "Credit limit must be more than Rp0 — leave it blank to clear")
+    if kind is not AccountKind.LIABILITY or (subtype or "").upper() != "CREDIT_CARD":
+        raise SettingsValidationError(
+            "Credit limit only applies to Credit Card liability accounts")
+    return credit_limit
+
+
 @dataclass(frozen=True)
 class AccountInput:
     name: str
@@ -76,6 +92,7 @@ class AccountInput:
     is_emergency_eligible: bool = False
     currency: str = "IDR"
     description: str | None = None
+    credit_limit: int | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +145,8 @@ def create_accounts(
                 "currency": currency,
                 "description": normalize_account_description(
                     row.description),
+                "credit_limit": normalize_credit_limit(
+                    row.credit_limit, kind=row.kind, subtype=subtype),
             }
         )
 
@@ -161,6 +180,7 @@ def create_account(
     is_emergency_eligible: bool = False,
     currency: str = "IDR",
     description: str | None = None,
+    credit_limit: int | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     return create_accounts(
@@ -175,6 +195,7 @@ def create_account(
                 is_emergency_eligible=is_emergency_eligible,
                 currency=currency,
                 description=description,
+                credit_limit=credit_limit,
             )
         ],
         session_factory=session_factory,
@@ -583,6 +604,8 @@ def update_account_details(
     active: bool | None = None,
     description: str | None = None,
     update_description: bool = False,
+    credit_limit: int | None = None,
+    update_credit_limit: bool = False,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> None:
     """Edit an account in place (Alex 20 Dec 2026).
@@ -646,6 +669,13 @@ def update_account_details(
             account.active = active
         if update_description:
             account.description = normalized_description
+        if update_credit_limit:
+            account.credit_limit = normalize_credit_limit(
+                credit_limit, kind=account.kind, subtype=account.subtype)
+        elif account.subtype.upper() != "CREDIT_CARD":
+            # Subtype moved away from Credit Card: limit no longer
+            # applies, clear it instead of showing stale utilization.
+            account.credit_limit = None
 
 
 def update_category_active(

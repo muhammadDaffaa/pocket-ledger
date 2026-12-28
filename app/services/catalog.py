@@ -67,6 +67,7 @@ def list_accounts(
                 "is_emergency_eligible": account.is_emergency_eligible,
                 "currency": account.currency or "IDR",
                 "description": account.description,
+                "credit_limit": account.credit_limit,
                 "opening_balance": account.opening_balance,
                 "opening_date": account.opening_date,
                 "active": account.active,
