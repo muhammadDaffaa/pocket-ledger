@@ -688,7 +688,49 @@ export type StockHoldingGroup = {
   currency: string; items: StockHolding[]; priced_cost_basis: number
   priced_market_value: number; growth: number
   growth_percent: number | null; dividend_received: number | null
+  priced_dividend_received?: number | null
+  total_return?: number | null
+  total_return_percent?: number | null
+  missing_dividend_count?: number
+  snapshot_date?: string | null
+  unpriced_cost_basis?: number
   missing_price_count: number
+}
+export type DividendCalendarMonth = {
+  month: string
+  expected_idr: number; expected_count: number
+  received_idr: number; received_count: number
+  expected: DividendNext[]; received: DividendNext[]
+}
+export type DividendCalendar = {
+  months: DividendCalendarMonth[]
+  undated_expected_count: number
+  projection: {
+    status: 'ESTIMATE' | 'NO_ESTIMATE'; basis: string
+    next_12m_expected_idr: number; announced_count: number
+    monthly_idr: number | null
+  }
+}
+export type NextDividend = DividendNext & {
+  days_until_cum: number | null
+  days_until_pay: number | null
+  overdue: boolean
+}
+export type StockbitDraftRow = {
+  trade_date: string; ticker: string; side: 'BUY' | 'SELL'
+  quantity_shares: number; price: number
+  unit_assumed_shares: boolean; duplicate_in_file: boolean
+  fingerprint: string
+}
+export type StockbitDraft = {
+  rows: StockbitDraftRow[]
+  positions: { ticker: string; quantity_shares: number
+               avg_cost: number | null; cost_basis: number
+               blocked: boolean; closed: boolean }[]
+  warnings: string[]
+  batch_fingerprint: string | null
+  already_imported: boolean
+  writes_performed: boolean
 }
 export type DividendSummary = {
   year: number
@@ -715,6 +757,8 @@ export type DividendSummary = {
                       amount_idr: number } | null
     best_month: { month: string; amount_idr: number } | null
   }
+  calendar?: DividendCalendar
+  next_dividend?: NextDividend | null
   savings?: {
     items: { name: string; label: string; currency: string
              balance: number; is_reserved: boolean
@@ -763,4 +807,33 @@ export function setDividendTarget(initData: string,
   return dividendRequest<{ target_idr: number | null }>(
     initData, '/api/miniapp/dividends/target', 'PUT',
     { target_idr: targetIdr }, 'Failed to save target')
+}
+
+/** Stockbit PDF import (DEVTEST only; server 404s in production).
+ *  Draft parses and writes nothing; confirm is a separate
+ *  explicit call with confirm=true. Never auto-write. */
+export async function stockbitImportDraft(
+  initData: string, file: File,
+): Promise<StockbitDraft> {
+  const form = new FormData()
+  form.append('file', file)
+  const r = await fetch('/api/miniapp/dividends/stockbit-import/draft', {
+    method: 'POST',
+    headers: { Accept: 'application/json',
+               'X-Telegram-Init-Data': initData },
+    body: form,
+  })
+  if (!r.ok) throw await miniAppError(r, 'Failed to read PDF draft')
+  return r.json() as Promise<StockbitDraft>
+}
+
+export function stockbitImportConfirm(
+  initData: string, rows: StockbitDraftRow[],
+) {
+  return dividendRequest<{
+    updated_tickers: string[]
+    skipped: { ticker: string; reason: string }[]
+    warnings: string[]
+  }>(initData, '/api/miniapp/dividends/stockbit-import/confirm',
+     'POST', { rows, confirm: true }, 'Failed to confirm import')
 }

@@ -18,7 +18,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl
 
 from dotenv import dotenv_values
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import (APIRouter, Depends, File, Header,
+                     HTTPException, UploadFile)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -1902,4 +1903,58 @@ def miniapp_set_dividend_target(
         return set_dividend_target(target_idr=payload.target_idr,
                                    session_factory=session_factory)
     except DividendValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+# --- Stockbit PDF import (DEVTEST only, 29 Dec 2026) -------------
+# Confirm-only draft: upload parses and writes nothing; confirm
+# is a separate explicit call. Production always 404s here --
+# enabling it there needs Alex's go after DEVTEST UAT with a real
+# sample file. 0-token deterministic parsing, no LLM.
+
+def _require_stockbit_import() -> None:
+    if _environment() == "production" or not _dividend_enabled():
+        raise HTTPException(404, "Stockbit import not enabled")
+
+
+@router.post("/dividends/stockbit-import/draft")
+async def miniapp_stockbit_import_draft(
+    file: UploadFile = File(...),
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_stockbit_import()
+    from app.services.stockbit_import import (
+        MAX_PDF_BYTES, StockbitImportError, build_draft)
+    data = await file.read(MAX_PDF_BYTES + 1)
+    try:
+        return build_draft(data=data, session_factory=session_factory)
+    except StockbitImportError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+class MiniAppStockbitConfirm(BaseModel):
+    rows: list[dict]
+    confirm: bool = False
+
+
+@router.post("/dividends/stockbit-import/confirm")
+def miniapp_stockbit_import_confirm(
+    payload: MiniAppStockbitConfirm,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    _authorize(x_telegram_init_data)
+    _require_stockbit_import()
+    _require_writes()
+    if not payload.confirm:
+        raise HTTPException(
+            422, "Explicit confirm=true is required; nothing written.")
+    from app.services.stockbit_import import (
+        StockbitImportError, confirm_import)
+    try:
+        return confirm_import(rows=payload.rows, today=date.today(),
+                              session_factory=session_factory)
+    except StockbitImportError as exc:
         raise HTTPException(422, str(exc)) from exc

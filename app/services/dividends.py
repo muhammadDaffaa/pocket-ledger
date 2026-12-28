@@ -71,8 +71,99 @@ def get_dividend_summary(*, today: date,
         "next": [_row(r) for r in expected[:5]],
         "received_count": len(received),
         "journey": _journey_summary(rows),
+        "calendar": _calendar_summary(rows, today),
+        "next_dividend": _next_dividend(expected, today),
         "savings": savings,
         "holdings": _holdings_summary(holdings),
+    }
+
+
+def _next_dividend(expected, today: date) -> dict | None:
+    """Widget-equivalent next-dividend card data: the earliest
+    EXPECTED schedule (by pay date, undated last). Countdowns are
+    plain date arithmetic; a missing date stays MISSING (None),
+    never guessed. An EXPECTED row whose pay date already passed
+    is flagged overdue -- it is still not RECEIVED."""
+    if not expected:
+        return None
+    r = expected[0]
+    return {
+        **_row(r),
+        "days_until_cum": ((r.cum_date - today).days
+                           if r.cum_date else None),
+        "days_until_pay": ((r.pay_date - today).days
+                           if r.pay_date else None),
+        "overdue": bool(r.pay_date and r.pay_date < today),
+    }
+
+
+def _calendar_summary(rows, today: date) -> dict:
+    """Dividend calendar: EXPECTED (announced/scheduled) and
+    RECEIVED kept in separate buckets per month -- never summed
+    together. Projection basis is stated explicitly: announced
+    EXPECTED rows with a pay date inside the next 12 months,
+    spread over 12. Without such rows there is NO estimate
+    (monthly_idr=None); received history is never extrapolated
+    into a promise."""
+    months: dict[str, dict] = {}
+
+    def bucket(d: date) -> dict:
+        key = d.strftime("%Y-%m")
+        return months.setdefault(key, {
+            "month": key,
+            "expected_idr": 0, "expected_count": 0,
+            "received_idr": 0, "received_count": 0,
+            "expected": [], "received": [],
+        })
+
+    horizon = date(today.year + 1, today.month, today.day) \
+        if not (today.month == 2 and today.day == 29) \
+        else date(today.year + 1, 2, 28)
+    projected = 0
+    projected_count = 0
+    undated_expected = 0
+    for r in rows:
+        if r.status == DividendStatus.RECEIVED and r.received_date:
+            b = bucket(r.received_date)
+            b["received_idr"] += r.amount_idr
+            b["received_count"] += 1
+            b["received"].append(_row(r))
+        elif r.status == DividendStatus.EXPECTED:
+            when = r.pay_date or r.cum_date
+            if when is None:
+                undated_expected += 1
+                continue
+            b = bucket(when)
+            b["expected_idr"] += r.amount_idr
+            b["expected_count"] += 1
+            b["expected"].append(_row(r))
+            if r.pay_date and today <= r.pay_date <= horizon:
+                projected += r.amount_idr
+                projected_count += 1
+    if projected_count:
+        projection = {
+            "status": "ESTIMATE",
+            "basis": ("Announced EXPECTED dividends with a pay date "
+                      "in the next 12 months, spread over 12 months. "
+                      "Not received, not a promise."),
+            "next_12m_expected_idr": projected,
+            "announced_count": projected_count,
+            "monthly_idr": round(projected / 12),
+        }
+    else:
+        projection = {
+            "status": "NO_ESTIMATE",
+            "basis": ("No announced EXPECTED dividend with a pay "
+                      "date in the next 12 months, so no estimate "
+                      "is shown."),
+            "next_12m_expected_idr": 0,
+            "announced_count": 0,
+            "monthly_idr": None,
+        }
+    return {
+        "months": [months[k] for k in sorted(months)],
+        "undated_expected_count": undated_expected,
+        "projection": projection,
     }
 
 
@@ -228,6 +319,19 @@ def _holdings_summary(rows) -> dict:
             x["allocation_percent"] = (
                 round(x["market_value"] * 100 / market, 1)
                 if x["market_value"] is not None and market else None)
+        # Total return incl. received dividends, priced rows only.
+        # If any priced row has no recorded dividend figure the
+        # group total return is MISSING (None) -- a partial sum
+        # would understate it silently. Unpriced rows are excluded
+        # and counted, never valued at cost or zero.
+        priced_div_missing = [x for x in priced
+                              if x["dividend_received"] is None]
+        priced_div = sum(x["dividend_received"] for x in priced
+                         if x["dividend_received"] is not None)
+        total_return = (round(market + priced_div - cost, 2)
+                        if priced and not priced_div_missing else None)
+        price_dates = [x["price_date"] for x in priced
+                       if x["price_date"]]
         out.append({
             "currency": currency, "items": items,
             "priced_cost_basis": round(cost, 2),
@@ -236,6 +340,19 @@ def _holdings_summary(rows) -> dict:
             "growth_percent": round((market - cost) * 100 / cost, 2) if cost else None,
             "dividend_received": (round(sum(x["dividend_received"] for x in items if x["dividend_received"] is not None), 2)
                                   if any(x["dividend_received"] is not None for x in items) else None),
+            "priced_dividend_received": (
+                round(priced_div, 2) if priced
+                and not priced_div_missing else None),
+            "total_return": total_return,
+            "total_return_percent": (
+                round(total_return * 100 / cost, 2)
+                if total_return is not None and cost else None),
+            "missing_dividend_count": len(priced_div_missing),
+            # Snapshot label: latest verified price date in group.
+            "snapshot_date": max(price_dates) if price_dates else None,
+            "unpriced_cost_basis": round(
+                sum(x["cost_basis"] for x in items
+                    if x["market_value"] is None), 2),
             "missing_price_count": len(items) - len(priced),
         })
     return {"groups": out, "count": len(rows)}

@@ -109,8 +109,46 @@ const summary = {
       ],
       first_received: { date: '2026-10-15', ticker: 'TEST', amount_idr: 300000 },
       best_month: { month: '2026-12', amount_idr: 550000 } },
+    next_dividend: { id: 9, ticker: 'TEST', amount_idr: 750000,
+      cum_date: '2027-01-10', pay_date: '2027-01-24',
+      received_date: null, note: null, status: 'EXPECTED',
+      days_until_cum: 12, days_until_pay: 26, overdue: false },
+    calendar: { undated_expected_count: 0,
+      months: [
+        { month: '2026-12', expected_idr: 0, expected_count: 0,
+          received_idr: 550000, received_count: 2, expected: [],
+          received: [{ id: 5, ticker: 'TESTB', amount_idr: 350000,
+            status: 'RECEIVED', cum_date: null, pay_date: null,
+            received_date: '2026-12-10', note: null }] },
+        { month: '2027-01', expected_idr: 750000, expected_count: 1,
+          received_idr: 0, received_count: 0, received: [],
+          expected: [{ id: 9, ticker: 'TEST', amount_idr: 750000,
+            status: 'EXPECTED', cum_date: '2027-01-10',
+            pay_date: '2027-01-24', received_date: null,
+            note: null }] },
+      ],
+      projection: { status: 'ESTIMATE',
+        basis: 'Announced EXPECTED dividends with a pay date in '
+          + 'the next 12 months, spread over 12 months. '
+          + 'Not received, not a promise.',
+        next_12m_expected_idr: 750000, announced_count: 1,
+        monthly_idr: 62500 } },
     savings: { items: [], totals: {}, count: 0 },
-    holdings: { groups: [], count: 0 },
+    holdings: { count: 1, groups: [{ currency: 'IDR',
+      priced_cost_basis: 1000000, priced_market_value: 1200000,
+      growth: 200000, growth_percent: 20, dividend_received: 50000,
+      priced_dividend_received: 50000, total_return: 250000,
+      total_return_percent: 25, missing_dividend_count: 0,
+      snapshot_date: '2026-12-23', unpriced_cost_basis: 0,
+      missing_price_count: 0,
+      items: [{ ticker: 'TESTA', market: 'IDX', currency: 'IDR',
+        quantity: 1000, avg_cost: 1000, cost_basis: 1000000,
+        last_price: 1200, price_date: '2026-12-23',
+        market_value: 1200000, growth: 200000, growth_percent: 20,
+        dividend_received: 50000,
+        dividend_yield_on_cost_percent: 5, total_return: 250000,
+        total_return_percent: 25, allocation_percent: 100,
+        source_note: 'TEST dummy snapshot' }] }] },
   },
   recent, recent_total: 3,
 }
@@ -223,6 +261,10 @@ for (const width of widths) {
   await shot('journey-chart')
   await page.evaluate(() => window.scrollBy(0, 520))
   await shot('journey-legend')
+  await page.getByText('Dividend calendar').scrollIntoViewIfNeeded()
+  await shot('journey-calendar')
+  await page.getByText('Stockbit PDF import').scrollIntoViewIfNeeded()
+  await shot('journey-import')
   await page.close()
 }
 await browser.close()

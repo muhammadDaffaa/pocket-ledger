@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import {
   createDividend, markDividendReceived, setDividendTarget,
-  type DividendSummary,
+  stockbitImportConfirm, stockbitImportDraft,
+  type DividendSummary, type StockbitDraft,
 } from './api'
 import { idr, idrRaw, isMasked } from './privacy'
 import { useToast } from './toast'
@@ -151,6 +152,7 @@ export default function DividendCard({ initData, dividend, isTest,
       </section>
 
       <PassiveIncome dividend={dividend} />
+      <NextDividendCard dividend={dividend} />
 
       <div className="pl-dividend-stats">
         <div>
@@ -174,6 +176,7 @@ export default function DividendCard({ initData, dividend, isTest,
         Yield MISSING until cost basis is verified.</p>
 
       <Journey dividend={dividend} />
+      <DividendCalendar dividend={dividend} />
       <SavingsBuckets dividend={dividend} />
       <HoldingsViz dividend={dividend} />
 
@@ -293,6 +296,8 @@ export default function DividendCard({ initData, dividend, isTest,
         </div>
       )}
 
+      {isTest && (
+        <StockbitImport initData={initData} onChanged={onChanged} />)}
       <p className="pl-muted pl-dividend-gate">
         Received ≠ Expected ≠ Estimate</p>
       <Sheet open={pendingReceive !== null}
@@ -410,7 +415,12 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
         <span>Priced capital {moneyNative(g.priced_cost_basis, g.currency)} → Value {moneyNative(g.priced_market_value, g.currency)}</span>
         <strong className={g.growth >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(g.growth, g.currency)} ({pctFmt(g.growth_percent)})</strong>
       </div>
-      <p className="pl-muted pl-hint">Recorded dividends received: {g.dividend_received === null ? 'MISSING / not recorded yet' : moneyNative(g.dividend_received, g.currency)}{g.missing_price_count ? ` · ${g.missing_price_count} price${g.missing_price_count === 1 ? '' : 's'} MISSING, excluded from the priced total` : ''}</p>
+      <p className="pl-muted pl-hint">Snapshot price date: {g.snapshot_date ? fmtDate(g.snapshot_date) : 'MISSING'} · Recorded dividends received: {g.dividend_received === null ? 'MISSING / not recorded yet' : moneyNative(g.dividend_received, g.currency)}{g.missing_price_count ? ` · ${g.missing_price_count} price${g.missing_price_count === 1 ? '' : 's'} MISSING, excluded from the priced total` : ''}</p>
+      <p className="pl-holding-total-return">Total return incl. received dividends (priced holdings):{' '}
+        {g.total_return === null || g.total_return === undefined
+          ? <strong className="pl-muted">MISSING{g.missing_dividend_count ? ` — dividend figure missing for ${g.missing_dividend_count} priced holding${g.missing_dividend_count === 1 ? '' : 's'}` : ''}</strong>
+          : <strong className={g.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(g.total_return, g.currency)} ({pctFmt(g.total_return_percent ?? null)})</strong>}
+      </p>
       {g.items.map((h) => <article className="pl-holding" key={`${h.market}-${h.ticker}`}>
         <div className="pl-holding-head"><strong>{h.ticker}</strong><span>{h.allocation_percent === null ? 'allocation MISSING' : `${h.allocation_percent}% of ${g.currency} value`}</span></div>
         <div className="pl-holding-bar" role="img" aria-label={`${h.ticker} allocation ${h.allocation_percent ?? 'MISSING'} percent`}><div style={{ width: `${Math.min(100, h.allocation_percent ?? 0)}%` }} /></div>
@@ -420,7 +430,7 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
           <div><dt>Capital → value</dt><dd>{moneyNative(h.cost_basis, h.currency)} → {moneyNative(h.market_value, h.currency)}</dd></div>
           <div><dt>Growth</dt><dd className={(h.growth ?? 0) >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(h.growth, h.currency)} ({pctFmt(h.growth_percent)})</dd></div>
           <div><dt>Dividends received</dt><dd>{h.dividend_received === null ? 'MISSING / not recorded yet' : `${moneyNative(h.dividend_received, h.currency)} · yield on cost ${pctFmt(h.dividend_yield_on_cost_percent)}`}</dd></div>
-          {h.total_return !== null && <div><dt>Total return + dividends</dt><dd className={h.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(h.total_return, h.currency)} ({pctFmt(h.total_return_percent)})</dd></div>}
+          <div><dt>Total return + dividends</dt><dd className={h.total_return === null ? 'pl-muted' : h.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{h.total_return === null ? 'MISSING' : `${moneyNative(h.total_return, h.currency)} (${pctFmt(h.total_return_percent)})`}</dd></div>
         </dl>
         {h.source_note && <p className="pl-muted pl-hint">{h.source_note}</p>}
       </article>)}
@@ -567,6 +577,198 @@ function Journey({ dividend }: { dividend: DividendSummary }) {
           )}
         </ul>
       )}
+    </section>
+  )
+}
+
+/** Next-dividend card (widget equivalent inside the Mini App):
+ *  earliest EXPECTED schedule with countdowns. Expected is not
+ *  received; overdue schedules are flagged, never auto-received. */
+function NextDividendCard({ dividend }: { dividend: DividendSummary }) {
+  const n = dividend.next_dividend
+  if (n === undefined) return null
+  if (n === null) return (
+    <section className="pl-next-div" aria-label="Next dividend">
+      <span className="pl-dash-title">🔔 Next dividend</span>
+      <p className="pl-muted pl-hint">
+        No announced schedule recorded yet — nothing to count down.</p>
+    </section>
+  )
+  const countdown = n.days_until_pay === null
+    ? 'pay date MISSING'
+    : n.overdue
+      ? `pay date passed ${Math.abs(n.days_until_pay)}d ago — still EXPECTED, mark received only when the cash lands`
+      : n.days_until_pay === 0 ? 'pays today (expected)'
+      : `in ${n.days_until_pay} day${n.days_until_pay === 1 ? '' : 's'}`
+  return (
+    <section className="pl-next-div" aria-label="Next dividend">
+      <div className="pl-dash-head">
+        <span className="pl-dash-title">🔔 Next dividend</span>
+        <Pill tone="warn">⏳ Expected · not received</Pill>
+      </div>
+      <strong className="pl-dash-huge">{n.ticker} · {idr(n.amount_idr)}</strong>
+      <p className="pl-dash-sub">
+        Cum {fmtDate(n.cum_date)} · Pay {fmtDate(n.pay_date)} · {countdown}
+      </p>
+    </section>
+  )
+}
+
+/** Dividend calendar: EXPECTED (announced) and RECEIVED in
+ *  separate columns, never summed. Projection shows its basis
+ *  or says there is no estimate. */
+function DividendCalendar({ dividend }: { dividend: DividendSummary }) {
+  const cal = dividend.calendar
+  if (!cal) return null
+  const proj = cal.projection
+  return (
+    <section className="pl-div-calendar" aria-label="Dividend calendar">
+      <h3>🗓️ Dividend calendar</h3>
+      {cal.months.length === 0
+        ? <p className="pl-muted pl-hint">
+            No dated dividend records yet.</p>
+        : (
+          <div className="pl-ins-tablewrap">
+            <table className="pl-ins-table">
+              <thead><tr>
+                <th scope="col">Month</th>
+                <th scope="col">Expected (announced)</th>
+                <th scope="col">Received (verified)</th>
+              </tr></thead>
+              <tbody>
+                {cal.months.map((m) => (
+                  <tr key={m.month}>
+                    <th scope="row">{monthLabel(m.month)}</th>
+                    <td>{m.expected_count
+                      ? `${idr(m.expected_idr)} · ${m.expected.map((e) => e.ticker).join(', ')}`
+                      : '—'}</td>
+                    <td>{m.received_count
+                      ? `${idr(m.received_idr)} · ${m.received.map((e) => e.ticker).join(', ')}`
+                      : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>)}
+      {cal.undated_expected_count > 0 && (
+        <p className="pl-muted pl-hint">
+          {cal.undated_expected_count} expected record
+          {cal.undated_expected_count === 1 ? '' : 's'} without a
+          cum/pay date — not placed on the calendar.</p>)}
+      <p className="pl-muted pl-hint">
+        {proj.status === 'ESTIMATE'
+          ? <>Projection ESTIMATE: {idr(proj.monthly_idr ?? 0)}/month
+              from {idr(proj.next_12m_expected_idr)} announced
+              expected over the next 12 months
+              ({proj.announced_count} schedule
+              {proj.announced_count === 1 ? '' : 's'}). {proj.basis}</>
+          : <>Projection: no estimate. {proj.basis}</>}
+      </p>
+    </section>
+  )
+}
+
+/** Stockbit PDF import (DEVTEST only; server 404s in
+ *  production). Upload -> draft preview -> explicit Confirm.
+ *  Nothing is written by uploading, and ledger balances never
+ *  move: confirm only upserts holding snapshots. */
+function StockbitImport({ initData, onChanged }: {
+  initData: string; onChanged: () => void
+}) {
+  const toast = useToast()
+  const [busy, setBusy] = useState('')
+  const [draft, setDraft] = useState<StockbitDraft | null>(null)
+
+  async function onFile(file: File | undefined) {
+    if (!file || busy) return
+    setBusy('draft')
+    try {
+      const d = await stockbitImportDraft(initData, file)
+      setDraft(d)
+      toast.success(d.rows.length
+        ? `Draft ready: ${d.rows.length} rows read. Nothing written yet — review, then Confirm.`
+        : 'No rows could be read from that PDF. Nothing written.')
+    } catch (e) {
+      toast.error(`Import draft failed: ${e instanceof Error ? e.message : 'unknown error'}. Nothing written.`)
+    } finally { setBusy('') }
+  }
+
+  async function confirm() {
+    if (!draft || busy) return
+    setBusy('confirm')
+    try {
+      const r = await stockbitImportConfirm(initData, draft.rows)
+      toast.success(
+        `Import confirmed. Holdings updated: ${r.updated_tickers.join(', ') || 'none'}`
+        + (r.skipped.length
+          ? `. Skipped: ${r.skipped.map((x) => x.ticker).join(', ')}`
+          : '')
+        + '. Account balances unchanged.')
+      setDraft(null)
+      onChanged()
+    } catch (e) {
+      toast.error(`Import confirm failed: ${e instanceof Error ? e.message : 'unknown error'}. Nothing written.`)
+    } finally { setBusy('') }
+  }
+
+  return (
+    <section className="pl-stockbit-import"
+      aria-label="Stockbit PDF import (DEVTEST)">
+      <h3>📄 Stockbit PDF import <Pill tone="warn">DEVTEST</Pill></h3>
+      <p className="pl-muted pl-hint">
+        Upload a transaction-history PDF to preview a draft.
+        Uploading writes nothing; only the Confirm button below
+        updates holding snapshots. Account balances never move.</p>
+      <label className="pl-field">Transaction-history PDF
+        <input type="file" accept="application/pdf,.pdf"
+          disabled={busy !== ''}
+          onChange={(e) => onFile(e.target.files?.[0])} />
+      </label>
+      {busy === 'draft' && <p className="pl-muted pl-hint">Reading PDF…</p>}
+      {draft && (<>
+        {draft.already_imported && (
+          <p className="pl-warn-amt">
+            This exact file was already imported (dedupe) —
+            confirming again will be rejected.</p>)}
+        {draft.warnings.map((w) => (
+          <p className="pl-muted pl-hint" key={w}>⚠️ {w}</p>))}
+        {draft.positions.length > 0 && (
+          <div className="pl-ins-tablewrap">
+            <table className="pl-ins-table">
+              <thead><tr>
+                <th scope="col">Ticker</th><th scope="col">Shares</th>
+                <th scope="col">Avg cost</th><th scope="col">Status</th>
+              </tr></thead>
+              <tbody>
+                {draft.positions.map((pos) => (
+                  <tr key={pos.ticker}>
+                    <th scope="row">{pos.ticker}</th>
+                    <td>{pos.quantity_shares.toLocaleString('id-ID')}</td>
+                    <td>{pos.avg_cost === null
+                      ? 'MISSING' : idrRaw(Math.round(pos.avg_cost))}</td>
+                    <td>{pos.blocked ? 'Blocked — partial history'
+                      : pos.closed ? 'Closed — left unchanged'
+                      : 'Will update on Confirm'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>)}
+        <p className="pl-muted pl-hint">
+          {draft.rows.length} rows read
+          {draft.rows.some((r) => r.duplicate_in_file)
+            ? ' (exact duplicates excluded)' : ''}.
+          Market price is not in the file — it stays MISSING
+          until a verified snapshot price is recorded.</p>
+        <div className="pl-dividend-actions">
+          <Button variant="secondary" disabled={busy !== ''}
+            onClick={() => setDraft(null)}>Cancel draft</Button>
+          <Button disabled={busy !== '' || draft.rows.length === 0
+              || draft.already_imported}
+            onClick={confirm}>
+            {busy === 'confirm' ? 'Confirming…' : 'Confirm import'}</Button>
+        </div>
+      </>)}
     </section>
   )
 }

@@ -1333,3 +1333,13 @@ button[aria-expanded="true"] {
   border-radius: var(--radius-md);
 }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+/* PortoQ-concept adoption (original UI, 29 Dec 2026) */
+.pl-next-div {
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: var(--pad-card); margin: var(--space-3) 0;
+}
+.pl-next-div .pl-dash-huge { display: block; margin: var(--space-1) 0; }
+.pl-div-calendar { margin: 0; }
+.pl-holding-total-return { font-size: var(--text-sm); margin: var(--space-1) 0; }
+.pl-stockbit-import { margin-top: var(--space-3); }
+.pl-stockbit-import input[type="file"] { min-height: 48px; width: 100%; }
