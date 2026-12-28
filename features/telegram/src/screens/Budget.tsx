@@ -107,9 +107,20 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       <Row label="🔴 Spent" value={idr(expenseActual)} />
       <Row label="🟣 Allocated" value={idr(allocationActual)} />
       <Row label="Remaining"
-        value={<span className={remaining < 0 ? 'pl-neg' : 'pl-pos'}>{idr(remaining)}</span>} />
+        value={<span className={`pl-budget-remaining ${remaining < 0 ? 'pl-neg' : 'pl-pos'}`}>{idr(remaining)}</span>} />
+      {basis > 0 && (
+        <p className="pl-budget-status">
+          {actualTotal > basis
+            ? <Pill tone="neg">⚠️ Exceeded ceiling</Pill>
+            : usedPct >= 80
+              ? <Pill tone="warn">Approaching ceiling</Pill>
+              : <Pill tone="pos">Healthy</Pill>}
+          <span className="pl-muted pl-hint">
+            {idr(actualTotal)} actual of {idr(basis)} basis</span>
+        </p>)}
       {basis > 0 && (
         <Bar value={actualTotal} max={basis} over={actualTotal > basis}
+          warn={usedPct >= 80}
           label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`} />
       )}
       <p className="pl-hint pl-muted">
@@ -158,6 +169,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
                       {sel.parents.map((b) => {
       const over = b.ceiling > 0 && b.actual > b.ceiling
       const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
+      const approaching = !over && b.ceiling > 0 && pct >= 80
       const left = b.ceiling - b.actual
       const editAllocTotal = expandedParent === b.id
         ? (b.children ?? []).reduce((a, c) =>
@@ -183,12 +195,14 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
               onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
           </div>
           {b.ceiling > 0 ? (<>
-            <Bar value={b.actual} max={b.ceiling} over={over}
+            <Bar value={b.actual} max={b.ceiling} over={over} warn={approaching}
               label={`${b.name} ${b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} ${pct.toFixed(0)} percent of ceiling`} />
             <p className="pl-hint pl-muted">
               {over
                 ? <>⚠️ over by <strong className="pl-neg">{idr(-left)}</strong> · </>
-                : null}
+                : approaching
+                  ? <>⚠️ approaching ceiling · </>
+                  : null}
               {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'}{' '}
               {idr(b.actual)} of {idr(b.ceiling)} · {pct.toFixed(0)}% used
             </p>

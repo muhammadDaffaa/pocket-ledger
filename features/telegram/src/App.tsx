@@ -1,14 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteSavingsGoal, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary, type RecurringOccurrence } from './api'
 import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
 import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
 import AddForm, { type EditInitial } from './AddForm'
 import { editInitialFromTx } from './editTx'
-import Settings from './Settings'
 import SavingsGoalEditor from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
-import DividendCard from './DividendCard'
 import { useToast } from './toast'
 import { idr, idrRaw, useMasked } from './privacy'
 import RecentHistory from './RecentHistory'
@@ -18,6 +16,16 @@ import HomeScreen from './screens/Home'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
+
+// Phase 4: rarely-opened screens code-split out of the initial chunk,
+// prefetched on idle so navigation stays instant.
+const loadSettings = () => import('./Settings')
+const loadDividend = () => import('./DividendCard')
+const Settings = lazy(loadSettings)
+const DividendCard = lazy(loadDividend)
+const ScreenFallback = (
+  <div className="pl-state" role="status" aria-busy="true">Loading…</div>
+)
 
 export default function App() {
   const toast = useToast()
@@ -101,6 +109,12 @@ export default function App() {
   const draftToastShown = useRef<Set<string>>(new Set())
 
   useEffect(() => { applyTheme(theme) }, [theme])
+  useEffect(() => {
+    const idle = window.requestIdleCallback
+      ?? ((cb: () => void) => window.setTimeout(cb, 1500))
+    const id = idle(() => { void loadSettings(); void loadDividend() })
+    return () => window.cancelIdleCallback?.(id as number)
+  }, [])
 
   function toggleTheme() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
@@ -553,10 +567,12 @@ export default function App() {
               <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
                 onClick={() => setPage('ledger')}>
                 ⬅️ Pocket Ledger</button>
+              <Suspense fallback={ScreenFallback}>
               <DividendCard initData={initData}
                 dividend={data.dividend}
                 isTest={data.environment !== 'production'}
                 onChanged={() => load(initData)} />
+              </Suspense>
             </>)}
             {page === 'ledger' && tab === 'home' && reimbOpen && (
               <ReimbursementPanel initData={initData}
@@ -719,9 +735,11 @@ export default function App() {
             )}
 
             {page === 'ledger' && tab === 'settings' && (
+              <Suspense fallback={ScreenFallback}>
               <Settings initData={initData} accounts={data.position.asset_accounts}
                 liabilities={liabilities} goals={data.goals}
                 onDone={() => load(initData)} />
+              </Suspense>
             )}
           </div>
         )}

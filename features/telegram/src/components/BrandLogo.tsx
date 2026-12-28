@@ -50,7 +50,7 @@ export function monogramFor(name: string): string {
   return (words[0] ?? '?').slice(0, 2).toUpperCase()
 }
 
-// Fixed chip palette harmonious with sage/forest/lime. White text
+// Data palette (documented exception, Phase 1): fixed chip palette harmonious with sage/forest/lime. White text
 // contrast (WCAG, computed): #174e43 9.51, #2e6b4f 6.30,
 // #4a7c59 4.86, #5b7553 5.10, #7a6c3f 5.19, #8a5a3b 5.82,
 // #3f6b6b 5.95, #546e7a 5.40, #6b5b73 6.23, #7d4a4a 7.12.
@@ -97,7 +97,7 @@ export default function BrandLogo({ name, description, size = 36, decorative }: 
     const glyph = glyphFor(name, description)
     return (
       <span className="pl-brand pl-brand-fallback"
-        style={{ ...style, background: chipColorFor(name), color: '#ffffff',
+        style={{ ...style, background: chipColorFor(name), color: 'var(--accent-text)',
           fontSize: Math.round(size * 0.38) }}
         role={decorative ? undefined : 'img'}
         aria-hidden={decorative || undefined}
@@ -113,7 +113,7 @@ export default function BrandLogo({ name, description, size = 36, decorative }: 
   }
   return (
     <span className="pl-brand" style={style}>
-      <img src={brand.src} alt={decorative ? '' : brand.brand}
+      <img src={brand.src} decoding="async" alt={decorative ? '' : brand.brand}
         aria-hidden={decorative || undefined} />
     </span>
   )

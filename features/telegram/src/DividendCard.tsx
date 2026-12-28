@@ -116,7 +116,7 @@ export default function DividendCard({ initData, dividend, isTest,
       <HoldingsViz dividend={dividend} />
 
       <div className="pl-dividend-hero">
-        <p>Diterima YTD {dividend.year} (verified)</p>
+        <p>✅ Received · Diterima YTD {dividend.year} (verified)</p>
         <strong>{idr(dividend.received_ytd_idr)}</strong>
         {dividend.target_idr ? (
           <>
@@ -135,7 +135,7 @@ export default function DividendCard({ initData, dividend, isTest,
 
       <div className="pl-dividend-stats">
         <div>
-          <span>Expected</span>
+          <span>Expected</span><small className="pl-muted">belum diterima</small>
           <strong className="pl-warn-amt">
             {idr(dividend.expected_total_idr)}</strong>
         </div>
@@ -157,11 +157,11 @@ export default function DividendCard({ initData, dividend, isTest,
       <h3>Dividen berikutnya</h3>
       {dividend.next.length === 0
         ? <p className="pl-muted pl-hint">
-            Belum ada jadwal expected.</p>
+            Belum ada jadwal expected. Catat draft di bawah kalau ada jadwal baru.</p>
         : dividend.next.map((n) => (
           <div className="pl-dividend-next" key={n.id}>
             <div>
-              <strong>{n.ticker}</strong>
+              <strong>{n.ticker}</strong> <Pill tone="warn">⏳ Expected</Pill>
               <small className="pl-muted">
                 Cum {fmtDate(n.cum_date)} · Pay {fmtDate(n.pay_date)}
               </small>

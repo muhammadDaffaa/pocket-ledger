@@ -43,13 +43,13 @@ export function Pill({ tone = 'neutral', children }: {
   return <span className={`pl-pill pl-pill-${tone}`}>{children}</span>
 }
 
-export function Bar({ value, max, over, label }: {
-  value: number; max: number; over?: boolean; label: string
+export function Bar({ value, max, over, warn, label }: {
+  value: number; max: number; over?: boolean; warn?: boolean; label: string
 }) {
   const pct = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0
   const isOver = over ?? (max > 0 && value > max)
   return (
-    <div className="pl-bar" role="progressbar" aria-label={label}
+    <div className={`pl-bar${warn && !isOver ? ' pl-bar-warn' : ''}`} role="progressbar" aria-label={label}
       aria-valuemin={0} aria-valuemax={Math.max(0, Math.round(max))}
       aria-valuenow={Math.max(0, Math.round(Math.min(value, max > 0 ? max : value)))}>
       <div className={isOver ? 'pl-bar-fill over' : 'pl-bar-fill'}

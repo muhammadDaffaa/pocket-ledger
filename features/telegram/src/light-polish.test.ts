@@ -15,7 +15,7 @@ describe('light polish CSS contract', () => {
   })
   it('progress bars animate transform, never width', () => {
     expect(css).toContain('transform-origin: left center')
-    expect(css).toContain('transition: transform .25s ease-out')
+    expect(css).toContain('transition: transform var(--motion-slow) var(--ease-out)')
     expect(css).not.toContain('transition: width')
   })
   it('mobile-native: no tap flash, manipulation, no scroll chain', () => {

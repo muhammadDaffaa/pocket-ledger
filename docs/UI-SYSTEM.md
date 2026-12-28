@@ -398,3 +398,193 @@ typography, then DEVTEST -> UAT -> explicit owner go.
   corner radii vs a 5-7 step type scale / ~3 radii, motion L2
   enter/exit offers on collapsibles, eslint-disable reasons.
   Tackle only with a dedicated token-consolidation pass + UAT.
+
+## Design System V2 — Phase 1 foundation (28 Dec 2026)
+
+Branch `feature/ui-ux-v2` from Production `65b7853`, Alex approved
+after Phase 0 audit. Foundation only: no per-screen redesign, no
+business logic, no new dependency/font. Direction: Calm Premium
+Finance, sage/mint/forest identity preserved.
+
+Tokens (single block, top of styles.css):
+- Type: `--text-micro .6875rem` (data labels only: calendar/chart),
+  xs .75, sm .875, base .9375, md 1 (inputs, iOS zoom guard),
+  lg 1.125, xl 1.5 (hero/safe-to-spend), display 1.75 (dividend
+  hero). Financial values tabular-nums as before. Mapping: every
+  former size snapped to nearest step (26 distinct -> 8).
+- Spacing: `--space-1..6` = 4/8/12/16/20/24px, applied across
+  pl- primitives, shell, cards, rows, sheets, forms where the
+  value was already on-scale (10/14/18px one-offs remain for
+  Phase 2 screen passes).
+- Radius: `--radius-sm 8 / md 12 / lg 16 / xl 24 / pill 999`
+  (10 values + composites -> 4 + pill + 50% circles).
+- Elevation: `--shadow-card` (subtler than before),
+  `--shadow-raised`; `--focus-ring: var(--accent)` single ring
+  via the global focus-visible rule.
+- Motion: `--motion-fast 120ms / base 160ms / slow 200ms`,
+  `--ease-out`; press feedback scale(.98) consistent on
+  Button/Row-button/Icon-button; reduced-motion consolidated
+  into one block (7 duplicate blocks removed).
+- Color: one-off hex moved to data-palette tokens `--debt-*`
+  (11) and `--chart-*` (4), same values both themes, graphical
+  use only. BrandLogo chip palette stays a documented data
+  palette in code (white text 4.86-9.51:1). Text contrast
+  unchanged: light text 16.75:1, muted 8.32:1 on white; dark
+  14.75:1 / 10.17:1 on surface; primary button 9.51 light /
+  5.48 dark. Debt bar colors vs surface: >=3:1 graphical both
+  themes except tone-warn on white 2.26:1 (pre-existing value,
+  bar only, revisit Phase 2).
+- Cleanup: legacy `--tma-*`/`--card`/`--sage*` aliases removed
+  (zero references after migration), 8 orphan `.chip-*` rules
+  removed (zero markup references). Grep proof in Phase 1 log.
+
+Phase 1 log (Muse VM, Node v24.22.1):
+- Before -> after: font sizes 26 -> 8, radii 10 -> 4+pill,
+  tsx hex outside BrandLogo palette 16 -> 0, CSS hex only in
+  token block, RYUX 67 files 1 fail (accepted fixture) / 49 warn
+  -> 1 fail / 44 warn, material zero.
+- Bundle: JS 402.43 kB gzip 118.05 kB (budget <=120), CSS
+  38.67 kB gzip 6.98 kB (budget <=40; var() verbosity offset by
+  deduped reduced-motion/focus rules).
+- Typecheck pass, build pass, frontend tests 151 passed
+  (150 baseline + 1 new token-scale contract), 0 failed.
+- Home height budget 390x844 arithmetic: hero unchanged,
+  safe amount 1.4->1.5rem and sub-lines .8125->.875rem add
+  ~4px; ~343px normal / ~609px worst-case of 780px visible.
+- Visual result UNVERIFIED: no screenshot (TEST not deployed),
+  phone UAT still required before any Production consideration.
+
+## UI/UX V2 Phase 2 — primary screens (28 Dec 2026)
+
+Alex UAT Phase 1 in TEST: ok, approved Phase 2. Scope Home, Add,
+Budget, Transactions only; Settings/Perjalanan stay Phase 3. No
+business logic, no new dependency, Confirm-only unchanged.
+
+- Home: "Available balance" eyebrow label, liquid at display
+  size, Left-today sub-line states per-day basis (or over-budget),
+  next-due strip 56px, press feedback on due/collapse/safe heads,
+  Monthly empty state gains a hint. Height budget arithmetic
+  390x844: ~395px normal / ~660px worst-case of 780px visible
+  (hero label + safe sub-line added, still above the fold).
+- Add: type picker 2x2 grid (44px+ targets, no squeezed labels),
+  amount input 60px/text-lg, impact preview before muted ->
+  after emphasised (total/account/liability/budget), confirm
+  card accent border + 54px confirm, sticky save 54px with
+  raised shadow and surface fade so keyboard/scroll never hides
+  the action. No shortcut bypasses Confirm.
+- Budget: Remaining at text-lg, status pill Healthy /
+  Approaching ceiling (>=80%) / Exceeded with actual-of-basis
+  text, warn-tone bar at >=80% (text label too, never color
+  alone), per-category approaching label.
+- Transactions: rows grouped under one date heading per date,
+  type word (Income/Expense/Transfer/Repay) in the sub-line so
+  distinction is not color/emoji alone, tap-to-edit affordance
+  explicit, tabular amounts, 48px rows.
+- Spacing one-offs (10/14/18px) resolved to tokens on these
+  screens and shared primitives; duplicate field/collapse-action/
+  segmented rules deduped to stay inside the CSS budget.
+- Contrast computed for changed pairs: lime label on forest
+  7.42:1 / forest-deep 10.6:1, warn pill 5.22 light / 10.3 dark,
+  pos pill 5.51 / 9.17, muted 8.32 / 10.17 — all >=4.5:1.
+- Validation (Node v24.22.1): typecheck pass, build pass,
+  JS 404.25 kB gzip 118.42 kB (budget <=120), CSS 39.99 kB
+  gzip 7.27 kB (budget <=40), tests 152 passed / 0 failed
+  (151 + 1 new date-grouping/type-word test), RYUX 67 files
+  1 fail (accepted fixture) / 44 warn, material zero.
+- Visual result UNVERIFIED until Alex phone UAT in TEST;
+  screenshot still MISSING (no screenshot tool approved).
+
+## UI/UX V2 Phase 3 — secondary screens (28 Dec 2026)
+
+Alex UAT Phase 2 in TEST: ok, approved Phase 3. Scope Settings,
+Perjalanan, bottom nav/Shell, Sheet/EditorSheet, states. No
+business logic, no new dependency; RECEIVED-only hero, IDR/USD
+separation, expected labels, idempotent mark-received, wife
+visibility, mask, environment badge, attribution, CRUD and
+Confirm-only, sheet focus trap/Esc/safe default all preserved.
+
+- Settings: empty states now name the next action (accounts,
+  categories, goals); grouping/badges unchanged, sensitive
+  details stay masked as before.
+- Perjalanan: hero labelled "Received · Diterima YTD (verified)",
+  Expected stat gains "belum diterima" sub-label, next-dividend
+  rows carry a warn "Expected" pill (text, not color alone),
+  empty schedule hints the draft action below.
+- Nav: active tab bolder with icon scale-up (motion token,
+  reduced-motion covered by global rule), page-switch spacing
+  tokenised, center Add unchanged.
+- Sheets: action buttons 52px; presentation/safe-area/busy
+  behaviour unchanged.
+- States: loading/error block centered with gap, error state
+  bordered card with existing Retry; aria-busy/status/role
+  unchanged.
+- CSS budget held by dedupe: global font:inherit for
+  button/input/select/textarea replaces 30 per-rule copies,
+  tabular-nums rules merged; secondary spacing one-offs
+  (10/14px margins) snapped to space tokens.
+- Contrast: changed pairs reuse Phase 2 computed values
+  (warn pill 5.22 light / 10.3 dark, muted 8.32 / 10.17).
+- Validation (Node v24.22.1): typecheck pass, build pass,
+  JS 404.57 kB gzip 118.52 kB (budget <=120), CSS 39.92 kB
+  gzip 7.31 kB (budget <=40), tests 152 passed / 0 failed,
+  RYUX 67 files 1 fail (accepted fixture) / 44 warn,
+  material zero.
+- Visual result UNVERIFIED until Alex phone UAT in TEST;
+  screenshot still MISSING.
+
+## UI/UX V2 Phase 4 — performance & accessibility (28 Dec 2026)
+
+Alex UAT Phase 3 in TEST: ok, approved Phase 4.
+
+- Code-split: Settings and Perjalanan (DividendCard) are
+  React.lazy chunks with aria-busy Suspense fallback, prefetched
+  on requestIdleCallback (setTimeout fallback) so navigation
+  stays instant. Initial JS 404.57 kB gzip 118.52 kB ->
+  367.50 kB gzip 110.98 kB; lazy chunks Settings 25.26 kB
+  gzip 6.15 kB, DividendCard 14.52 kB gzip 4.31 kB.
+- taf.svg 32,634 -> 16,923 bytes (embedded PNGs halved +
+  128-color quantise; display size unchanged). Official
+  taf.co.id square icon not retrievable (SPA fallback,
+  favicon 16x16 only); NOTICE updated, licence unchanged.
+- Re-render audit: lists are paged (RecentHistory page size 5),
+  Add impact already useMemo, toast callbacks useCallback;
+  no React.memo added — no proven hotspot, memo would be
+  indiscriminate at this scale. App state stays central.
+- BrandLogo img decoding=async. CSS unchanged 39.92 kB.
+- A11y audit: contrast computed light/dark — text/bg
+  15.42/16.86, muted/surface 8.32/10.17, primary button
+  8.76/5.48, pos 5.51/9.17, neg 5.61/6.40, warn 5.22/10.30,
+  text-accent 7.70/10.07, lime/forest 7.42 — all >=4.5:1.
+  Touch: interactive targets >=44px (pills/chips 24px are
+  non-interactive labels; 22px checkbox sits in a >=44px
+  label row). Focus ring token, sheet trap/Esc/focus-return,
+  reduced-motion/transparency rules verified by grep/tests.
+  No material a11y defect found; no fix needed.
+- Performance vs Phase 0 baseline: initial JS gzip
+  118.07 -> 110.98 kB (-6.0%), CSS 37.50 -> 39.92 kB
+  (budget <=40), dist total ~498 kB, deps React only.
+- Validation (Node v24.22.1): typecheck pass, build pass,
+  tests 152/0, RYUX 67 files 1 fail (accepted fixture) /
+  44 warn, material zero.
+- UNVERIFIED: lazy navigation feel + taf logo sharpness
+  until Alex phone UAT in TEST; screenshot MISSING.
+
+## UI/UX V2 Phase 5 — final QA & handover (28 Dec 2026)
+
+Alex UAT Phase 4 in TEST: ok, approved Phase 5.
+
+- Fresh QA (Node v24.22.1): typecheck pass, build pass,
+  suite 152/0, RYUX 67 files 1 fail (accepted fixture) /
+  44 warn material zero. Grep gates: real confirm( 0,
+  tma- markup 0, tsx hex only BrandLogo chip palette,
+  deps react only.
+- Bundle vs Phase 0: initial JS gzip 118.07 -> 110.98 kB,
+  CSS 37.50 -> 39.92 kB, dist 497,866 B. Lazy Settings
+  gzip 6.15 kB, Perjalanan 4.31 kB.
+- Diff vs 65b7853: 17 files +633/-478, Mini App UI +
+  brand asset + tests + docs only; no backend or
+  business-logic file changed.
+- DoD: all PASS except TEST screenshots MISSING
+  (Playwright not approved). Handover EN document
+  delivered to owner with rollback + Production go
+  procedure (not executed; Production still 65b7853).
