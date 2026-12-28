@@ -55,3 +55,7 @@ Phone-first 390×844, works 320–1440, light + dark parity.
 Typecheck + suite + build + RYUX material zero + Playwright
 dummy screenshots 320/390 all touched screens, zero overflow,
 zero vertical/overlapping text. Valid once → Production.
+
+## Pressed / selected affordance
+
+Every button, tab, segmented option, chip and card expander shows its pressed/selected state with an inset square ring (`--press-ring`) plus a fill change — never color alone. Selected = `aria-pressed`/`aria-selected`/`.on`; expanded card heads get a left accent bar + tint. Visible in light and dark.
