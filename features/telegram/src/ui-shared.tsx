@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Card } from './components'
 
 // Shared Mini App helpers (G2 extraction from App.tsx, verbatim).
 // Display amounts go through privacy.ts: masked globally when the
@@ -35,14 +36,14 @@ export function Collapsible({ title, open, onToggle, badge, summary, children }:
   summary?: ReactNode; children: ReactNode
 }) {
   return (
-    <div className="tma-card">
-      <button className="tma-collapse-head" onClick={onToggle} aria-expanded={open}>
-        <span className="tma-card-title">{title}</span>
-        {badge && <span className="tma-collapse-badge">{badge}</span>}
-        <span className="tma-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
+    <Card>
+      <button className="pl-collapse-head" onClick={onToggle} aria-expanded={open}>
+        <span className="pl-card-title">{title}</span>
+        {badge && <span className="pl-collapse-badge">{badge}</span>}
+        <span className="pl-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
       </button>
-      {!open && summary && <p className="tma-muted tma-hint">{summary}</p>}
-      {open && <div className="tma-collapse-body">{children}</div>}
-    </div>
+      {!open && summary && <p className="pl-muted pl-hint">{summary}</p>}
+      {open && <div className="pl-collapse-body">{children}</div>}
+    </Card>
   )
 }

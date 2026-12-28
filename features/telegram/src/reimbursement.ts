@@ -45,7 +45,7 @@ export function claimStatusLabel(claim: ReimbursementClaim): string {
 }
 
 export function claimStatusClass(status: string): string {
-  return `tma-reimb-chip tma-reimb-chip-${status.toLowerCase()}`
+  return `pl-reimb-chip pl-reimb-chip-${status.toLowerCase()}`
 }
 
 /** Oldest first (purchase date, then id) — backend already orders

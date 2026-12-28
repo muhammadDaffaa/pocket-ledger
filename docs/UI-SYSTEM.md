@@ -229,3 +229,53 @@ period Sheet cancel = no DELETE call + focus default Keep,
 confirm deletes once; create next cycle Sheet cancel = no POST,
 confirm creates). Screenshot still MISSING; phone UAT in TEST
 still needed before Production.
+
+## G7 — Settings + child cards on core components (28 Dec 2026)
+
+`Settings.tsx` rebuilt on pl- components (Card/Pill/Sheet +
+BrandLogo in account/liability rows, initial-chip fallback;
+bank/card emoji before names removed, deslop). Zero `tma-`
+classes in Settings. BrandLogo attribution installed in a new
+Settings About card (`BrandLogoAttribution`, CC BY-NC 4.0).
+Remaining old child cards moved to pl- in the same gate:
+RecurringCard (calendar, due strip + BrandLogo, tap-to-pay,
+`hideDueStrip` unchanged), Reimbursement strip/panel/detail/
+pay sheet (claim status chips now pl- via `claimStatusClass`),
+SetupChecklist (Card/Pill/Bar), DebtHealth/CcUtilization,
+GoalBreakdown, SavingsGoalEditor, allocation/goals slots in
+App (Card/Bar; ui-shared Collapsible now Card), and toast
+rendering (pl-toast, same auto-dismiss/error-sticky behavior).
+New CSS is one appended G7 section (semantic tokens, inputs
+>=16px, touch >=44px); existing rules untouched. Exceptions:
+Shell header/tab bar and App content/tabpane layout classes
+plus DividendCard remain tma- (G8).
+
+Sheet replaces the 6 native `confirm()` in this gate: Settings
+delete savings goal/account/category, RecurringCard delete
+obligation + delete calendar transaction, Reimbursement
+delete settlement — all danger variant, focus default on the
+safe Keep/Simpan button, confirm copy preserved as Sheet
+title/description. Remaining native confirm(): 1 real call
+(DividendCard mark-received) — G8.
+
+Preserved: account/category/goal CRUD incl. inactive accounts,
+linked accounts multi, descriptions, reserved/active, CC
+limit, wife-gift parent setting, suggestion editor, recurring
+calendar navigation + paid/partial/unpaid + overdue,
+reimbursement claim flow + wife visibility (no wife balance),
+setup checklist states/dismissal, debt composition/utilization
+display, goals progress, mask, toasts, busy states, optional
+fields empty. Deslop: bank/card emoji in Settings account rows
+(BrandLogo replaces them); no error-preventing text removed.
+
+Validation G7 (Muse VM, Node v24.22.1): typecheck pass; build
+pass; frontend tests 137 passed / 2 failed — the same
+pre-existing `settings-savings-goal` failures as baseline
+(investigated: unchanged, still the linked-account breakdown
+text expectations; assertions not weakened), 2 new G7 tests
+pass (delete account Sheet cancel = no DELETE + focus default
+Keep, confirm deletes once, attribution visible; delete
+recurring obligation Sheet cancel/confirm). Existing tests
+updated only for markup queries (pl- selectors, Sheet click
+instead of confirm stub). Screenshot still MISSING; phone UAT
+in TEST still needed before Production.

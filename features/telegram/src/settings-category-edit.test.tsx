@@ -36,7 +36,7 @@ describe('editable categories + compact account rows', () => {
       liabilities={[]} onDone={() => {}} /></ToastProvider>)
 
     fireEvent.click(await screen.findByRole('button', { name: /My Accounts/ }))
-    const row = (await screen.findByText(/Sucorinvest/)).closest('.tma-account-row')
+    const row = (await screen.findByText(/Sucorinvest/)).closest('.pl-account-row')
     expect(row).not.toBeNull()
     expect(row!.querySelectorAll('button')).toHaveLength(2)
 

@@ -45,14 +45,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="tma-toast-stack" aria-live="polite">
+      <div className="pl-toast-stack" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`tma-toast tma-toast-${t.kind}`}
+          <div key={t.id} className={`pl-toast pl-toast-${t.kind}`}
             role={t.kind === 'error' ? 'alert' : 'status'}
             data-testid={`toast-${t.kind}`}>
-            <span className="tma-toast-icon" aria-hidden="true">{ICON[t.kind]}</span>
-            <span className="tma-toast-msg">{t.message}</span>
-            <button type="button" className="tma-toast-close" aria-label="Dismiss notification"
+            <span className="pl-toast-icon" aria-hidden="true">{ICON[t.kind]}</span>
+            <span className="pl-toast-msg">{t.message}</span>
+            <button type="button" className="pl-toast-close" aria-label="Dismiss notification"
               onClick={() => dismiss(t.id)}>✕</button>
           </div>
         ))}

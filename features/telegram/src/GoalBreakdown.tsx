@@ -9,13 +9,13 @@ type Goal = MiniAppSummary['goals'][number]
 export default function GoalBreakdown({ goal }: { goal: Goal }) {
   const linked = goal.linked_accounts ?? []
   if (!linked.length) {
-    return <small className="tma-muted tma-goal-breakdown">
+    return <small className="pl-muted pl-goal-breakdown">
       No linked account</small>
   }
   return (
-    <span className="tma-goal-breakdown">
+    <span className="pl-goal-breakdown">
       {linked.map((a) => (
-        <small className="tma-muted" key={a.account_id}>
+        <small className="pl-muted" key={a.account_id}>
           {a.name}{a.description ? ` · 📍 ${a.description}` : ''} · {money(a.balance, a.currency)}
           {a.currency === 'USD' && (a.balance_idr != null
             ? ` ≈ ${idr(a.balance_idr)} est.`
@@ -23,14 +23,14 @@ export default function GoalBreakdown({ goal }: { goal: Goal }) {
         </small>
       ))}
       {goal.fx && (
-        <small className="tma-muted">
+        <small className="pl-muted">
           USD at Rp{goal.fx.rate.toLocaleString('id-ID')}/USD ·{' '}
           {goal.fx.rate_date} · {goal.fx.source}
           {goal.fx.stale ? ' · stale rate' : ''} (estimate)
         </small>
       )}
       {!goal.fx && goal.conversion_missing && (
-        <small className="tma-muted">
+        <small className="pl-muted">
           USD excluded from total: FX rate MISSING
         </small>
       )}

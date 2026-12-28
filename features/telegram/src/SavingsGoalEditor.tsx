@@ -59,33 +59,33 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
   }
 
   return (
-    <div className="tma-sheet-backdrop" onClick={() => !busy && onClose()}>
-      <div className="tma-sheet" role="dialog" aria-modal="true"
+    <div className="pl-sheet-backdrop" onClick={() => !busy && onClose()}>
+      <div className="pl-sheet" role="dialog" aria-modal="true"
         aria-label={`Edit savings goal ${goal.name}`}
         onClick={(e) => e.stopPropagation()}>
-        <div className="tma-sheet-head">
+        <div className="pl-sheet-head">
           <strong>✏️ Edit savings goal</strong>
-          <button type="button" className="tma-del" aria-label="Close"
+          <button type="button" className="pl-icon-btn" aria-label="Close"
             onClick={onClose}>✕</button>
         </div>
         <label>Goal name
           <input value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <fieldset className="tma-linked-accounts">
+        <fieldset className="pl-linked-accounts">
           <legend>Linked accounts (full balance each)</legend>
           {activeAccounts.map((a) => (
-            <label key={a.account_id} className="tma-check-row">
+            <label key={a.account_id} className="pl-check-row">
               <input type="checkbox"
                 aria-label={`Link ${a.name} to ${goal.name}`}
                 checked={accountIds.includes(a.account_id)}
                 onChange={(e) => setAccountIds((ids) => e.target.checked
                   ? [...ids, a.account_id]
                   : ids.filter((id) => id !== a.account_id))} />
-              <span className="tma-name">{a.name}
-                <small className="tma-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small>
-                {a.description && <small className="tma-muted tma-account-description">📍 {a.description}</small>}</span>
+              <span className="pl-name">{a.name}
+                <small className="pl-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small>
+                {a.description && <small className="pl-muted pl-account-description">📍 {a.description}</small>}</span>
             </label>))}
           {activeAccounts.length === 0 &&
-            <p className="tma-muted tma-hint">No active asset accounts.</p>}
+            <p className="pl-muted pl-hint">No active asset accounts.</p>}
         </fieldset>
         <label>Target amount
           <input inputMode="numeric" value={formatTargetInput(target)}
@@ -94,11 +94,11 @@ export default function SavingsGoalEditor({ initData, goal, accounts,
         <label>Target date (optional)
           <input type="date" value={date}
             onChange={(e) => setDate(e.target.value)} /></label>
-        <p className="tma-muted tma-hint">Uncheck all to unlink. Unlink/relink does not move money. Account balances and 🔒 reserved status stay unchanged.</p>
-        <button type="button" className="tma-submit"
+        <p className="pl-muted pl-hint">Uncheck all to unlink. Unlink/relink does not move money. Account balances and 🔒 reserved status stay unchanged.</p>
+        <button type="button" className="pl-btn pl-btn-primary pl-btn-full"
           disabled={busy} onClick={save}>
           {busy ? 'Saving…' : 'Save savings goal'}</button>
-        <button type="button" className="tma-sheet-cancel"
+        <button type="button" className="pl-btn pl-btn-secondary pl-btn-full"
           disabled={busy} onClick={onClose}>Cancel</button>
       </div>
     </div>

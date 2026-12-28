@@ -213,7 +213,6 @@ describe('RecurringCard', () => {
   })
   it('calendar date panel: tap transaction edits, trash deletes', async () => {
     const onEdit = vi.fn(); const onDone = vi.fn()
-    vi.stubGlobal('confirm', vi.fn(() => true))
     const fetchMock = vi.fn(async () => ({
       ok: true, json: async () => ({ deleted: 7 }),
     }))
@@ -232,6 +231,9 @@ describe('RecurringCard', () => {
       expect.objectContaining({ id: 7 }), '2026-12-20')
     fireEvent.click(screen.getByRole('button',
       { name: /Delete transaction Token PLN/ }))
+    // G7: Sheet confirmation instead of native confirm().
+    fireEvent.click(await screen.findByRole('button',
+      { name: /🗑️ Delete/ }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(String((fetchMock.mock.calls as unknown[][])[0][0]))
       .toContain('/api/miniapp/transactions/7')

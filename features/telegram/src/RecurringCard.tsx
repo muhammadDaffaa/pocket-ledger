@@ -6,6 +6,7 @@ import {
 } from './api'
 import { useToast } from './toast'
 import { compactIdr, idr, idrRaw } from './privacy'
+import { BrandLogo, Card, Sheet } from './components'
 
 // Display amounts masked via privacy.ts; idrRaw only for
 // toasts/native confirm dialogs. compactIdr re-exported for tests.
@@ -126,6 +127,10 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   const [categories, setCategories] = useState<
     { id: number; name: string }[]>([])
   const [busy, setBusy] = useState('')
+  // G7: destructive confirmations via Sheet (was native confirm()).
+  const [pending, setPending] = useState<{
+    title: string; description?: string; run: () => Promise<void>
+  } | null>(null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const selectedDay = recurring.days.find((d) => d.date === selectedDate)
 
@@ -209,9 +214,15 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     } finally { setBusy('') }
   }
 
-  async function remove(id: number, label: string, amt: number) {
-    if (busy || !confirm(
-      `Delete recurring obligation "${label}" (${idrRaw(amt)} per month)?`)) return
+  function remove(id: number, label: string, amt: number) {
+    if (busy) return
+    setPending({
+      title: `Delete recurring obligation "${label}" (${idrRaw(amt)} per month)?`,
+      run: () => doRemove(id, label),
+    })
+  }
+  async function doRemove(id: number, label: string) {
+    if (busy) return
     setBusy(`del-${id}`)
     try {
       await deleteRecurringObligation(initData, id)
@@ -224,10 +235,16 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     } finally { setBusy('') }
   }
 
-  async function removeTx(tx: CalendarTx) {
-    if (busy || !confirm(
-      `Delete transaction "${tx.description}" (${idrRaw(Math.abs(tx.amount))})?\n\n` +
-      'Balances and allocation actuals will revert.')) return
+  function removeTx(tx: CalendarTx) {
+    if (busy) return
+    setPending({
+      title: `Delete transaction "${tx.description}" (${idrRaw(Math.abs(tx.amount))})?`,
+      description: 'Balances and allocation actuals will revert.',
+      run: () => doRemoveTx(tx),
+    })
+  }
+  async function doRemoveTx(tx: CalendarTx) {
+    if (busy) return
     setBusy(`deltx-${tx.id}`)
     try {
       await deleteTransaction(initData, tx.id)
@@ -241,12 +258,12 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   }
 
   return (
-    <div className="tma-card tma-recurring" ref={cardRef}>
-      <div className="tma-recurring-head">
-        <span className="tma-recurring-icon" aria-hidden="true">🔁</span>
-        <div className="tma-recurring-title">
+    <div ref={cardRef}><Card className="pl-recurring">
+      <div className="pl-recurring-head">
+        <span className="pl-recurring-icon" aria-hidden="true">🔁</span>
+        <div className="pl-recurring-title">
           <h2>Recurring</h2>
-          <p className="tma-muted tma-hint">
+          <p className="pl-muted pl-hint">
             {view === 'calendar'
               ? new Date(`${recurring.period_start}T00:00:00`)
                   .toLocaleDateString('en-GB',
@@ -254,13 +271,13 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
               : `Period ${fmtDay(recurring.period_start)} → ${fmtDay(recurring.period_end)}`}
           </p>
         </div>
-        <button type="button" className="tma-recurring-add"
+        <button type="button" className="pl-recurring-add"
           onClick={onAddTransaction}>
           ＋ Add
         </button>
       </div>
 
-      <div className="tma-recurring-toggle" role="group"
+      <div className="pl-recurring-toggle" role="group"
         aria-label="Recurring calendar view">
         <button type="button" aria-pressed={view === 'calendar'}
           className={view === 'calendar' ? 'active' : ''}
@@ -270,7 +287,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           onClick={() => { setView('payday'); setSelectedDate(null) }}>Payday</button>
       </div>
 
-      <div className="tma-recurring-nav">
+      <div className="pl-recurring-nav">
         <button type="button" aria-label={view === 'calendar'
             ? 'Previous month' : 'Previous period'}
           disabled={navBusy}
@@ -291,7 +308,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             ))}
           </select>
         ) : (
-          <span className="tma-recurring-nav-label">
+          <span className="pl-recurring-nav-label">
             {paydayOffset === 0 ? 'Current period'
               : paydayOffset > 0 ? `+${paydayOffset} period(s) ahead`
               : `${paydayOffset} period(s) back`}
@@ -307,40 +324,41 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             } else setPaydayOffset((o) => Math.min(24, o + 1))
           }}>›</button>
         {!isCurrentWindow && (
-          <button type="button" className="tma-recurring-nav-reset"
+          <button type="button" className="pl-recurring-nav-reset"
             disabled={navBusy}
             onClick={() => {
               setSelectedDate(null)
               setCalMonth(currentMonth); setPaydayOffset(0)
             }}>Today</button>
         )}
-        {navBusy && <span className="tma-muted tma-hint">Loading…</span>}
+        {navBusy && <span className="pl-muted pl-hint">Loading…</span>}
       </div>
 
-      <div className="tma-recurring-totals">
+      <div className="pl-recurring-totals">
         <div>
-          <strong className="tma-neg">
+          <strong className="pl-neg">
             {recurring.total_remaining > 0
               ? idr(-recurring.total_remaining) : idr(0)}
           </strong>
-          <span className="tma-muted">still due {viewLabel}</span>
+          <span className="pl-muted">still due {viewLabel}</span>
         </div>
-        <div className="tma-recurring-total-right">
+        <div className="pl-recurring-total-right">
           <strong>{idr(recurring.total_period)}</strong>
-          <span className="tma-muted">total {viewLabel}</span>
+          <span className="pl-muted">total {viewLabel}</span>
         </div>
       </div>
 
       {dueSafety && !hideDueStrip && (
         <button type="button"
-          className={'tma-recurring-nextdue'
+          className={'pl-recurring-nextdue'
             + (dueSafety.overdue ? ' overdue' : '')}
           aria-label={`Pay ${dueSafety.name} ${idr(dueSafety.remaining_amount)} due ${fmtDay(dueSafety.date)}`}
           onClick={() => onPayObligation?.(dueSafety)}>
+          <BrandLogo name={dueSafety.name} size={28} decorative />
           {dueSafety.overdue ? '🚨 Overdue' : '⏰ Next due'}{' '}
           <strong>{fmtDay(dueSafety.date)}</strong>
           {' · '}{dueSafety.name}{' · '}
-          <strong className="tma-neg">
+          <strong className="pl-neg">
             {idr(dueSafety.remaining_amount)}</strong>
           {dueSafety.overdue
             ? ` · ${dueSafety.days_late}d late` : ''}
@@ -349,26 +367,26 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         </button>
       )}
 
-      <button type="button" className="tma-recurring-expand"
+      <button type="button" className="pl-recurring-expand"
         aria-expanded={expanded} onClick={toggleExpanded}>
         {expanded ? 'Hide ▴' : 'Calendar ▾'}
       </button>
 
       {expanded && (<>
-      <div className="tma-cal" role="grid"
+      <div className="pl-cal" role="grid"
         aria-label={`Obligations calendar ${recurring.period_start} to ${recurring.period_end}`}>
         {WEEKDAYS.map((w) => (
-          <span key={w} className="tma-cal-weekday" aria-hidden="true">{w}</span>
+          <span key={w} className="pl-cal-weekday" aria-hidden="true">{w}</span>
         ))}
         {Array.from({ length: firstWeekday }, (_, i) => (
-          <span key={`blank-${i}`} className="tma-cal-blank" aria-hidden="true" />
+          <span key={`blank-${i}`} className="pl-cal-blank" aria-hidden="true" />
         ))}
         {recurring.days.map((d) => (
           <button type="button" key={d.date} role="gridcell"
             aria-pressed={selectedDate === d.date}
             onClick={() => setSelectedDate(
               selectedDate === d.date ? null : d.date)}
-            className={'tma-cal-day'
+            className={'pl-cal-day'
               + (d.total > 0 ? ' due' : '')
               + (d.is_today ? ' today' : '')
               + (d.is_past ? ' past' : '')
@@ -379,46 +397,46 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             aria-label={d.items.length
               ? `${fmtDay(d.date)}: ${d.items.map((i) => `${i.name} ${idr(i.amount)}`).join(', ')}`
               : fmtDay(d.date)}>
-            <span className="tma-cal-num">{d.day}</span>
+            <span className="pl-cal-num">{d.day}</span>
             {d.total > 0 && (
-              <span className="tma-cal-amt">{compactIdr(d.total)}</span>
+              <span className="pl-cal-amt">{compactIdr(d.total)}</span>
             )}
             {(d.transactions?.length ?? 0) > 0 && (
-              <span className="tma-cal-dot" aria-hidden="true" />
+              <span className="pl-cal-dot" aria-hidden="true" />
             )}
           </button>
         ))}
       </div>
 
       {selectedDay && (
-        <div className="tma-cal-panel">
-          <div className="tma-recurring-subhead">
+        <div className="pl-cal-panel">
+          <div className="pl-recurring-subhead">
             <span>📅 {fmtDay(selectedDay.date)}</span>
-            <button type="button" className="tma-cal-close"
+            <button type="button" className="pl-cal-close"
               aria-label="Close date detail"
               onClick={() => setSelectedDate(null)}>✖️</button>
           </div>
           {(selectedDay.transactions?.length ?? 0) === 0
             && selectedDay.items.length === 0 && (
-            <p className="tma-muted tma-hint">
+            <p className="pl-muted pl-hint">
               📭 Nothing due.
             </p>
           )}
           {(selectedDay.transactions ?? []).map((tx) => (
-            <div className="tma-grid-row" key={`tx-${tx.id}`}>
-              <button type="button" className="tma-name tma-tx-open"
+            <div className="pl-grid-row" key={`tx-${tx.id}`}>
+              <button type="button" className="pl-name pl-tx-open"
                 aria-label={`Edit transaction ${tx.description}`}
                 onClick={() => onEditTransaction?.(tx, selectedDay.date)}>
                 {tx.tx_type === 'INCOME' ? '🟢'
                   : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
                 {tx.description}
-                <small className="tma-muted"> · actual
+                <small className="pl-muted"> · actual
                   {tx.category_name ? ` · ${tx.category_name}` : ''}
                                   </small></button>
-              <span className="tma-actions">
-                <strong className={`tma-amt ${tx.amount < 0
-                  ? 'tma-neg' : 'tma-pos'}`}>{idr(tx.amount)}</strong>
-                <button type="button" className="tma-del"
+              <span className="pl-row-actions">
+                <strong className={`pl-amt ${tx.amount < 0
+                  ? 'pl-neg' : 'pl-pos'}`}>{idr(tx.amount)}</strong>
+                <button type="button" className="pl-icon-btn"
                   aria-label={`Delete transaction ${tx.description}`}
                   disabled={busy === `deltx-${tx.id}`}
                   onClick={() => removeTx(tx)}>🗑️</button>
@@ -426,24 +444,24 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             </div>
           ))}
           {onAddOnDate && (
-            <button type="button" className="tma-recurring-add-obligation"
+            <button type="button" className="pl-recurring-add-obligation"
               onClick={() => onAddOnDate(selectedDay.date)}>
               ＋ Add on {fmtDay(selectedDay.date)}
             </button>
           )}
           {selectedDay.items.map((item) => (
-            <div className="tma-grid-row"
+            <div className="pl-grid-row"
               key={`due-${item.obligation_id}-${item.date}`}>
-              <span className="tma-name">🔁 {item.name}
-                <small className="tma-muted"> · {statusLabel(item)}
+              <span className="pl-name">🔁 {item.name}
+                <small className="pl-muted"> · {statusLabel(item)}
                 </small></span>
-              <span className="tma-actions">
-                <strong className={`tma-amt ${item.payment_status === 'paid' ? 'tma-pos' : 'tma-neg'}`}>
+              <span className="pl-row-actions">
+                <strong className={`pl-amt ${item.payment_status === 'paid' ? 'pl-pos' : 'pl-neg'}`}>
                   {item.payment_status === 'paid'
                     ? idr(item.amount)
                     : idr(-item.remaining_amount)}</strong>
                 {item.remaining_amount > 0 && onPayObligation && (
-                  <button type="button" className="tma-pay-btn"
+                  <button type="button" className="pl-pay-btn"
                     aria-label={`Pay ${item.name}`}
                     onClick={() => onPayObligation(item)}>Pay</button>
                 )}
@@ -454,23 +472,23 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       )}
 
       {recurring.items.length === 0 ? (
-        <p className="tma-muted tma-hint">📭 No recurring yet.</p>
+        <p className="pl-muted pl-hint">📭 No recurring yet.</p>
       ) : (<>
-        <div className="tma-recurring-subhead">
+        <div className="pl-recurring-subhead">
           <span>{isCurrentWindow ? 'Remaining' : 'Scheduled'} {viewLabel}</span>
-          <span className="tma-muted">
+          <span className="pl-muted">
             {recurring.remaining_count} schedule{recurring.remaining_count === 1 ? '' : 's'}
           </span>
         </div>
         {recurring.remaining_items.length === 0 && (
-          <p className="tma-muted tma-hint">
+          <p className="pl-muted pl-hint">
             ✅ None left due {viewLabel}.
           </p>
         )}
         {recurring.remaining_items.map((item) => (
-          <div className="tma-grid-row" key={item.id}>
-            <span className="tma-name">🔁 {item.name}
-              <small className="tma-muted">
+          <div className="pl-grid-row" key={item.id}>
+            <span className="pl-name">🔁 {item.name}
+              <small className="pl-muted">
                 {' '}· {item.occurrences.map((o) =>
                   `${fmtDay(o.date)} ${statusLabel(o)}`).join(', ')}
                 {' '}· {item.start_date && item.start_date === item.end_date
@@ -478,17 +496,17 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
                 {item.account_name ? ` · ${item.account_name}`
                   : item.category_name ? ` · ${item.category_name}` : ''}
               </small></span>
-            <span className="tma-actions">
-              <strong className="tma-amt tma-neg">
+            <span className="pl-row-actions">
+              <strong className="pl-amt pl-neg">
                 {idr(item.occurrences[0]?.remaining_amount ?? item.amount)}
               </strong>
               {item.occurrences[0] && onPayObligation && (
-                <button type="button" className="tma-pay-btn"
+                <button type="button" className="pl-pay-btn"
                   aria-label={`Pay ${item.name}`}
                   onClick={() => onPayObligation(item.occurrences[0])}>
                   Pay</button>
               )}
-              <button type="button" className="tma-del"
+              <button type="button" className="pl-icon-btn"
                 aria-label={`Delete recurring ${item.name}`}
                 disabled={busy === `del-${item.id}`}
                 onClick={() => remove(item.id, item.name, item.amount)}>
@@ -499,26 +517,26 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         {recurring.items.flatMap((item) => item.occurrences
           .filter((o) => o.payment_status === 'paid')
           .map((o) => (
-            <div className="tma-grid-row"
+            <div className="pl-grid-row"
               key={`paid-${o.obligation_id}-${o.date}`}>
-              <span className="tma-name">🔁 {o.name}
-                <small className="tma-muted">
+              <span className="pl-name">🔁 {o.name}
+                <small className="pl-muted">
                   {' '}· {fmtDay(o.date)} · ✓ Paid</small></span>
-              <strong className="tma-amt tma-pos">{idr(o.amount)}</strong>
+              <strong className="pl-amt pl-pos">{idr(o.amount)}</strong>
             </div>
           )))}
       </>)}
 
       </>)}
 
-      <button type="button" className="tma-recurring-add-obligation"
+      <button type="button" className="pl-recurring-add-obligation"
         aria-expanded={showForm} onClick={openForm}>
         {showForm ? '✖️ Close obligation form'
           : '🔁 Add recurring obligation'}
       </button>
 
       {showForm && (
-        <div className="tma-form tma-recurring-form">
+        <div className="pl-form pl-recurring-form">
           <label>Name
             <input value={name} onChange={(e) => setName(e.target.value)}
               placeholder="PLN / Internet / Pulsa" maxLength={100} /></label>
@@ -537,7 +555,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           <label>Only until (optional)
             <input type="date" value={endDate}
               onChange={(e) => setEndDate(e.target.value)} /></label>
-          <p className="tma-muted tma-hint">
+          <p className="pl-muted pl-hint">
             Same from/until date = one-time mark, no monthly repeat.
           </p>
           <label>Category (optional)
@@ -557,12 +575,22 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
                   {a.name}</option>
               ))}
             </select></label>
-          <button type="button" className="tma-submit"
+          <button type="button" className="pl-btn pl-btn-primary pl-btn-full"
             disabled={busy === 'save'} onClick={save}>
             {busy === 'save' ? 'Saving…' : '💾 Save recurring obligation'}
           </button>
         </div>
       )}
-    </div>
+      <Sheet open={pending !== null} danger
+        title={pending?.title ?? ''}
+        description={pending?.description}
+        confirmLabel="🗑️ Delete" cancelLabel="Keep"
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          const action = pending
+          setPending(null)
+          if (action) void action.run()
+        }} />
+    </Card></div>
   )
 }

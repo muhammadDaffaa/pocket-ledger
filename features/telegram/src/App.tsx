@@ -17,7 +17,7 @@ import Shell, { type Page } from './Shell'
 import HomeScreen from './screens/Home'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
-import { Button, Card, Sheet } from './components'
+import { Bar, Button, Card, Sheet } from './components'
 
 export default function App() {
   const toast = useToast()
@@ -410,37 +410,38 @@ export default function App() {
   }
 
   const goalsCard = data && data.goals.length > 0 && (
-    <div className="tma-card">
-      <div className="tma-collapse-head" aria-label="Savings Goals">
-        <span className="tma-card-title">🎯 Savings Goals</span>
+    <Card>
+      <div className="pl-collapse-head" aria-label="Savings Goals">
+        <span className="pl-card-title">🎯 Savings Goals</span>
       </div>
-      <div className="tma-collapse-body">
+      <div className="pl-collapse-body">
       {data.goals.map((g) => {
         const current = g.current_saved ?? g.current_amount ?? 0
         const pct = g.target_amount
           ? Math.min(100, (current / g.target_amount) * 100) : 0
         return (
-          <div key={g.id} className="tma-grid-block">
-            <div className="tma-grid-row tma-goal-row tma-goal-row-home">
-              <span className="tma-name">{g.name}</span>
-              <strong className="tma-amt">{idr(current)}
-                {g.target_amount ? <span className="tma-muted"> / {idr(g.target_amount)}</span> : ''}</strong>
-              <button type="button" className="tma-del"
+          <div key={g.id} className="pl-grid-block">
+            <div className="pl-grid-row pl-goal-row pl-goal-row-home">
+              <span className="pl-name">{g.name}</span>
+              <strong className="pl-amt">{idr(current)}
+                {g.target_amount ? <span className="pl-muted"> / {idr(g.target_amount)}</span> : ''}</strong>
+              <button type="button" className="pl-icon-btn"
                 aria-label={`Edit savings goal ${g.name}`}
                 onClick={() => setEditingGoal(g)}>✏️</button>
-              <button type="button" className="tma-del"
+              <button type="button" className="pl-icon-btn"
                 aria-label={`Delete savings goal ${g.name}`}
                 onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
             </div>
             <GoalBreakdown goal={g} />
             {g.target_amount ? (
-              <div className="tma-bar tma-bar-goal"><div style={{ transform: `scaleX(${(pct)/100})` }} /></div>
+              <Bar value={current} max={g.target_amount ?? 0}
+                label={`${g.name} progress`} />
             ) : null}
           </div>
         )
       })}
       </div>
-    </div>
+    </Card>
   )
 
   const allocationRows = (data?.budget?.parents ?? []).flatMap((b) => [
@@ -460,21 +461,22 @@ export default function App() {
         const pct = r.planned > 0
           ? Math.min(100, Math.max(0, (r.actual / r.planned) * 100)) : 0
         return (
-          <div key={r.id} className="tma-grid-block">
-            <div className="tma-grid-row">
-              <span className="tma-name">🟣 {r.name}</span>
-              <strong className="tma-amt">{idr(r.actual)}
+          <div key={r.id} className="pl-grid-block">
+            <div className="pl-grid-row">
+              <span className="pl-name">🟣 {r.name}</span>
+              <strong className="pl-amt">{idr(r.actual)}
                 {r.planned > 0
-                  ? <span className="tma-muted"> / {idr(r.planned)}</span>
-                  : <span className="tma-muted"> · no budget</span>}</strong>
+                  ? <span className="pl-muted"> / {idr(r.planned)}</span>
+                  : <span className="pl-muted"> · no budget</span>}</strong>
             </div>
             {r.planned > 0 && (
-              <div className="tma-bar tma-bar-goal"><div style={{ transform: `scaleX(${(pct)/100})` }} /></div>
+              <Bar value={r.actual} max={r.planned}
+                label={`${r.name} allocation progress`} />
             )}
           </div>
         )
       })}
-      <p className="tma-muted tma-hint">Tagged transfers/repayments fill this. Not spending.</p>
+      <p className="pl-muted pl-hint">Tagged transfers/repayments fill this. Not spending.</p>
     </Collapsible>
   )
 
@@ -539,12 +541,12 @@ export default function App() {
       }}
       onAdd={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
       <section className="tma-content" aria-live="polite">
-        {error && (<div className="tma-state tma-error" role="alert">
+        {error && (<div className="pl-state pl-state-error" role="alert">
           <p>{error}</p>
-          {initData && <button type="button" className="tma-secondary"
+          {initData && <button type="button" className="pl-btn pl-btn-secondary"
             onClick={() => { setError(''); load(initData) }}>↻ Retry</button>}
         </div>)}
-        {!error && !data && <div className="tma-state" role="status" aria-busy="true">Loading…</div>}
+        {!error && !data && <div className="pl-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
           <div className="tma-tabpane" key={`${page}-${tab}`}>
             {page === 'dividend' && data.dividend && (<>
