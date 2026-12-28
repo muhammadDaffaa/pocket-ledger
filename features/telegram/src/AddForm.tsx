@@ -475,7 +475,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             : 'Auto from date.'}</small>
         </label>
       )}
-      <label className="pl-field">Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description (optional)" /></label>
+      <label className="pl-field">Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></label>
 
       {!editing && !confirming && !wifeMode && (
         <Button variant="secondary" className="pl-btn-full" disabled={busy} onClick={addToQueue}>

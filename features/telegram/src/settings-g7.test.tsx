@@ -28,7 +28,8 @@ describe('G7 Sheet replaces native confirm on Settings/child cards', () => {
     render(<ToastProvider><Settings initData="x" accounts={accounts}
       liabilities={[]} onDone={() => {}} /></ToastProvider>)
 
-    // BrandLogo attribution installed in Settings About (G7).
+    // BrandLogo attribution in expandable Settings About (V2.2 Phase B).
+    fireEvent.click(screen.getByRole('button', { name: /About/ }))
     expect(screen.getByText(/idn-finlogos/)).toBeInTheDocument()
     expect(screen.getByText(/CC BY-NC 4\.0/)).toBeInTheDocument()
 

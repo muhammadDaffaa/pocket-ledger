@@ -68,7 +68,7 @@ export default function App() {
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null)
   const [openCards, setOpenCards] = useState<Record<string, boolean>>(() =>
     loadUiState('cards', {
-      accounts: true, liabilities: true, monthly: false, goals: false, allocation: true, recent: true, cycle: false, budgetCategories: false,
+      accounts: false, liabilities: false, monthly: false, goals: false, allocation: false, recent: true, cycle: false, budgetCategories: false,
     }))
   const toggleCard = (k: string) =>
     setOpenCards((s) => { const next = { ...s, [k]: !s[k] }; saveUiState('cards', next); return next })
@@ -424,11 +424,9 @@ export default function App() {
   }
 
   const goalsCard = data && data.goals.length > 0 && (
-    <Card>
-      <div className="pl-collapse-head" aria-label="Savings Goals">
-        <span className="pl-card-title">🎯 Savings Goals</span>
-      </div>
-      <div className="pl-collapse-body">
+    <Collapsible title="🎯 Savings Goals" open={openCards.goals ?? false}
+      onToggle={() => toggleCard('goals')}
+      summary={<>{data.goals.length} goal{data.goals.length === 1 ? '' : 's'} · saved {idr(data.goals.reduce((a, g) => a + (g.current_saved ?? g.current_amount ?? 0), 0))}{data.goals.some((g) => g.target_amount) ? <> / {idr(data.goals.reduce((a, g) => a + (g.target_amount ?? 0), 0))}</> : null}</>}>
       {data.goals.map((g) => {
         const current = g.current_saved ?? g.current_amount ?? 0
         const pct = g.target_amount
@@ -454,8 +452,7 @@ export default function App() {
           </div>
         )
       })}
-      </div>
-    </Card>
+    </Collapsible>
   )
 
   const allocationRows = (data?.budget?.parents ?? []).flatMap((b) => [
@@ -469,8 +466,9 @@ export default function App() {
                      actual: c.actual, planned: c.allocated })),
   ]).filter((r) => r.planned > 0 || r.actual !== 0)
   const allocationCard = allocationRows.length > 0 && (
-    <Collapsible title="🟣 Allocation" open={openCards.allocation ?? true}
-      onToggle={() => toggleCard('allocation')}>
+    <Collapsible title="🟣 Allocation" open={openCards.allocation ?? false}
+      onToggle={() => toggleCard('allocation')}
+      summary={<>filled {idr(allocationRows.reduce((a, r) => a + r.actual, 0))}{allocationRows.some((r) => r.planned > 0) ? <> / {idr(allocationRows.reduce((a, r) => a + r.planned, 0))}</> : null} · not spending</>}>
       {allocationRows.map((r) => {
         const pct = r.planned > 0
           ? Math.min(100, Math.max(0, (r.actual / r.planned) * 100)) : 0

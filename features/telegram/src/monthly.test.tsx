@@ -56,6 +56,7 @@ describe('monthly assets vs liabilities', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Monthly/ }))
     expect(await screen.findByRole('tab', { name: 'Assets vs Liabilities' }))
       .toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('button', { name: /Month detail/ }))
     expect(screen.getAllByText(/debt-to-asset/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/debt-to-asset 48%/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Net worth/).length).toBeGreaterThan(0)

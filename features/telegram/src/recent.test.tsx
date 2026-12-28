@@ -191,6 +191,6 @@ describe('recent history hide/open + paging', () => {
     expect(screen.getAllByRole('heading',
       { name: '18 Dec 2026' })).toHaveLength(1)
     expect(screen.getAllByText('Expense')).toHaveLength(5)
-    expect(screen.getAllByText(/tap to edit/)).toHaveLength(5)
+    expect(screen.getAllByText(/Tap a transaction to edit/)).toHaveLength(1)
   })
 })

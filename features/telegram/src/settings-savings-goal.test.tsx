@@ -226,6 +226,7 @@ describe('savings goal actions on Home/Budget', () => {
         : json(summary)))
     render(<ToastProvider><App /></ToastProvider>)
     expect(await screen.findByText('🎯 Savings Goals')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Savings Goals/ }))
     expect(screen.getByText(/Anak’s Saving IDX · 📍 Stockbit · Rp4\.000\.000/))
       .toBeInTheDocument()
     expect(screen.getByText(/Anak’s Saving US · 📍 Ajaib · AMDY · \$49\.99/))

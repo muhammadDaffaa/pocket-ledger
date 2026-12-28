@@ -327,10 +327,17 @@ function SavingsBuckets({ dividend }: { dividend: DividendSummary }) {
 }
 
 function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
+  const [open, setOpen] = useState(false)
   const groups = dividend.holdings?.groups ?? []
   if (!groups.length) return null
+  const tickers = groups.reduce((a, g) => a + g.items.length, 0)
   return <section className="pl-holdings" aria-label="Saham yang dibeli, growth, dan dividen">
-    <h3>📈 Saham yang dibeli</h3>
+    <button type="button" className="pl-home-collapse-head"
+      aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <span className="pl-home-collapse-title">📈 Saham yang dibeli · {tickers} holding{tickers === 1 ? '' : 's'} · {groups.map((g) => g.currency).join(' + ')}</span>
+      <span className="pl-home-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
+    </button>
+    {open && (<>
     <p className="pl-muted pl-hint">Snapshot verified per tanggal harga. IDR dan USD dipisah — tidak dicampur tanpa FX.</p>
     {groups.map((g) => <div className="pl-holding-group" key={g.currency}>
       <div className="pl-holding-total">
@@ -353,6 +360,7 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
         {h.source_note && <p className="pl-muted pl-hint">{h.source_note}</p>}
       </article>)}
     </div>)}
+    </>)}
   </section>
 }
 

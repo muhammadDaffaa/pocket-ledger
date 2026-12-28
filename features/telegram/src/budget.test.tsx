@@ -74,7 +74,9 @@ describe('budget tab from a future-only state', () => {
     render(<ToastProvider><App /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
 
-    // Budget vs actual summary is always visible.
+    // L1 remaining visible; breakdown behind Details (V2.2 Phase B).
+    expect(await screen.findByText(/^Remaining$/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Details/ }))
     expect(await screen.findByText(/Overall limit/)).toBeInTheDocument()
     expect(screen.getByText(/Category ceilings \(1\/2\)/)).toBeInTheDocument()
     expect(screen.getByText(/Spent/)).toBeInTheDocument()
