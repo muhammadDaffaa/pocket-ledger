@@ -28,8 +28,10 @@ which client created the transaction.
   cards + loans + paylater + personal debts + outstanding household
   reimbursement claims) versus monthly income, plus a debt-service
   ratio from recurring liability payments (with a labelled 10%-of-owed
-  estimate for cards without a recurring bill). A stacked bar shows
-  the whole-debt composition, and each liability shows its remaining
+  estimate for cards without a recurring bill). A colour-by-debt-type
+  stacked bar (loan teal, card orange, personal debt purple, paylater
+  pink, reimbursement rose; card bar amber at 70% / red at 90% of limit)
+  shows the whole-debt composition, and each liability shows its remaining
   balance with a progress bar only where a recorded basis exists:
   card owed vs. limit, other debt vs. recorded principal (opening
   balance plus later disbursements), reimbursement outstanding vs.
