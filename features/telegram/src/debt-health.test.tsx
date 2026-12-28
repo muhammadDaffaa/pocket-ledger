@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import DebtHealth, { CcUtilization, DebtComposition, utilizationTone } from './DebtHealth'
+import DebtHealth, { CcUtilization, DebtComposition, debtColor, utilizationTone } from './DebtHealth'
 
 describe('CcUtilization', () => {
   it('hidden when no limit set', () => {
@@ -9,10 +9,9 @@ describe('CcUtilization', () => {
   })
 
   it('shows 39,3% and remaining limit', () => {
-    render(<CcUtilization owed={2748354} limit={7000000} />)
-    expect(screen.getByText(/39,3% terpakai/)).toBeTruthy()
-    expect(screen.getByText(/sisa limit Rp4\.251\.646 dari Rp7\.000\.000/)).toBeTruthy()
-    expect(screen.getByText(/berdasarkan tercatat/)).toBeTruthy()
+    const { container } = render(<CcUtilization owed={2748354} limit={7000000} />)
+    expect(container.textContent).toMatch(/39,3% limit terpakai/)
+    expect(container.textContent).toMatch(/sisa Rp4\.251\.646 dari Rp7\.000\.000/)
   })
 
   it('tones at 70/90 thresholds', () => {
@@ -35,12 +34,11 @@ describe('DebtHealth', () => {
       total_debt_income_multiple: 8.6, multiple_status: 'moderate',
     }} />)
     expect(screen.getByText(/25,4% gaji/)).toBeTruthy()
-    expect(screen.getByText(/8,6x/)).toBeTruthy()
-    expect(screen.getByText(/estimasi minimum 10%/)).toBeTruthy()
+    expect(screen.getByText(/8,6×/)).toBeTruthy()
+    expect(screen.getByText(/est\. minimum 10%/)).toBeTruthy()
     expect(screen.getByText(/reimburse istri Rp300\.000/)).toBeTruthy()
-    expect(screen.getByText(/termasuk reimburse istri outstanding/))
-      .toBeTruthy()
-    expect(screen.getByText(/Threshold usulan/)).toBeTruthy()
+    expect(screen.getByText(/reimburse istri masuk total/)).toBeTruthy()
+    expect(screen.getByText(/Patokan:/)).toBeTruthy()
   })
 
   it('hidden when no debt', () => {
@@ -72,14 +70,27 @@ describe('DebtComposition', () => {
         paid_recorded: 200000, remaining_pct: 60, installment: null },
     ]} />)
     expect(screen.getByLabelText('Komposisi total utang')).toBeTruthy()
-    expect(container.textContent).toMatch(/sisa 36x cicilan/)
-    expect(container.textContent).toMatch(/39,3% terpakai/)
+    expect(container.textContent).toMatch(/sisa 36× cicilan/)
+    expect(container.textContent).toMatch(/39,3% limit terpakai/)
     expect(container.textContent)
-      .toMatch(/sisa 60,0% dari tercatat awal Rp500\.000/)
+      .toMatch(/sisa 60,0% dari awal tercatat Rp500\.000/)
   })
 
   it('hidden with no items', () => {
     const { container } = render(<DebtComposition items={[]} />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('debtColor', () => {
+  it('distinct colour per debt type', () => {
+    const base = { account_id: 1, name: 'x', owed: 1, share_pct: 1,
+      credit_limit: null, utilization_pct: null, available_limit: null,
+      recorded_principal: null, paid_recorded: null, remaining_pct: null,
+      installment: null }
+    const colors = ['LOAN', 'CREDIT_CARD', 'PERSONAL_DEBT', 'PAYLATER',
+      'WIFE_REIMBURSE'].map((subtype, i) =>
+      debtColor({ ...base, subtype }, i))
+    expect(new Set(colors).size).toBe(5)
   })
 })

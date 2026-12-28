@@ -20,24 +20,51 @@ export function CcUtilization({ owed, limit }: {
       <div className="tma-bar" role="progressbar" aria-valuenow={Math.min(100, pct)}
         aria-valuemin={0} aria-valuemax={100}
         aria-label={`Utilisasi limit ${pctLabel}%`}>
-        <div className={tone === 'ok' ? '' : 'over'}
+        <div className={tone === 'ok' ? 'tma-cc-ok' : tone === 'warn' ? 'over' : 'tma-cc-bad'}
           style={{ width: `${Math.min(100, pct)}%` }} />
       </div>
-      <small className="tma-muted">
-        {pctLabel}% terpakai · sisa limit {idr(available)} dari {idr(limit)}
-        {' '}· berdasarkan tercatat
+      <small className="tma-muted tma-debt-detail">
+        {pctLabel}% limit terpakai · sisa {idr(available)} dari {idr(limit)}
       </small>
     </div>
   )
 }
 
 // Whole-debt composition + remaining per liability (Alex, 28 Dec
-// 2026). Bars only where a recorded basis exists; otherwise the
-// remaining balance alone. Numbers from backend, zero-token.
-const SEGMENT_COLORS = ['#2e7d5b', '#d98a1f', '#4a6fa5', '#9b5de5',
-  '#d9534f', '#5b8e7d', '#bc6c25', '#6c757d']
+// 2026). Colour by debt type so the stacked bar reads at a glance in
+// light and dark; CC bar still turns amber >=70% / red >=90%.
+// Bars only where a recorded basis exists. Zero-token display.
+const TYPE_COLORS: Record<string, string> = {
+  LOAN: '#1f8a70',
+  CREDIT_CARD: '#e07a1f',
+  PERSONAL_DEBT: '#7c5cbf',
+  PAYLATER: '#c94f7c',
+  WIFE_REIMBURSE: '#b56576',
+}
+const FALLBACK_COLORS = ['#4a6fa5', '#5b8e7d', '#bc6c25', '#6c757d']
+
+export function debtColor(item: DebtItem, index: number): string {
+  return TYPE_COLORS[item.subtype?.toUpperCase()]
+    ?? FALLBACK_COLORS[index % FALLBACK_COLORS.length]
+}
+
+function itemBarColor(item: DebtItem, color: string): string {
+  if (item.utilization_pct != null) {
+    const tone = utilizationTone(item.utilization_pct)
+    if (tone === 'bad') return '#d64545'
+    if (tone === 'warn') return '#e0a11f'
+  }
+  return color
+}
 
 const fmtPct = (pct: number) => pct.toFixed(1).replace('.', ',')
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul',
+  'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+function fmtDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return m >= 1 && m <= 12 ? `${d} ${MONTHS[m - 1]} ${y}` : iso
+}
 
 function DebtItemRow({ item, color }: { item: DebtItem; color: string }) {
   const barPct = item.utilization_pct ?? item.remaining_pct
@@ -49,7 +76,7 @@ function DebtItemRow({ item, color }: { item: DebtItem; color: string }) {
           <span className="tma-debt-dot" style={{ background: color }} />
           {item.name}
           {item.share_pct != null && (
-            <small className="tma-muted"> · {fmtPct(item.share_pct)}% utang</small>
+            <small className="tma-muted"> · {fmtPct(item.share_pct)}% total</small>
           )}
         </span>
         <strong className="tma-amt">sisa {idr(item.owed)}</strong>
@@ -60,23 +87,26 @@ function DebtItemRow({ item, color }: { item: DebtItem; color: string }) {
           aria-valuemax={100}
           aria-label={`Sisa ${item.name} ${fmtPct(barPct)}%`}>
           <div style={{ width: `${Math.min(100, barPct)}%`,
-            background: color }} />
+            background: itemBarColor(item, color) }} />
         </div>
       )}
-      <small className="tma-muted">
+      <small className="tma-muted tma-debt-detail">
         {item.utilization_pct != null && item.credit_limit
-          ? `${fmtPct(item.utilization_pct)}% terpakai · sisa limit `
+          ? `${fmtPct(item.utilization_pct)}% limit terpakai · sisa limit `
             + `${idr(item.available_limit ?? 0)} dari ${idr(item.credit_limit)}`
           : item.remaining_pct != null && item.recorded_principal
-            ? `sisa ${fmtPct(item.remaining_pct)}% dari tercatat awal `
-              + `${idr(item.recorded_principal)} · sudah bayar `
+            ? `sisa ${fmtPct(item.remaining_pct)}% dari awal tercatat `
+              + `${idr(item.recorded_principal)} · terbayar `
               + `${idr(item.paid_recorded ?? 0)}`
             : 'berdasarkan tercatat'}
-        {inst && ` · sisa ${inst.remaining_count}x cicilan `
-          + `${idr(inst.amount)}`
-          + (inst.window_total
-            ? ` dari ${inst.window_total} cicilan tercatat` : '')
-          + (inst.next_due ? ` · berikutnya ${inst.next_due}` : '')}
+        {inst && (
+          <span className="tma-debt-detail">
+            sisa {inst.remaining_count}× cicilan {idr(inst.amount)}
+            {inst.window_total
+              ? ` dari ${inst.window_total} tercatat` : ''}
+            {inst.next_due ? ` · berikut ${fmtDate(inst.next_due)}` : ''}
+          </span>
+        )}
       </small>
     </div>
   )
@@ -92,13 +122,13 @@ export function DebtComposition({ items }: { items?: DebtItem[] }) {
         {rows.map((item, i) => (
           <div key={`${item.account_id ?? item.name}`}
             style={{ width: `${item.share_pct ?? 0}%`,
-              background: SEGMENT_COLORS[i % SEGMENT_COLORS.length] }}
+              background: debtColor(item, i) }}
             title={`${item.name} ${item.share_pct ?? 0}%`} />
         ))}
       </div>
       {rows.map((item, i) => (
         <DebtItemRow key={`${item.account_id ?? item.name}`} item={item}
-          color={SEGMENT_COLORS[i % SEGMENT_COLORS.length]} />
+          color={debtColor(item, i)} />
       ))}
     </div>
   )
@@ -117,50 +147,59 @@ export default function DebtHealth({ data }: { data?: DebtHealthData | null }) {
   const mult = data.total_debt_income_multiple
   return (
     <div className="tma-debt-health">
-      <div className="tma-grid-row">
-        <span className="tma-name">🏥 Debt vs income
-          <small className="tma-muted"> · total utang {idr(data.total_debt)}
-            {' '}(CC {idr(data.cc_owed)} + lain {idr(data.other_debt)}
-            {' '}+ reimburse istri {idr(data.wife_reimburse_owed ?? 0)})</small>
-        </span>
+      <div className="tma-debt-head">
+        <strong>🏥 Utang vs gaji</strong>
+        <small className="tma-muted tma-debt-detail">
+          total utang {idr(data.total_debt)} · CC {idr(data.cc_owed)}
+          {' '}· lain {idr(data.other_debt)}
+          {' '}· reimburse istri {idr(data.wife_reimburse_owed ?? 0)}
+        </small>
       </div>
       <DebtComposition items={data.debt_items} />
       {data.monthly_income ? (<>
-        <div className="tma-grid-row">
-          <span className="tma-name">Cicilan/bulan {idr(data.monthly_debt_service)}
-            <small className="tma-muted"> · tetap {idr(data.fixed_debt_service)}
+        <div className="tma-grid-row tma-debt-metric">
+          <span className="tma-name">Cicilan / bulan
+            <small className="tma-muted tma-debt-detail">
+              tetap {idr(data.fixed_debt_service)}
               {' '}+ CC {idr(data.cc_debt_service)}
               {data.cc_service_basis === 'estimate_10pct'
-                ? ' (estimasi minimum 10% dari owed, asumsi)'
+                ? ' (est. minimum 10% owed)'
                 : data.cc_service_basis === 'recurring'
-                  ? ' (tagihan recurring tercatat)' : ''}</small>
+                  ? ' (tagihan recurring)' : ''}
+            </small>
           </span>
           <strong className="tma-amt">
-            {dsr?.toFixed(1).replace('.', ',')}% gaji
-            {data.dsr_status ? ` ${DSR_LABEL[data.dsr_status]}` : ''}
+            {idr(data.monthly_debt_service)}
+            <small className="tma-debt-detail">
+              {dsr?.toFixed(1).replace('.', ',')}% gaji
+              {data.dsr_status ? ` · ${DSR_LABEL[data.dsr_status]}` : ''}
+            </small>
           </strong>
         </div>
-        <div className="tma-grid-row">
-          <span className="tma-name">Total utang vs gaji
-            <small className="tma-muted"> · gaji cycle {idr(data.monthly_income)}
-              {data.income_period ? ` (${data.income_period})` : ''}
-              {data.income_is_current_cycle ? '' : ' · cycle terakhir ada income'}</small>
+        <div className="tma-grid-row tma-debt-metric">
+          <span className="tma-name">Total utang / gaji
+            <small className="tma-muted tma-debt-detail">
+              gaji {idr(data.monthly_income)}
+              {data.income_period ? ` · ${data.income_period}` : ''}
+              {data.income_is_current_cycle
+                ? '' : ' · cycle terakhir ada income'}
+            </small>
           </span>
           <strong className="tma-amt">
-            {mult?.toFixed(1).replace('.', ',')}x
-            {data.multiple_status ? ` ${MULT_LABEL[data.multiple_status]}` : ''}
+            {mult?.toFixed(1).replace('.', ',')}×
+            {data.multiple_status
+              ? <small className="tma-debt-detail">
+                  {MULT_LABEL[data.multiple_status]}</small> : null}
           </strong>
         </div>
         <p className="tma-muted tma-hint">
-          Threshold usulan: cicilan &lt;30% sehat, 30–40% waspada, &gt;40% berat;
-          total utang ≤6x ringan, 6–12x sedang, &gt;12x berat.
-          Berdasarkan tercatat, termasuk reimburse istri outstanding
-          di total utang; cicilan/bulan tidak memasukkannya
-          (tidak ada recurring obligation).
+          Patokan: cicilan &lt;30% sehat · 30–40% waspada · &gt;40% berat.
+          Total ≤6× ringan · 6–12× sedang · &gt;12× berat.
+          Angka tercatat; reimburse istri masuk total, tidak masuk cicilan.
         </p>
       </>) : (
         <p className="tma-muted tma-hint">
-          Income cycle belum tercatat — rasio belum bisa dihitung.
+          Gaji cycle belum tercatat — rasio belum bisa dihitung.
         </p>
       )}
     </div>

@@ -883,11 +883,11 @@ export default function App() {
                   ? <p className="tma-muted tma-hint">No liabilities 🎉</p>
                   : liabilities.map((l) => (
                     <div key={l.account_id}>
-                      <div className="tma-grid-row">
+                      <div className="tma-grid-row tma-liability-row">
                         <span className="tma-name">💳 {l.name}
-                          {l.subtype ? <small className="tma-muted"> · {l.subtype.replaceAll('_', ' ')}</small> : null}</span>
+                          {l.subtype ? <small className="tma-muted tma-debt-detail">{({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')}</small> : null}</span>
                         <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                          {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
+                          {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
                       </div>
                       <CcUtilization owed={l.balance_as_of} limit={l.credit_limit} />
                     </div>

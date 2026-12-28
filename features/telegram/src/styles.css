@@ -1242,7 +1242,17 @@ img, svg { max-width: 100%; }
 .tma-journey-caption { margin: 6px 0 0; text-align: center; }
 
 /* Debt composition + remaining per liability (28 Dec 2026) */
-.tma-debt-stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--tma-muted) 25%, transparent); margin: .35rem 0 .5rem; }
-.tma-debt-stack > div { height: 100%; min-width: 2px; }
-.tma-debt-item { margin: .45rem 0; }
-.tma-debt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem; }
+.tma-debt-stack { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--tma-muted) 25%, transparent); margin: .35rem 0 .55rem; }
+.tma-debt-stack > div { height: 100%; min-width: 3px; }
+.tma-debt-item { margin: .55rem 0; }
+.tma-debt-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: .4rem; flex: none; }
+.tma-debt-health { margin-top: .35rem; }
+.tma-debt-head strong { font-size: .95rem; }
+.tma-debt-detail { display: block; line-height: 1.45; overflow-wrap: anywhere; }
+.tma-debt-health .tma-name, .tma-liability-row .tma-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
+.tma-debt-health .tma-grid-row, .tma-liability-row { align-items: start; }
+.tma-debt-metric .tma-amt { font-size: 1rem; }
+.tma-debt-metric .tma-amt small { font-size: .8rem; font-weight: 700; }
+.tma-debt-item .tma-bar-mini { height: 8px; border-radius: 4px; }
+.tma-cc-util .tma-bar > div.tma-cc-ok { background: linear-gradient(90deg, #e07a1f, #eda33c); }
+.tma-cc-util .tma-bar > div.tma-cc-bad { background: linear-gradient(90deg, #d64545, #b42318); }
