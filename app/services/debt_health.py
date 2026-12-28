@@ -5,7 +5,10 @@ no LLM/API calls at runtime.
 
 Formulas (labelled in UI, thresholds are proposals Alex can change):
 - total_debt = sum of active IDR liability account balances
-  (CC owed + car/loan/other debt). Wife reimbursement excluded.
+  (CC owed + car/loan/other debt) + wife reimbursement outstanding
+  (Alex, 28 Dec 2026: whole debt includes it, own labelled
+  component). Outstanding = claims - repayments - waived/cancelled
+  as of today, via reimbursement_payable_as_of.
 - monthly_income = INCOME transactions in the current budget cycle;
   if none recorded yet, the most recent earlier cycle with income
   (labelled with its period). No income anywhere -> ratios None.
@@ -14,7 +17,8 @@ Formulas (labelled in UI, thresholds are proposals Alex can change):
   recurring obligation paying the CC when one exists, otherwise an
   ESTIMATE of 10% of recorded CC owed (assumption, labelled).
   CC owed itself (stock) is never added to debt service (flow),
-  so there is no double count.
+  so there is no double count. Wife reimbursement has no recurring
+  obligation, so it does not enter monthly debt service / DSR.
 - debt_service_ratio_pct = monthly_debt_service / monthly_income.
   Proposal: <30 healthy, 30-40 watch, >40 heavy.
 - total_debt_income_multiple = total_debt / monthly_income.
@@ -86,7 +90,12 @@ def get_debt_health(*, today: date | None = None,
                       ((a, owed[a.id]) for a in liabilities)
                       if a.subtype.upper() == "CREDIT_CARD")
         other_debt = sum(owed.values()) - cc_owed
-        total_debt = cc_owed + other_debt
+        from app.services.reimbursement import (
+            reimbursement_payable_as_of)
+        wife_payable = reimbursement_payable_as_of(db, today)
+        wife_reimburse_owed = int(wife_payable["amount"])
+        wife_reimburse_claim_count = int(wife_payable["claim_count"])
+        total_debt = cc_owed + other_debt + wife_reimburse_owed
 
         from app.services.recurring import resolve_pay_account
         obligations = db.scalars(
@@ -131,6 +140,15 @@ def get_debt_health(*, today: date | None = None,
     return {
         "cc_owed": cc_owed,
         "other_debt": other_debt,
+        "wife_reimburse_owed": wife_reimburse_owed,
+        "wife_reimburse_claim_count": wife_reimburse_claim_count,
+        "debt_breakdown": [
+            {"label": "CC", "amount": cc_owed},
+            {"label": "Lain", "amount": other_debt},
+            {"label": "Reimburse istri",
+             "amount": wife_reimburse_owed,
+             "claim_count": wife_reimburse_claim_count},
+        ],
         "total_debt": total_debt,
         "monthly_income": income,
         "income_period": income_period,

@@ -25,7 +25,8 @@ describe('CcUtilization', () => {
 describe('DebtHealth', () => {
   it('shows DSR and multiple with labelled assumption', () => {
     render(<DebtHealth data={{
-      cc_owed: 2748354, other_debt: 115560000, total_debt: 118308354,
+      cc_owed: 2748354, other_debt: 115560000, total_debt: 118608354,
+      wife_reimburse_owed: 300000, wife_reimburse_claim_count: 1,
       monthly_income: 13726774, income_period: '25 Dec 2026 – 24 Jan 2027',
       income_is_current_cycle: true,
       fixed_debt_service: 3210000, cc_debt_service: 274835,
@@ -36,6 +37,9 @@ describe('DebtHealth', () => {
     expect(screen.getByText(/25,4% gaji/)).toBeTruthy()
     expect(screen.getByText(/8,6x/)).toBeTruthy()
     expect(screen.getByText(/estimasi minimum 10%/)).toBeTruthy()
+    expect(screen.getByText(/reimburse istri Rp300\.000/)).toBeTruthy()
+    expect(screen.getByText(/termasuk reimburse istri outstanding/))
+      .toBeTruthy()
     expect(screen.getByText(/Threshold usulan/)).toBeTruthy()
   })
 

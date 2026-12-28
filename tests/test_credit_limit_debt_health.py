@@ -1,5 +1,5 @@
 """CC credit limit + debt-vs-income (Alex, 28 Dec 2026)."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi import HTTPException
@@ -7,8 +7,9 @@ from fastapi import HTTPException
 import app.api.miniapp as miniapp
 from app.models.domain import (
     Account, AccountKind, BudgetConfig, BudgetCycleType, BudgetPeriod,
-    Category, CategoryType,
-    RecurringObligation, Transaction, TransactionItem, TransactionType,
+    Category, CategoryType, ReimbursementClaim,
+    ReimbursementSettlement, RecurringObligation, Transaction,
+    TransactionItem, TransactionType,
 )
 from app.services.debt_health import get_debt_health
 from app.services.kpis import get_financial_position
@@ -109,6 +110,8 @@ def test_debt_health_estimate_basis(session_factory):
     h = get_debt_health(today=date(2026, 12, 28),
                         session_factory=session_factory)
     assert h["cc_owed"] == 2_748_354
+    assert h["wife_reimburse_owed"] == 0  # no claim -> zero component
+    assert h["wife_reimburse_claim_count"] == 0
     assert h["total_debt"] == 118_308_354
     assert h["monthly_income"] == 13_726_774
     assert h["income_is_current_cycle"] is True
@@ -139,3 +142,41 @@ def test_debt_health_no_income_ratios_none(session_factory):
     assert h["monthly_income"] is None
     assert h["debt_service_ratio_pct"] is None
     assert h["total_debt_income_multiple"] is None
+
+
+def test_debt_health_includes_wife_reimburse_outstanding(session_factory):
+    """Whole debt includes wife claim outstanding (Alex, 28 Dec 2026);
+    DSR unchanged (no recurring obligation for the claim)."""
+    _seed_debt(session_factory)
+    with session_factory.begin() as db:
+        from sqlalchemy import select
+        bank = db.scalar(select(Account).where(Account.name == "BCA"))
+        food = Category(name="Food", tx_type=CategoryType.EXPENSE)
+        db.add(food)
+        db.flush()
+        claim = ReimbursementClaim(
+            amount=500_000, purchase_date=date(2026, 12, 27),
+            category_id=food.id, description="Belanja dapur")
+        waived = ReimbursementClaim(
+            amount=100_000, purchase_date=date(2026, 12, 27),
+            category_id=food.id, description="Diikhlaskan",
+            waived_amount=100_000,
+            waived_at=datetime(2026, 12, 28, 7, 0))
+        db.add_all([claim, waived])
+        db.flush()
+        db.add(ReimbursementSettlement(
+            claim_id=claim.id, amount_paid=200_000,
+            repay_amount=200_000, gift_amount=0,
+            paid_date=date(2026, 12, 28), source_account_id=bank.id))
+    h = get_debt_health(today=date(2026, 12, 28),
+                        session_factory=session_factory)
+    # 500k claim - 200k repaid = 300k outstanding; waived claim excluded.
+    assert h["wife_reimburse_owed"] == 300_000
+    assert h["wife_reimburse_claim_count"] == 1
+    assert h["debt_breakdown"][-1] == {
+        "label": "Reimburse istri", "amount": 300_000, "claim_count": 1}
+    assert h["total_debt"] == 118_308_354 + 300_000
+    assert h["total_debt_income_multiple"] == 8.6
+    # DSR/monthly service unchanged: claim has no recurring obligation.
+    assert h["monthly_debt_service"] == 3_484_835
+    assert h["debt_service_ratio_pct"] == 25.4

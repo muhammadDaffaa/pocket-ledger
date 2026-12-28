@@ -47,7 +47,8 @@ export default function DebtHealth({ data }: { data?: DebtHealthData | null }) {
       <div className="tma-grid-row">
         <span className="tma-name">🏥 Debt vs income
           <small className="tma-muted"> · total utang {idr(data.total_debt)}
-            {' '}(CC {idr(data.cc_owed)} + lain {idr(data.other_debt)})</small>
+            {' '}(CC {idr(data.cc_owed)} + lain {idr(data.other_debt)}
+            {' '}+ reimburse istri {idr(data.wife_reimburse_owed ?? 0)})</small>
         </span>
       </div>
       {data.monthly_income ? (<>
@@ -79,7 +80,9 @@ export default function DebtHealth({ data }: { data?: DebtHealthData | null }) {
         <p className="tma-muted tma-hint">
           Threshold usulan: cicilan &lt;30% sehat, 30–40% waspada, &gt;40% berat;
           total utang ≤6x ringan, 6–12x sedang, &gt;12x berat.
-          Berdasarkan tercatat, reimburse istri tidak dihitung.
+          Berdasarkan tercatat, termasuk reimburse istri outstanding
+          di total utang; cicilan/bulan tidak memasukkannya
+          (tidak ada recurring obligation).
         </p>
       </>) : (
         <p className="tma-muted tma-hint">

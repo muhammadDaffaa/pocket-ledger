@@ -59,6 +59,7 @@ export type BudgetHealth = {
 
 export type DebtHealthData = {
   cc_owed: number; other_debt: number; total_debt: number
+  wife_reimburse_owed: number; wife_reimburse_claim_count: number
   monthly_income: number | null; income_period: string | null
   income_is_current_cycle: boolean
   fixed_debt_service: number; cc_debt_service: number
