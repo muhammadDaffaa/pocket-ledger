@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteSavingsGoal, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary, type RecurringOccurrence } from './api'
-import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft, savePlanDraft } from './budgetDrafts'
+import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
 import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
 import AddForm, { type EditInitial } from './AddForm'
@@ -8,207 +8,15 @@ import { editInitialFromTx } from './editTx'
 import Settings from './Settings'
 import SavingsGoalEditor from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
-import RecurringCard from './RecurringCard'
 import DividendCard from './DividendCard'
-import { computeSafeToSpend } from './safeToSpend'
 import { useToast } from './toast'
-import { idr, idrRaw, money, toggleMasked, useMasked } from './privacy'
-import DebtHealth, { CcUtilization } from './DebtHealth'
-import SetupChecklist from './SetupChecklist'
+import { idr, idrRaw, useMasked } from './privacy'
 import RecentHistory from './RecentHistory'
-import ReimbursementPanel, { ReimbursementStrip, toSourceAccounts } from './Reimbursement'
-
-// Display amounts go through privacy.ts: masked globally when the
-// eye toggle is on; idrRaw only for toasts/confirm dialogs.
-const fmtDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00`)
-  return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-const periodLabel = (per: { start_date: string; end_date: string; is_current?: boolean }) =>
-  `${fmtDate(per.start_date)} → ${fmtDate(per.end_date)} (${per.is_current ? 'active' : 'planned'})`
-function loadUiState<T>(key: string, fallback: T): T {
-  try {
-    const raw = sessionStorage.getItem(`pl-ui-${key}`)
-    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback
-  } catch { return fallback }
-}
-function saveUiState(key: string, value: unknown) {
-  try { sessionStorage.setItem(`pl-ui-${key}`, JSON.stringify(value)) } catch { /* private mode */ }
-}
-const errText = (e: unknown, fallback: string) =>
-  e instanceof Error && e.message ? e.message : fallback
-
-type Tab = 'home' | 'transactions' | 'budget' | 'settings'
-const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: 'home', icon: '🏠', label: 'Home' },
-  { id: 'budget', icon: '📊', label: 'Budget' },
-  { id: 'transactions', icon: '🧾', label: 'Transactions' },
-  { id: 'settings', icon: '⚙️', label: 'Settings' },
-]
-
-function Collapsible({ title, open, onToggle, badge, summary, children }: {
-  title: string; open: boolean; onToggle: () => void; badge?: string
-  summary?: ReactNode; children: ReactNode
-}) {
-  return (
-    <div className="tma-card">
-      <button className="tma-collapse-head" onClick={onToggle} aria-expanded={open}>
-        <span className="tma-card-title">{title}</span>
-        {badge && <span className="tma-collapse-badge">{badge}</span>}
-        <span className="tma-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
-      </button>
-      {!open && summary && <p className="tma-muted tma-hint">{summary}</p>}
-      {open && <div className="tma-collapse-body">{children}</div>}
-    </div>
-  )
-}
-
-
-function mom(cur: number, prev: number | undefined): string {
-  if (prev === undefined) return ''
-  if (prev === 0) return cur === 0 ? ' · MoM 0%' : ' · MoM new'
-  const pct = ((cur - prev) / Math.abs(prev)) * 100
-  return ` · MoM ${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%`
-}
-
-type MonthlyView = 'cashflow' | 'position'
-
-function MonthlyChart({ monthly, view }: {
-  monthly: MiniAppSummary['monthly']; view: MonthlyView
-}) {
-  const [selected, setSelected] = useState<number | null>(null)
-  const values = view === 'cashflow'
-    ? monthly.flatMap((m) => [m.income, m.expense, Math.abs(m.surplus)])
-    : monthly.flatMap((m) => [m.tracked_assets ?? 0, m.tracked_liabilities ?? 0,
-        Math.abs(m.tracked_net_worth ?? 0)])
-  const max = Math.max(1, ...values)
-  const W = 320, H = 120, base = 96, group = W / Math.max(1, monthly.length)
-  const bw = Math.min(16, group / 3)
-  const sel = selected !== null ? monthly[selected] : null
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="tma-chart" role="img"
-        aria-label={view === 'cashflow'
-          ? 'Income versus expense, last 6 months'
-          : 'Assets versus liabilities with net worth marker, last 6 months'}>
-        <line x1="0" y1={base} x2={W} y2={base} stroke="currentColor" opacity=".25" />
-        {monthly.map((m, i) => {
-          const x = i * group + group / 2
-          const a = view === 'cashflow' ? m.income : (m.tracked_assets ?? 0)
-          const b = view === 'cashflow' ? m.expense : (m.tracked_liabilities ?? 0)
-          const dot = view === 'cashflow' ? m.surplus : (m.tracked_net_worth ?? 0)
-          const ah = (a / max) * 78, bh = (b / max) * 78
-          const aLabel = view === 'cashflow' ? 'income' : 'assets'
-          const bLabel = view === 'cashflow' ? 'expense' : 'liabilities'
-          const dotLabel = view === 'cashflow' ? 'surplus' : 'net worth'
-          return (
-            <g key={m.label} onClick={() => setSelected(i)} style={{ cursor: 'pointer' }}>
-              <rect x={x - group / 2} y={0} width={group} height={H} fill="transparent">
-                <title>{m.label} {aLabel} {idr(a)}, {bLabel} {idr(b)}, {dotLabel} {idr(dot)}</title>
-              </rect>
-              <rect x={x - bw - 1} y={base - ah} width={bw} height={ah} rx="2" fill="#2e9e6b">
-                <title>{m.label} {aLabel} {idr(a)}</title></rect>
-              <rect x={x + 1} y={base - bh} width={bw} height={bh} rx="2"
-                fill={view === 'cashflow' ? '#d9534f' : '#d98a1f'}>
-                <title>{m.label} {bLabel} {idr(b)}</title></rect>
-              <circle cx={x} cy={base - Math.max(-14, Math.min(84, (dot / max) * 78))}
-                r="3" fill={dot < 0 ? '#d9534f' : '#f5c542'}
-                stroke="rgba(0,0,0,.35)" strokeWidth=".6">
-                <title>{m.label} {dotLabel} {idr(dot)}</title></circle>
-              <text x={x} y={H - 4} textAnchor="middle" fontSize="9" fill="currentColor" opacity=".65">
-                {m.label.slice(0, 3)}{m.is_partial ? '*' : ''}</text>
-            </g>
-          )
-        })}
-      </svg>
-      <p className="tma-muted tma-hint">
-        {view === 'cashflow'
-          ? '🟢 Income · 🔴 Expense · 🟡 Surplus dot'
-          : '🟢 Assets · 🟠 Liabilities · 🟡 Net worth dot (🔴 when negative)'}
-        {monthly.some((m) => m.is_partial) ? ' · * month to date' : ''}
-      </p>
-      {sel && (
-        <p className="tma-hint" aria-live="polite">
-          <strong>{sel.label}{sel.is_partial ? ' (month to date)' : ''}:</strong>{' '}
-          {view === 'cashflow'
-            ? <>income {idr(sel.income)} · expense {idr(sel.expense)} · surplus {idr(sel.surplus)}</>
-            : <>assets {idr(sel.tracked_assets ?? 0)} · liabilities {idr(sel.tracked_liabilities ?? 0)}
-                {' '}· net worth {idr(sel.tracked_net_worth ?? 0)}
-                {sel.debt_to_asset_ratio != null
-                  ? ` · debt-to-asset ${(sel.debt_to_asset_ratio * 100).toFixed(0)}%` : ''}</>}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
-  const [view, setView] = useState<MonthlyView>(() => {
-    try {
-      const raw = sessionStorage.getItem('pl-ui-monthly-view')
-      return raw === 'cashflow' ? 'cashflow' : 'position'
-    } catch { return 'position' }
-  })
-  const pick = (v: MonthlyView) => {
-    setView(v)
-    try { sessionStorage.setItem('pl-ui-monthly-view', v) } catch { /* private mode */ }
-  }
-  const empty = monthly.every((m) => !m.income && !m.expense
-    && !(m.tracked_assets ?? 0) && !(m.tracked_liabilities ?? 0))
-  const first = monthly[0]
-  const last = monthly[monthly.length - 1]
-  const nwChange = first && last
-    ? (last.tracked_net_worth ?? 0) - (first.tracked_net_worth ?? 0) : 0
-  return (
-    <div>
-      <div className="tma-seg" role="tablist" aria-label="Monthly view">
-        <button role="tab" aria-selected={view === 'position'}
-          className={view === 'position' ? 'on' : ''}
-          onClick={() => pick('position')}>Assets vs Liabilities</button>
-        <button role="tab" aria-selected={view === 'cashflow'}
-          className={view === 'cashflow' ? 'on' : ''}
-          onClick={() => pick('cashflow')}>Cash flow</button>
-      </div>
-      {empty ? (
-        <p className="tma-muted tma-hint">📭 No data yet.</p>
-      ) : (<>
-        <MonthlyChart monthly={monthly} view={view} />
-        {last && (
-          <p className="tma-hint">
-            Net worth {nwChange >= 0 ? 'up' : 'down'} <strong className={nwChange < 0 ? 'tma-neg' : 'tma-pos'}>
-              {idr(Math.abs(nwChange))}</strong> over 6 months
-            {last.debt_to_asset_ratio != null
-              ? <> · debt-to-asset <strong>{(last.debt_to_asset_ratio * 100).toFixed(0)}%</strong></>
-              : null}
-          </p>
-        )}
-      </>)}
-      {monthly.map((m, i) => {
-        const prev = monthly[i - 1]
-        return (
-          <div className="tma-grid-block" key={m.label}>
-            <div className="tma-grid-row">
-              <span className="tma-name">{m.label}{m.is_partial ? ' *' : ''}
-                <small className="tma-muted"> · 🟢 {idr(m.income)}{mom(m.income, prev?.income)}
-                  {' '}· 🔴 {idr(m.expense)}{mom(m.expense, prev?.expense)}</small></span>
-              <strong className={`tma-amt ${m.surplus < 0 ? 'tma-neg' : 'tma-pos'}`}>
-                {idr(m.surplus)}<small className="tma-muted">{mom(m.surplus, prev?.surplus)}</small></strong>
-            </div>
-            <p className="tma-muted tma-hint tma-monthly-position">
-              Assets {idr(m.tracked_assets ?? 0)} · Liabilities {idr(m.tracked_liabilities ?? 0)}
-              {' '}· Net worth <strong className={(m.tracked_net_worth ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
-                {idr(m.tracked_net_worth ?? 0)}</strong>
-              {m.net_worth_change != null && <> · Δ {idr(m.net_worth_change)}</>}
-              {m.debt_to_asset_ratio != null
-                && <> · debt-to-asset {(m.debt_to_asset_ratio * 100).toFixed(0)}%</>}
-            </p>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
+import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
+import Shell, { type Page } from './Shell'
+import HomeScreen from './screens/Home'
+import BudgetScreen from './screens/Budget'
+import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 
 export default function App() {
   const toast = useToast()
@@ -273,7 +81,7 @@ export default function App() {
   // title swaps to the Dividend page and back. Only reachable
   // when the summary carries dividend data (DEVTEST today;
   // Production summary dividend=null, title stays plain text).
-  const [page, setPage] = useState<'ledger' | 'dividend'>('ledger')
+  const [page, setPage] = useState<Page>('ledger')
   const [editingGoal, setEditingGoal] = useState<MiniAppSummary['goals'][number] | null>(null)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
@@ -620,59 +428,56 @@ export default function App() {
     </Collapsible>
   )
 
+  async function saveBudgetConfig() {
+    if (busy) return
+    const per = selectedBudget(data)?.period
+    const limit = Number(overall) || 0
+    if (cycleType === 'PAYDAY' && !(Number(anchor) >= 1 && Number(anchor) <= 28)) {
+      toast.error('Failed: payday date must be between 1 and 28. Fix the date and tap Save Budget Config again. Nothing was saved.')
+      return
+    }
+    setBusy('config')
+    try { await setBudgetConfig(initData, cycleType,
+        cycleType === 'PAYDAY' ? Number(anchor) : null)
+      await setOverallLimit(initData, limit, per?.id ?? null)
+      clearOverallDraft(envOf(data), periodDraftKey(per))
+      setOverallDraftNotice('')
+      toast.success(`Budget config saved: ${cycleType === 'PAYDAY' ? `payday on day ${anchor}` : 'calendar month'} cycle (applies from the next period), overall limit ${limit > 0 ? idrRaw(limit) : 'none'}${per ? ` for period ${periodLabel(per)}` : ''}.`)
+      load(initData)
+    } catch (e) {
+      toast.error(saveError('Failed to save budget config', e,
+        'Your input is kept — fix it and try again.'))
+    } finally { setBusy('') }
+  }
+
+  async function deletePeriod(bp: NonNullable<MiniAppSummary['budget_periods']>[number]) {
+    if (busy || !confirm(`Delete budget period ${bp.start_date} → ${bp.end_date}?\n\nIts ceilings/allocations go too. Periods with transactions are rejected.`)) return
+    setBusy(`delperiod-${bp.id}`)
+    try { await deleteBudgetPeriod(initData, bp.id)
+      toast.success(`Budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)} deleted, including its ceilings and allocations.`)
+      load(initData)
+    } catch (e) { toast.error(`Failed to delete budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)}: ${errText(e, 'unknown error')}`) }
+    finally { setBusy('') }
+  }
+
   return (
-    <main className="tma-shell">
-      <header className="tma-header">
-        {data?.dividend ? (
-          <button type="button" className="tma-title-btn"
-            aria-pressed={page === 'dividend'}
-            aria-label={page === 'dividend'
-              ? 'Kembali ke halaman Pocket Ledger'
-              : 'Buka halaman Perjalanan'}
-            title={page === 'dividend'
-              ? 'Tap untuk kembali ke Pocket Ledger'
-              : 'Tap untuk buka Perjalanan'}
-            onClick={() => {
-              setReimbOpen(false)
-              setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
-            }}>
-            <span>{page === 'dividend'
-              ? '🌱 Perjalanan' : '💰 Pocket Ledger'}</span>
-            <span className="tma-title-swap" aria-hidden="true">
-              {page === 'dividend' ? '⇄ 💰' : '⇄ 🌱'}</span>
-          </button>
-        ) : <p>💰 Pocket Ledger</p>}
-        <div className="tma-header-actions">
-          {data?.environment === 'production'
-            ? <span className="tma-environment tma-env-prod">🚀 PRODUCTION</span>
-            : <span className="tma-environment">🧪 TEST</span>}
-          <button type="button" className="tma-theme-toggle tma-mask-toggle"
-            onClick={toggleMasked}
-            aria-label={masked ? 'Show balances' : 'Hide balances'}
-            aria-pressed={masked}
-            title={masked ? 'Show balances' : 'Hide balances'}>
-            <span aria-hidden="true">{masked ? '🙈' : '🐵'}</span>
-          </button>
-          <button type="button" className="tma-theme-toggle"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={theme === 'dark'}
-            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-            <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
-          </button>
-        </div>
-      </header>
-      {data?.dividend && (
-        <nav className="tma-page-switch" aria-label="Halaman">
-          <button type="button" aria-pressed={page === 'ledger'}
-            className={page === 'ledger' ? 'is-active' : ''}
-            onClick={() => setPage('ledger')}>💰 Ledger</button>
-          <button type="button" aria-pressed={page === 'dividend'}
-            className={page === 'dividend' ? 'is-active' : ''}
-            onClick={() => { setReimbOpen(false); setPage('dividend') }}>
-            🌱 Perjalanan</button>
-        </nav>
-      )}
+    <Shell hasDividend={!!data?.dividend}
+      isProduction={data?.environment === 'production'}
+      page={page} masked={masked} theme={theme} tab={tab}
+      onTogglePage={() => {
+        setReimbOpen(false)
+        setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
+      }}
+      onSelectPage={(p) => {
+        if (p === 'dividend') setReimbOpen(false)
+        setPage(p)
+      }}
+      onToggleTheme={toggleTheme}
+      onSelectTab={(t) => {
+        setReimbOpen(false); setPage('ledger')
+        if (t === 'transactions') showTransactions(true); else setTab(t)
+      }}
+      onAdd={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
       <section className="tma-content" aria-live="polite">
         {error && (<div className="tma-state tma-error" role="alert">
           <p>{error}</p>
@@ -699,87 +504,19 @@ export default function App() {
                 onBack={() => setReimbOpen(false)}
                 onChanged={() => load(initData)} />
             )}
-            {page === 'ledger' && tab === 'home' && !reimbOpen && (<>
-              <div className={`tma-hero${data.position.tracked_net_worth < 0 ? ' tma-hero-danger' : data.position.tracked_liabilities > 0 ? ' tma-hero-debt' : ''}`}>
-                <p className="tma-hero-hi">Hi {data.user.first_name} 👋 · Available</p>
-                <h1 className="tma-balance">{idr(data.position.available_balance)}</h1>
-                <p className="tma-hero-line">
-                  🧭 Net worth <strong>{idr(data.position.tracked_net_worth)}</strong>
-                  {data.position.tracked_net_worth < 0 && data.position.tracked_liabilities > 0
-                    ? <span className="tma-hero-warn"> · ⚠️ debt &gt; assets</span>
-                    : data.position.tracked_net_worth < 0
-                      ? <span className="tma-hero-warn"> · ⚠️ negative asset account</span>
-                    : data.position.tracked_liabilities > 0
-                      ? <span className="tma-hero-debt-text"> · debt {idr(data.position.tracked_liabilities)}</span>
-                      : ' · debt-free 🎉'}
-                </p>
-                {data.position.asset_accounts.some((a) => a.reserved && a.currency !== 'USD') && (
-                  <p className="tma-hero-sub">🔒 {idr(data.position.asset_accounts
-                    .filter((a) => a.reserved && a.currency !== 'USD')
-                    .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
-                {data.position.asset_accounts.filter((a) => a.currency === 'USD' && a.active !== false).map((a) => (
-                  <p className="tma-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong>{data.position.fx_estimate ? <> ≈ <strong>{idr(data.position.fx_estimate.estimated_usd_idr)}</strong> est.</> : ' · separate, not converted'}</p>))}
-                {data.position.fx_estimate && (<>
-                  <p className="tma-hero-sub">📊 Est. total assets <strong>{idr(data.position.fx_estimate.estimated_total_assets)}</strong> (IDR {idr(data.position.tracked_assets)} + US est.)</p>
-                  <p className="tma-hero-sub">📊 Est. net worth <strong>{idr(data.position.fx_estimate.estimated_net_worth)}</strong></p>
-                  <p className="tma-hero-sub">💱 USD/IDR {data.position.fx_estimate.rate.toLocaleString('id-ID')} · {data.position.fx_estimate.rate_date} · {data.position.fx_estimate.source}{data.position.fx_estimate.stale ? ' · ⚠️ stale' : ''}</p>
-                </>)}
-              </div>
-
-              <ReimbursementStrip
-                amount={data.reimbursement?.amount ?? 0}
-                claimCount={data.reimbursement?.claim_count ?? 0}
-                onOpen={() => setReimbOpen(true)} />
-
-              {(() => {
-                const active = planningBudgets(data)
-                  .find((b) => b.period.is_current) ?? null
-                const today = data.recurring?.today
-                  ?? new Date().toISOString().slice(0, 10)
-                const safe = computeSafeToSpend(active, today)
-                return (
-                  <div className="tma-card tma-safe">
-                    {safe.state === 'ok' || safe.state === 'over' ? (<>
-                      <button type="button" className="tma-safe-main"
-                        aria-expanded={safeOpen}
-                        onClick={() => setSafeOpen((v) => !v)}>
-                        <span className="tma-safe-label">
-                          🎯 Left today {safeOpen ? '▾' : '▸'}</span>
-                        <span className={`tma-safe-amount${safe.state === 'over' ? ' tma-safe-over' : ''}`}>
-                          {safe.state === 'over'
-                            ? `⚠️ over budget by ${idr(-safe.remaining)}`
-                            : idr(safe.daily)}
-                        </span>
-                      </button>
-                      {safe.filled < safe.total && (
-                        <p className="tma-muted tma-hint">
-                          {safe.filled}/{safe.total} ceilings set</p>)}
-                      {safeOpen && (
-                        <p className="tma-muted tma-hint tma-safe-math">
-                          {idr(safe.remaining)} left ÷ {safe.daysLeft} day
-                          {safe.daysLeft === 1 ? '' : 's'} incl. today · basis{' '}
-                          {idr(safe.basis)}
-                          {safe.overallCapped
-                            ? ' (overall limit caps ceilings)' : ''}
-                          {' '}· spent {idr(safe.expenseActual)} · allocation excluded
-                        </p>)}
-                    </>) : (<>
-                      <p className="tma-safe-label">🎯 Left today</p>
-                      <p className="tma-muted tma-hint">
-                        {safe.state === 'no-ceilings'
-                          ? 'Set ceilings to see daily safe-to-spend.'
-                          : 'No active period — set one up first.'}
-                      </p>
-                      <button type="button" className="tma-secondary tma-safe-cta"
-                        onClick={() => setTab('budget')}>
-                        📊 Open Budget</button>
-                    </>)}
-                  </div>
-                )
-              })()}
-
-              <SetupChecklist data={data}
-                onOpenBudget={(periodId, categoryId) => {
+            {page === 'ledger' && tab === 'home' && !reimbOpen && (
+              <HomeScreen data={data} liabilities={liabilities}
+                initData={initData}
+                activeBudget={planningBudgets(data)
+                  .find((b) => b.period.is_current) ?? null}
+                openCards={openCards} toggleCard={toggleCard}
+                safeOpen={safeOpen} setSafeOpen={setSafeOpen}
+                recurringAddSignal={recurringAddSignal}
+                recurringPrefill={recurringPrefill}
+                allocationCard={allocationCard} goalsCard={goalsCard}
+                onOpenReimburse={() => setReimbOpen(true)}
+                onOpenBudgetTab={() => setTab('budget')}
+                onOpenBudgetSetup={(periodId, categoryId) => {
                   const target = planningBudgets(data).find(
                     (b) => b.period.id === periodId)
                   if (target) {
@@ -817,92 +554,33 @@ export default function App() {
                 onOpenRecurring={(prefill) => {
                   setRecurringPrefill(prefill)
                   setRecurringAddSignal((n) => n + 1)
+                }}
+                onRecurringDone={() => load(initData)}
+                onPayObligation={(occ: RecurringOccurrence) => {
+                  setEdit(null); setAddDate(null)
+                  setPayInitial({
+                    type: occ.pay_type,
+                    amount: occ.remaining_amount,
+                    accountId: data.position.asset_accounts[0]?.account_id ?? 0,
+                    toAccountId: occ.account_id ?? undefined,
+                    categoryId: occ.category_id ?? undefined,
+                    description: occ.name,
+                    date: data.recurring?.today ?? new Date().toISOString().slice(0, 10),
+                    recurringObligationId: occ.obligation_id,
+                    recurringDueDate: occ.date,
+                    prefill: true,
+                  })
+                  setTab('transactions')
+                }}
+                onAddTransaction={() => {
+                  setEdit(null); setAddDate(null); setPayInitial(null)
+                  setTab('transactions')
+                }}
+                onEditTransaction={openEditTx}
+                onAddOnDate={(d) => {
+                  setEdit(null); setPayInitial(null); setAddDate(d); setTab('transactions')
                 }} />
-
-              {data.recurring && (
-                <RecurringCard recurring={data.recurring}
-                  openAddSignal={recurringAddSignal}
-                  prefillName={recurringPrefill}
-                  initData={initData} onDone={() => load(initData)}
-                  liabilities={liabilities}
-                  onPayObligation={(occ: RecurringOccurrence) => {
-                    setEdit(null); setAddDate(null)
-                    setPayInitial({
-                      type: occ.pay_type,
-                      amount: occ.remaining_amount,
-                      accountId: data.position.asset_accounts[0]?.account_id ?? 0,
-                      toAccountId: occ.account_id ?? undefined,
-                      categoryId: occ.category_id ?? undefined,
-                      description: occ.name,
-                      date: data.recurring?.today ?? new Date().toISOString().slice(0, 10),
-                      recurringObligationId: occ.obligation_id,
-                      recurringDueDate: occ.date,
-                      prefill: true,
-                    })
-                    setTab('transactions')
-                  }}
-                  onAddTransaction={() => {
-                    setEdit(null); setAddDate(null); setPayInitial(null)
-                    setTab('transactions')
-                  }}
-                  onEditTransaction={openEditTx}
-                  onAddOnDate={(d) => {
-                    setEdit(null); setPayInitial(null); setAddDate(d); setTab('transactions')
-                  }} />
-              )}
-
-              <Collapsible title="🏦 Accounts" open={openCards.accounts}
-                onToggle={() => toggleCard('accounts')}
-                badge={`${data.position.asset_accounts.filter((a) => a.active !== false).length} accounts`}>
-                {data.position.asset_accounts.filter((a) => a.active !== false).map((a) => (
-                  <div className="tma-grid-row" key={a.account_id}>
-                    <span className="tma-name">🏦 {a.name}
-                      <small className="tma-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒 reserved' : ''}</small>
-                      {a.description && <small className="tma-muted tma-account-description">{a.description}</small>}</span>
-                    <strong className={`tma-amt ${a.balance_as_of < 0 ? 'tma-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
-                  </div>
-                ))}
-              </Collapsible>
-
-              <Collapsible title="💳 Liabilities" open={openCards.liabilities}
-                onToggle={() => toggleCard('liabilities')}
-                badge={data.position.tracked_liabilities > 0 ? idr(data.position.tracked_liabilities) : 'clear 🎉'}>
-                {(data.reimbursement?.amount ?? 0) > 0 && (
-                  <button type="button"
-                    className="tma-grid-row tma-row-btn"
-                    onClick={() => setReimbOpen(true)}
-                    aria-label="Buka daftar klaim reimburse istri">
-                    <span className="tma-name">🧾 Reimburse istri
-                      <small className="tma-muted"> · {data.reimbursement?.claim_count ?? 0} klaim · tap untuk bayar</small></span>
-                    <strong className="tma-amt tma-neg">
-                      debt {idr(data.reimbursement?.amount ?? 0)}</strong>
-                  </button>
-                )}
-                {liabilities.length === 0
-                  && (data.reimbursement?.amount ?? 0) === 0
-                  ? <p className="tma-muted tma-hint">No liabilities 🎉</p>
-                  : liabilities.map((l) => (
-                    <div key={l.account_id}>
-                      <div className="tma-grid-row tma-liability-row">
-                        <span className="tma-name">💳 {l.name}
-                          {l.subtype ? <small className="tma-muted tma-debt-detail">{({ CREDIT_CARD: 'Kartu kredit', LOAN: 'Pinjaman', PERSONAL_DEBT: 'Utang pribadi', PAYLATER: 'Paylater' } as Record<string, string>)[l.subtype] ?? l.subtype.replaceAll('_', ' ')}</small> : null}</span>
-                        <strong className={`tma-amt ${l.balance_as_of > 0 ? 'tma-neg' : 'tma-pos'}`}>
-                          {l.balance_as_of > 0 ? `utang ${idr(l.balance_as_of)}` : 'lunas ✅'}</strong>
-                      </div>
-                      <CcUtilization owed={l.balance_as_of} limit={l.credit_limit} />
-                    </div>
-                  ))}
-                <DebtHealth data={data.debt_health} />
-              </Collapsible>
-
-              <Collapsible title="📅 Monthly" open={openCards.monthly}
-                onToggle={() => toggleCard('monthly')}>
-                <MonthlyCard monthly={data.monthly} />
-              </Collapsible>
-
-              {allocationCard}
-              {goalsCard}
-            </>)}
+            )}
 
             {page === 'ledger' && tab === 'transactions' && (
               <div className="tma-card">
@@ -954,380 +632,29 @@ export default function App() {
               </div>
             )}
 
-            {page === 'ledger' && tab === 'budget' && (<>
-              {selectedBudget(data) ? (() => {
-                const sel = selectedBudget(data)!
-                const planning = data.budget_planning
-                const totalCeiling = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
-                const actualTotal = sel.parents.reduce((a, b) => a + (b.actual || 0), 0)
-                const expenseActual = sel.parents.reduce(
-                  (a, b) => a + (b.expense_actual ?? (b.tx_type === 'ALLOCATION' ? 0 : b.actual || 0)), 0)
-                const allocationActual = sel.parents.reduce(
-                  (a, b) => a + (b.allocation_actual ?? 0), 0)
-                const filled = sel.parents.filter((b) => b.ceiling > 0).length
-                const overallLimit = sel.period.overall_limit || 0
-                const basis = overallLimit > 0 ? overallLimit : totalCeiling
-                const remaining = basis - actualTotal
-                const usedPct = basis > 0 ? Math.min(100, (actualTotal / basis) * 100) : 0
-                const unallocated = overallLimit - totalCeiling
-                const categoriesKey = periodDraftKey(sel.period)
-                const categoriesOpen = categoriesManualOpen[categoriesKey]
-                  ?? (filled === 0 || !!openCards.budgetCategories)
-                return (
-                <div className="tma-card">
-                  <h2 className="tma-card-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
-                    {sel.period.is_current
-                      ? <small className="tma-pos"> · active</small>
-                      : <small className="tma-muted"> · planned</small>}</h2>
-                  {planningBudgets(data).length > 1 && (
-                    <div className="tma-form">
-                      <label>Budget period
-                        <select value={sel.period.id ?? ''}
-                          onChange={(e) => {
-                            const b = planningBudgets(data).find(
-                              (x) => x.period.id === Number(e.target.value))
-                            if (b) pickPeriod(b)
-                          }}>
-                          {planningBudgets(data).map((b) => (
-                            <option key={b.period.id} value={b.period.id}>
-                              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
-                              {b.period.start_date} → {b.period.end_date}
-                            </option>
-                          ))}
-                        </select></label>
-                    </div>
-                  )}
-                  {!sel.period.is_current && (
-                    <p className="tma-muted tma-hint">⏭️ Not started.</p>
-                  )}
-                  <div className="tma-budget-summary" aria-label="Budget versus actual summary">
-                    <div className="tma-row"><span>Overall limit</span>
-                      <strong className="tma-amt">{overallLimit > 0 ? idr(overallLimit) : 'not set'}</strong></div>
-                    <div className="tma-row"><span>Category ceilings ({filled}/{sel.parents.length})</span>
-                      <strong className="tma-amt">{idr(totalCeiling)}</strong></div>
-                    <div className="tma-row"><span>🔴 Spent</span>
-                      <strong className="tma-amt">{idr(expenseActual)}</strong></div>
-                    <div className="tma-row"><span>🟣 Allocated</span>
-                      <strong className="tma-amt">{idr(allocationActual)}</strong></div>
-                    <div className="tma-row"><span>Remaining</span>
-                      <strong className={`tma-amt ${remaining < 0 ? 'tma-neg' : 'tma-pos'}`}>{idr(remaining)}</strong></div>
-                    {basis > 0 && (
-                      <div className="tma-bar" role="progressbar" aria-valuenow={Math.round(usedPct)}
-                        aria-valuemin={0} aria-valuemax={100}
-                        aria-label={`Actual spending is ${usedPct.toFixed(0)} percent of the budget`}>
-                        <div className={actualTotal > basis ? 'over' : ''} style={{ transform: `scaleX(${(usedPct)/100})` }} />
-                      </div>
-                    )}
-                    <p className="tma-muted tma-hint">
-                      {basis > 0
-                        ? `${usedPct.toFixed(0)}% used · `
-                        : 'No limit set · '}
-                      {overallLimit > 0
-                        ? (unallocated >= 0
-                          ? <>unallocated <strong className="tma-pos">{idr(unallocated)}</strong></>
-                          : <>⚠️ over-allocated <strong className="tma-neg">{idr(-unallocated)}</strong></>)
-                        : 'overall limit not set'}
-                    </p>
-                  </div>
-                  {planning && !planning.has_active && planning.active_start_date && (
-                    <button className="tma-submit" disabled={busy === 'period'}
-                      onClick={() => createPeriod('current')}>
-                      {busy === 'period' ? 'Saving…' : `➕ Create active period ${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date ?? '')}`}
-                    </button>
-                  )}
-                  {planning?.can_create_next && planning.next_start_date ? (
-                    <button className="tma-secondary" disabled={busy === 'period'}
-                      onClick={() => createPeriod('next')}>
-                      {busy === 'period' ? 'Saving…' : `⏭️ Create next payday cycle ${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date ?? '')} (copy ceilings) · planning ${planning.future_count}/${planning.max_future}`}
-                    </button>
-                  ) : planning && planning.future_count >= planning.max_future ? (
-                    <p className="tma-muted tma-hint">Planning {planning.future_count}/{planning.max_future} — max.</p>
-                  ) : null}
-                  {!categoriesOpen && <button type="button" className="tma-submit tma-ceiling-cta"
-                    aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
-                    onClick={() => {
-                      setCategoriesOpen(categoriesKey, true)
-                      document.getElementById('budget-categories-head')
-                        ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-                    }}>
-                    ✏️ {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
-                  </button>}
-                  <button type="button" id="budget-categories-head"
-                    className="tma-collapse-head tma-budget-categories-head"
-                    aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
-                    onClick={() => setCategoriesOpen(categoriesKey, !categoriesOpen)}>
-                    <span className="tma-card-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings · actual {idr(actualTotal)} / ceiling {idr(totalCeiling)}</span>
-                    <span className="tma-collapse-action">{categoriesOpen ? 'Close ▾' : 'Open ▸'}</span>
-                  </button>
-                  {categoriesOpen && (<div id="budget-categories-list">
-                                    {sel.parents.map((b) => {
-                    const over = b.ceiling > 0 && b.actual > b.ceiling
-                    const pct = b.ceiling > 0 ? Math.min(100, (b.actual / b.ceiling) * 100) : 0
-                    const left = b.ceiling - b.actual
-                    const editAllocTotal = expandedParent === b.id
-                      ? (b.children ?? []).reduce((a, c) =>
-                          a + (Number(String(allocEdit[c.id] ?? '').replace(/\D/g, '')) || 0), 0)
-                      : 0
-                    return (
-                      <div key={b.id} className="tma-grid-block">
-                        <div className="tma-budget-row">
-                          <button className="tma-name tma-name-btn" aria-expanded={expandedParent === b.id}
-                            onClick={() => toggleParent(b)}>
-                            {expandedParent === b.id ? '▾ ' : '▸ '}{b.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{b.name}
-                            {(b.children?.length ?? 0) > 0 &&
-                              <small className="tma-muted"> · {b.children!.length} sub</small>}
-                          </button>
-                          <strong className={`tma-amt ${over ? 'tma-neg' : ''}`}>
-                            {b.ceiling > 0
-                              ? (over ? `⚠️ ${idr(left)}` : `${idr(left)} left`)
-                              : <span className="tma-muted">no ceiling</span>}
-                          </strong>
-                          <button className="tma-del" aria-label={`Delete category ${b.name}`}
-                            onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
-                        </div>
-                        {b.ceiling > 0 ? (<>
-                          <div className="tma-bar tma-bar-mini">
-                            <div className={over ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} />
-                          </div>
-                          <p className="tma-muted tma-hint tma-budget-left">
-                            {over
-                              ? <>⚠️ over by <strong className="tma-neg">{idr(-left)}</strong> · </>
-                              : null}
-                            {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'}{' '}
-                            {idr(b.actual)} of {idr(b.ceiling)} · {pct.toFixed(0)}% used
-                          </p>
-                        </>) : b.actual > 0 ? (
-                          <p className="tma-muted tma-hint tma-budget-left">
-                            ⚠️ {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set{' '}
-                            <button type="button" className="tma-pill"
-                              aria-label={`Set ceiling for ${b.name}`}
-                              onClick={() => {
-                                if (expandedParent !== b.id) toggleParent(b)
-                              }}>Set ceiling</button>
-                          </p>
-                        ) : null}
-                        {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
-                          <p className="tma-muted tma-hint">
-                            🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
-                            {b.ceiling > 0 && <> · unallocated{' '}
-                              <strong className={(b.unallocated ?? 0) < 0 ? 'tma-neg' : 'tma-pos'}>
-                                {idr(b.unallocated ?? 0)}</strong></>}
-                          </p>)}
-                        {expandedParent === b.id && ceilingEdit?.id === b.id && (
-                          <div className="tma-ceiling-edit">
-                            {planDraftNotice && (
-                              <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {planDraftNotice}</p>
-                            )}
-                            <label>Ceiling {b.name} (Rp{editAllocTotal > 0 ? ', auto = subcategory total, locked' : ', manual'})
-                              <input inputMode="numeric" disabled={editAllocTotal > 0}
-                                value={editAllocTotal > 0 ? String(editAllocTotal) : ceilingEdit.value}
-                                onChange={(e) => {
-                                  const value = e.target.value.replace(/\D/g, '')
-                                  setCeilingEdit({ id: b.id, value })
-                                  savePlanDraft(envOf(data), categoriesKey, b.id, value, allocEdit)
-                                  setPlanDraftNotice('📝 Unsaved draft — tap Save.')
-                                }}
-                                placeholder={editAllocTotal > 0 ? `auto ${editAllocTotal}` : '500000'} /></label>
-                            {editAllocTotal > 0 && (
-                              <p className="tma-hint" aria-live="polite">🔒 Ceiling = subcategory total <strong>{idr(editAllocTotal)}</strong> — zero all for manual.</p>
-                            )}
-                            {(b.children?.length ?? 0) === 0 ? (
-                              <p className="tma-muted tma-hint">No subcategories — add in Settings.</p>
-                            ) : (<>
-                              <p className="tma-muted tma-hint">Subcategories:</p>
-                              {b.children!.map((c) => (
-                                <label key={c.id}>
-                                  <span className="tma-sub-label-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
-                                    <button type="button" className="tma-del" aria-label={`Delete subcategory ${c.name}`}
-                                      onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
-                                    {c.allocated > 0
-                                      ? <small className="tma-muted">· {idr(c.allocated - c.actual)} left · used {idr(c.actual)} of {idr(c.allocated)}</small>
-                                      : c.actual > 0
-                                        ? <small className="tma-muted">· used {idr(c.actual)} · no allocation</small>
-                                        : null}
-                                  </span>
-                                  <input inputMode="numeric" value={allocEdit[c.id] ?? ''}
-                                    onChange={(e) => {
-                                      const next = { ...allocEdit,
-                                        [c.id]: e.target.value.replace(/\D/g, '') }
-                                      setAllocEdit(next)
-                                      savePlanDraft(envOf(data), categoriesKey, b.id,
-                                        ceilingEdit?.value ?? '', next)
-                                      setPlanDraftNotice('📝 Unsaved draft — tap Save.')
-                                    }}
-                                    placeholder="0" /></label>
-                              ))}
-                            </>)}
-                            <button className="tma-submit" disabled={busy === 'plan'}
-                              onClick={() => savePlan(b)}>
-                              {busy === 'plan' ? 'Saving…' : '💾 Save Ceiling + Allocations'}</button>
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                  </div>)}
-                </div>
-                )
-              })() : (
-                <div className="tma-card">
-                  <p className="tma-muted tma-hint">No period yet.</p>
-                  <button className="tma-submit" disabled={busy === 'period'}
-                    onClick={() => createPeriod('current')}>
-                    {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
-                  </button>
-                </div>
-              )}
-              <Collapsible title="🔁 Budget Cycle" open={!!openCards.cycle}
-                onToggle={() => toggleCard('cycle')}
-                summary={<>🟢 Active {data.budget
-                  ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
-                  : 'none yet'}{selectedBudget(data) && !selectedBudget(data)!.period.is_current
-                  && <> · ⏭️ Planning {selectedBudget(data)!.period.start_date} → {selectedBudget(data)!.period.end_date}</>}
-                  </>}>
-                <div className="tma-row"><span>Active</span>
-                  <strong className="tma-amt">{data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'}</strong></div>
-                <div className="tma-row"><span>Cycle</span>
-                  <strong className="tma-amt">{data.budget_config
-                    ? (data.budget_config.cycle_type === 'PAYDAY'
-                      ? `Payday on day ${data.budget_config.payday_anchor}` : 'Calendar month')
-                    : 'not set'}</strong></div>
-                {planningBudgets(data).length > 1 && (
-                  <div className="tma-form">
-                    <label>Planning period
-                      <select value={selectedBudget(data)?.period.id ?? ''}
-                        onChange={(e) => {
-                          const b = planningBudgets(data).find(
-                            (x) => x.period.id === Number(e.target.value))
-                          if (b) pickPeriod(b)
-                        }}>
-                        {planningBudgets(data).map((b) => (
-                          <option key={b.period.id} value={b.period.id}>
-                            {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
-                            {b.period.start_date} → {b.period.end_date}
-                          </option>
-                        ))}
-                      </select></label>
-                  </div>
-                )}
-                <div className="tma-form">
-                  <label>Cycle type
-                    <select value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
-                      <option value="CALENDAR_MONTH">📅 Calendar month</option>
-                      <option value="PAYDAY">💸 Payday</option>
-                    </select></label>
-                  {cycleType === 'PAYDAY' && (
-                    <label>Payday date (1-28)
-                      <input inputMode="numeric" value={anchor}
-                        onChange={(e) => setAnchor(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>)}
-                  {selectedBudget(data) && (() => {
-                    const sel = selectedBudget(data)!
-                    const allocated = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
-                    const limit = sel.period.overall_limit || 0
-                    const unalloc = limit - allocated
-                    return <p className="tma-muted tma-hint">
-                      🧮 Total category ceilings: <strong>{idr(allocated)}</strong>
-                      {limit > 0
-                        ? unalloc >= 0
-                          ? <> · unallocated <strong className="tma-pos">{idr(unalloc)}</strong></>
-                          : <> · ⚠️ <strong className="tma-neg">over-allocated {idr(-unalloc)}</strong></>
-                        : ' · overall limit not set'}
-                    </p>
-                  })()}
-                  {selectedBudget(data) && selectedBudget(data)!.period.overall_limit > 0 && (() => {
-                    const sel = selectedBudget(data)!
-                    const allocated = sel.parents.reduce((a, b) => a + (b.ceiling || 0), 0)
-                    const limit = sel.period.overall_limit
-                    const pct = Math.min(100, (allocated / limit) * 100)
-                    return (
-                      <div>
-                        <div className="tma-stack" title={`Allocated ${idr(allocated)} of ${idr(limit)}`}>
-                          <div className={allocated > limit ? 'over' : ''} style={{ transform: `scaleX(${(pct)/100})` }} />
-                        </div>
-                        <p className="tma-muted tma-hint">Allocated {pct.toFixed(0)}% · unallocated {idr(Math.max(0, limit - allocated))}</p>
-                      </div>
-                    )
-                  })()}
-                  <label>Overall limit for {selectedBudget(data)
-                      ? `${selectedBudget(data)!.period.start_date} → ${selectedBudget(data)!.period.end_date}`
-                      : 'this period'} (Rp, 0 = none)
-                    <input inputMode="numeric" value={overall}
-                      onChange={(e) => {
-                        const value = e.target.value.replace(/\D/g, '').slice(0, 12)
-                        setOverall(value)
-                        const selNow = selectedBudget(data)
-                        if (selNow) {
-                          saveOverallDraft(envOf(data), periodDraftKey(selNow.period), value)
-                          setOverallDraftNotice(
-                            '📝 Unsaved draft — tap Save Budget Config.')
-                        }
-                      }}
-                      placeholder="5000000" /></label>
-                  {overallDraftNotice && (
-                    <p className="tma-hint tma-draft-notice" aria-live="polite">📝 {overallDraftNotice}</p>
-                  )}
-                  <button className="tma-submit" disabled={busy === 'config'} onClick={async () => {
-                    if (busy) return
-                    const per = selectedBudget(data)?.period
-                    const limit = Number(overall) || 0
-                    if (cycleType === 'PAYDAY' && !(Number(anchor) >= 1 && Number(anchor) <= 28)) {
-                      toast.error('Failed: payday date must be between 1 and 28. Fix the date and tap Save Budget Config again. Nothing was saved.')
-                      return
-                    }
-                    setBusy('config')
-                    try { await setBudgetConfig(initData, cycleType,
-                        cycleType === 'PAYDAY' ? Number(anchor) : null)
-                      await setOverallLimit(initData, limit, per?.id ?? null)
-                      clearOverallDraft(envOf(data), periodDraftKey(per))
-                      setOverallDraftNotice('')
-                      toast.success(`Budget config saved: ${cycleType === 'PAYDAY' ? `payday on day ${anchor}` : 'calendar month'} cycle (applies from the next period), overall limit ${limit > 0 ? idrRaw(limit) : 'none'}${per ? ` for period ${periodLabel(per)}` : ''}.`)
-                      load(initData)
-                    } catch (e) {
-                      toast.error(saveError('Failed to save budget config', e,
-                        'Your input is kept — fix it and try again.'))
-                    } finally { setBusy('') }
-                  }}>{busy === 'config' ? 'Saving…' : '💾 Save Budget Config'}</button>
-                  {selectedBudget(data) && (
-                    <button className="tma-secondary" onClick={() => {
-                      const selNow = selectedBudget(data)!
-                      const value = String(
-                        selNow.parents.reduce((a, b) => a + (b.ceiling || 0), 0))
-                      setOverall(value)
-                      saveOverallDraft(envOf(data), periodDraftKey(selNow.period), value)
-                      setOverallDraftNotice(
-                        '📝 Unsaved draft — tap Save Budget Config.')
-                    }}>
-                      🧮 Auto-fill = total category ceilings
-                    </button>)}
-                                    {(data.budget_periods?.length ?? 0) > 0 && (<>
-                    <p className="tma-muted tma-hint">📅 Periods</p>
-                    {data.budget_periods!.map((bp) => (
-                      <div className="tma-grid-row" key={bp.id}>
-                        <span className="tma-name">{bp.start_date} → {bp.end_date}
-                          {bp.is_current
-                            ? <small className="tma-pos"> · active</small>
-                            : <small className="tma-muted"> · {bp.tx_count} transactions</small>}
-                        </span>
-                        {bp.is_current
-                          ? <span className="tma-muted">🔒</span>
-                          : <button type="button" className="tma-del"
-                              aria-label={`Delete budget period ${bp.start_date}`}
-                              onClick={async () => {
-                                if (busy || !confirm(`Delete budget period ${bp.start_date} → ${bp.end_date}?\n\nIts ceilings/allocations go too. Periods with transactions are rejected.`)) return
-                                setBusy(`delperiod-${bp.id}`)
-                                try { await deleteBudgetPeriod(initData, bp.id)
-                                  toast.success(`Budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)} deleted, including its ceilings and allocations.`)
-                                  load(initData)
-                                } catch (e) { toast.error(`Failed to delete budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)}: ${errText(e, 'unknown error')}`) }
-                                finally { setBusy('') }
-                              }}>🗑️</button>}
-                      </div>
-                    ))}
-                  </>)}
-                </div>
-              </Collapsible>
-              {goalsCard}
-            </>)}
+
+            {page === 'ledger' && tab === 'budget' && (
+              <BudgetScreen data={data} budgets={planningBudgets(data)}
+                sel={selectedBudget(data)} env={envOf(data)} busy={busy}
+                categoriesManualOpen={categoriesManualOpen}
+                setCategoriesOpen={setCategoriesOpen}
+                openCards={openCards} toggleCard={toggleCard}
+                expandedParent={expandedParent}
+                ceilingEdit={ceilingEdit} setCeilingEdit={setCeilingEdit}
+                allocEdit={allocEdit} setAllocEdit={setAllocEdit}
+                planDraftNotice={planDraftNotice}
+                setPlanDraftNotice={setPlanDraftNotice}
+                cycleType={cycleType} setCycleType={setCycleType}
+                anchor={anchor} setAnchor={setAnchor}
+                overall={overall} setOverall={setOverall}
+                overallDraftNotice={overallDraftNotice}
+                setOverallDraftNotice={setOverallDraftNotice}
+                goalsCard={goalsCard}
+                pickPeriod={pickPeriod} createPeriod={createPeriod}
+                toggleParent={toggleParent} removeCategory={removeCategory}
+                savePlan={savePlan} onSaveBudgetConfig={saveBudgetConfig}
+                onDeletePeriod={deletePeriod} />
+            )}
 
             {page === 'ledger' && tab === 'settings' && (
               <Settings initData={initData} accounts={data.position.asset_accounts}
@@ -1344,31 +671,6 @@ export default function App() {
           onClose={() => setEditingGoal(null)}
           onDone={() => load(initData)} />
       )}
-
-      <nav className="tma-tabbar" aria-label="Main">
-        {TABS.slice(0, 2).map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''}
-            aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => { setReimbOpen(false); setPage('ledger'); setTab(t.id) }}>
-            <span className="tma-tab-icon">{t.icon}</span>
-            <span>{t.label}</span>
-          </button>
-        ))}
-        <button type="button" className="tma-tab-add"
-          aria-label="Add transaction"
-          onClick={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
-          <span className="tma-tab-add-plus" aria-hidden="true">＋</span>
-          <span>Add</span>
-        </button>
-        {TABS.slice(2).map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''}
-            aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => { setReimbOpen(false); setPage('ledger'); if (t.id === 'transactions') showTransactions(true); else setTab(t.id) }}>
-            <span className="tma-tab-icon">{t.icon}</span>
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </nav>
-    </main>
+    </Shell>
   )
 }
