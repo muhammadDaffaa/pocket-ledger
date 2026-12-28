@@ -215,7 +215,7 @@ def test_expired_gmail_draft_typed_text_offers_resend(tmp_path, monkeypatch):
         })
         await menu.menu_text(update, context)
         body = message.reply_text.await_args.args[0]
-        assert "kedaluwarsa" in body and "Unknown" not in body
+        assert "expired" in body and "Unknown" not in body
         assert "WIB" in body  # draft timestamp shown
         markup = message.reply_text.await_args.kwargs["reply_markup"]
         labels = [b.text for row in markup.inline_keyboard for b in row]
@@ -247,11 +247,11 @@ def test_draft_gmail_menu_lists_with_timestamp(tmp_path, monkeypatch):
     monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
                        str(tmp_path / "drafts.json"))
     persist_draft(payload_to_draft(validate_payload(PAYLOAD)))
-    assert menu.normalize_menu_text("📨 Draft Gmail") == "Draft Gmail"
+    assert menu.normalize_menu_text("📨 Gmail Drafts") == "Gmail Drafts"
 
     async def exercise():
         message = SimpleNamespace(
-            text="📨 Draft Gmail", reply_text=AsyncMock())
+            text="📨 Gmail Drafts", reply_text=AsyncMock())
         update = SimpleNamespace(
             message=message,
             effective_user=SimpleNamespace(id=111),
@@ -262,7 +262,7 @@ def test_draft_gmail_menu_lists_with_timestamp(tmp_path, monkeypatch):
         })
         await menu.menu_text(update, context)
         body = message.reply_text.await_args.args[0]
-        assert "belum Confirm (1)" in body and "WIB" in body
+        assert "awaiting Confirm (1)" in body and "WIB" in body
         markup = message.reply_text.await_args.kwargs["reply_markup"]
         data = [b.callback_data for row in markup.inline_keyboard
                 for b in row]
@@ -286,7 +286,7 @@ def test_resend_callback_fits_telegram_64_byte_limit(tmp_path, monkeypatch):
 
     async def exercise():
         message = SimpleNamespace(
-            text="📨 Draft Gmail", reply_text=AsyncMock())
+            text="📨 Gmail Drafts", reply_text=AsyncMock())
         update = SimpleNamespace(
             message=message,
             effective_user=SimpleNamespace(id=111),

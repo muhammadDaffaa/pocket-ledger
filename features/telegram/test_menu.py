@@ -48,7 +48,7 @@ def _last(message):
     return call.args[0], call.kwargs.get("reply_markup")
 
 
-def test_main_reply_keyboard_layout_incl_refresh_and_accounts(monkeypatch) -> None:
+def test_production_alex_quick_insight_keyboard(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: True)
     markup = main_reply_keyboard(456, [456, 123])
@@ -56,14 +56,12 @@ def test_main_reply_keyboard_layout_incl_refresh_and_accounts(monkeypatch) -> No
     assert not isinstance(markup, InlineKeyboardMarkup)
     assert _rows(markup) == [
         ["💰 Check Balance", "📊 Monthly Summary"],
-        ["🧾 Recent Activity", "🏦 Accounts"],
-        ["📊 Budget", "🏷️ Categories"],
-        ["🧾 Show Reimburse", "🔄 Refresh"],
-        ["📨 Draft Gmail"],
+        ["📊 Budget", "🧾 Show Reimburse"],
+        ["📨 Gmail Drafts"],
     ]
     wife_labels = _labels(main_reply_keyboard(123, [456, 123]))
-    assert "📨 Draft Gmail" not in wife_labels
-    assert "🧺 Claim Reimburse Istri" in wife_labels
+    assert "📨 Gmail Drafts" not in wife_labels
+    assert "🧺 Claim Reimbursement" in wife_labels
     assert "➕ Add Transaction" not in wife_labels
     assert markup.one_time_keyboard is False
     assert markup.is_persistent is True
@@ -111,7 +109,7 @@ def test_readonly_screens_use_reply_keyboard_not_inline(monkeypatch) -> None:
     assert _labels(markup) == _labels(main_reply_keyboard())
 
     body, markup = _last(_send(context, "🧾 Recent Activity"))
-    assert "#7 Bakso" in body
+    assert "moved to the Mini App" in body
     assert isinstance(markup, ReplyKeyboardMarkup)
     assert not isinstance(markup, InlineKeyboardMarkup)
     assert _labels(markup) == _labels(main_reply_keyboard())
@@ -141,7 +139,7 @@ def test_settings_flattened_into_readonly_keyboard(monkeypatch) -> None:
         assert _labels(markup) == expected
 
     body, markup = _last(_send(context, "🏷️ Categories"))
-    assert "EXPENSE Cat" in body and "ALLOCATION Cat" in body
+    assert "moved to the Mini App" in body
     assert _labels(markup) == expected
 
     body, markup = _last(_send(context, "📊 Budget"))
@@ -182,7 +180,7 @@ def test_legacy_inline_callback_recovers_without_executing() -> None:
         query.message.reply_text.assert_awaited_once()
         markup = query.message.reply_text.await_args.kwargs["reply_markup"]
         assert isinstance(markup, ReplyKeyboardMarkup)
-        assert "🔄 Refresh" in _labels(markup)
+        assert "💰 Check Balance" in _labels(markup)
         assert query.edit_message_text.await_args.kwargs["reply_markup"] is None
         # Nothing executed: wizard untouched, still awaiting text Confirm.
         assert wizard.confirmed is False
@@ -245,19 +243,19 @@ def test_alex_cannot_start_or_continue_claim(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: True)
     context = _context()
-    assert "🧺 Claim Reimburse Istri" not in _labels(
+    assert "🧺 Claim Reimbursement" not in _labels(
         main_reply_keyboard(456, [456, 123]))
     body, markup = _last(_send(
-        context, "🧺 Claim Reimburse Istri", user_id=456))
-    assert "khusus istri" in body
+        context, "🧺 Claim Reimbursement", user_id=456))
+    assert "for Alex's wife" in body
     assert context.bot_data.get("wizard_sessions", {}) == {}
-    assert "🧺 Claim Reimburse Istri" not in _labels(markup)
+    assert "🧺 Claim Reimbursement" not in _labels(markup)
 
     stale = telegram_menu.TransactionWizard(
         type="reimbursement_claim", state="claim_amount")
     context = _context(wizard_sessions={456: stale})
     body, _markup = _last(_send(context, "300000", user_id=456))
-    assert "khusus istri" in body
+    assert "for Alex's wife" in body
     assert context.bot_data["wizard_sessions"] == {}
 
 
@@ -265,11 +263,11 @@ def test_wife_claim_session_preserved_across_inputs(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: True)
     context = _context()
-    body, _markup = _last(_send(context, "🧺 Claim Reimburse Istri"))
-    assert "Berapa nominalnya" in body
+    body, _markup = _last(_send(context, "🧺 Claim Reimbursement"))
+    assert "How much?" in body
     wizard = context.bot_data["wizard_sessions"][123]
     body, _markup = _last(_send(context, "bukan angka"))
-    assert "Masukkan nominal positif" in body
+    assert "Enter a positive amount" in body
     assert context.bot_data["wizard_sessions"][123] is wizard
 
 
@@ -312,54 +310,54 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
             "write_idempotency": gate,
         })
 
-    assert "🧺 Claim Reimburse Istri" in _labels(
+    assert "🧺 Claim Reimbursement" in _labels(
         main_reply_keyboard(123, [456, 123]))
-    body, markup = _last(_send(context, "🧺 Claim Reimburse Istri"))
-    assert "Berapa nominalnya" in body
+    body, markup = _last(_send(context, "🧺 Claim Reimbursement"))
+    assert "How much?" in body
     assert _labels(markup) == ["❌ Cancel"]
 
     body, markup = _last(_send(context, "bukan angka"))
-    assert "Masukkan nominal positif" in body
+    assert "Enter a positive amount" in body
     body, markup = _last(_send(context, "300rb"))
-    assert "Untuk apa" in body
+    assert "What for?" in body
     assert "⬅️ Back" in _labels(markup)
 
     body, markup = _last(_send(context, "⬅️ Back"))
-    assert "Berapa nominalnya" in body
+    assert "How much?" in body
     _send(context, "Rp300.000")
     body, markup = _last(_send(context, "belanja dapur"))
-    assert "Tanggal transaksinya kapan" in body
-    assert "📅 Hari ini" in _labels(markup)
-    assert "📅 Kemarin" in _labels(markup)
+    assert "When was the purchase?" in body
+    assert "📅 Today" in _labels(markup)
+    assert "📅 Yesterday" in _labels(markup)
 
     # Future and garbage dates are rejected, session survives.
     body, markup = _last(_send(context, "01-01-2099"))
-    assert "tidak boleh di masa depan" in body
+    assert "cannot be in the future" in body
     body, markup = _last(_send(context, "kemarin sore"))
-    assert "Tanggal belum kebaca" in body
+    assert "Date not readable" in body
 
     # Backdated typed date (yesterday) is accepted.
     from datetime import timedelta
     yesterday = telegram_menu._jakarta_today() - timedelta(days=1)
     body, markup = _last(_send(
         context, yesterday.strftime("%d-%m-%Y")))
-    assert "Pilih kategori" in body
+    assert "Choose a category" in body
     assert "Food › Groceries" in _labels(markup)
 
     body, markup = _last(_send(context, "Food › Groceries"))
-    assert "Review Claim Reimburse Istri" in body
-    assert "Nominal: Rp300.000" in body
-    assert "Untuk apa: belanja dapur" in body
-    assert f"Tanggal transaksi: {yesterday.isoformat()}" in body
-    assert "Klaim mirip sudah ada" in body
-    assert "Saldo istri tidak dilacak" in body
+    assert "Review Reimbursement Claim" in body
+    assert "Amount: Rp300.000" in body
+    assert "What for: belanja dapur" in body
+    assert f"Purchase date: {yesterday.isoformat()}" in body
+    assert "similar claim already exists" in body
+    assert "Her balance is not tracked" in body
     assert "✅ Confirm" in _labels(markup)
 
     body, markup = _last(_send(context, "✅ Confirm"))
-    assert "Klaim reimburse istri tercatat" in body
-    assert f"Tanggal transaksi: {yesterday.isoformat()}" in body
-    assert "Total belum dibayar: Rp600.000 (2 klaim)" in body
-    assert "Notifikasi terkirim" in body
+    assert "Reimbursement claim recorded" in body
+    assert f"Purchase date: {yesterday.isoformat()}" in body
+    assert "Total outstanding: Rp600.000 (2 claims)" in body
+    assert "Notification sent" in body
     assert _labels(markup) == _labels(
         main_reply_keyboard(123, [456, 123]))
     gate.submit_reimbursement_claim.assert_awaited_once()
@@ -378,10 +376,10 @@ def test_claim_reimburse_reply_button_journey(monkeypatch) -> None:
 def test_claim_button_hidden_and_disabled_without_flag(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: False)
-    assert "🧺 Claim Reimburse Istri" not in _labels(
+    assert "🧺 Claim Reimbursement" not in _labels(
         main_reply_keyboard(123, [456, 123]))
-    body, markup = _last(_send(_context(), "🧺 Claim Reimburse Istri"))
-    assert "belum diaktifkan" in body
+    body, markup = _last(_send(_context(), "🧺 Claim Reimbursement"))
+    assert "not enabled" in body
     assert _labels(markup) == _labels(
         main_reply_keyboard(123, [456, 123]))
 
@@ -391,11 +389,8 @@ def test_production_wife_claim_and_show_layout(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "reimbursement_writes_enabled", lambda: True)
     assert _rows(main_reply_keyboard(123, [456, 123])) == [
+        ["🧺 Claim Reimbursement", "🧾 Show Reimburse"],
         ["💰 Check Balance", "📊 Monthly Summary"],
-        ["🧾 Recent Activity", "🏦 Accounts"],
-        ["📊 Budget", "🏷️ Categories"],
-        ["🧺 Claim Reimburse Istri", "🧾 Show Reimburse"],
-        ["🔄 Refresh"],
     ]
 
 
@@ -409,8 +404,8 @@ def test_dev_test_full_feature_layout_and_settings(monkeypatch) -> None:
             ["📊 Monthly Summary", "🧾 Recent Activity"],
             ["🏦 Accounts", "📊 Budget"],
             ["🏷️ Categories", "⚙️ Settings"],
-            ["🧺 Claim Reimburse Istri", "🧾 Show Reimburse"],
-            ["📨 Draft Gmail", "🔄 Refresh"],
+            ["🧺 Claim Reimbursement", "🧾 Show Reimburse"],
+            ["📨 Gmail Drafts", "🔄 Refresh"],
         ]
     assert _labels(settings_reply_keyboard(456, [456, 123])) == [
         "🏷️ Categories", "📊 Budget", "➕ Expense Category",
@@ -435,9 +430,9 @@ def test_show_reimburse_reads_claims(monkeypatch) -> None:
     monkeypatch.setattr(
         telegram_menu, "get_reimbursement_claims", fake_claims)
     body, markup = _last(_send(_context(), "🧾 Show Reimburse", user_id=456))
-    assert "Belum dibayar: Rp100.000 (1 klaim)" in body
+    assert "Outstanding: Rp100.000 (1 claims)" in body
     assert "#3 · Dibayar sebagian · Rp300.000" in body
-    assert "Sisa: Rp100.000" in body
+    assert "Remaining: Rp100.000" in body
     assert "🧾 Show Reimburse" in _labels(markup)
 
 
@@ -460,5 +455,5 @@ def test_dev_test_add_transaction_category_and_alex_claim(monkeypatch) -> None:
     assert "Kategori dibuat" in body
     created.assert_awaited_once_with(name="Dummy Cat", tx_type="EXPENSE")
     body, markup = _last(_send(
-        context, "🧺 Claim Reimburse Istri", user_id=456))
-    assert "Berapa nominalnya" in body
+        context, "🧺 Claim Reimbursement", user_id=456))
+    assert "How much?" in body

@@ -136,4 +136,4 @@ def test_accounts_menu_renders_formatted_amounts(monkeypatch) -> None:
     )
     context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
     asyncio.run(menu.menu_text(update, context))
-    assert "▸ Cash\n   Rp510.000" in message.reply_text.await_args.args[0]
+    assert "moved to the Mini App" in message.reply_text.await_args.args[0]

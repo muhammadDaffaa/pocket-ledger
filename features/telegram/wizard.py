@@ -105,7 +105,7 @@ def parse_positive_amount(value: str) -> int:
         amount = int(re.split(r"[.,]", normalized)[0])
     if not amount or amount <= 0:
         raise ValueError(
-            "Masukkan nominal positif, contoh 300000, 300.000, atau 300rb.")
+            "Enter a positive amount, e.g. 300000, 300.000, atau 300rb.")
     return amount
 
 

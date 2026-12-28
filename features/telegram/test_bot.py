@@ -132,13 +132,13 @@ def test_unauthorized_and_group_updates_are_rejected() -> None:
     asyncio.run(exercise())
 
 
-def test_start_and_help_describe_readonly_keyboard_and_refresh(monkeypatch) -> None:
+def test_start_and_help_describe_slim_keyboard(monkeypatch) -> None:
     monkeypatch.delenv(
         "POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED", raising=False)
-    assert "read-only" in _start_text()
-    assert "Refresh" in _start_text()
-    assert "🔄 Refresh" in _help_text()
-    assert "read-only" in _help_text()
+    assert "Slim keyboard" in _start_text()
+    assert "Check Balance" in _start_text()
+    assert "Gmail Drafts" in _help_text()
+    assert "Slim keyboard" in _help_text()
     assert "Add Transaction" not in _help_text()
     assert "Settings" not in _help_text()
     assert "Claim Reimburse" not in _help_text()
