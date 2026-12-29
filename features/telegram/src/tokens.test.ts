@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 // @ts-expect-error @types/node not installed; vitest runs on node
 import { join } from 'node:path'
-const css = readFileSync(join((globalThis as unknown as { process: { cwd(): string } }).process.cwd(), 'src/styles.css'), 'utf8')
+const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd()
+const tokens = readFileSync(join(cwd, 'src/design-tokens.css'), 'utf8')
+const css = tokens + readFileSync(join(cwd, 'src/styles.css'), 'utf8')
 
 // G1 contract (28 Dec 2026): design tokens live in ONE block at the
 // top of styles.css (light + dark), semantic names primary, legacy
@@ -33,11 +35,11 @@ describe('design token consolidation', () => {
   })
   it('only the token blocks plus the font-size root remain', () => {
     const roots = css.match(/^:root(?:\[data-theme="dark"\])?\s*\{/gm) ?? []
-    // light tokens, dark tokens, font-size/line-height root
+    // light tokens, dark tokens (design-tokens.css), font-size root (styles.css)
     expect(roots).toHaveLength(3)
   })
   it('effective light/dark values match the pre-G1 cascade', () => {
-    expect(css).toContain('--bg: #f2f7f0')
+    expect(css).toContain('--bg: #eef4ef')
     expect(css).toContain('--bg: #0e1512')
     expect(css).toContain('--border: #cfdfd2')
     expect(css).toContain('--border: #33463b')
@@ -46,15 +48,10 @@ describe('design token consolidation', () => {
   })
 })
 
-describe('V2.3 typography foundation', () => {
-  it('Plus Jakarta Sans self-hosted variable, swap, no CDN, no Inter', () => {
-    expect(css).toContain('@font-face')
-    expect(css).toContain('font-family: "Plus Jakarta Sans"')
-    expect(css).toContain('plus-jakarta-sans-latin-wght-normal.woff2')
-    expect(css).toContain('font-weight: 200 800')
-    expect(css).toContain('font-display: swap')
-    expect(css).toContain('--font-sans: "Plus Jakarta Sans", system-ui')
-    expect(css).not.toContain('Inter')
+describe('UI v2 typography (Fase 1)', () => {
+  it('system font only, no webfont, no CDN', () => {
+    expect(tokens).toContain('--font-sans: system-ui')
+    expect(css).not.toContain('@font-face')
     expect(css).not.toContain('fonts.googleapis')
     expect(css).not.toContain('fonts.gstatic')
   })

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 // @ts-expect-error @types/node not installed; vitest runs on node
 import { join } from 'node:path'
-const css = readFileSync(join((globalThis as unknown as { process: { cwd(): string } }).process.cwd(), 'src/styles.css'), 'utf8')
+const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd()
+const css = readFileSync(join(cwd, 'src/design-tokens.css'), 'utf8') + readFileSync(join(cwd, 'src/styles.css'), 'utf8')
 
 // V2.2 Phase C contract: layout caps + breakpoints + touch floor.
 // Arithmetic per width: docs/V2.2_RESPONSIVE_DESIGN_SPEC.md.

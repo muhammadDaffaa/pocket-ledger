@@ -1,0 +1,18 @@
+/* UI v2 core (Fase 1): ring, segmented tabs, empty state. */
+.pl2-ring { margin: 0; display: grid; justify-items: center; gap: var(--space-1); text-align: center; }
+.pl2-ring svg { width: 84px; height: 84px; transform: rotate(-90deg); }
+.pl2-ring circle { fill: none; stroke-width: 9; stroke-linecap: round; }
+.pl2-ring-track { stroke: var(--surface-sage); }
+.pl2-ring-fill { transition: stroke-dashoffset var(--motion-slow) var(--ease-out); }
+.pl2-ring-pos { stroke: var(--accent); }
+.pl2-ring-warn { stroke: var(--warn); }
+.pl2-ring-neg { stroke: var(--neg); }
+.pl2-ring figcaption { display: grid; gap: 0; font-size: var(--text-xs); color: var(--text-muted); }
+.pl2-ring strong { font-size: var(--text-lg); color: var(--text); font-variant-numeric: tabular-nums; }
+.pl2-segmented { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-sage-soft); border-radius: var(--radius-pill); }
+.pl2-segmented button { flex: 1; min-height: var(--touch-min); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted); font-weight: var(--weight-semibold); cursor: pointer; }
+.pl2-segmented button.is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
+.pl2-segmented button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pl2-empty { display: grid; gap: var(--space-1); padding: var(--space-5); text-align: center; color: var(--text-muted); background: var(--surface-sage-soft); border-radius: var(--radius-lg); }
+.pl2-empty strong { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .pl2-ring-fill { transition: none; } }

@@ -16,6 +16,7 @@ import HomeScreen from './screens/Home'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
+import { planningBudgets, selectedBudgetFrom } from './budgetSelect'
 
 // Phase 4: rarely-opened screens code-split out of the initial chunk,
 // prefetched on idle so navigation stays instant.
@@ -149,17 +150,9 @@ export default function App() {
     load(initData)
   }, [])
 
-  function planningBudgets(d: MiniAppSummary | null): BudgetHealth[] {
-    if (!d) return []
-    if (d.budgets && d.budgets.length > 0) return d.budgets
-    return d.budget ? [d.budget] : []
-  }
-  function selectedBudget(d: MiniAppSummary | null,
-                          preferPeriodId?: number | null): BudgetHealth | null {
-    const list = planningBudgets(d)
-    return list.find((b) => b.period.id === (preferPeriodId ?? selectedPeriodId))
-      ?? list.find((b) => b.period.is_current) ?? list[0] ?? null
-  }
+  const selectedBudget = (d: MiniAppSummary | null,
+    preferPeriodId?: number | null): BudgetHealth | null =>
+    selectedBudgetFrom(d, preferPeriodId ?? selectedPeriodId)
   const envOf = (d: MiniAppSummary | null) => d?.environment ?? 'test'
 
   function applyOverall(b: BudgetHealth, env: string) {
