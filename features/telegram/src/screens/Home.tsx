@@ -8,6 +8,7 @@ import { computeSafeToSpend } from '../safeToSpend'
 import { idr, money } from '../privacy'
 import { Bar, Button, Card, EmptyState, Pill, Row, Segmented } from '../components/primitives'
 import BrandLogo from '../components/BrandLogo'
+import HomeV2Top from './home-v2'
 
 // Home tab on the new pl- component system (G4, 28 Dec 2026).
 // Order above the fold: hero -> Left today -> next-due strip.
@@ -219,46 +220,12 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   onOpenInsights?: () => void
 }) {
   const pos = data.position
-  const heroTone = pos.tracked_net_worth < 0 ? ' pl-home-hero-danger'
-    : pos.tracked_liabilities > 0 ? ' pl-home-hero-debt' : ''
   const today = data.recurring?.today
     ?? new Date().toISOString().slice(0, 10)
   const safe = computeSafeToSpend(activeBudget, today)
-  // Same due-safety derivation RecurringCard used (overdue first,
-  // else nearest unpaid); strip now sits above the fold and the
-  // card below hides its duplicate via hideDueStrip.
-  const dueSafety = data.recurring?.overdue?.[0]
-    ?? data.recurring?.global_next_due
-    ?? data.recurring?.views?.calendar?.overdue?.[0]
-    ?? data.recurring?.views?.calendar?.global_next_due
-    ?? null
   return (<>
-<section className={`pl-home-hero${heroTone}`}>
-  <p className="pl-home-hero-hi">Hi {data.user.first_name} 👋</p>
-  <span className="pl-home-hero-label">Available balance</span>
-  <h1 className="pl-home-balance">{idr(pos.available_balance)}</h1>
-  {pos.tracked_net_worth < 0 && (
-    <p className="pl-home-hero-line"><span className="pl-home-hero-warn">
-      ⚠️ {pos.tracked_liabilities > 0 ? 'debt > assets' : 'negative asset account'}
-    </span></p>)}
-  <div className="pl-dash-foot pl-home-hero-foot">
-    <span>Net worth <strong>{idr(pos.tracked_net_worth)}</strong></span>
-    <span className="is-right">{pos.tracked_liabilities > 0
-      ? <>Debt <strong>{idr(pos.tracked_liabilities)}</strong></>
-      : <>Debt <strong>clear</strong></>}</span>
-  </div>
-  {pos.asset_accounts.some((a) => a.reserved && a.currency !== 'USD') && (
-    <p className="pl-home-hero-sub">🔒 {idr(pos.asset_accounts
-      .filter((a) => a.reserved && a.currency !== 'USD')
-      .reduce((sum, a) => sum + a.balance_as_of, 0))} reserved</p>)}
-  {pos.asset_accounts.filter((a) => a.currency === 'USD' && a.active !== false).map((a) => (
-    <p className="pl-home-hero-sub" key={a.account_id}>🇺🇸 {a.name} <strong>{money(a.balance_as_of, 'USD')}</strong>{pos.fx_estimate ? <> ≈ <strong>{idr(pos.fx_estimate.estimated_usd_idr)}</strong> est.</> : ' · separate, not converted'}</p>))}
-  {pos.fx_estimate && (<>
-    <p className="pl-home-hero-sub">📊 Est. total assets <strong>{idr(pos.fx_estimate.estimated_total_assets)}</strong> (IDR {idr(pos.tracked_assets)} + US est.)</p>
-    <p className="pl-home-hero-sub">📊 Est. net worth <strong>{idr(pos.fx_estimate.estimated_net_worth)}</strong></p>
-    <p className="pl-home-hero-sub">💱 USD/IDR {pos.fx_estimate.rate.toLocaleString('id-ID')} · {pos.fx_estimate.rate_date} · {pos.fx_estimate.source}{pos.fx_estimate.stale ? ' · ⚠️ stale' : ''}</p>
-  </>)}
-</section>
+<HomeV2Top data={data} activeBudget={activeBudget} initData={initData}
+  onPayObligation={onPayObligation} onOpenAccounts={onOpenAccounts} />
 
 <Card className="pl-home-card pl-home-safe pl-dash-tint-mint">
   {safe.state === 'ok' || safe.state === 'over' ? (<>
@@ -316,24 +283,6 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
       📊 Open Budget</Button>
   </>)}
 </Card>
-
-{dueSafety && (
-  <button type="button"
-    className={`pl-home-due${dueSafety.overdue ? ' pl-home-due-overdue' : ''}`}
-    aria-label={`Pay ${dueSafety.name} ${idr(dueSafety.remaining_amount)} due ${fmtDay(dueSafety.date)}`}
-    onClick={() => onPayObligation(dueSafety)}>
-    <BrandLogo name={dueSafety.name} size={32} decorative />
-    <span className="pl-home-due-main">
-      {dueSafety.overdue ? '🚨 Overdue' : '⏰ Next due'}{' '}
-      <strong>{fmtDay(dueSafety.date)}</strong>
-      {' · '}{dueSafety.name}
-      {dueSafety.overdue ? ` · ${dueSafety.days_late}d late` : ''}
-      {dueSafety.payment_status === 'partial' ? ' · partial' : ''}
-    </span>
-    <strong className="pl-neg">{idr(dueSafety.remaining_amount)}</strong>
-    <span aria-hidden="true">Pay ›</span>
-  </button>
-)}
 
 <ReimbursementStrip
   amount={data.reimbursement?.amount ?? 0}

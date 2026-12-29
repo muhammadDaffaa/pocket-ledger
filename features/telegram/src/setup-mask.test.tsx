@@ -143,7 +143,7 @@ describe('setup checklist + balance mask', () => {
     expect(nameInput).toHaveValue('XL Satu')
   })
 
-  it('monkey toggle masks hero/accounts/FX/recurring, persists, unmasks', async () => {
+  it('monkey toggle masks hero/accounts/recurring, no FX estimate, persists, unmasks', async () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
     expect((await screen.findAllByText('Rp123.456.789')).length).toBeGreaterThan(0)
@@ -167,8 +167,9 @@ describe('setup checklist + balance mask', () => {
     expect(screen.queryByText(/500\.000/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp••••••/).length).toBeGreaterThan(3)
     expect(screen.getAllByText(/\$••••/).length).toBeGreaterThan(0)
-    // Public FX rate stays visible; long account name still rendered.
-    expect(screen.getByText(/USD\/IDR 18\.420/)).toBeInTheDocument()
+    // UI v2: no FX estimate on Home (actual broker figures only);
+    // long account name still rendered.
+    expect(screen.queryByText(/USD\/IDR/)).not.toBeInTheDocument()
     expect(screen.getByText(new RegExp(LONG))).toBeInTheDocument()
     expect(localStorage.getItem('pl-mask-balances')).toBe('1')
 

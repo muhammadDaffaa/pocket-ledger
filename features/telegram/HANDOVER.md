@@ -33,3 +33,25 @@ English UI (Alex, 29 Dec 2026). Production deploy only on Alex's explicit go per
   endpoints (propose before Fase 3); CC due date not configured in data
   (show "not set"); API container on Pi still interim host process —
   fix before any backend-touching phase.
+
+## Fase 2 — Home (29 Dec 2026)
+- `src/screens/home-v2.tsx` + `home-v2.css`: new top section —
+  available balance (tap opens accounts) + 30-day trend sparkline
+  (read-only account-trend, honest empty/failure state), days to
+  payday = period end − today, 3 rings (budget used / card limit /
+  installments of income, "not set" when data missing), due list
+  (overdue first, tap pays via existing flow), last 5 transactions.
+- FX estimate removed from Home (actual broker figures only);
+  USD accounts shown separate, not converted. Hide-balance mask,
+  dark mode, environment badge preserved. Below-fold cards
+  (safe-to-spend, recurring, accounts, liabilities, monthly,
+  allocation, goals) unchanged; no write logic touched.
+- Tests: home-v2.test (payday math, rings, overdue, empty states),
+  home/setup-mask updated to v2 contract.
+- Size gzip initial: JS 112.09 -> 113.28 kB, CSS 9.93 -> 10.39 kB.
+- Validation: build PASS, screenshot harness dummy TEST data
+  320–1440 light + 390 dark, overflowFails=0, Home 390 visually
+  checked light+dark.
+- Next: Fase 3 Budget sub-tabs — STOP for Alex. Same-day-N
+  comparison + category delta still need read-only backend
+  endpoints proposed first; Pi API container still interim host.

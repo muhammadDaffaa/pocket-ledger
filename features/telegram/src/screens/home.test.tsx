@@ -71,7 +71,7 @@ describe('G4 home', () => {
   it('next-due strip shows brand + tap pays the obligation once', () => {
     const onPay = renderHome(fixture())
     const pays = screen.getAllByRole('button', { name: /Pay XL Home/ })
-    const strip = pays.find((b) => /Next due/.test(b.textContent ?? ''))!
+    const strip = pays.find((b) => /Due/.test(b.textContent ?? ''))!
     expect(strip).toBeTruthy()
     // Strip + upcoming-list Pay (calendar revoked 28 Dec 2026);
     // XL still surfaces in the list.
@@ -98,7 +98,7 @@ describe('G4 home', () => {
   it('home own markup uses no tma- classes outside child cards', () => {
     renderHome(fixture({ recurring: undefined }))
     const hero = screen.getByText(/Available/).closest('section')
-    expect(hero?.className).toContain('pl-home-hero')
+    expect(hero?.className).toContain('pl2-hero')
     expect(document.querySelector('.pl-home-safe')).toBeTruthy()
     expect(document.querySelector('.tma-hero')).toBeNull()
     expect(document.querySelector('.tma-safe')).toBeNull()
