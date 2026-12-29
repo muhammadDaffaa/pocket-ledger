@@ -1,0 +1,105 @@
+/* Budget v2 sub-tabs: Insight + Utilization (Fase 3).
+   Tokens only, light+dark, touch targets >= 44px, tabular numbers. */
+.pl2-budget-tab { display: grid; gap: var(--gap-section); }
+.pl2-budget-subtabs { margin-bottom: var(--gap-section); }
+.pl2-muted { color: var(--text-muted); font-size: var(--text-sm); margin: 0; }
+.pl2-detail {
+  display: grid; gap: var(--space-1); padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.pl2-bars {
+  display: flex; gap: var(--space-2); align-items: stretch;
+  min-height: 168px;
+}
+.pl2-bar-col {
+  flex: 1; min-width: 0; min-height: var(--touch-min);
+  display: grid; grid-template-rows: 1fr auto; gap: var(--space-1);
+  background: none; border: 0; border-radius: var(--radius-md);
+  padding: var(--space-2) 2px; cursor: pointer; color: var(--text);
+  font: inherit;
+}
+.pl2-bar-col.is-selected { background: var(--surface-sage-soft); }
+.pl2-bar-col:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+}
+.pl2-bar-pair {
+  display: flex; gap: 3px; align-items: flex-end; justify-content: center;
+  height: 128px;
+}
+.pl2-bar { width: 14px; max-width: 40%; border-radius: 4px 4px 0 0; }
+.pl2-bar-in { background: var(--chart-pos); }
+.pl2-bar-out { background: var(--chart-neg); }
+.pl2-bar-label {
+  font-size: var(--text-xs); color: var(--text-muted);
+  text-align: center; overflow-wrap: anywhere;
+}
+.pl2-legend {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: 0; font-size: var(--text-xs); color: var(--text-muted);
+}
+.pl2-legend-note { margin-left: auto; }
+.pl2-dot {
+  display: inline-block; width: 10px; height: 10px;
+  border-radius: var(--radius-pill); margin-right: var(--space-1);
+}
+.pl2-dot-in { background: var(--chart-pos); }
+.pl2-dot-out { background: var(--chart-neg); }
+.pl2-delta-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.pl2-delta-list li {
+  display: flex; align-items: center; gap: var(--gap-row);
+  min-height: var(--touch-min); padding: var(--row-pad-y) 0;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.pl2-delta-main { flex: 1; display: grid; min-width: 0; }
+.pl2-delta-main strong {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pl2-delta-main small { color: var(--text-muted); font-size: var(--text-xs); }
+.pl2-lines { width: 100%; height: auto; }
+.pl2-line-balance { stroke: var(--accent); fill: var(--accent); }
+.pl2-line-assets { stroke: var(--chart-5); fill: var(--chart-5); }
+.pl2-line-debt { stroke: var(--chart-neg); fill: var(--chart-neg); }
+.pl2-line-balance-dot { background: var(--accent); }
+.pl2-line-assets-dot { background: var(--chart-5); }
+.pl2-line-debt-dot { background: var(--chart-neg); }
+.pl2-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pl2-chips button {
+  min-height: var(--touch-min); padding: 0 var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--text-muted);
+  font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.pl2-chips button.is-selected {
+  background: var(--surface-sage); color: var(--text);
+  font-weight: var(--weight-bold);
+}
+.pl2-util-row { display: grid; gap: var(--space-1); padding: var(--row-pad-y) 0; border-top: 1px solid var(--border); }
+.pl2-util-row:first-of-type { border-top: 0; }
+.pl2-util-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--gap-row); min-height: 28px;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.pl2-util-head > strong, .pl2-util-head > span { min-width: 0; }
+.pl2-util-bar {
+  height: 10px; border-radius: var(--radius-pill);
+  background: var(--surface-sage-soft); overflow: hidden;
+}
+.pl2-util-bar > div {
+  height: 100%; border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width var(--motion-slow) var(--ease-out);
+}
+.pl2-util-bar > div.is-warn { background: var(--chart-warn); }
+.pl2-util-bar > div.is-over { background: var(--chart-neg); }
+.pl2-compose {
+  height: 14px; border-radius: var(--radius-pill);
+  background: var(--surface-sage); overflow: hidden;
+}
+.pl2-compose > div { height: 100%; background: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .pl2-util-bar > div { transition: none; }
+}
+.pl2-detail svg, .pl2-delta-list svg, .pl2-util-head svg { vertical-align: -2px; }

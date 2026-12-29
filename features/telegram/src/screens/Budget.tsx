@@ -4,6 +4,7 @@ import { periodDraftKey, saveOverallDraft, savePlanDraft } from '../budgetDrafts
 import { Bar, Button, Card, EmptyState, Pill, Row } from '../components'
 import { idr } from '../privacy'
 import { fmtDate } from '../ui-shared'
+import { Icon } from '../components/icons'
 import {
   groupTopSegments, HorizontalStack, StackLegend,
 } from '../StackedChart'
@@ -68,7 +69,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           }}>
           {budgets.map((b) => (
             <option key={b.period.id} value={b.period.id}>
-              {b.period.is_current ? '🟢 Active · ' : '⏭️ '}
+              {b.period.is_current ? 'Active · ' : 'Planned · '}
               {b.period.start_date} → {b.period.end_date}
             </option>
           ))}
@@ -95,13 +96,13 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
     ?? (filled === 0 || !!openCards.budgetCategories)
   return (
   <Card>
-    <h2 className="pl-budget-title">📊 Budget {sel.period.start_date} → {sel.period.end_date}
+    <h2 className="pl-budget-title"> Budget {sel.period.start_date} → {sel.period.end_date}
       {sel.period.is_current
         ? <Pill tone="pos">active</Pill>
         : <Pill>planned</Pill>}</h2>
     {budgets.length > 1 && periodSelect('Budget period')}
     {!sel.period.is_current && (
-      <p className="pl-hint pl-muted">⏭️ Not started.</p>
+      <p className="pl-hint pl-muted">Not started.</p>
     )}
     <div className="pl-budget-summary" aria-label="Budget versus actual summary">
       <Row label="Remaining"
@@ -109,7 +110,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       {basis > 0 && (
         <p className="pl-budget-status">
           {actualTotal > basis
-            ? <Pill tone="neg">⚠️ Exceeded ceiling</Pill>
+            ? <Pill tone="neg"> Exceeded ceiling</Pill>
             : usedPct >= 80
               ? <Pill tone="warn">Approaching ceiling</Pill>
               : <Pill tone="pos">Healthy</Pill>}
@@ -155,13 +156,13 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           value={overallLimit > 0 ? idr(overallLimit) : 'not set'} />
         <Row label={`Category ceilings (${filled}/${sel.parents.length})`}
           value={idr(totalCeiling)} />
-        <Row label="🔴 Spent" value={idr(expenseActual)} />
-        <Row label="🟣 Allocated" value={idr(allocationActual)} />
+        <Row label=" Spent" value={idr(expenseActual)} />
+        <Row label=" Allocated" value={idr(allocationActual)} />
         <p className="pl-hint pl-muted">
           {overallLimit > 0
             ? (unallocated >= 0
               ? <>unallocated <strong className="pl-pos">{idr(unallocated)}</strong></>
-              : <>⚠️ over-allocated <strong className="pl-neg">{idr(-unallocated)}</strong></>)
+              : <> over-allocated <strong className="pl-neg">{idr(-unallocated)}</strong></>)
             : 'overall limit not set'}
         </p>
       </>)}
@@ -169,14 +170,14 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
     {planning && !planning.has_active && planning.active_start_date && (
       <Button className="pl-btn-full" disabled={busy === 'period'}
         onClick={() => createPeriod('current')}>
-        {busy === 'period' ? 'Saving…' : `➕ Create active period ${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date ?? '')}`}
+        {busy === 'period' ? 'Saving…' : `Create active period ${fmtDate(planning.active_start_date)} → ${fmtDate(planning.active_end_date ?? '')}`}
       </Button>
     )}
     {planning?.can_create_next && planning.next_start_date ? (
       <Button variant="secondary" className="pl-btn-full"
         disabled={busy === 'period'}
         onClick={() => createPeriod('next')}>
-        {busy === 'period' ? 'Saving…' : `⏭️ Create next payday cycle ${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date ?? '')} (copy ceilings) · planning ${planning.future_count}/${planning.max_future}`}
+        {busy === 'period' ? 'Saving…' : `Create next payday cycle ${fmtDate(planning.next_start_date)} → ${fmtDate(planning.next_end_date ?? '')} (copy ceilings) · planning ${planning.future_count}/${planning.max_future}`}
       </Button>
     ) : planning && planning.future_count >= planning.max_future ? (
       <p className="pl-hint pl-muted">Planning {planning.future_count}/{planning.max_future} — max.</p>
@@ -188,13 +189,13 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
         document.getElementById('budget-categories-head')
           ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       }}>
-      ✏️ {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
+       {filled === 0 ? 'Set' : 'Edit'} category ceilings ({filled}/{sel.parents.length} filled)
     </Button>}
     <button type="button" id="budget-categories-head"
       className="pl-budget-categories-head"
       aria-expanded={categoriesOpen} aria-controls="budget-categories-list"
       onClick={() => setCategoriesOpen(categoriesKey, !categoriesOpen)}>
-      <span className="pl-budget-categories-title">🏷️ Categories · {filled}/{sel.parents.length} ceilings</span>
+      <span className="pl-budget-categories-title"> Categories · {filled}/{sel.parents.length} ceilings</span>
       <span className="pl-home-collapse-action">{categoriesOpen ? 'Close ▾' : 'Open ▸'}</span>
     </button>
     {categoriesOpen && (<div id="budget-categories-list">
@@ -213,34 +214,34 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
             <button type="button" className="pl-budget-cat-name"
               aria-expanded={expandedParent === b.id}
               onClick={() => toggleParent(b)}>
-              {expandedParent === b.id ? '▾ ' : '▸ '}{b.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{b.name}
+              {expandedParent === b.id ? '▾ ' : '▸ '}{b.tx_type === 'ALLOCATION' ? ' ' : ''}{b.name}
               {(b.children?.length ?? 0) > 0 &&
                 <small className="pl-muted"> · {b.children!.length} sub</small>}
             </button>
             <strong className={`pl-amt ${over ? 'pl-neg' : ''}`}>
               {b.ceiling > 0
-                ? (over ? `⚠️ ${idr(left)}` : `${idr(left)} left`)
+                ? (over ? ` ${idr(left)}` : `${idr(left)} left`)
                 : <span className="pl-muted">no ceiling</span>}
             </strong>
             <button type="button" className="pl-icon-btn"
               aria-label={`Delete category ${b.name}`}
-              onClick={() => removeCategory(b.id, b.name)}>🗑️</button>
+              onClick={() => removeCategory(b.id, b.name)}><Icon name="trash" size={18} /></button>
           </div>
           {b.ceiling > 0 ? (<>
             <Bar value={b.actual} max={b.ceiling} over={over} warn={approaching}
               label={`${b.name} ${b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} ${pct.toFixed(0)} percent of ceiling`} />
             <p className="pl-hint pl-muted">
               {over
-                ? <>⚠️ over by <strong className="pl-neg">{idr(-left)}</strong> · </>
+                ? <> over by <strong className="pl-neg">{idr(-left)}</strong> · </>
                 : approaching
-                  ? <>⚠️ approaching ceiling · </>
+                  ? <> approaching ceiling · </>
                   : null}
               {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'}{' '}
               {idr(b.actual)} of {idr(b.ceiling)} · {pct.toFixed(0)}% used
             </p>
           </>) : b.actual > 0 ? (
             <p className="pl-hint pl-muted">
-              ⚠️ {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set{' '}
+               {b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} {idr(b.actual)} with no ceiling set{' '}
               <button type="button" className="pl-budget-pill-btn"
                 aria-label={`Set ceiling for ${b.name}`}
                 onClick={() => {
@@ -250,7 +251,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           ) : null}
           {expandedParent === b.id && (b.children?.length ?? 0) > 0 && (
             <p className="pl-hint pl-muted">
-              🧮 Allocated to subcategories {idr(b.allocated ?? 0)}
+               Allocated to subcategories {idr(b.allocated ?? 0)}
               {b.ceiling > 0 && <> · unallocated{' '}
                 <strong className={(b.unallocated ?? 0) < 0 ? 'pl-neg' : 'pl-pos'}>
                   {idr(b.unallocated ?? 0)}</strong></>}
@@ -258,7 +259,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           {expandedParent === b.id && ceilingEdit?.id === b.id && (
             <div className="pl-form pl-budget-edit">
               {planDraftNotice && (
-                <p className="pl-hint" aria-live="polite">📝 {planDraftNotice}</p>
+                <p className="pl-hint" aria-live="polite"> {planDraftNotice}</p>
               )}
               <label className="pl-field">Ceiling {b.name} (Rp{editAllocTotal > 0 ? ', auto = subcategory total, locked' : ', manual'})
                 <input inputMode="numeric" disabled={editAllocTotal > 0}
@@ -267,11 +268,11 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
                     const value = e.target.value.replace(/\D/g, '')
                     setCeilingEdit({ id: b.id, value })
                     savePlanDraft(env, categoriesKey, b.id, value, allocEdit)
-                    setPlanDraftNotice('📝 Unsaved draft — tap Save.')
+                    setPlanDraftNotice('Unsaved draft — tap Save.')
                   }}
                   placeholder={editAllocTotal > 0 ? `auto ${editAllocTotal}` : '500000'} /></label>
               {editAllocTotal > 0 && (
-                <p className="pl-hint" aria-live="polite">🔒 Ceiling = subcategory total <strong>{idr(editAllocTotal)}</strong> — zero all for manual.</p>
+                <p className="pl-hint" aria-live="polite"> Ceiling = subcategory total <strong>{idr(editAllocTotal)}</strong> — zero all for manual.</p>
               )}
               {(b.children?.length ?? 0) === 0 ? (
                 <p className="pl-hint pl-muted">No subcategories — add in Settings.</p>
@@ -279,10 +280,10 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
                 <p className="pl-hint pl-muted">Subcategories:</p>
                 {b.children!.map((c) => (
                   <label key={c.id} className="pl-field">
-                    <span className="pl-budget-sub-row">↳ {c.tx_type === 'ALLOCATION' ? '🟣 ' : ''}{c.name}
+                    <span className="pl-budget-sub-row">↳ {c.tx_type === 'ALLOCATION' ? ' ' : ''}{c.name}
                       <button type="button" className="pl-icon-btn"
                         aria-label={`Delete subcategory ${c.name}`}
-                        onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}>🗑️</button>
+                        onClick={(e) => { e.preventDefault(); removeCategory(c.id, c.name) }}><Icon name="trash" size={18} /></button>
                       {c.allocated > 0
                         ? <small className="pl-muted">· {idr(c.allocated - c.actual)} left · used {idr(c.actual)} of {idr(c.allocated)}</small>
                         : c.actual > 0
@@ -296,14 +297,14 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
                         setAllocEdit(next)
                         savePlanDraft(env, categoriesKey, b.id,
                           ceilingEdit?.value ?? '', next)
-                        setPlanDraftNotice('📝 Unsaved draft — tap Save.')
+                        setPlanDraftNotice('Unsaved draft — tap Save.')
                       }}
                       placeholder="0" /></label>
                 ))}
               </>)}
               <Button className="pl-btn-full" disabled={busy === 'plan'}
                 onClick={() => savePlan(b)}>
-                {busy === 'plan' ? 'Saving…' : '💾 Save Ceiling + Allocations'}</Button>
+                {busy === 'plan' ? 'Saving…' : 'Save Ceiling + Allocations'}</Button>
             </div>
           )}
         </div>
@@ -314,10 +315,10 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   )
 })() : (
   <Card>
-    <EmptyState icon="📊" title="No period yet."
+    <EmptyState title="No period yet."
       action={<Button className="pl-btn-full" disabled={busy === 'period'}
         onClick={() => createPeriod('current')}>
-        {busy === 'period' ? 'Saving…' : '➕ Create first budget period'}
+        {busy === 'period' ? 'Saving…' : 'Create first budget period'}
       </Button>} />
   </Card>
 )}
@@ -325,14 +326,14 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   <button type="button" className="pl-home-collapse-head"
     aria-expanded={!!openCards.cycle}
     onClick={() => toggleCard('cycle')}>
-    <span className="pl-home-collapse-title">🔁 Budget Cycle</span>
+    <span className="pl-home-collapse-title"> Budget Cycle</span>
     <span className="pl-home-collapse-action">{openCards.cycle ? 'Close ▾' : 'Open ▸'}</span>
   </button>
   {!openCards.cycle && (
-    <p className="pl-hint pl-muted">🟢 Active {data.budget
+    <p className="pl-hint pl-muted"> Active {data.budget
       ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
       : 'none yet'}{sel && !sel.period.is_current
-      && <> · ⏭️ Planning {sel.period.start_date} → {sel.period.end_date}</>}
+      && <> · Planning {sel.period.start_date} → {sel.period.end_date}</>}
     </p>)}
   {!!openCards.cycle && (<div className="pl-home-collapse-body">
   <Row label="Active"
@@ -346,8 +347,8 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   <div className="pl-form">
     <label className="pl-field">Cycle type
       <select value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
-        <option value="CALENDAR_MONTH">📅 Calendar month</option>
-        <option value="PAYDAY">💸 Payday</option>
+        <option value="CALENDAR_MONTH"> Calendar month</option>
+        <option value="PAYDAY"> Payday</option>
       </select></label>
     {cycleType === 'PAYDAY' && (
       <label className="pl-field">Payday date (1-28)
@@ -358,11 +359,11 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       const limit = sel.period.overall_limit || 0
       const unalloc = limit - allocated
       return <p className="pl-hint pl-muted">
-        🧮 Total category ceilings: <strong>{idr(allocated)}</strong>
+         Total category ceilings: <strong>{idr(allocated)}</strong>
         {limit > 0
           ? unalloc >= 0
             ? <> · unallocated <strong className="pl-pos">{idr(unalloc)}</strong></>
-            : <> · ⚠️ <strong className="pl-neg">over-allocated {idr(-unalloc)}</strong></>
+            : <> ·  <strong className="pl-neg">over-allocated {idr(-unalloc)}</strong></>
           : ' · overall limit not set'}
       </p>
     })()}
@@ -389,16 +390,16 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           if (selNow) {
             saveOverallDraft(env, periodDraftKey(selNow.period), value)
             setOverallDraftNotice(
-              '📝 Unsaved draft — tap Save Budget Config.')
+              'Unsaved draft — tap Save Budget Config.')
           }
         }}
         placeholder="5000000" /></label>
     {overallDraftNotice && (
-      <p className="pl-hint" aria-live="polite">📝 {overallDraftNotice}</p>
+      <p className="pl-hint" aria-live="polite"> {overallDraftNotice}</p>
     )}
     <Button className="pl-btn-full" disabled={busy === 'config'}
       onClick={onSaveBudgetConfig}>
-      {busy === 'config' ? 'Saving…' : '💾 Save Budget Config'}</Button>
+      {busy === 'config' ? 'Saving…' : 'Save Budget Config'}</Button>
     {sel && (
       <Button variant="secondary" className="pl-btn-full"
         onClick={() => {
@@ -408,12 +409,12 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           setOverall(value)
           saveOverallDraft(env, periodDraftKey(selNow.period), value)
           setOverallDraftNotice(
-            '📝 Unsaved draft — tap Save Budget Config.')
+            'Unsaved draft — tap Save Budget Config.')
         }}>
-        🧮 Auto-fill = total category ceilings
+         Auto-fill = total category ceilings
       </Button>)}
                       {(data.budget_periods?.length ?? 0) > 0 && (<>
-      <p className="pl-hint pl-muted">📅 Periods</p>
+      <p className="pl-hint pl-muted"> Periods</p>
       {data.budget_periods!.map((bp) => (
         <div className="pl-budget-period-row" key={bp.id}>
           <span className="pl-budget-period-name">{bp.start_date} → {bp.end_date}
@@ -422,10 +423,10 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
               : <small className="pl-muted"> · {bp.tx_count} transactions</small>}
           </span>
           {bp.is_current
-            ? <span className="pl-muted" aria-label="Active period is locked">🔒</span>
+            ? <span className="pl-muted" aria-label="Active period is locked"></span>
             : <button type="button" className="pl-icon-btn"
                 aria-label={`Delete budget period ${bp.start_date}`}
-                onClick={() => onDeletePeriod(bp)}>🗑️</button>}
+                onClick={() => onDeletePeriod(bp)}><Icon name="trash" size={18} /></button>}
         </div>
       ))}
     </>)}

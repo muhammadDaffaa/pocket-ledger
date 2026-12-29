@@ -85,7 +85,7 @@ describe('G6 Sheet replaces native confirm on Budget', () => {
     fireEvent.click(screen.getByRole('button',
       { name: /Delete budget period 2026-12-25/ }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /🗑️ Delete/ }))
+      { name: /^Delete$/ }))
     await waitFor(() => expect(
       calls.filter((c) => c.method === 'DELETE'
         && c.url.includes('/budget-period/1'))).toHaveLength(1))

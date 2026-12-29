@@ -44,7 +44,7 @@ describe('G7 Sheet replaces native confirm on Settings/child cards', () => {
     fireEvent.click(screen.getByRole('button',
       { name: 'Delete account BCA' }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /🗑️ Delete/ }))
+      { name: /^Delete$/ }))
     await waitFor(() => expect(
       calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
     expect(calls.find((c) => c.method === 'DELETE')?.url)
@@ -95,7 +95,7 @@ describe('G7 Sheet replaces native confirm on Settings/child cards', () => {
     fireEvent.click(screen.getByRole('button',
       { name: 'Delete recurring PLN' }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /🗑️ Delete/ }))
+      { name: /^Delete$/ }))
     await waitFor(() => expect(
       calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
     expect(calls[0].url).toContain('/api/miniapp/recurring-obligations/1')

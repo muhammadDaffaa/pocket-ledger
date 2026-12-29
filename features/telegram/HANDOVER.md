@@ -55,3 +55,34 @@ English UI (Alex, 29 Dec 2026). Production deploy only on Alex's explicit go per
 - Next: Fase 3 Budget sub-tabs — STOP for Alex. Same-day-N
   comparison + category delta still need read-only backend
   endpoints proposed first; Pi API container still interim host.
+
+## Fase 3 — Budget sub-tabs: Insight + Utilization (29 Dec 2026)
+- Budget tab gains SegmentedTabs Budget | Insight | Utilization.
+  Existing Budget screen unchanged in logic; emoji removed (SVG
+  trash icon), confirm labels emoji-free.
+- New read-only backend: `GET /api/miniapp/insights/period-comparison`
+  (`get_period_comparison` in app/services/kpis.py). Last up to 6
+  started payday periods in vs out (INCOME/EXPENSE items by tx_date,
+  transfers never expense), current vs previous at same day N,
+  top-5 parent-category deltas. No current/previous period reported
+  honestly. No schema/write change. Tests:
+  tests/test_miniapp_period_comparison.py (4).
+- `src/screens/insight-v2.tsx`: in/out bars (tap period = detail),
+  day-N card + category up/down, balance/assets/debt trend
+  (account-trend cycles, tap period chips). Honest empty states;
+  older backend 404 shows unavailable, never invented numbers.
+- `src/screens/utilization-v2.tsx`: budget per category
+  used/remaining/over, card limit, debt payoff progress, savings
+  targets, usable vs locked composition (USD separate, no FX).
+  Summary-payload figures only.
+- Home Insights entry (expense-by-category charts) kept reachable;
+  not removed.
+- Size gzip: initial JS 113.28 -> 113.78 kB, CSS 10.39 kB;
+  lazy insight-v2 2.33 kB + utilization-v2 1.98 kB + budget-v2
+  CSS 1.07 kB.
+- Validation: build PASS; vitest 214/214; pytest period-comparison
+  + insights/kpis 69/69; screenshots-v2 harness (dummy TEST only)
+  390px light/dark/empty/long-minus, overflowFails=0, Insight +
+  Utilization visually checked.
+- Next: Fase 4 Add bottom sheet + Transactions. Production NOT
+  deployed; Pi untouched.

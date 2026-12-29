@@ -288,7 +288,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       <Sheet open={pending !== null} danger
         title={pending?.title ?? ''}
         description={pending?.description}
-        confirmLabel="🗑️ Delete" cancelLabel="Keep"
+        confirmLabel="Delete" cancelLabel="Keep"
         onCancel={() => setPending(null)}
         onConfirm={() => {
           const action = pending

@@ -1110,6 +1110,186 @@ def get_expense_by_category(
     }
 
 
+def get_period_comparison(
+    *,
+    as_of: date,
+    periods: int = 6,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    """Read-only payday-period comparison for Insight (UI v2 Fase 3).
+
+    Periods are the budget periods that have started on or before
+    ``as_of`` (payday cycle, anchor day 25 in production data), most
+    recent ``periods`` of them, chronological. Income/expense per
+    period count INCOME/EXPENSE transaction items by ``tx_date``
+    inside the period window (current period capped at ``as_of``);
+    TRANSFER / LIABILITY_REPAYMENT / BALANCE_CORRECTION never count,
+    so transfers are never expense.
+
+    The day-N comparison puts the current period (the one containing
+    ``as_of``) against the previous period truncated to the same
+    day N of its cycle: current expense from period start to
+    ``as_of`` vs previous expense over its first N days. Category
+    deltas roll subcategories up to their parent and rank the top 5
+    by absolute change. No current or no previous period is reported
+    honestly (``has_current`` / ``has_previous`` false, totals None)
+    instead of inventing a comparison. No write path is touched.
+    """
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+    if not 1 <= periods <= 6:
+        raise KPIQueryError("periods must be between 1 and 6")
+
+    with session_factory() as db:
+        rows = db.scalars(
+            select(BudgetPeriod)
+            .where(BudgetPeriod.start_date <= as_of)
+            .order_by(BudgetPeriod.start_date.desc(),
+                      BudgetPeriod.id.desc())
+            .limit(periods)
+        ).all()
+        started = list(reversed(rows))
+        categories = {c.id: c for c in db.scalars(select(Category)).all()}
+
+        def items_total(tx_type: str, start: date, end: date) -> int:
+            if end < start:
+                return 0
+            return int(db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction,
+                      Transaction.id == TransactionItem.transaction_id)
+                .where(Transaction.tx_type == tx_type,
+                       Transaction.tx_date >= start,
+                       Transaction.tx_date <= end)
+            ) or 0)
+
+        def expense_by_parent(start: date, end: date) -> dict:
+            totals: dict[int | None, int] = {}
+            names: dict[int | None, str] = {}
+            if end < start:
+                return {"totals": totals, "names": names}
+            item_rows = db.execute(
+                select(TransactionItem.category_id,
+                       TransactionItem.amount)
+                .join(Transaction,
+                      Transaction.id == TransactionItem.transaction_id)
+                .where(Transaction.tx_type == "EXPENSE",
+                       Transaction.tx_date >= start,
+                       Transaction.tx_date <= end)
+            ).all()
+            for category_id, amount in item_rows:
+                cat = categories.get(category_id)
+                if cat is None:
+                    parent_id, name = None, "Other"
+                elif cat.parent_category_id is not None:
+                    parent = categories.get(cat.parent_category_id)
+                    if parent is not None:
+                        parent_id, name = parent.id, parent.name
+                    else:
+                        parent_id, name = cat.id, cat.name
+                else:
+                    parent_id, name = cat.id, cat.name
+                names[parent_id] = name
+                totals[parent_id] = totals.get(parent_id, 0) + int(amount or 0)
+            return {"totals": totals, "names": names}
+
+        period_rows = []
+        for period in started:
+            window_end = min(period.end_date, as_of)
+            income = items_total("INCOME", period.start_date, window_end)
+            expense = items_total("EXPENSE", period.start_date, window_end)
+            period_rows.append({
+                "budget_period_id": period.id,
+                "label": (
+                    f"{period.start_date.day} "
+                    f"{CASH_FLOW_MONTH_NAMES[period.start_date.month - 1]} "
+                    f"{period.start_date.year} \u2013 "
+                    f"{period.end_date.day} "
+                    f"{CASH_FLOW_MONTH_NAMES[period.end_date.month - 1]} "
+                    f"{period.end_date.year}"),
+                "short_label": (
+                    f"{period.start_date.day} "
+                    f"{CASH_FLOW_MONTH_NAMES[period.start_date.month - 1]}"),
+                "period_start": period.start_date,
+                "period_end": period.end_date,
+                "is_current": period.start_date <= as_of <= period.end_date,
+                "is_partial": period.end_date > as_of,
+                "income": income,
+                "expense": expense,
+                "net": income - expense,
+            })
+
+        current = next(
+            (p for p in started
+             if p.start_date <= as_of <= p.end_date), None)
+        previous = None
+        if current is not None:
+            earlier = [p for p in started
+                       if p.start_date < current.start_date]
+            previous = earlier[-1] if earlier else None
+
+        comparison = None
+        if current is not None:
+            day_n = (as_of - current.start_date).days + 1
+            cur = expense_by_parent(current.start_date, as_of)
+            cur_total = sum(cur["totals"].values())
+            prev_total = None
+            prev_window_end = None
+            category_deltas: list[dict] = []
+            if previous is not None:
+                prev_window_end = min(
+                    previous.end_date,
+                    previous.start_date + timedelta(days=day_n - 1))
+                prev = expense_by_parent(
+                    previous.start_date, prev_window_end)
+                prev_total = sum(prev["totals"].values())
+                names = {**prev["names"], **cur["names"]}
+                for parent_id in set(cur["totals"]) | set(prev["totals"]):
+                    cur_amount = cur["totals"].get(parent_id, 0)
+                    prev_amount = prev["totals"].get(parent_id, 0)
+                    delta = cur_amount - prev_amount
+                    if delta == 0:
+                        continue
+                    category_deltas.append({
+                        "category_id": parent_id,
+                        "name": names.get(parent_id, "Other"),
+                        "current": cur_amount,
+                        "previous": prev_amount,
+                        "delta": delta,
+                        "direction": "up" if delta > 0 else "down",
+                    })
+                category_deltas.sort(
+                    key=lambda c: (-abs(c["delta"]), -c["current"],
+                                   c["name"]))
+                category_deltas = category_deltas[:5]
+            delta_total = (
+                cur_total - prev_total if prev_total is not None else None)
+            comparison = {
+                "day_n": day_n,
+                "current_period_id": current.id,
+                "current_start": current.start_date,
+                "current_end": current.end_date,
+                "current_expense": cur_total,
+                "previous_period_id": previous.id if previous else None,
+                "previous_start": previous.start_date if previous else None,
+                "previous_window_end": prev_window_end,
+                "previous_expense": prev_total,
+                "delta": delta_total,
+                "delta_pct": (
+                    round(delta_total * 100 / prev_total, 1)
+                    if prev_total else None),
+                "categories": category_deltas,
+            }
+
+    return {
+        "as_of": as_of,
+        "has_current": current is not None,
+        "has_previous": previous is not None,
+        "periods": period_rows,
+        "comparison": comparison,
+    }
+
+
 ACCOUNT_TREND_RANGES = ("30d", "cycles")
 
 

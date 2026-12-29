@@ -106,7 +106,7 @@ describe('budget tab from a future-only state', () => {
     // Expanding a category shows exactly one atomic save button.
     fireEvent.click(screen.getByRole('button', { name: /▸ Food/ }))
     expect(await screen.findByRole('button', { name: /Save Ceiling \+ Allocations/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^💾 Save Ceiling$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Save Ceiling$/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Save Subcategory Allocations/ })).not.toBeInTheDocument()
   })
 })

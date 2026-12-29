@@ -17,6 +17,7 @@ import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
 import { planningBudgets, selectedBudgetFrom } from './budgetSelect'
+import { SegmentedTabs } from './components/core'
 
 // Phase 4: rarely-opened screens code-split out of the initial chunk,
 // prefetched on idle so navigation stays instant.
@@ -27,6 +28,10 @@ const DividendCard = lazy(loadDividend)
 // Phase D: Insights charts lazy only — not prefetched, so the
 // initial chunk stays at the V2.2 baseline until first opened.
 const Insights = lazy(() => import('./screens/Insights'))
+// UI v2 Fase 3: Budget sub-tab screens, lazy like Insights.
+const InsightV2 = lazy(() => import('./screens/insight-v2'))
+const UtilizationV2 = lazy(() => import('./screens/utilization-v2'))
+type BudgetSub = 'budget' | 'insight' | 'utilization'
 const ScreenFallback = (
   <div className="pl-state" role="status" aria-busy="true">Loading…</div>
 )
@@ -103,6 +108,7 @@ export default function App() {
   const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [reimbOpen, setReimbOpen] = useState(false)
   const [insightsOpen, setInsightsOpen] = useState(false)
+  const [budgetSub, setBudgetSub] = useState<BudgetSub>('budget')
   // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
   // title swaps to the Dividend page and back. Only reachable
   // when the summary carries dividend data (DEVTEST today;
@@ -160,7 +166,7 @@ export default function App() {
     if (draft && draft.value !== String(b.period.overall_limit || '')) {
       setOverall(draft.value)
       setOverallDraftNotice(
-        '📝 Draft restored — tap Save Budget Config.')
+        'Draft restored — tap Save Budget Config.')
     } else {
       setOverall(String(b.period.overall_limit || ''))
       setOverallDraftNotice('')
@@ -230,7 +236,7 @@ export default function App() {
               draft ? (draft.allocations[String(c.id)] ?? '')
                 : (c.allocated ? String(c.allocated) : '')])))
           if (draft) setPlanDraftNotice(
-            `📝 Draft ${openParent.name} restored — tap Save.`)
+            `Draft ${openParent.name} restored — tap Save.`)
         } }
     })
       .catch((e: unknown) => { const m = errText(e, 'Pocket Ledger unavailable'); setError(m);
@@ -331,7 +337,7 @@ export default function App() {
       || (b.children ?? []).some(
         (c) => (draft.allocations[String(c.id)] ?? '') !== String(c.allocated || '')))
     setPlanDraftNotice(differs
-      ? `📝 Draft ${b.name} restored — tap Save.`
+      ? `Draft ${b.name} restored — tap Save.`
       : '')
   }
 
@@ -340,7 +346,7 @@ export default function App() {
     setPendingAction({
       title: `Delete category "${name}"?`,
       description: 'If never used: permanently deleted. If it has transactions/budget/subcategories: deactivated (hidden), history stays safe.',
-      confirmLabel: '🗑️ Delete', cancelLabel: 'Keep', danger: true,
+      confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true,
       run: () => doRemoveCategory(id, name),
     })
   }
@@ -401,7 +407,7 @@ export default function App() {
     setPendingAction({
       title: `Delete savings goal "${name}"?`,
       description: 'If it is empty (no allocations and no linked-account history): permanently deleted. If it has history: deactivated (hidden). Account balance, reserved status and transactions stay unchanged.',
-      confirmLabel: '🗑️ Delete', cancelLabel: 'Keep', danger: true,
+      confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true,
       run: () => doRemoveGoal(id, name),
     })
   }
@@ -516,7 +522,7 @@ export default function App() {
     setPendingAction({
       title: `Delete budget period ${bp.start_date} → ${bp.end_date}?`,
       description: 'Its ceilings/allocations go too. Periods with transactions are rejected.',
-      confirmLabel: '🗑️ Delete', cancelLabel: 'Keep', danger: true,
+      confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true,
       run: () => doDeletePeriod(bp),
     })
   }
@@ -688,7 +694,7 @@ export default function App() {
                     onClick={() => removeTx(edit.id,
                       edit.initial.description || `Transaction #${edit.id}`,
                       edit.initial.amount)}>
-                    🗑️ Delete transaction
+                    Delete transaction
                   </Button>
                 </>)}
                 {!edit && (
@@ -715,7 +721,27 @@ export default function App() {
             )}
 
 
-            {page === 'ledger' && tab === 'budget' && (
+            {page === 'ledger' && tab === 'budget' && (<>
+              <div className="pl2-budget-subtabs">
+                <SegmentedTabs label="Budget sections" value={budgetSub}
+                  onChange={setBudgetSub}
+                  options={[
+                    { id: 'budget', label: 'Budget' },
+                    { id: 'insight', label: 'Insight' },
+                    { id: 'utilization', label: 'Utilization' },
+                  ]} />
+              </div>
+              {budgetSub === 'insight' && (
+                <Suspense fallback={ScreenFallback}>
+                  <InsightV2 initData={initData} />
+                </Suspense>
+              )}
+              {budgetSub === 'utilization' && (
+                <Suspense fallback={ScreenFallback}>
+                  <UtilizationV2 data={data} budget={selectedBudget(data)} />
+                </Suspense>
+              )}
+              {budgetSub === 'budget' && (
               <BudgetScreen data={data} budgets={planningBudgets(data)}
                 sel={selectedBudget(data)} env={envOf(data)} busy={busy}
                 categoriesManualOpen={categoriesManualOpen}
@@ -736,7 +762,8 @@ export default function App() {
                 toggleParent={toggleParent} removeCategory={removeCategory}
                 savePlan={savePlan} onSaveBudgetConfig={saveBudgetConfig}
                 onDeletePeriod={deletePeriod} />
-            )}
+              )}
+            </>)}
 
             {page === 'ledger' && tab === 'settings' && (
               <Suspense fallback={ScreenFallback}>
@@ -760,7 +787,7 @@ export default function App() {
           ? `Delete transaction "${pendingDelete.label}" (${idrRaw(Math.abs(pendingDelete.amount))})?`
           : ''}
         description="Balances and allocation actuals will revert."
-        confirmLabel="🗑️ Delete" cancelLabel="Keep"
+        confirmLabel="Delete" cancelLabel="Keep"
         onCancel={() => {
           pendingDelete?.resolve(false); setPendingDelete(null)
         }}

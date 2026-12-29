@@ -439,6 +439,50 @@ def miniapp_insights_monthly_flow(
     }
 
 
+@router.get("/insights/period-comparison")
+def miniapp_insights_period_comparison(
+    periods: int = 6,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only payday-period comparison (UI v2 Fase 3).
+
+    Additive endpoint, same initData auth as summary, no schema or
+    write change. Last up to 6 started budget periods with
+    income/expense (transfers never count), plus the current period
+    vs the previous period at the same day N: total expense delta
+    and top-5 parent-category deltas, all computed server-side.
+    Older backends 404 — the UI shows an honest unavailable state.
+    """
+    _authorize(x_telegram_init_data)
+    if not 1 <= periods <= 6:
+        raise HTTPException(422, "periods must be between 1 and 6")
+    from app.services.kpis import get_period_comparison
+    result = get_period_comparison(as_of=date.today(), periods=periods,
+                                   session_factory=session_factory)
+    comp = result["comparison"]
+    return {
+        "as_of": result["as_of"].isoformat(),
+        "has_current": result["has_current"],
+        "has_previous": result["has_previous"],
+        "periods": [{
+            **p,
+            "period_start": p["period_start"].isoformat(),
+            "period_end": p["period_end"].isoformat(),
+        } for p in result["periods"]],
+        "comparison": None if comp is None else {
+            **comp,
+            "current_start": comp["current_start"].isoformat(),
+            "current_end": comp["current_end"].isoformat(),
+            "previous_start": (comp["previous_start"].isoformat()
+                               if comp["previous_start"] else None),
+            "previous_window_end": (
+                comp["previous_window_end"].isoformat()
+                if comp["previous_window_end"] else None),
+        },
+    }
+
+
 @router.get("/recurring-calendar")
 def miniapp_recurring_calendar(
     view: str = "calendar",

@@ -123,7 +123,7 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
     fireEvent.click(screen.getByRole('button',
       { name: 'Delete transaction Kopi' }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /🗑️ Delete/ }))
+      { name: /^Delete$/ }))
     await vi.waitFor(() => expect(deletes).toHaveLength(1))
     expect(await screen.findByText(/deleted\. Balances reverted/))
       .toBeInTheDocument()

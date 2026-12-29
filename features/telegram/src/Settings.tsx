@@ -692,7 +692,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       <Sheet open={pending !== null} danger
         title={pending?.title ?? ''}
         description={pending?.description}
-        confirmLabel="🗑️ Delete" cancelLabel="Keep"
+        confirmLabel="Delete" cancelLabel="Keep"
         onCancel={() => setPending(null)}
         onConfirm={() => {
           const action = pending

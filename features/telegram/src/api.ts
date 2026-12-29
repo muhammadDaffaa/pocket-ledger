@@ -279,6 +279,45 @@ export async function getMonthlyFlow(
   return r.json() as Promise<MonthlyFlow>
 }
 
+export type PeriodComparison = {
+  as_of: string; has_current: boolean; has_previous: boolean
+  periods: {
+    budget_period_id: number; label: string; short_label: string
+    period_start: string; period_end: string
+    is_current: boolean; is_partial: boolean
+    income: number; expense: number; net: number
+  }[]
+  comparison: {
+    day_n: number; current_period_id: number
+    current_start: string; current_end: string
+    current_expense: number
+    previous_period_id: number | null
+    previous_start: string | null; previous_window_end: string | null
+    previous_expense: number | null
+    delta: number | null; delta_pct: number | null
+    categories: {
+      category_id: number | null; name: string
+      current: number; previous: number; delta: number
+      direction: 'up' | 'down'
+    }[]
+  } | null
+}
+
+/** Read-only payday-period comparison (UI v2 Fase 3): last up to 6
+ *  started budget periods in vs out, current vs previous at the
+ *  same day N, top-5 category deltas — all backend-computed,
+ *  transfers never expense. Older backends 404 — caller shows an
+ *  honest unavailable state, never an invented comparison. */
+export async function getPeriodComparison(
+  initData: string,
+): Promise<PeriodComparison> {
+  const r = await fetch('/api/miniapp/insights/period-comparison?periods=6', {
+    headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData },
+  })
+  if (!r.ok) throw await miniAppError(r, 'Period comparison failed')
+  return r.json() as Promise<PeriodComparison>
+}
+
 export async function getTransactionHistory(
   initData: string, page: number, pageSize = 5,
 ): Promise<TransactionHistoryPage> {
