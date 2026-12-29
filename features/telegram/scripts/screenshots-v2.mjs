@@ -197,6 +197,24 @@ await page.getByRole('button', { name: /^Settings/ }).click()
 await shot('settings')
 const accountsHead = page.getByRole('button', { name: /My Accounts|Accounts/ }).first()
 if (await accountsHead.count()) { await accountsHead.click(); await shot('settings-accounts') }
+const bank = page.locator('[aria-label="Account actions for Bank TEST"]')
+if (await bank.count()) {
+  await bank.first().click()
+  await shot('settings-account-actions')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.waitForTimeout(400)
+}
+const catHead = page.getByRole('button', { name: /My Categories/ }).first()
+if (await catHead.count()) {
+  await catHead.click()
+  await page.waitForTimeout(400)
+  const expand = page.locator('[aria-label^="Expand subcategories"]')
+  if (await expand.count()) {
+    await expand.first().click()
+    await page.waitForTimeout(400)
+  }
+  await shot('settings-categories')
+}
 await browser.close()
 console.log(`done variant=${variant} theme=${theme} overflowFails=${overflowFails}`)
 if (overflowFails) process.exit(1)

@@ -40,11 +40,13 @@ describe('hadiah istri in My Categories (no own card)', () => {
       liabilities={[]} onDone={() => {}} /></ToastProvider>)
 
     // No dedicated Hadiah Istri card / save button anymore.
-    expect(screen.queryByText('🧺 Hadiah istri')).not.toBeInTheDocument()
+    expect(screen.queryByText('Hadiah istri')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save gift parent' }))
       .not.toBeInTheDocument()
 
     fireEvent.click(await screen.findByRole('button', { name: /My Categories/ }))
+    fireEvent.click(await screen.findByRole('button',
+      { name: 'Expand subcategories of Charity' }))
     expect(await screen.findByText(/Hadiah \/ uang saku istri/)).toBeInTheDocument()
     const select = screen.getByLabelText(/Parent for Hadiah/)
     expect(select).toHaveValue('45')

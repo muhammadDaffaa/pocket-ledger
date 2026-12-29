@@ -113,3 +113,28 @@ English UI (Alex, 29 Dec 2026). Production deploy only on Alex's explicit go per
   390px light/dark/empty/long, overflowFails=0, Add sheet +
   Transactions visually checked.
 - Next: Fase 5 Accounts + Settings. Production NOT deployed.
+
+## Fase 5 — Accounts + Settings categories (29 Dec 2026)
+- Settings accounts grouped Usable / Locked (reserved or
+  non-liquid subtype) / Debt, one tappable row each; tap opens an
+  action sheet (Edit / Delete). Delete still goes through the
+  existing confirmation Sheet and write paths; no write-logic
+  change. USD rows labelled "USD, separate", never converted.
+- Categories are a collapsible list: subcategories (and the wife
+  gift row) show only when the parent is expanded; tap a category
+  for the action sheet (Edit / Delete, plus Edit suggestion for
+  allocation categories via the existing suggestion editor).
+- Emoji removed from the whole Settings screen; SVG icons
+  (lock/pencil/trash/chevrons). Touch targets >= 44px,
+  tabular numbers on account rows.
+- Backend untouched in Fase 5 (no new endpoint needed).
+- Size gzip: initial JS 114.66 -> 114.67 kB, CSS 11.00 kB;
+  lazy Settings 7.49 kB JS + 0.88 kB CSS.
+- Validation: build PASS; vitest 218/218 (new fase5 test +
+  Settings contract updates for action-sheet flow);
+  screenshots-v2 390px light/dark/empty/long, overflowFails=0,
+  accounts + action sheet + categories visually checked.
+- UI v2 Fase 3-5 complete, UAT-ready. Production NOT deployed;
+  Pi untouched. Open UAT items: real Telegram phone keyboard on
+  the Add sheet; branch backend needed in TEST for the Fase 3
+  period-comparison endpoint and Fase 4 history filters/subtotals.

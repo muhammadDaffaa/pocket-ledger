@@ -1,0 +1,61 @@
+/* Fase 5: Settings accounts grouped + category collapsible list
+   + action sheet. Tokens only, touch targets >= 44px. */
+.pl2-action-head { display: grid; gap: 2px; margin-bottom: var(--space-3); }
+.pl2-action-head strong { font-size: var(--text-md); overflow-wrap: anywhere; }
+.pl2-action-head small { color: var(--text-muted); }
+.pl2-action-list { display: grid; gap: var(--space-2); }
+.pl2-action {
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: 52px; padding: 0 var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); color: var(--text);
+  font: inherit; font-weight: var(--weight-semibold);
+  cursor: pointer; text-align: left;
+}
+.pl2-action span { flex: 1; }
+.pl2-action.is-danger { color: var(--neg); }
+.pl2-action.is-cancel { color: var(--text-muted); justify-content: center; }
+.pl2-action:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+}
+.pl2-acc-group { display: grid; gap: var(--space-1); }
+.pl2-acc-group-title {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-sm); color: var(--text-muted);
+  display: flex; align-items: center; gap: var(--space-2);
+}
+.pl2-acc-row {
+  display: flex; align-items: center; gap: var(--gap-row);
+  width: 100%; min-height: 56px; padding: var(--row-pad-y) 0;
+  background: none; border: 0; border-top: 1px solid var(--border);
+  cursor: pointer; text-align: left; font: inherit; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pl2-acc-row:focus-visible, .pl2-cat-row:focus-visible,
+.pl2-cat-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+}
+.pl2-acc-main { flex: 1; display: grid; min-width: 0; }
+.pl2-acc-main strong { overflow-wrap: anywhere; }
+.pl2-acc-main small {
+  color: var(--text-muted); font-size: var(--text-xs);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pl2-acc-amt { white-space: nowrap; }
+.pl2-cat-parent { border-top: 1px solid var(--border); }
+.pl2-cat-line { display: flex; align-items: center; gap: var(--space-1); }
+.pl2-cat-row {
+  flex: 1; display: flex; align-items: center; gap: var(--gap-row);
+  min-height: var(--touch-min); padding: var(--row-pad-y) 0;
+  background: none; border: 0; cursor: pointer;
+  text-align: left; font: inherit; color: var(--text); min-width: 0;
+}
+.pl2-cat-row .pl2-acc-main { flex: 1; }
+.pl2-cat-toggle {
+  min-width: var(--touch-min); min-height: var(--touch-min);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: var(--radius-pill);
+  color: var(--text-muted); cursor: pointer;
+}
+.pl2-cat-children { padding-left: var(--space-5); }
+.pl2-cat-type { color: var(--text-muted); font-size: var(--text-xs); white-space: nowrap; }

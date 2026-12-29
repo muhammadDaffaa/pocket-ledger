@@ -35,6 +35,8 @@ describe('G7 Sheet replaces native confirm on Settings/child cards', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /My Accounts/ }))
     fireEvent.click(await screen.findByRole('button',
+      { name: 'Account actions for BCA' }))
+    fireEvent.click(await screen.findByRole('button',
       { name: 'Delete account BCA' }))
     const keep = await screen.findByRole('button', { name: 'Keep' })
     expect(keep).toHaveFocus()
@@ -42,6 +44,8 @@ describe('G7 Sheet replaces native confirm on Settings/child cards', () => {
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
 
     fireEvent.click(screen.getByRole('button',
+      { name: 'Account actions for BCA' }))
+    fireEvent.click(await screen.findByRole('button',
       { name: 'Delete account BCA' }))
     fireEvent.click(await screen.findByRole('button',
       { name: /^Delete$/ }))

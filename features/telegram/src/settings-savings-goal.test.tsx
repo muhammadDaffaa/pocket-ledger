@@ -137,7 +137,7 @@ describe('savings goal edit/delete in Settings', () => {
     fireEvent.change(screen.getByLabelText('Target amount in rupiah'),
       { target: { value: '500000000' } })
     fireEvent.click(screen.getByRole('button',
-      { name: '🎯 Add Savings Goal' }))
+      { name: 'Add Savings Goal' }))
     expect(await screen.findByText(
       /linked to Anak’s Saving RDPU, Anak’s Saving US \(now reserved\)/))
       .toBeInTheDocument()
@@ -174,8 +174,10 @@ describe('savings goal edit/delete in Settings', () => {
       onDone={() => {}} /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button',
       { name: /My Accounts/ }))
-    expect(await screen.findByText('dana pendidikan')).toBeInTheDocument()
+    expect(await screen.findByText(/dana pendidikan/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
+      { name: 'Account actions for Anak’s Saving RDPU' }))
+    fireEvent.click(await screen.findByRole('button',
       { name: 'Edit account Anak’s Saving RDPU' }))
     const editDescription = screen.getByLabelText('Location / account (optional)')
     expect(editDescription).toHaveValue('dana pendidikan')
@@ -190,7 +192,7 @@ describe('savings goal edit/delete in Settings', () => {
       { target: { value: 'Tabungan Baru' } })
     fireEvent.change(screen.getByLabelText('Location / account (optional)'),
       { target: { value: 'dana pendidikan' } })
-    fireEvent.click(screen.getByRole('button', { name: '➕ Add Account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add Account' }))
     expect(await screen.findByText(/Account Tabungan Baru added/))
       .toBeInTheDocument()
     expect(JSON.parse(calls[1].body).description)

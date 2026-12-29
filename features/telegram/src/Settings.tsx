@@ -6,6 +6,8 @@ import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
 import { idr, idrRaw, money } from './privacy'
 import { BrandLogo, BrandLogoAttribution, Card, EditorSheet, Pill, Sheet } from './components'
+import ActionSheet from './screens/action-sheet'
+import { Icon } from './components/icons'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -187,7 +189,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
     (c) => c.parent_category_id === id && c.id !== wifeGift?.gift_category_id)
   const giftRow = wifeGift && (
     <div className="pl-recent-row pl-sub-row">
-      <span className="pl-name">↳ 🧺 {wifeGift.gift_category_name}</span>
+      <span className="pl-name">↳  {wifeGift.gift_category_name}</span>
       <label className="pl-muted">Parent
         <select aria-label={`Parent for ${wifeGift.gift_category_name}`}
           value={giftParent} disabled={busy === 'giftParent'}
@@ -226,13 +228,20 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         ...(acc.kind === 'LIABILITY' && acc.subtype === 'CREDIT_CARD'
           ? { credit_limit: creditLimit } : {}),
       })
-      toast.success(`Account ${r.name} updated (${r.subtype.replaceAll('_', ' ')}${r.is_reserved ? ', reserved 🔒' : ''}${r.active ? '' : ', inactive'}). Balance and history unchanged.`)
+      toast.success(`Account ${r.name} updated (${r.subtype.replaceAll('_', ' ')}${r.is_reserved ? ', reserved' : ''}${r.active ? '' : ', inactive'}). Balance and history unchanged.`)
       setEditingAcc(null); onDone()
     } catch (e) {
       toast.error(`Failed to edit account ${acc.name}: ${e instanceof Error ? e.message : 'unknown error'} Your input is kept.`)
     } finally { setBusy('') }
   }
   const [editingGoal, setEditingGoal] = useState<MiniAppSummary['goals'][number] | null>(null)
+  // UI v2 Fase 5: tap row -> action sheet; categories collapsible.
+  const [accountAction, setAccountAction] = useState<{
+    row: AccountRow & { credit_limit?: number | null }; kind: string
+  } | null>(null)
+  const [catAction, setCatAction] = useState<
+    FormData['categories'][number] | null>(null)
+  const [expandedCats, setExpandedCats] = useState<Record<number, boolean>>({})
   function removeGoal(id: number, name: string) {
     if (busy) return
     setPending({
@@ -326,8 +335,8 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         .map((id) => allAccounts.find((a) => a.id === id)?.name)
         .filter(Boolean).join(', ')
       toast.success(names
-        ? `💡 Suggestion saved for ${cat.name}: ${names}.`
-        : `💡 Suggestion cleared for ${cat.name}.`)
+        ? `Suggestion saved for ${cat.name}: ${names}.`
+        : `Suggestion cleared for ${cat.name}.`)
       setEditing(null)
       setCatRefresh((n) => n + 1); onDone()
     } catch (e) {
@@ -345,35 +354,39 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
   const suggestionLine = (c: FormData['categories'][number], sub: boolean) => (
     c.tx_type === 'ALLOCATION' && suggested(c).length > 0 && (
       <div className={`pl-suggestion-line${sub ? ' pl-suggestion-sub' : ''}`}>
-        💡 {suggested(c).map((a) => a.name).join(', ')}
+        Suggested: {suggested(c).map((a) => a.name).join(', ')}
       </div>
     )
   )
-  const catRow = (c: FormData['categories'][number], sub: boolean) => (
+  const catTypeLabel = (c: FormData['categories'][number], sub: boolean) =>
+    sub
+      ? (c.tx_type === 'ALLOCATION' ? 'Allocation sub' : 'Sub')
+      : (c.tx_type === 'INCOME' ? 'Income'
+        : c.tx_type === 'ALLOCATION' ? 'Allocation' : 'Expense')
+  const catRow = (c: FormData['categories'][number], sub: boolean,
+    hasChildren = false) => (
     <div key={c.id}>
-      <div className={`pl-cat-row${sub ? ' pl-sub-row' : ''}`}>
-        {c.tx_type === 'ALLOCATION' ? (
-          <button type="button" className="pl-name pl-cat-open"
-            aria-label={`Edit suggestion for ${c.name}`}
-            onClick={() => openEditor(c)}>
-            {sub ? '↳ 🟣 ' : '🟣 '}{c.name} <span className="pl-cat-chevron" aria-hidden="true">›</span>
-          </button>
-        ) : (
-          <span className="pl-name">{sub ? '↳ ' : c.tx_type === 'INCOME' ? '🟢 ' : '🔴 '}{c.name}</span>
-        )}
-        <span className="pl-muted">{sub
-          ? (c.tx_type === 'ALLOCATION' ? 'Allocation sub' : 'Sub')
-          : (c.tx_type === 'INCOME' ? 'Income' : c.tx_type === 'ALLOCATION' ? 'Allocation' : 'Expense')}</span>
-        <button type="button" className="pl-icon-btn"
-          aria-label={`Edit ${sub ? 'subcategory' : 'category'} ${c.name}`}
-          onClick={() => openCatEditor(c)}>✏️</button>
-        <button type="button" className="pl-icon-btn"
-          aria-label={`Delete ${sub ? 'subcategory' : 'category'} ${c.name}`}
-          onClick={() => removeCat(c.id, c.name)}>🗑️</button>
-      </div>
+      <button type="button" className="pl2-cat-row"
+        aria-label={`Category actions for ${c.name}`}
+        onClick={() => setCatAction(c)}>
+        <span className="pl2-acc-main">
+          <strong>{c.name}</strong>
+          <small>{catTypeLabel(c, sub)}</small>
+        </span>
+        {!hasChildren && <Icon name="chevronRight" size={18} />}
+      </button>
       {suggestionLine(c, sub)}
     </div>
   )
+  const isLockedAccount = (a: AccountRow) => !!a.reserved
+    || ['STOCKS', 'MUTUAL_FUND', 'BROKERAGE', 'INVESTMENT', 'SAVINGS_FUND']
+      .includes((a.subtype ?? '').toUpperCase())
+  const accountGroups = [
+    { id: 'usable', title: 'Usable',
+      rows: accounts.filter((a) => !isLockedAccount(a)) },
+    { id: 'locked', title: 'Locked',
+      rows: accounts.filter((a) => isLockedAccount(a)) },
+  ]
   const head = (k: string, title: string, badge?: string) => (
     <button type="button" className="pl-collapse-head" onClick={() => toggle(k)} aria-expanded={open[k]}>
       <span className="pl-card-title">{title}</span>
@@ -385,67 +398,118 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
   return (
     <div className="pl-settings">
       <Card>
-        {head('accounts', '🏦 My Accounts', `${activeAccounts.length} asset · ${liabilities.length} liability`)}
+        {head('accounts', 'My Accounts', `${activeAccounts.length} asset · ${liabilities.length} liability`)}
                 {open.accounts && (<div className="pl-collapse-body">
-          {accounts.map((a) => (
-            <div className="pl-account-row" key={a.account_id}>
-              <BrandLogo name={a.name} description={a.description} size={32} decorative />
-              <span className="pl-name">{a.name}
-                <small className="pl-muted"> · {(a.subtype ?? 'ASSET').replaceAll('_', ' ')}{a.reserved ? ' · 🔒' : ''}{a.active === false ? ' · inactive' : ''}</small>
-                {a.description && <small className="pl-muted pl-account-description">{a.description}</small>}</span>
-              <strong className={`pl-amt ${a.balance_as_of < 0 ? 'pl-neg' : ''}`}>{money(a.balance_as_of, a.currency)}</strong>
-              <button type="button" className="pl-icon-btn" aria-label={`Edit account ${a.name}`}
-                onClick={() => openAccEditor(a, 'ASSET')}>✏️</button>
-              <button type="button" className="pl-icon-btn" aria-label={`Delete account ${a.name}`}
-                onClick={() => removeAccount(a.account_id, a.name)}>🗑️</button>
+          {accountGroups.map((group) => group.rows.length > 0 && (
+            <div className="pl2-acc-group" key={group.id}>
+              <h3 className="pl2-acc-group-title">
+                {group.id === 'locked' && <Icon name="lock" size={14} />}
+                {group.title} · {group.rows.length}
+              </h3>
+              {group.rows.map((a) => (
+                <button type="button" className="pl2-acc-row"
+                  key={a.account_id}
+                  aria-label={`Account actions for ${a.name}`}
+                  onClick={() => setAccountAction({ row: a, kind: 'ASSET' })}>
+                  <BrandLogo name={a.name} description={a.description} size={32} decorative />
+                  <span className="pl2-acc-main">
+                    <strong>{a.name}</strong>
+                    <small>{(a.subtype ?? 'ASSET').replaceAll('_', ' ')}
+                      {a.reserved ? ' · reserved' : ''}
+                      {a.currency === 'USD' ? ' · USD, separate' : ''}
+                      {a.active === false ? ' · inactive' : ''}
+                      {a.description ? ` · ${a.description}` : ''}</small>
+                  </span>
+                  <strong className={`pl2-acc-amt ${a.balance_as_of < 0 ? 'pl-neg' : ''}`}>
+                    {money(a.balance_as_of, a.currency)}</strong>
+                  <Icon name="chevronRight" size={18} />
+                </button>
+              ))}
             </div>
           ))}
-          {liabilities.map((l) => (
-            <div className="pl-account-row" key={l.account_id}>
-              <BrandLogo name={l.name} description={l.description} size={32} decorative />
-              <span className="pl-name">{l.name}
-                <small className="pl-muted"> · {(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}</small>
-                {l.description && <small className="pl-muted pl-account-description">{l.description}</small>}</span>
-              <strong className={`pl-amt ${l.balance_as_of > 0 ? 'pl-neg' : 'pl-pos'}`}>
-                {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off ✅'}</strong>
-              <button type="button" className="pl-icon-btn" aria-label={`Edit account ${l.name}`}
-                onClick={() => openAccEditor(l, 'LIABILITY')}>✏️</button>
-              <button type="button" className="pl-icon-btn" aria-label={`Delete account ${l.name}`}
-                onClick={() => removeAccount(l.account_id, l.name)}>🗑️</button>
+          {liabilities.length > 0 && (
+            <div className="pl2-acc-group">
+              <h3 className="pl2-acc-group-title">Debt · {liabilities.length}</h3>
+              {liabilities.map((l) => (
+                <button type="button" className="pl2-acc-row"
+                  key={l.account_id}
+                  aria-label={`Account actions for ${l.name}`}
+                  onClick={() => setAccountAction({ row: l, kind: 'LIABILITY' })}>
+                  <BrandLogo name={l.name} description={l.description} size={32} decorative />
+                  <span className="pl2-acc-main">
+                    <strong>{l.name}</strong>
+                    <small>{(l.subtype ?? 'LIABILITY').replaceAll('_', ' ')}
+                      {l.active === false ? ' · inactive' : ''}
+                      {l.description ? ` · ${l.description}` : ''}</small>
+                  </span>
+                  <strong className={`pl2-acc-amt ${l.balance_as_of > 0 ? 'pl-neg' : 'pl-pos'}`}>
+                    {l.balance_as_of > 0 ? `debt ${idr(l.balance_as_of)}` : 'paid off'}</strong>
+                  <Icon name="chevronRight" size={18} />
+                </button>
+              ))}
             </div>
-          ))}
+          )}
           {activeAccounts.length + liabilities.length === 0 &&
             <p className="pl-muted pl-hint">No accounts yet — add one below to start tracking.</p>}
         </div>)}
       </Card>
 
       <Card>
-        {head('categories', '🏷️ My Categories', `${roots.length} parent · ${visibleCats.length - roots.length} sub`)}
+        {head('categories', 'My Categories', `${roots.length} parent · ${visibleCats.length - roots.length} sub`)}
                 {open.categories && (<div className="pl-collapse-body">
-          {roots.map((c) => (<div key={c.id}>
-            {catRow(c, false)}
-            {childrenOf(c.id).map((ch) => catRow(ch, true))}
-            {wifeGift?.parent_category_id === c.id && giftRow}
-          </div>))}
+          {roots.map((c) => {
+            const children = childrenOf(c.id)
+            const hasGift = wifeGift?.parent_category_id === c.id
+            const expanded = !!expandedCats[c.id]
+            return (
+              <div className="pl2-cat-parent" key={c.id}>
+                <div className="pl2-cat-line">
+                  {catRow(c, false, children.length > 0 || hasGift)}
+                  {(children.length > 0 || hasGift) && (
+                    <button type="button" className="pl2-cat-toggle"
+                      aria-expanded={expanded}
+                      aria-label={`${expanded ? 'Collapse' : 'Expand'} subcategories of ${c.name}`}
+                      onClick={() => setExpandedCats((m) => ({
+                        ...m, [c.id]: !expanded }))}>
+                      <Icon name={expanded ? 'chevronDown' : 'chevronRight'}
+                        size={20} />
+                    </button>
+                  )}
+                </div>
+                {expanded && (
+                  <div className="pl2-cat-children">
+                    {children.map((ch) => catRow(ch, true))}
+                    {wifeGift?.parent_category_id === c.id && giftRow}
+                  </div>
+                )}
+                {!expanded && (children.length > 0 || hasGift) && (
+                  <p className="pl-muted pl-hint">
+                    {children.length + (hasGift ? 1 : 0)} subcategories — tap the arrow to open</p>
+                )}
+              </div>
+            )
+          })}
           {wifeGift && !roots.some((c) => c.id === wifeGift.parent_category_id) && giftRow}
           {visibleCats.length === 0 && <p className="pl-muted pl-hint">No categories yet — add one in New Category below.</p>}
         </div>)}
       </Card>
 
       <Card>
-        {head('goals', '🎯 My Savings Goals', `${(goals ?? []).length} goal`)}
+        {head('goals', 'My Savings Goals', `${(goals ?? []).length} goal`)}
         {open.goals && (<div className="pl-collapse-body">
           {(goals ?? []).map((g) => (
             <div className="pl-goal-block" key={g.id}>
             <div className="pl-grid-row pl-goal-row">
-              <span className="pl-name">🎯 {g.name}
+              <span className="pl-name"> {g.name}
                 <small className="pl-muted"> · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
               <button type="button" className="pl-icon-btn"
                 aria-label={`Edit savings goal ${g.name}`}
-                onClick={() => setEditingGoal(g)}>✏️</button>
+                onClick={() => setEditingGoal(g)}>
+                <Icon name="pencil" size={18} /></button>
               <button type="button" className="pl-icon-btn"
                 aria-label={`Delete savings goal ${g.name}`}
-                onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
+                onClick={() => removeGoal(g.id, g.name)}>
+                <Icon name="trash" size={18} /></button>
             </div>
             <GoalBreakdown goal={g} />
             </div>
@@ -456,26 +520,26 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       </Card>
 
       <Card className="pl-form">
-      {head('addCat', '➕ New Category')}
+      {head('addCat', 'New Category')}
       {open.addCat && (<>
       <label>New category
         <input value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="Transport" /></label>
       <label>Type
         <select value={catType} onChange={(e) => { setCatType(e.target.value); setCatParent(0) }}>
-          <option value="EXPENSE">🔴 Expense</option><option value="INCOME">🟢 Income</option>
-          <option value="ALLOCATION">🟣 Allocation</option>
+          <option value="EXPENSE"> Expense</option><option value="INCOME"> Income</option>
+          <option value="ALLOCATION"> Allocation</option>
         </select></label>
       {catType !== 'INCOME' && (
         <label>Parent (optional)
           <select value={catParent} onChange={(e) => setCatParent(Number(e.target.value))}>
             <option value={0}>— main category —</option>
-            {parentOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
+            {parentOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' ' : ''}</option>)}
           </select></label>)}
       {catType === 'ALLOCATION' && (
-        <p className="pl-muted pl-hint">🟣 Fills budget, not spending. Tap for 💡 suggestion.</p>)}
-      <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : '➕ Add Category'}</button>
+        <p className="pl-muted pl-hint"> Fills budget, not spending. Tap for  suggestion.</p>)}
+      <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'cat'} onClick={addCategory}>{busy === 'cat' ? 'Saving…' : 'Add Category'}</button>
       </>)}
-      {head('addAcc', '➕ New Account')}
+      {head('addAcc', 'New Account')}
       {open.addAcc && (<>
       <label>New account
         <input value={accName} onChange={(e) => setAccName(e.target.value)} placeholder={accKind === 'LIABILITY' ? 'BCA credit card' : 'BCA'} /></label>
@@ -484,8 +548,8 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
           setAccKind(e.target.value)
           setAccSubtype(e.target.value === 'LIABILITY' ? 'CREDIT_CARD' : 'CASH')
         }}>
-          <option value="ASSET">🏦 Asset</option>
-          <option value="LIABILITY">💳 Liability</option>
+          <option value="ASSET"> Asset</option>
+          <option value="LIABILITY"> Liability</option>
         </select></label>
       <label>Subtype
         <select value={accSubtype} onChange={(e) => setAccSubtype(e.target.value)}>
@@ -510,11 +574,11 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
             onChange={(e) => setAccCreditLimit(e.target.value.replace(/\D/g, ''))}
             placeholder="e.g. 7000000 — leave blank to hide" /></label>
       )}
-      <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : '➕ Add Account'}</button>
+      <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'acc'} onClick={addAccount}>{busy === 'acc' ? 'Saving…' : 'Add Account'}</button>
       </>)}
-      {head('addGoal', '🎯 New Savings Goal')}
+      {head('addGoal', 'New Savings Goal')}
       {open.addGoal && (<>
-      <p className="pl-muted pl-hint">Linked accounts are optional; full balance of each counts. Linking marks them 🔒 reserved. One account can belong to one active goal.</p>
+      <p className="pl-muted pl-hint">Linked accounts are optional; full balance of each counts. Linking marks them  reserved. One account can belong to one active goal.</p>
       <label>Goal name
         <input value={goalName} onChange={(e) => setGoalName(e.target.value)} placeholder="Emergency fund" /></label>
       <fieldset className="pl-linked-accounts">
@@ -529,7 +593,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                 : ids.filter((id) => id !== a.account_id))} />
             <span className="pl-name">{a.name}
               <small className="pl-muted"> · {money(a.balance_as_of, a.currency)}{a.currency === 'USD' ? ' · USD' : ''}</small>
-              {a.description && <small className="pl-muted pl-account-description">📍 {a.description}</small>}</span>
+              {a.description && <small className="pl-muted pl-account-description"> {a.description}</small>}</span>
           </label>))}
         {activeAccounts.length === 0 &&
           <p className="pl-muted pl-hint">No active asset accounts.</p>}
@@ -538,12 +602,12 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         <input inputMode="numeric" value={formatTargetInput(goalTarget)} onChange={(e) => setGoalTarget(e.target.value.replace(/\D/g, ''))} placeholder="Rp10.000.000" aria-label="Target amount in rupiah" /></label>
       <label>Target date (optional)
         <input type="date" value={goalDate} onChange={(e) => setGoalDate(e.target.value)} /></label>
-      <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : '🎯 Add Savings Goal'}</button>
+      <button className="pl-btn pl-btn-primary pl-btn-full" disabled={busy === 'goal'} onClick={addGoal}>{busy === 'goal' ? 'Saving…' : 'Add Savings Goal'}</button>
       </>)}
       </Card>
 
       <Card>
-        {head('about', 'ℹ️ About')}
+        {head('about', 'ℹ About')}
         {open.about && (<div className="pl-collapse-body">
           <BrandLogoAttribution />
           <ArchitectureDiagram />
@@ -560,9 +624,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         <EditorSheet label={`Edit account ${editingAcc.name}`}
           busy={!!busy} onClose={() => setEditingAcc(null)}>
             <div className="pl-sheet-head">
-              <strong>✏️ Edit account</strong>
+              <strong> Edit account</strong>
               <button type="button" className="pl-icon-btn" aria-label="Close"
-                onClick={() => setEditingAcc(null)}>✕</button>
+                onClick={() => setEditingAcc(null)}></button>
             </div>
             <label>Account name
               <input value={editingAcc.name}
@@ -599,7 +663,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
               <label className="pl-check-row">
                 <input type="checkbox" checked={editingAcc.reserved}
                   onChange={(e) => setEditingAcc({ ...editingAcc, reserved: e.target.checked })} />
-                <span className="pl-name">🔒 Reserved (excluded from available)</span>
+                <span className="pl-name"> Reserved (excluded from available)</span>
               </label>)}
             <label className="pl-check-row">
               <input type="checkbox" checked={editingAcc.active}
@@ -620,9 +684,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         <EditorSheet label={`Edit category ${editingCat.name}`}
           busy={!!busy} onClose={() => setEditingCat(null)}>
             <div className="pl-sheet-head">
-              <strong>✏️ Edit category</strong>
+              <strong> Edit category</strong>
               <button type="button" className="pl-icon-btn" aria-label="Close"
-                onClick={() => setEditingCat(null)}>✕</button>
+                onClick={() => setEditingCat(null)}></button>
             </div>
             <label>Category name
               <input value={editingCat.name} maxLength={80}
@@ -632,9 +696,9 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                 onChange={(e) => setEditingCat({ ...editingCat,
                   tx_type: e.target.value,
                   parent: e.target.value === 'INCOME' ? 0 : editingCat.parent })}>
-                <option value="EXPENSE">🔴 Expense</option>
-                <option value="INCOME">🟢 Income</option>
-                <option value="ALLOCATION">🟣 Allocation</option>
+                <option value="EXPENSE"> Expense</option>
+                <option value="INCOME"> Income</option>
+                <option value="ALLOCATION"> Allocation</option>
               </select></label>
             {editingCat.tx_type !== 'INCOME' && (
               <label>Parent (optional)
@@ -647,7 +711,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
                     && (editingCat.tx_type === 'ALLOCATION'
                       ? (c.tx_type === 'EXPENSE' || c.tx_type === 'ALLOCATION')
                       : c.tx_type === 'EXPENSE'))
-                    .map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' 🟣' : ''}</option>)}
+                    .map((c) => <option key={c.id} value={c.id}>{c.name}{c.tx_type === 'ALLOCATION' ? ' ' : ''}</option>)}
                 </select></label>)}
             <p className="pl-muted pl-hint">Rename anytime. Type/parent change is blocked when transaction or budget history exists — history stays safe.</p>
             <button type="button" className="pl-btn pl-btn-primary pl-btn-full"
@@ -663,11 +727,11 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
         <EditorSheet label={`Suggestion for ${editing.name}`}
           busy={!!busy} onClose={() => setEditing(null)}>
             <div className="pl-sheet-head">
-              <strong>🟣 {editing.name}</strong>
+              <strong> {editing.name}</strong>
               <button type="button" className="pl-icon-btn" aria-label="Close"
-                onClick={() => setEditing(null)}>✕</button>
+                onClick={() => setEditing(null)}></button>
             </div>
-            <p className="pl-muted pl-hint">💡 Pre-selects this allocation. Optional.</p>
+            <p className="pl-muted pl-hint"> Pre-selects this allocation. Optional.</p>
             <div className="pl-sheet-accounts">
               {allAccounts.map((a) => (
                 <label key={a.id} className="pl-check-row">
@@ -688,6 +752,39 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
               disabled={busy === 'suggestion'}
               onClick={() => setEditing(null)}>Cancel</button>
         </EditorSheet>
+      )}
+      {accountAction && (
+        <ActionSheet title={accountAction.row.name}
+          subtitle={accountAction.kind === 'LIABILITY' ? 'Debt account' : 'Account'}
+          onClose={() => setAccountAction(null)}
+          actions={[
+            { label: `Edit account ${accountAction.row.name}`,
+              icon: 'pencil',
+              onSelect: () => openAccEditor(
+                accountAction.row, accountAction.kind) },
+            { label: `Delete account ${accountAction.row.name}`,
+              icon: 'trash', danger: true,
+              onSelect: () => removeAccount(
+                accountAction.row.account_id, accountAction.row.name) },
+          ]} />
+      )}
+      {catAction && (
+        <ActionSheet title={catAction.name}
+          subtitle={catTypeLabel(catAction, !!catAction.parent_category_id)}
+          onClose={() => setCatAction(null)}
+          actions={[
+            { label: `Edit ${catAction.parent_category_id ? 'subcategory' : 'category'} ${catAction.name}`,
+              icon: 'pencil',
+              onSelect: () => openCatEditor(catAction) },
+            ...(catAction.tx_type === 'ALLOCATION'
+              ? [{ label: `Edit suggestion for ${catAction.name}`,
+                   icon: 'info' as const,
+                   onSelect: () => openEditor(catAction) }]
+              : []),
+            { label: `Delete ${catAction.parent_category_id ? 'subcategory' : 'category'} ${catAction.name}`,
+              icon: 'trash' as const, danger: true,
+              onSelect: () => removeCat(catAction.id, catAction.name) },
+          ]} />
       )}
       <Sheet open={pending !== null} danger
         title={pending?.title ?? ''}

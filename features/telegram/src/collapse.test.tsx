@@ -26,6 +26,10 @@ describe('settings collapse', () => {
     fireEvent.click(screen.getByText(/Accounts/))
     expect(await screen.findByText(/BCA/)).toBeInTheDocument()
     fireEvent.click(screen.getByText(/My Categories/))
+    // UI v2 Fase 5: subcategories collapse under their parent.
+    expect(screen.queryByText(/Hobby/)).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button',
+      { name: 'Expand subcategories of Lifestyle' }))
     expect(await screen.findByText(/Hobby/)).toBeInTheDocument()
     // state remembered in session
     expect(sessionStorage.getItem('pl-ui-settings')).toContain('"accounts":true')

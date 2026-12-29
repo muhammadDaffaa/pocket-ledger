@@ -66,7 +66,7 @@ describe('settings suggestion simplification', () => {
     const calls = setup()
     fireEvent.click(await screen.findByText(/My Categories/))
     // Clean list: only the muted 💡 line, no controls in the list.
-    expect(await screen.findByText('💡 Calm Fund')).toBeInTheDocument()
+    expect(await screen.findByText('Suggested: Calm Fund')).toBeInTheDocument()
     expect(screen.queryByText(/Set suggestion/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Default suggestion account/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Remove default suggestion/)).not.toBeInTheDocument()
@@ -75,6 +75,8 @@ describe('settings suggestion simplification', () => {
 
     // Tap the allocation row -> sheet with multi-select.
     fireEvent.click(screen.getByRole('button',
+      { name: 'Category actions for Financial Allocation' }))
+    fireEvent.click(await screen.findByRole('button',
       { name: 'Edit suggestion for Financial Allocation' }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(screen.getByLabelText(/Calm Fund/)).toBeChecked()
@@ -84,7 +86,7 @@ describe('settings suggestion simplification', () => {
 
     expect(await screen.findByTestId('toast-success'))
       .toHaveTextContent("Suggestion saved for Financial Allocation: Calm Fund, Anak's Saving")
-    expect(await screen.findByText("💡 Calm Fund, Anak's Saving"))
+    expect(await screen.findByText("Suggested: Calm Fund, Anak's Saving"))
       .toBeInTheDocument()
     expect(calls.some((c) => c.includes('POST /api/miniapp/categories/34/account-links')
       && c.includes('"account_id":4'))).toBe(true)
@@ -92,6 +94,8 @@ describe('settings suggestion simplification', () => {
 
     // Clear all -> line disappears, toast confirms.
     fireEvent.click(screen.getByRole('button',
+      { name: 'Category actions for Financial Allocation' }))
+    fireEvent.click(await screen.findByRole('button',
       { name: 'Edit suggestion for Financial Allocation' }))
     fireEvent.click(await screen.findByLabelText(/Calm Fund/))
     fireEvent.click(screen.getByLabelText(/Anak's Saving/))
@@ -106,6 +110,10 @@ describe('settings suggestion simplification', () => {
   it('failed save shows error toast and keeps sheet open', async () => {
     setup(true)
     fireEvent.click(await screen.findByText(/My Categories/))
+    fireEvent.click(await screen.findByRole('button',
+      { name: 'Expand subcategories of Financial Allocation' }))
+    fireEvent.click(await screen.findByRole('button',
+      { name: 'Category actions for Saving' }))
     fireEvent.click(await screen.findByRole('button',
       { name: 'Edit suggestion for Saving' }))
     fireEvent.click(await screen.findByLabelText(/BCA/))
