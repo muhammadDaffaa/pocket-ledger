@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  getCashflow, getExpenseByCategory, type BudgetHealth,
+  getAccountTrend, getCashflow, getExpenseByCategory,
+  type AccountTrend, type AccountTrendRange, type BudgetHealth,
   type CashflowBucket, type CashflowPeriod,
-  type ExpenseByCategory, type MiniAppSummary,
+  type ExpenseByCategory, type ExpenseCategoryMode,
+  type MiniAppSummary,
 } from '../api'
 import {
   CHART_COLORS, StackLegend, StackedMonthlyBars, SummaryStrip,
 } from '../StackedChart'
-import { idr, isMasked } from '../privacy'
+import { idr, isMasked, money } from '../privacy'
 import { Bar, Button, Card, EmptyState, Pill, Segmented } from '../components/primitives'
 import {
-  areaPath, budgetUtilization, compactIdr, expenseBreakdown, fmtPct,
-  labelEvery, linePath, momInsight, savingsProgress, scalePoints,
-  signedPct, yDomain, zeroY,
+  areaPath, budgetUtilization, compactIdr, expenseBreakdown,
+  expenseCycleDelta, fmtPct, labelEvery, linePath, momInsight,
+  savingsProgress, signedPct, yDomain, zeroY,
 } from './insights/chartMath'
 import {
   BudgetAllocationDiagram, HouseholdDiagram, MonthlyFlowDiagram,
@@ -34,22 +36,43 @@ const axisMoney = (n: number) => (isMasked() ? 'Rp••••••' : compactI
 const shortLabel = (label: string) =>
   label.replace(/ \d{4}$/, '').slice(0, 6)
 
-type Series = { name: string; values: number[]; color: string
-                dash?: string; area?: boolean }
+type Series = { name: string; values: (number | null)[]
+                color: string; dash?: string; area?: boolean }
+type ChartBucket = {
+  label: string; shortLabel?: string; is_partial?: boolean
+  /** Balance-correction / seeding annotation marker (†). */
+  annotated?: boolean
+}
 
 function MultiLine({ buckets, series, title, selected, onSelect }: {
-  buckets: CashflowBucket[]; series: Series[]; title: string
+  buckets: ChartBucket[]; series: Series[]; title: string
   selected: number | null; onSelect: (i: number) => void
 }) {
   const W = 340, H = 150, top = 8, bottom = 22
   const plotH = H - top - bottom
-  const domain = yDomain(series.map((s) => s.values))
+  const domain = yDomain(series.map((s) => s.values
+    .filter((v): v is number => v !== null)))
   const zy = top + zeroY(plotH, domain)
   const every = labelEvery(buckets.length)
+  // Thin x labels so they never collide; last always labelled,
+  // dropping the nearest earlier label when it would touch it.
+  const labelled = new Set<number>()
+  for (let i = 0; i < buckets.length; i += every) labelled.add(i)
+  const lastIdx = buckets.length - 1
+  if (lastIdx >= 0 && !labelled.has(lastIdx)) {
+    for (let i = lastIdx - 1; i > lastIdx - every && i >= 0; i--) {
+      labelled.delete(i)
+    }
+    labelled.add(lastIdx)
+  }
   const summary = series.map((s) => {
-    const last = s.values[s.values.length - 1] ?? 0
-    return `${s.name} latest ${idr(last)}`
+    const known = s.values.filter((v): v is number => v !== null)
+    return `${s.name} latest ${idr(known[known.length - 1] ?? 0)}`
   }).join(', ')
+  const xAt = (i: number) => buckets.length === 1 ? W / 2
+    : 34 + (i / (buckets.length - 1)) * (W - 68)
+  const yAt = (v: number) => top + plotH
+    - ((v - domain.min) / (domain.max - domain.min || 1)) * plotH
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="pl-ins-chart" role="img"
       aria-label={`${title}. ${buckets.length} periods from `
@@ -67,26 +90,54 @@ function MultiLine({ buckets, series, title, selected, onSelect }: {
       <line x1="34" y1={top + plotH} x2={W - 34} y2={top + plotH} stroke="currentColor" opacity=".12" strokeDasharray="3 4" />
       <line x1="0" y1={zy} x2={W} y2={zy} stroke="currentColor" opacity=".3" />
       {series.map((s) => {
-        const pts = scalePoints(s.values, W, plotH, domain, 34)
-          .map((p) => ({ x: p.x, y: p.y + top }))
+        // Null values are honest gaps (e.g. account not opened
+        // yet): the line breaks instead of dipping to fake zero.
+        const segments: { x: number; y: number }[][] = []
+        let current: { x: number; y: number }[] = []
+        s.values.forEach((v, i) => {
+          if (v === null) {
+            if (current.length) segments.push(current)
+            current = []
+          } else {
+            current.push({ x: xAt(i), y: yAt(v) })
+          }
+        })
+        if (current.length) segments.push(current)
+        const flat = segments.flat()
         return (
           <g key={s.name}>
-            {s.area && <path d={areaPath(pts, zy)} fill={s.color} opacity=".16" />}
-            <path d={linePath(pts)} fill="none" stroke={s.color}
-              strokeWidth="2.5" strokeDasharray={s.dash}
-              strokeLinejoin="round" strokeLinecap="round" />
-            {pts.map((p, i) => (
-              <circle key={i} cx={p.x} cy={p.y}
+            {s.area && segments.length === 1 && (
+              <path d={areaPath(flat, zy)} fill={s.color} opacity=".16" />)}
+            {segments.map((pts, i) => (
+              <path key={i} d={linePath(pts)} fill="none"
+                stroke={s.color} strokeWidth="2.5"
+                strokeDasharray={s.dash} strokeLinejoin="round"
+                strokeLinecap="round" />
+            ))}
+            {s.values.map((v, i) => v === null ? null : (
+              <circle key={i} cx={xAt(i)} cy={yAt(v)}
                 r={selected === i ? 5 : 3} fill={s.color}
                 stroke="var(--surface)" strokeWidth="1.2" />
             ))}
           </g>
         )
       })}
+      {buckets.map((b, i) => b.annotated
+        && !buckets.slice(Math.max(0, i - 2), i)
+          .some((prev) => prev.annotated) ? (
+          <text key={`ann-${i}`} x={xAt(i)} y={top + 10}
+            textAnchor="middle" fontSize="12" fill="currentColor"
+            opacity=".75">†</text>
+        ) : null)}
       {buckets.map((b, i) => {
-        const x = buckets.length === 1 ? W / 2
-          : 34 + (i / (buckets.length - 1)) * (W - 68)
+        const x = xAt(i)
         const w = (W - 68) / Math.max(1, buckets.length - 1)
+        const detail = series.map((s) => {
+          const v = s.values[i]
+          return v === null || v === undefined
+            ? `${s.name} not tracked yet`
+            : `${s.name} ${idr(v)}`
+        }).join(', ')
         return (
           <g key={`${b.label}-${i}`}>
             <rect x={x - w / 2} y={0} width={w} height={H}
@@ -94,13 +145,13 @@ function MultiLine({ buckets, series, title, selected, onSelect }: {
               opacity={selected === i ? 0.08 : 1}
               style={{ cursor: 'pointer' }}
               onClick={() => onSelect(i)}>
-              <title>{b.label}: income {idr(b.income)}, expense{' '}
-                {idr(b.expense)}, net {idr(b.net)}</title>
+              <title>{b.label}: {detail}</title>
             </rect>
-            {(i % every === 0 || i === buckets.length - 1) && (
+            {labelled.has(i) && (
               <text x={x} y={H - 6} textAnchor="middle" fontSize="11"
                 fill="currentColor" opacity=".7">
-                {shortLabel(b.label)}{b.is_partial ? '*' : ''}</text>)}
+                {b.shortLabel ?? shortLabel(b.label)}
+                {b.is_partial ? '*' : ''}{b.annotated ? '†' : ''}</text>)}
           </g>
         )
       })}
@@ -152,46 +203,64 @@ const cashflowSeries = (b: CashflowBucket[]): Series[] => [
     color: 'var(--chart-warn)', dash: '2 3' },
 ]
 
-/** Monthly expense stacked by parent category (chart upgrade,
- *  28 Dec 2026): top 5 + Other from the additive read-only
- *  endpoint. EXPENSE items only; transfers never count. Older
- *  backends 404 -> honest error + retry, never invented bars. */
+/** Expense stacked by parent category with Cycle/Month toggle
+ *  (29 Dec 2026). Cycle (default) buckets by assigned budget
+ *  period, aligned with budget ceilings; Month buckets by
+ *  calendar tx_date. Top 5 + Other from the read-only endpoint.
+ *  EXPENSE items only; transfers never count. The average divides
+ *  by active buckets only and says so. Older backends 404 ->
+ *  honest error + retry, never invented bars. */
 function ExpenseStackCard({ initData }: { initData: string }) {
-  const [data, setData] = useState<ExpenseByCategory | null>(null)
+  const [mode, setMode] = useState<ExpenseCategoryMode>('cycle')
+  const [cache, setCache] = useState<
+    Partial<Record<ExpenseCategoryMode, ExpenseByCategory>>>({})
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [sel, setSel] = useState<number | null>(null)
+  const data = cache[mode] ?? null
+  const unit = mode === 'cycle' ? 'cycle' : 'month'
 
   useEffect(() => {
+    if (cache[mode]) return
     let live = true
-    getExpenseByCategory(initData, 12)
-      .then((r) => { if (live) { setData(r); setError('') } })
+    getExpenseByCategory(initData, mode)
+      .then((r) => {
+        if (live) { setCache((c) => ({ ...c, [mode]: r })); setError('') }
+      })
       .catch((e: unknown) => {
         if (live) setError(e instanceof Error ? e.message
           : 'Expense by category is unavailable.')
       })
     return () => { live = false }
-  }, [initData, attempt])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initData, mode, attempt])
 
   const colorOf = (name: string) => {
     const i = data?.categories.findIndex((c) => c.name === name) ?? -1
     return CHART_COLORS[Math.min(Math.max(i, 0), 5)]
   }
-  const months = (data?.buckets ?? []).map((b) => ({
-    key: b.month, label: b.label,
-    shortLabel: b.label.slice(0, 3), total: b.total,
-    isPartial: b.is_partial,
-    segments: b.segments.map((s) => ({
-      name: s.name, amount: s.amount, color: colorOf(s.name),
+  const buckets = (data?.buckets ?? []).map((b) => ({
+    key: b.key, label: b.label, shortLabel: b.short_label,
+    total: b.total, isPartial: b.is_partial,
+    segments: b.segments.map((seg) => ({
+      name: seg.name, amount: seg.amount, color: colorOf(seg.name),
     })),
   }))
-  const peak = months.reduce<typeof months[number] | null>(
-    (best, m) => (!best || m.total > best.total ? m : best), null)
+  const peak = buckets.reduce<typeof buckets[number] | null>(
+    (best, b) => (!best || b.total > best.total ? b : best), null)
   const top = data?.categories[0]
-  const selected = sel !== null ? months[sel] : null
+  const selected = sel !== null ? buckets[sel] : null
+  const delta = mode === 'cycle' && data
+    ? expenseCycleDelta(data.buckets) : null
 
   return (
-    <Card title="Monthly expense by category">
+    <Card title="Expense by category">
+      <div className="pl-ins-controls">
+        <Segmented ariaLabel="Expense grouping" value={mode}
+          onChange={(m) => { setMode(m); setSel(null); setError('') }}
+          options={[{ id: 'cycle', label: 'Cycle' },
+                    { id: 'month', label: 'Month' }]} />
+      </div>
       {!data && !error && (
         <div className="pl-state" role="status" aria-busy="true">
           Loading expense by category…</div>)}
@@ -204,20 +273,23 @@ function ExpenseStackCard({ initData }: { initData: string }) {
             ↻ Retry</Button>
         </div>)}
       {data && data.total === 0 && (
-        <EmptyState icon="📭" title="No expense in the last 12 months yet."
+        <EmptyState icon="📭"
+          title={`No expense in these ${unit}s yet.`}
           hint="Stacked category bars appear after expense transactions are recorded. Transfers never count." />)}
       {data && data.total > 0 && (<>
         <SummaryStrip label="Expense by category summary" items={[
-          <><strong>{idr(data.total)}</strong> · 12 months</>,
-          <><strong>{idr(Math.round(data.total / 12))}</strong> avg / month</>,
+          <><strong>{idr(data.total)}</strong> · {data.bucket_count}{' '}
+            {unit}s</>,
+          <><strong>{idr(data.avg_per_active_bucket)}</strong>{' '}
+            avg / active {unit} (n={data.active_buckets})</>,
           ...(peak ? [<>Peak <strong>{peak.shortLabel}</strong>{' '}
             {idr(peak.total)}</>] : []),
           ...(top ? [<>Top <strong>{top.name}</strong>{' '}
             {fmtPct((top.total / data.total) * 100)}</>] : []),
         ]} />
-        <StackedMonthlyBars months={months} selected={sel}
+        <StackedMonthlyBars months={buckets} selected={sel}
           onSelect={setSel}
-          ariaLabel={`Monthly expense by category, last 12 months, total ${idr(data.total)}. Tap a month for values; data table below.`} />
+          ariaLabel={`Expense by category by ${unit}, total ${idr(data.total)}. Tap a ${unit} for values; data table below.`} />
         <StackLegend items={data.categories.map((c) => ({
           name: c.name, color: colorOf(c.name),
           detail: `${idr(c.total)} · ${fmtPct((c.total / data.total) * 100)}`,
@@ -227,23 +299,249 @@ function ExpenseStackCard({ initData }: { initData: string }) {
             <strong>{selected.label}
               {selected.isPartial ? ' (so far)' : ''}</strong>
             {' · total '}<strong>{idr(selected.total)}</strong>
-            {selected.segments.filter((s) => s.amount > 0)
-              .map((s) => (
-                <span key={s.name}> · {s.name} {idr(s.amount)}</span>
+            {selected.segments.filter((seg) => seg.amount > 0)
+              .map((seg) => (
+                <span key={seg.name}> · {seg.name} {idr(seg.amount)}</span>
               ))}
           </p>
         ) : (
           <p className="pl-ins-hint">
-            Tap a month for its category values. * = month so far.
-            Parent categories, top 5 + Other; transfers excluded.
+            Tap a {unit} for its category values. * = {unit} so far.
+            {mode === 'cycle'
+              ? ' Bucketed by assigned budget cycle, aligned with ceilings.'
+              : ' Bucketed by calendar month of the transaction date.'}
+            {' '}Parent categories, top 5 + Other; transfers excluded.
           </p>
         )}
-        <DataTable caption="monthly expense by category"
-          head={['Month', ...data.categories.map((c) => c.name), 'Total']}
+        {delta?.kind === 'ready' && (
+          <p className="pl-ins-insight">
+            {delta.label} vs previous full cycle:{' '}
+            {signedPct(delta.pct)} expense.
+          </p>
+        )}
+        {delta?.kind === 'insufficient' && (
+          <p className="pl-ins-hint">
+            Cycle delta needs 3 full cycles ({delta.fullCycles} so
+            far). No trend is claimed yet.
+          </p>
+        )}
+        <DataTable caption={`expense by category by ${unit}`}
+          head={[mode === 'cycle' ? 'Cycle' : 'Month',
+                 ...data.categories.map((c) => c.name), 'Total']}
           rows={data.buckets.map((b) => [
             b.label + (b.is_partial ? ' *' : ''),
-            ...b.segments.map((s) => idr(s.amount)),
+            ...b.segments.map((seg) => idr(seg.amount)),
             idr(b.total),
+          ])} />
+      </>)}
+    </Card>
+  )
+}
+
+type BalanceMetric = 'available' | 'total_assets' | 'debt'
+const BALANCE_METRICS: { id: BalanceMetric; label: string
+                         color: string }[] = [
+  { id: 'available', label: 'Available', color: 'var(--chart-pos)' },
+  { id: 'total_assets', label: 'Total assets',
+    color: 'var(--chart-1)' },
+  { id: 'debt', label: 'Debt', color: 'var(--chart-neg)' },
+]
+
+/** Balance trend (29 Dec 2026): Available / Total assets / Debt
+ *  as distinct IDR series reconstructed server-side from opening
+ *  balances + movements. 30 daily snapshots or cycle-end
+ *  snapshots for the last 6 cycles, plus one optional account
+ *  line. Buckets containing balance corrections are marked †:
+ *  seeding/recorded balance, not growth. Non-IDR accounts are
+ *  excluded from IDR totals and labelled; a selected non-IDR
+ *  account shows native units in tooltip/table and is never
+ *  plotted on the IDR axis (no invented FX). */
+function BalanceTrendCard({ initData }: { initData: string }) {
+  const [metric, setMetric] = useState<BalanceMetric>('available')
+  const [range, setRange] = useState<AccountTrendRange>('30d')
+  const [accountId, setAccountId] = useState<number | null>(null)
+  const [cache, setCache] = useState<Record<string, AccountTrend>>({})
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [sel, setSel] = useState<number | null>(null)
+  const cacheKey = `${range}:${accountId ?? ''}`
+  const data = cache[cacheKey] ?? null
+  const accounts = data?.accounts
+    ?? Object.values(cache)[0]?.accounts ?? []
+  const selectedAccount = data?.selected_account ?? null
+
+  useEffect(() => {
+    if (cache[cacheKey]) return
+    let live = true
+    getAccountTrend(initData, range, accountId)
+      .then((r) => {
+        if (live) {
+          setCache((c) => ({ ...c, [cacheKey]: r })); setError('')
+        }
+      })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message
+          : 'Balance trend is unavailable.')
+      })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initData, cacheKey, attempt])
+
+  const metricMeta = BALANCE_METRICS.find((m) => m.id === metric)!
+  const buckets = data?.buckets ?? []
+  const latest = buckets[buckets.length - 1]
+  const corrections = buckets.reduce(
+    (a, b) => a + b.balance_corrections, 0)
+  const accountIsIdr = selectedAccount?.currency === 'IDR'
+  const series: Series[] = [
+    { name: metricMeta.label, color: metricMeta.color,
+      area: metric === 'available',
+      values: buckets.map((b) => b[metric]) },
+    ...(selectedAccount && accountIsIdr ? [{
+      name: selectedAccount.name, color: 'var(--chart-2)',
+      dash: '6 3', values: buckets.map((b) => b.account_balance),
+    }] : []),
+  ]
+  const selected = sel !== null ? buckets[sel] ?? null : null
+
+  return (
+    <Card title="Balance trend">
+      <div className="pl-ins-controls">
+        <Segmented ariaLabel="Balance metric" value={metric}
+          onChange={(m) => { setMetric(m); setSel(null) }}
+          options={BALANCE_METRICS.map(
+            ({ id, label }) => ({ id, label }))} />
+        <Segmented ariaLabel="Balance range" value={range}
+          onChange={(r) => { setRange(r); setSel(null); setError('') }}
+          options={[{ id: '30d', label: '30 days' },
+                    { id: 'cycles', label: '6 cycles' }]} />
+      </div>
+      {!data && !error && (
+        <div className="pl-state" role="status" aria-busy="true">
+          Loading balance trend…</div>)}
+      {error && (
+        <div className="pl-state pl-state-error" role="alert">
+          <p>Balance trend unavailable ({error}). Needs the updated
+            backend; nothing is estimated.</p>
+          <Button variant="secondary"
+            onClick={() => { setError(''); setAttempt((a) => a + 1) }}>
+            ↻ Retry</Button>
+        </div>)}
+      {data && buckets.length === 0 && (
+        <EmptyState icon="📭" title="No balance history yet."
+          hint="Cycle-end snapshots appear once a budget cycle has started." />)}
+      {data && buckets.length > 0 && (<>
+        <SummaryStrip label="Balance trend summary" items={[
+          <>Latest {metricMeta.label.toLowerCase()}{' '}
+            <strong>{idr(latest[metric])}</strong></>,
+          <>{range === '30d' ? '30 daily snapshots'
+              : `${buckets.length} cycle-end snapshots`}</>,
+          ...(corrections > 0
+            ? [<>† {corrections} balance correction
+                {corrections === 1 ? '' : 's'} in window</>] : []),
+        ]} />
+        <p className="pl-ins-legend">
+          <span className="pl-ins-key" aria-hidden="true"
+            style={{ borderTopColor: metricMeta.color }} />{' '}
+          {metricMeta.label} (IDR)
+          {selectedAccount && accountIsIdr && (<>
+            {' · '}<span className="pl-ins-key pl-ins-key-expense"
+              aria-hidden="true"
+              style={{ borderTopColor: 'var(--chart-2)' }} />{' '}
+            {selectedAccount.name} (dashed)
+          </>)}
+        </p>
+        <MultiLine
+          buckets={buckets.map((b) => ({
+            label: b.label, shortLabel: b.short_label,
+            is_partial: b.is_partial,
+            annotated: b.balance_corrections > 0,
+          }))}
+          series={series}
+          title={`Balance trend, ${metricMeta.label}, ${range === '30d' ? 'last 30 days' : 'last 6 cycles'}`}
+          selected={sel} onSelect={setSel} />
+        {selected ? (
+          <p className="pl-ins-tooltip" aria-live="polite">
+            <strong>{selected.label}
+              {selected.is_partial ? ' (so far)' : ''}</strong>
+            {' · '}{metricMeta.label}{' '}
+            <strong>{idr(selected[metric])}</strong>
+            {selectedAccount && (
+              <> · {selectedAccount.name}{' '}
+                {selected.account_balance === null
+                  ? 'not tracked yet'
+                  : money(selected.account_balance,
+                          selectedAccount.currency)}</>
+            )}
+            {selected.balance_corrections > 0 && (
+              <> · † {selected.balance_corrections} balance
+                correction{selected.balance_corrections === 1
+                  ? '' : 's'} — recorded balance, not growth</>
+            )}
+          </p>
+        ) : (
+          <p className="pl-ins-hint">
+            Tap a point for its values. * = period so far.
+            {corrections > 0 && (
+              <> † = balance correction(s) recorded in that bucket:
+                seeding/recorded balance, not growth.</>
+            )}
+          </p>
+        )}
+        <label className="pl-ins-picker">
+          <span>One account (optional line)</span>
+          <select aria-label="Account line"
+            value={accountId ?? ''}
+            onChange={(e) => {
+              setAccountId(e.target.value
+                ? Number(e.target.value) : null)
+              setSel(null); setError('')
+            }}>
+            <option value="">No account line</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.currency}
+                {a.kind === 'LIABILITY' ? ', debt' : ''}
+                {a.reserved ? ', reserved' : ''})
+              </option>
+            ))}
+          </select>
+        </label>
+        {selectedAccount && !accountIsIdr && (
+          <p className="pl-ins-hint">
+            {selectedAccount.name} is a {selectedAccount.currency}{' '}
+            account: shown in native {selectedAccount.currency} in
+            the tooltip and table, not plotted on the IDR axis
+            (FX MISSING — no conversion invented).
+          </p>
+        )}
+        <p className="pl-ins-hint">
+          Available = liquid IDR (reserved/investment excluded).
+          Total assets includes reserved + investment IDR. Debt is
+          separate: liabilities + reimbursement payable.
+          {data.excluded_currencies.length > 0 && (
+            <> {data.excluded_currencies
+              .map((e) => e.currency).join(', ')} accounts are
+              excluded from IDR totals.</>
+          )}
+        </p>
+        <DataTable caption="balance trend"
+          head={['Bucket', 'Available', 'Total assets', 'Debt',
+                 ...(selectedAccount
+                   ? [`${selectedAccount.name} (${selectedAccount.currency})`]
+                   : []),
+                 'Corrections']}
+          rows={buckets.map((b) => [
+            b.label + (b.is_partial ? ' *' : '')
+              + (b.balance_corrections > 0 ? ' †' : ''),
+            idr(b.available), idr(b.total_assets), idr(b.debt),
+            ...(selectedAccount
+              ? [b.account_balance === null
+                  ? '—'
+                  : money(b.account_balance,
+                          selectedAccount.currency)]
+              : []),
+            String(b.balance_corrections),
           ])} />
       </>)}
     </Card>
@@ -264,7 +562,6 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [selFlow, setSelFlow] = useState<number | null>(null)
-  const [selMonth, setSelMonth] = useState<number | null>(null)
   const reqRef = useRef(0)
 
   const load = (p: CashflowPeriod) => {
@@ -327,6 +624,7 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
     </div>
 
     <ExpenseStackCard initData={initData} />
+    <BalanceTrendCard initData={initData} />
     <HouseholdDiagram data={data} activeBudget={activeBudget} />
     <MonthlyFlowDiagram data={data} initData={initData} />
     <BudgetAllocationDiagram activeBudget={activeBudget} />
@@ -445,33 +743,6 @@ export default function Insights({ data, initData, activeBudget, onBack }: {
           head={['Category', 'Used', 'Budget', 'Remaining', 'Used %']}
           rows={budgetRows.map((r) => [r.name, idr(r.actual),
             idr(r.allocated), idr(r.remaining), fmtPct(r.usedPct)])} />
-      </>)}
-    </Card>
-
-    <Card title="Monthly trend">
-      {monthly.every((b) => !b.income && !b.expense) ? (
-        <EmptyState icon="📭" title="No monthly data yet."
-          hint="Monthly income, expense and surplus appear after transactions are recorded." />
-      ) : (<>
-        <p className="pl-ins-legend">
-          Income area (solid) · Expense (dashed) · Surplus (dotted), last 6 months
-        </p>
-        <MultiLine buckets={monthly}
-          series={[
-            { name: 'Income', values: monthly.map((b) => b.income),
-              color: 'var(--chart-pos)', area: true },
-            { name: 'Expense', values: monthly.map((b) => b.expense),
-              color: 'var(--chart-neg)', dash: '6 3' },
-            { name: 'Surplus', values: monthly.map((b) => b.net),
-              color: 'var(--chart-warn)', dash: '2 3' },
-          ]}
-          title="Monthly trend, income expense and surplus"
-          selected={selMonth} onSelect={setSelMonth} />
-        <Tooltip bucket={selMonth !== null ? monthly[selMonth] ?? null : null} />
-        <DataTable caption="monthly trend"
-          head={['Month', 'Income', 'Expense', 'Surplus']}
-          rows={monthly.map((b) => [b.label + (b.is_partial ? ' *' : ''),
-            idr(b.income), idr(b.expense), idr(b.net)])} />
       </>)}
     </Card>
 

@@ -184,31 +184,77 @@ export async function getCashflow(
   return body.buckets
 }
 
+export type ExpenseCategoryMode = 'cycle' | 'month'
 export type ExpenseByCategory = {
-  as_of: string; months: number; total: number
+  as_of: string; mode: ExpenseCategoryMode
+  months: number; cycles: number; total: number
+  bucket_count: number; active_buckets: number
+  avg_per_active_bucket: number
   categories: { category_id: number | null; name: string
                 total: number }[]
   buckets: {
-    month: string; label: string; period_start: string
+    key: string; month: string; label: string; short_label: string
+    period_start: string; period_end: string
+    budget_period_id: number | null
     is_partial: boolean; total: number
     segments: { category_id: number | null; name: string
                 amount: number }[]
   }[]
 }
 
-/** Read-only monthly expense stacked by parent category (chart
- *  upgrade). EXPENSE items only server-side; transfers excluded.
- *  Older backends 404 — caller shows an honest error. */
+/** Read-only expense stacked by parent category. mode=cycle
+ *  buckets by assigned budget period (aligned with ceilings);
+ *  mode=month by calendar tx_date. EXPENSE items only server-side;
+ *  transfers excluded. Older backends 404 — caller shows an
+ *  honest error. */
 export async function getExpenseByCategory(
-  initData: string, months = 12,
+  initData: string, mode: ExpenseCategoryMode = 'cycle',
 ): Promise<ExpenseByCategory> {
   const r = await fetch(
-    `/api/miniapp/insights/expense-by-category?months=${months}`, {
+    `/api/miniapp/insights/expense-by-category?mode=${mode}`
+    + (mode === 'cycle' ? '&cycles=6' : '&months=12'), {
       headers: { Accept: 'application/json',
                  'X-Telegram-Init-Data': initData },
     })
   if (!r.ok) throw await miniAppError(r, 'Expense by category failed')
   return r.json() as Promise<ExpenseByCategory>
+}
+
+export type AccountTrendRange = '30d' | 'cycles'
+export type AccountTrend = {
+  as_of: string; range: AccountTrendRange
+  accounts: { id: number; name: string; kind: string
+              subtype: string; currency: string; reserved: boolean
+              included_in_idr_totals: boolean }[]
+  selected_account: { id: number; name: string; kind: string
+                      currency: string } | null
+  excluded_currencies: { currency: string; account_count: number }[]
+  buckets: {
+    key: string; label: string; short_label: string
+    period_start: string; period_end: string; snapshot_date: string
+    budget_period_id: number | null; is_partial: boolean
+    available: number; total_assets: number; debt: number
+    account_balance: number | null; balance_corrections: number
+  }[]
+}
+
+/** Read-only balance trend from opening + movements. Available /
+ *  Total assets / Debt are distinct IDR series; non-IDR accounts
+ *  are excluded from IDR totals (selected account balance stays
+ *  native units). Older backends 404 — caller shows an honest
+ *  error, never an invented line. */
+export async function getAccountTrend(
+  initData: string, range: AccountTrendRange,
+  accountId?: number | null,
+): Promise<AccountTrend> {
+  const q = accountId ? `&account_id=${accountId}` : ''
+  const r = await fetch(
+    `/api/miniapp/insights/account-trend?range=${range}${q}`, {
+      headers: { Accept: 'application/json',
+                 'X-Telegram-Init-Data': initData },
+    })
+  if (!r.ok) throw await miniAppError(r, 'Balance trend failed')
+  return r.json() as Promise<AccountTrend>
 }
 
 export type MonthlyFlow = {

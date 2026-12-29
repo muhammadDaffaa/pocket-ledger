@@ -104,20 +104,28 @@ describe('Insights expense-by-category card', () => {
   it('renders stacked months, legend, summary; tap shows values',
     async () => {
       const payload = {
-        as_of: '2026-12-28', months: 12, total: 1_000_000,
+        as_of: '2026-12-28', mode: 'cycle', months: 12, cycles: 6,
+        bucket_count: 2, active_buckets: 2,
+        avg_per_active_bucket: 500_000, total: 1_000_000,
         categories: [
           { category_id: 1, name: 'Living', total: 700_000 },
           { category_id: null, name: 'Other', total: 300_000 },
         ],
         buckets: [
-          { month: '2026-11', label: 'Nov 2026',
-            period_start: '2026-11-01', is_partial: false,
+          { key: 'cycle-2', month: 'cycle-2',
+            label: '25 Oct 2026 \u2013 24 Nov 2026',
+            short_label: '25 Oct', budget_period_id: 2,
+            period_start: '2026-10-25', period_end: '2026-11-24',
+            is_partial: false,
             total: 600_000,
             segments: [
               { category_id: 1, name: 'Living', amount: 400_000 },
               { category_id: null, name: 'Other', amount: 200_000 }] },
-          { month: '2026-12', label: 'Dec 2026',
-            period_start: '2026-12-01', is_partial: true,
+          { key: 'cycle-1', month: 'cycle-1',
+            label: '25 Nov 2026 \u2013 24 Dec 2026',
+            short_label: '25 Nov', budget_period_id: 1,
+            period_start: '2026-11-25', period_end: '2026-12-24',
+            is_partial: true,
             total: 400_000,
             segments: [
               { category_id: 1, name: 'Living', amount: 300_000 },
@@ -141,14 +149,14 @@ describe('Insights expense-by-category card', () => {
       } as unknown as MiniAppSummary
       render(<Insights data={summary} initData="x"
         activeBudget={null} onBack={() => {}} />)
-      expect(await screen.findByText('Monthly expense by category'))
+      expect(await screen.findByText('Expense by category'))
         .toBeInTheDocument()
       const nov = await screen.findByRole('button',
-        { name: /Nov 2026: total Rp600\.000/ })
+        { name: /25 Oct 2026.*total Rp600\.000/ })
       fireEvent.click(nov)
       expect(document.body.textContent)
         .toMatch(/Living Rp400\.000 · Other Rp200\.000/)
-      expect(screen.getByText(/Data table — monthly expense by category/))
+      expect(screen.getByText(/Data table — expense by category by cycle/))
         .toBeInTheDocument()
     })
 })

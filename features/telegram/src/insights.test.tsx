@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetHealth, CashflowBucket, MiniAppSummary } from './api'
 import Insights from './screens/Insights'
 import {
-  budgetUtilization, compactIdr, expenseBreakdown, fullMonthsWithData,
-  linePath, momInsight, savingsProgress, scalePoints, yDomain, zeroY,
+  budgetUtilization, compactIdr, expenseBreakdown, expenseCycleDelta,
+  fullMonthsWithData, linePath, momInsight, savingsProgress,
+  scalePoints, yDomain, zeroY,
 } from './screens/insights/chartMath'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -152,13 +153,16 @@ describe('Insights page', () => {
       activeBudget={budget} onBack={() => {}} />)
     expect(screen.getByRole('img', { name: /Cash flow trend, 6m/ }))
       .toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /Monthly trend/ }))
-      .toBeInTheDocument()
+    // Duplicate Monthly trend 6m card removed (29 Dec 2026);
+    // Cash flow trend stays.
+    expect(screen.queryByText('Monthly trend')).not.toBeInTheDocument()
+    expect(screen.getByText('Expense by category')).toBeInTheDocument()
+    expect(screen.getByText('Balance trend')).toBeInTheDocument()
     expect(screen.getByText(/needs 3 full months/)).toBeInTheDocument()
     expect(screen.getByText(/75% of expense/)).toBeInTheDocument()
     expect(screen.getAllByText(/over by Rp100\.000/).length).toBeGreaterThan(0)
     expect(screen.getByText(/No savings history chart/)).toBeInTheDocument()
-    expect(screen.getAllByText(/Data table/).length).toBe(5)
+    expect(screen.getAllByText(/Data table/).length).toBe(4)
     // Tap the Dec bucket rect (title carries values) -> tooltip text.
     const titles = document.querySelectorAll('title')
     const dec = [...titles].find((t) => t.textContent?.startsWith('Dec 2026:'))
@@ -191,4 +195,158 @@ describe('Insights page', () => {
     expect(screen.getByText(/No budget categories/)).toBeInTheDocument()
     expect(screen.getByText(/No savings goals/)).toBeInTheDocument()
   })
+})
+
+describe('expense cycle delta gate', () => {
+  const b = (label: string, total: number, is_partial = false) =>
+    ({ label, total, is_partial })
+  it('insufficient under 3 full cycles; partial/zero never count', () => {
+    expect(expenseCycleDelta([
+      b('A', 100), b('B', 200), b('C', 999, true),
+    ])).toEqual({ kind: 'insufficient', fullCycles: 2 })
+    expect(expenseCycleDelta([b('A', 0), b('B', 100)]))
+      .toEqual({ kind: 'insufficient', fullCycles: 1 })
+  })
+  it('ready at 3 full cycles, compares last two full only', () => {
+    const d = expenseCycleDelta([
+      b('A', 100), b('B', 200), b('C', 300), b('D', 9999, true),
+    ])
+    expect(d).toEqual({ kind: 'ready', fullCycles: 3, label: 'C',
+                        pct: 50 })
+  })
+})
+
+describe('trend cards (Cycle/Month + Balance)', () => {
+  const expensePayload = (mode: string) => ({
+    as_of: '2026-12-29', mode, months: 12, cycles: 6,
+    total: mode === 'cycle' ? 400_000 : 400_000,
+    bucket_count: mode === 'cycle' ? 2 : 12,
+    active_buckets: mode === 'cycle' ? 1 : 1,
+    avg_per_active_bucket: 400_000,
+    categories: [{ category_id: 1, name: 'Living', total: 400_000 }],
+    buckets: mode === 'cycle' ? [
+      { key: 'cycle-2', month: 'cycle-2',
+        label: '25 Nov 2026 \u2013 24 Dec 2026', short_label: '25 Nov',
+        period_start: '2026-11-25', period_end: '2026-12-24',
+        budget_period_id: 2, is_partial: false, total: 0,
+        segments: [{ category_id: 1, name: 'Living', amount: 0 }] },
+      { key: 'cycle-1', month: 'cycle-1',
+        label: '25 Dec 2026 \u2013 24 Jan 2027', short_label: '25 Dec',
+        period_start: '2026-12-25', period_end: '2027-01-24',
+        budget_period_id: 1, is_partial: true, total: 400_000,
+        segments: [{ category_id: 1, name: 'Living',
+                     amount: 400_000 }] },
+    ] : [
+      { key: '2026-12', month: '2026-12', label: 'Dec 2026',
+        short_label: 'Dec', period_start: '2026-12-01',
+        period_end: '2026-12-31', budget_period_id: null,
+        is_partial: true, total: 400_000,
+        segments: [{ category_id: 1, name: 'Living',
+                     amount: 400_000 }] },
+    ],
+  })
+  const trendPayload = (url: string) => {
+    const accountId = /account_id=(\d+)/.exec(url)?.[1]
+    const selected = accountId === '7'
+      ? { id: 7, name: 'USD acct', kind: 'ASSET', currency: 'USD' }
+      : accountId === '1'
+        ? { id: 1, name: 'Bank', kind: 'ASSET', currency: 'IDR' }
+        : null
+    return {
+      as_of: '2026-12-29',
+      range: url.includes('range=cycles') ? 'cycles' : '30d',
+      accounts: [
+        { id: 1, name: 'Bank', kind: 'ASSET', subtype: 'BANK',
+          currency: 'IDR', reserved: false,
+          included_in_idr_totals: true },
+        { id: 7, name: 'USD acct', kind: 'ASSET',
+          subtype: 'BROKERAGE', currency: 'USD', reserved: true,
+          included_in_idr_totals: false },
+      ],
+      selected_account: selected,
+      excluded_currencies: [{ currency: 'USD', account_count: 1 }],
+      buckets: [
+        { key: '2026-12-17', label: '17 Dec 2026',
+          short_label: '17 Dec', period_start: '2026-12-17',
+          period_end: '2026-12-17', snapshot_date: '2026-12-17',
+          budget_period_id: null, is_partial: false,
+          available: 1_250_000, total_assets: 1_950_000,
+          debt: 300_000,
+          account_balance: selected
+            ? (selected.currency === 'USD' ? 5_000 : 1_250_000)
+            : null,
+          balance_corrections: 9 },
+        { key: '2026-12-29', label: '29 Dec 2026',
+          short_label: '29 Dec', period_start: '2026-12-29',
+          period_end: '2026-12-29', snapshot_date: '2026-12-29',
+          budget_period_id: null, is_partial: true,
+          available: 1_150_000, total_assets: 1_850_000,
+          debt: 300_000,
+          account_balance: selected
+            ? (selected.currency === 'USD' ? 5_000 : 1_150_000)
+            : null,
+          balance_corrections: 0 },
+      ],
+    }
+  }
+
+  it('defaults Cycle + Available, toggles, picker, annotations',
+    async () => {
+      const urls: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        urls.push(String(url))
+        const body = String(url).includes('expense-by-category')
+          ? expensePayload(String(url).includes('mode=month')
+              ? 'month' : 'cycle')
+          : String(url).includes('account-trend')
+            ? trendPayload(String(url)) : {}
+        return { ok: true, json: async () => body }
+      }))
+      render(<Insights data={summary()} initData="x"
+        activeBudget={budget} onBack={() => {}} />)
+      // Defaults: Cycle grouping, Available metric, 30 days.
+      expect(await screen.findByRole('tab', { name: 'Cycle' }))
+        .toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'Available' }))
+        .toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: '30 days' }))
+        .toHaveAttribute('aria-selected', 'true')
+      // Average denominator is active cycles, labelled with n.
+      expect(await screen.findByText(/avg \/ active cycle \(n=1\)/))
+        .toBeInTheDocument()
+      expect(screen.getByText(/Cycle delta needs 3 full cycles/))
+        .toBeInTheDocument()
+      // Balance: latest available, seeding annotation, USD label.
+      expect(await screen.findByText(/Latest available/))
+        .toBeInTheDocument()
+      expect(screen.getByText(/9 balance corrections in window/))
+        .toBeInTheDocument()
+      expect(screen.getByText(/seeding\/recorded balance, not growth/))
+        .toBeInTheDocument()
+      expect(screen.getByText(/USD accounts are excluded from IDR totals/))
+        .toBeInTheDocument()
+      expect(screen.getByText(/Available = liquid IDR/))
+        .toBeInTheDocument()
+      // Toggle to Month refetches with mode=month.
+      fireEvent.click(screen.getByRole('tab', { name: 'Month' }))
+      expect(await screen.findByText(/avg \/ active month \(n=1\)/))
+        .toBeInTheDocument()
+      expect(urls.some((u) => u.includes('mode=month'))).toBe(true)
+      // Metric + range switches.
+      fireEvent.click(screen.getByRole('tab', { name: 'Debt' }))
+      expect(await screen.findByText(/Latest debt/))
+        .toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: '6 cycles' }))
+      expect(await screen.findByText(/cycle-end snapshots/))
+        .toBeInTheDocument()
+      expect(urls.some((u) => u.includes('range=cycles'))).toBe(true)
+      // Single-account picker: USD stays native, not on IDR axis.
+      fireEvent.change(screen.getByLabelText('Account line'),
+        { target: { value: '7' } })
+      expect(await screen.findByText(/not plotted on the IDR axis/))
+        .toBeInTheDocument()
+      expect(urls.some((u) => u.includes('account_id=7'))).toBe(true)
+      expect(screen.getByText(/Data table — balance trend/))
+        .toBeInTheDocument()
+    })
 })

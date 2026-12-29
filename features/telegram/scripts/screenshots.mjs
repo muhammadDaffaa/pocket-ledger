@@ -171,25 +171,86 @@ const expenseCats = [
   { category_id: 15, name: 'Health TEST', total: 3000000 },
   { category_id: null, name: 'Other', total: 2400000 },
 ]
-const expenseByCategory = {
-  as_of: '2026-12-28', months: 12,
-  total: expenseCats.reduce((a, c) => a + c.total, 0),
-  categories: expenseCats,
-  buckets: Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(2026, i, 1)
-    const label = d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
-    const scale = 0.6 + (i % 5) * 0.18
+const expenseByCategory = (mode) => {
+  const buckets = mode === 'cycle'
+    ? [
+        { key: 'cycle-2', month: 'cycle-2', label: '25 Nov 2026 \u2013 24 Dec 2026', short_label: '25 Nov', budget_period_id: 2, period_start: '2026-11-25', period_end: '2026-12-24', is_partial: false },
+        { key: 'cycle-1', month: 'cycle-1', label: '25 Dec 2026 \u2013 24 Jan 2027', short_label: '25 Dec', budget_period_id: 1, period_start: '2026-12-25', period_end: '2027-01-24', is_partial: true },
+      ]
+    : Array.from({ length: 12 }, (_, i) => {
+        const d = new Date(2026, i, 1)
+        return {
+          key: `2026-${String(i + 1).padStart(2, '0')}`,
+          month: `2026-${String(i + 1).padStart(2, '0')}`,
+          label: d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+          short_label: d.toLocaleDateString('en-GB', { month: 'short' }),
+          budget_period_id: null,
+          period_start: `2026-${String(i + 1).padStart(2, '0')}-01`,
+          period_end: `2026-${String(i + 1).padStart(2, '0')}-28`,
+          is_partial: i === 11,
+        }
+      })
+  const withSegments = buckets.map((b, i) => {
+    const scale = mode === 'cycle' ? (i === 0 ? 0 : 0.9) : 0.6 + (i % 5) * 0.18
     const segments = expenseCats.map((c) => ({
       category_id: c.category_id, name: c.name,
       amount: Math.round((c.total / 12) * scale),
     }))
+    return { ...b, total: segments.reduce((a, x) => a + x.amount, 0), segments }
+  })
+  const total = withSegments.reduce((a, b) => a + b.total, 0)
+  const active = withSegments.filter((b) => b.total > 0).length
+  return {
+    as_of: '2026-12-29', mode, months: 12, cycles: 6,
+    bucket_count: withSegments.length, active_buckets: active,
+    avg_per_active_bucket: active ? Math.round(total / active) : 0,
+    total,
+    categories: expenseCats.map((c) => ({
+      ...c,
+      total: withSegments.reduce((a, b) => a + (b.segments
+        .find((seg) => seg.name === c.name)?.amount ?? 0), 0),
+    })),
+    buckets: withSegments,
+  }
+}
+const accountTrend = (url) => {
+  const cycles = url.includes('range=cycles')
+  const accountId = /account_id=(\d+)/.exec(url)?.[1]
+  const selected = accountId
+    ? { id: Number(accountId), name: accountId === '7' ? 'USD TEST' : 'Bank TEST', kind: 'ASSET', currency: accountId === '7' ? 'USD' : 'IDR' }
+    : null
+  const days = cycles ? 2 : 30
+  const buckets = Array.from({ length: days }, (_, i) => {
+    const seeding = cycles ? i === 0 : i === 16
+    const available = 2000000 + i * 90000 + (seeding || i > 16 ? 1500000 : 0)
     return {
-      month: `2026-${String(i + 1).padStart(2, '0')}`, label,
-      period_start: `2026-${String(i + 1).padStart(2, '0')}-01`,
-      is_partial: i === 11,
-      total: segments.reduce((a, x) => a + x.amount, 0), segments,
+      key: cycles ? `cycle-${i + 1}` : `2026-12-${String(i + 1).padStart(2, '0')}`,
+      label: cycles
+        ? (i === 0 ? '25 Nov 2026 \u2013 24 Dec 2026' : '25 Dec 2026 \u2013 24 Jan 2027')
+        : `${i + 1} Dec 2026`,
+      short_label: cycles ? (i === 0 ? '25 Nov' : '25 Dec') : `${i + 1} Dec`,
+      period_start: '2026-12-01', period_end: '2026-12-29',
+      snapshot_date: '2026-12-29', budget_period_id: cycles ? i + 1 : null,
+      is_partial: i === days - 1,
+      available, total_assets: available + 1700000,
+      debt: 4200000 - i * 40000,
+      account_balance: selected
+        ? (selected.currency === 'USD' ? 5000 : available - 500000)
+        : null,
+      balance_corrections: seeding ? 9 : 0,
     }
-  }),
+  })
+  return {
+    as_of: '2026-12-29', range: cycles ? 'cycles' : '30d',
+    accounts: [
+      { id: 1, name: 'Bank TEST', kind: 'ASSET', subtype: 'BANK', currency: 'IDR', reserved: false, included_in_idr_totals: true },
+      { id: 7, name: 'USD TEST', kind: 'ASSET', subtype: 'BROKERAGE', currency: 'USD', reserved: true, included_in_idr_totals: false },
+      { id: 2, name: 'CC TEST', kind: 'LIABILITY', subtype: 'CREDIT_CARD', currency: 'IDR', reserved: false, included_in_idr_totals: true },
+    ],
+    selected_account: selected,
+    excluded_currencies: [{ currency: 'USD', account_count: 1 }],
+    buckets,
+  }
 }
 const browser = await chromium.launch()
 const widths = (process.argv[5] ?? '320,375,390,430,768,1440').split(',').map(Number)
@@ -204,7 +265,8 @@ for (const width of widths) {
   await page.route('**/api/miniapp/**', async (route) => {
     const url = route.request().url()
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
-    if (url.includes('/insights/expense-by-category')) return json(expenseByCategory)
+    if (url.includes('/insights/expense-by-category')) return json(expenseByCategory(url.includes('mode=month') ? 'month' : 'cycle'))
+    if (url.includes('/insights/account-trend')) return json(accountTrend(url))
     if (url.includes('/insights/cashflow')) return json({ buckets: summary.monthly.map((m) => ({ label: m.label, income: m.income, expense: m.expense, net: m.surplus, is_partial: !!m.is_partial })) })
     if (url.includes('/summary')) return json(summary)
     if (url.includes('/form-data')) return json(formData)
@@ -251,10 +313,14 @@ for (const width of widths) {
   await page.getByRole('button', { name: /Settings/ }).click(); await shot('settings')
   await page.getByRole('button', { name: /Home/ }).click()
   await page.getByRole('button', { name: /Insights/ }).click(); await shot('insights')
-  await page.getByRole('heading', { name: 'Monthly expense by category' }).scrollIntoViewIfNeeded()
+  await page.getByRole('heading', { name: 'Expense by category' }).scrollIntoViewIfNeeded()
   await shot('insights-chart')
   await page.evaluate(() => window.scrollBy(0, 520))
   await shot('insights-legend')
+  await page.getByRole('heading', { name: 'Balance trend' }).scrollIntoViewIfNeeded()
+  await shot('insights-balance')
+  await page.evaluate(() => window.scrollBy(0, 520))
+  await shot('insights-balance-picker')
   await page.getByRole('button', { name: /Back to Home/ }).click()
   await page.getByRole('button', { name: /Open Journey page/ }).click(); await shot('journey')
   await page.getByText('Total dividends received (verified)').scrollIntoViewIfNeeded()

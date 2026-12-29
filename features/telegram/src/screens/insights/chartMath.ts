@@ -186,3 +186,33 @@ export const signedPct = (v: number | null): string =>
 export function labelEvery(count: number, maxLabels = 6): number {
   return Math.max(1, Math.ceil(count / maxLabels))
 }
+
+export type ExpenseBucketLike = {
+  label: string; total: number; is_partial?: boolean
+}
+
+export type CycleDelta =
+  | { kind: 'insufficient'; fullCycles: number }
+  | { kind: 'ready'; fullCycles: number; label: string
+      pct: number | null }
+
+/** Cycle-over-cycle expense delta gate: only with >= 3 full
+ *  (completed, expense-carrying) cycles, comparing the last two
+ *  full cycles. The partial current cycle never counts, and
+ *  pre-app zero cycles are not history. */
+export function expenseCycleDelta(
+  buckets: ExpenseBucketLike[],
+): CycleDelta {
+  const full = buckets.filter((b) => !b.is_partial && b.total > 0)
+  if (full.length < 3) {
+    return { kind: 'insufficient', fullCycles: full.length }
+  }
+  const cur = full[full.length - 1]
+  const prev = full[full.length - 2]
+  return {
+    kind: 'ready', fullCycles: full.length, label: cur.label,
+    pct: prev.total !== 0
+      ? ((cur.total - prev.total) / Math.abs(prev.total)) * 100
+      : null,
+  }
+}

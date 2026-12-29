@@ -64,8 +64,20 @@ which client created the transaction.
   prices stay MISSING, never zero. A broker-PDF import that parses
   into an editable Confirm-only draft exists behind a test-only gate
   and returns 404 in Production until explicitly enabled.
-- 📈 **Insights** — monthly income vs. expense bar chart (6 months) with
-  month-to-month deltas, budget health, spending summaries.
+- 📈 **Insights** — expense stacked by parent category with a
+  Cycle/Month toggle (Cycle buckets by assigned budget period,
+  aligned with ceilings; Month by calendar transaction date;
+  averages divide by active buckets only and say so, cycle delta
+  gated at 3 full cycles), a Balance trend card (Available /
+  Total assets / Debt as distinct IDR series reconstructed from
+  opening balances + movements, 30 daily or 6 cycle-end snapshots,
+  one optional account line, balance-correction buckets marked †
+  as recorded balance/seeding rather than growth, non-IDR accounts
+  excluded from IDR totals with no invented FX), cash-flow trend,
+  budget health and spending summaries. Trend endpoints are
+  read-only: `GET /api/miniapp/insights/expense-by-category`
+  (`mode=cycle|month`) and `GET /api/miniapp/insights/account-trend`
+  (`range=30d|cycles`, optional `account_id`).
 - 📱 **Telegram Mini App** — bottom-tab mobile UI (Home / Transactions /
   Budget / Settings), multi-transaction queue with impact preview
   before saving, English UI.

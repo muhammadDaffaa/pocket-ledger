@@ -326,32 +326,91 @@ def miniapp_insights_cashflow(
 @router.get("/insights/expense-by-category")
 def miniapp_insights_expense_by_category(
     months: int = 12,
+    mode: str = "month",
+    cycles: int = 6,
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    """Read-only monthly expense stacked by parent category.
+    """Read-only expense stacked by parent category.
 
-    Additive endpoint (chart upgrade, 28 Dec 2026): EXPENSE items
-    only, subcategory amounts roll up to the parent category,
-    top 5 categories by window total plus one "Other" segment.
-    Transfers/income never count. No schema or write change;
-    Production needs a backend deploy before this works there
-    (the UI shows an honest error until then). Same initData
-    auth as summary."""
+    Additive endpoint (chart upgrade, 28 Dec 2026; Cycle/Month
+    toggle 29 Dec 2026): mode=cycle buckets by assigned
+    budget_period_id over the last `cycles` budget periods (the
+    Insights default, aligned with budget ceilings); mode=month
+    buckets by calendar month of tx_date over the last `months`
+    months. EXPENSE items only, subcategory amounts roll up to the
+    parent category, top 5 categories by window total plus one
+    "Other" segment. Transfers/income never count.
+    avg_per_active_bucket divides by buckets carrying expense.
+    No schema or write change. Same initData auth as summary."""
     _authorize(x_telegram_init_data)
     if not 1 <= months <= 24:
         raise HTTPException(422, "months must be between 1 and 24")
+    if not 1 <= cycles <= 12:
+        raise HTTPException(422, "cycles must be between 1 and 12")
+    if mode not in ("cycle", "month"):
+        raise HTTPException(422, "mode must be cycle or month")
     from app.services.kpis import get_expense_by_category
     result = get_expense_by_category(as_of=date.today(), months=months,
+                                     mode=mode, cycles=cycles,
                                      session_factory=session_factory)
     return {
         "as_of": result["as_of"].isoformat(),
+        "mode": result["mode"],
         "months": result["months"],
+        "cycles": result["cycles"],
+        "bucket_count": result["bucket_count"],
+        "active_buckets": result["active_buckets"],
+        "avg_per_active_bucket": result["avg_per_active_bucket"],
         "total": result["total"],
         "categories": result["categories"],
         "buckets": [{
             **b,
             "period_start": b["period_start"].isoformat(),
+            "period_end": b["period_end"].isoformat(),
+        } for b in result["buckets"]],
+    }
+
+
+@router.get("/insights/account-trend")
+def miniapp_insights_account_trend(
+    range: str = "30d",
+    account_id: int | None = None,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only balance trend (29 Dec 2026).
+
+    range=30d snapshots the last 30 days; range=cycles snapshots
+    at the end of the last 6 budget periods. Each bucket carries
+    available / total_assets / debt IDR series reconstructed from
+    opening balances + movements (non-IDR accounts excluded from
+    the IDR totals, never FX-converted), the selected account's
+    native balance when account_id is given, and the count of
+    balance corrections dated inside the bucket so seeding jumps
+    are labelled recorded balance, not growth. No schema or write
+    change. Same initData auth as summary."""
+    _authorize(x_telegram_init_data)
+    if range not in ("30d", "cycles"):
+        raise HTTPException(422, "range must be 30d or cycles")
+    from app.services.kpis import KPIQueryError, get_account_trend
+    try:
+        result = get_account_trend(as_of=date.today(), range_=range,
+                                   account_id=account_id,
+                                   session_factory=session_factory)
+    except KPIQueryError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {
+        "as_of": result["as_of"].isoformat(),
+        "range": result["range"],
+        "accounts": result["accounts"],
+        "selected_account": result["selected_account"],
+        "excluded_currencies": result["excluded_currencies"],
+        "buckets": [{
+            **b,
+            "period_start": b["period_start"].isoformat(),
+            "period_end": b["period_end"].isoformat(),
+            "snapshot_date": b["snapshot_date"].isoformat(),
         } for b in result["buckets"]],
     }
 

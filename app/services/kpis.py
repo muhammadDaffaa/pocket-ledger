@@ -916,42 +916,124 @@ def get_cashflow_series(
     return {"period": period, "as_of": as_of, "buckets": buckets}
 
 
+EXPENSE_CATEGORY_MODES = ("cycle", "month")
+
+
 def get_expense_by_category(
     *,
     as_of: date,
     months: int = 12,
+    mode: str = "month",
+    cycles: int = 6,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> dict:
-    """Monthly EXPENSE totals stacked by parent category.
+    """EXPENSE totals stacked by parent category, by cycle or month.
 
-    Read-only (chart upgrade, 28 Dec 2026). Only EXPENSE
-    transaction items count; TRANSFER / INCOME / allocation tags
-    never enter. A subcategory item rolls up to its parent
-    category (one level, matching the category tree). Categories
-    are ranked by their total over the whole window: top 5 keep
-    their name, the rest merge into one "Other" segment. Every
-    month bucket carries every ranked category (0 when absent)
-    so the stacked bars keep a stable colour order. The current
-    month is partial (month to date)."""
+    Read-only. ``mode="cycle"`` (Insights default, 29 Dec 2026)
+    buckets by the transaction's assigned ``budget_period_id`` so
+    bars align with the budget ceilings, over the last ``cycles``
+    budget periods that have started. ``mode="month"`` buckets by
+    calendar month of ``tx_date`` over the last ``months`` months.
+    Only EXPENSE transaction items count in either mode; TRANSFER /
+    INCOME / allocation tags never enter, and future-dated items
+    (tx_date after as_of) are excluded. A subcategory item rolls up
+    to its parent category. Categories are ranked by window total:
+    top 5 keep their name, the rest merge into one "Other" segment.
+    Every bucket carries every ranked category (0 when absent) so
+    the stacked bars keep a stable colour order. The current
+    cycle/month is partial. ``avg_per_active_bucket`` divides by
+    buckets that actually carry expense (active), never by the
+    full window, so pre-app zero buckets cannot dilute the average.
+    """
     if not isinstance(as_of, date):
         raise KPIQueryError("A deterministic as_of date is required")
+    if mode not in EXPENSE_CATEGORY_MODES:
+        raise KPIQueryError(
+            "mode must be one of " + ", ".join(EXPENSE_CATEGORY_MODES))
     if not 1 <= months <= 24:
         raise KPIQueryError("months must be between 1 and 24")
-    starts = [_shift_month(as_of, offset)
-              for offset in range(-(months - 1), 1)]
-    window_start, window_end = starts[0], _shift_month(as_of, 1)
+    if not 1 <= cycles <= 12:
+        raise KPIQueryError("cycles must be between 1 and 12")
+
+    # Bucket descriptors in chronological order. ``key`` is the
+    # stable bucket identity the rows below aggregate into.
+    descriptors: list[dict] = []
     with session_factory() as db:
         categories = {c.id: c for c in db.scalars(select(Category)).all()}
-        rows = db.execute(
-            select(Transaction.tx_date, TransactionItem.category_id,
-                   TransactionItem.amount)
-            .join(Transaction,
-                  Transaction.id == TransactionItem.transaction_id)
-            .where(Transaction.tx_type == "EXPENSE",
-                   Transaction.tx_date >= window_start,
-                   Transaction.tx_date < window_end,
-                   Transaction.tx_date <= as_of)
-        ).all()
+        if mode == "cycle":
+            periods = db.scalars(
+                select(BudgetPeriod)
+                .where(BudgetPeriod.start_date <= as_of)
+                .order_by(BudgetPeriod.start_date.desc(),
+                          BudgetPeriod.id.desc())
+                .limit(cycles)
+            ).all()
+            periods = list(reversed(periods))
+            for period in periods:
+                descriptors.append({
+                    "key": f"cycle-{period.id}",
+                    "budget_period_id": period.id,
+                    "label": (
+                        f"{period.start_date.day} "
+                        f"{CASH_FLOW_MONTH_NAMES[period.start_date.month - 1]} "
+                        f"{period.start_date.year} \u2013 "
+                        f"{period.end_date.day} "
+                        f"{CASH_FLOW_MONTH_NAMES[period.end_date.month - 1]} "
+                        f"{period.end_date.year}"),
+                    "short_label": (
+                        f"{period.start_date.day} "
+                        f"{CASH_FLOW_MONTH_NAMES[period.start_date.month - 1]}"),
+                    "period_start": period.start_date,
+                    "period_end": period.end_date,
+                    "is_partial": period.end_date > as_of,
+                })
+            period_ids = [d["budget_period_id"] for d in descriptors]
+            rows = []
+            if period_ids:
+                rows = db.execute(
+                    select(Transaction.budget_period_id,
+                           TransactionItem.category_id,
+                           TransactionItem.amount)
+                    .join(Transaction,
+                          Transaction.id == TransactionItem.transaction_id)
+                    .where(Transaction.tx_type == "EXPENSE",
+                           Transaction.budget_period_id.in_(period_ids),
+                           Transaction.tx_date <= as_of)
+                ).all()
+            keyed_rows = [(f"cycle-{pid}", cid, amount)
+                          for pid, cid, amount in rows]
+        else:
+            starts = [_shift_month(as_of, offset)
+                      for offset in range(-(months - 1), 1)]
+            window_start = starts[0]
+            window_end = _shift_month(as_of, 1)
+            for start in starts:
+                descriptors.append({
+                    "key": start.strftime("%Y-%m"),
+                    "budget_period_id": None,
+                    "label": (
+                        f"{CASH_FLOW_MONTH_NAMES[start.month - 1]} "
+                        f"{start.year}"),
+                    "short_label":
+                        CASH_FLOW_MONTH_NAMES[start.month - 1],
+                    "period_start": start,
+                    "period_end": _shift_month(start, 1)
+                    - timedelta(days=1),
+                    "is_partial": start.year == as_of.year
+                    and start.month == as_of.month,
+                })
+            rows = db.execute(
+                select(Transaction.tx_date, TransactionItem.category_id,
+                       TransactionItem.amount)
+                .join(Transaction,
+                      Transaction.id == TransactionItem.transaction_id)
+                .where(Transaction.tx_type == "EXPENSE",
+                       Transaction.tx_date >= window_start,
+                       Transaction.tx_date < window_end,
+                       Transaction.tx_date <= as_of)
+            ).all()
+            keyed_rows = [(tx_date.strftime("%Y-%m"), cid, amount)
+                          for tx_date, cid, amount in rows]
 
     def parent_of(category_id: int) -> tuple[int | None, str]:
         cat = categories.get(category_id)
@@ -963,15 +1045,14 @@ def get_expense_by_category(
                 return parent.id, parent.name
         return cat.id, cat.name
 
-    # (month_key, parent_id) -> amount; parent totals rank the stack.
-    per_month: dict[str, dict[int | None, int]] = {}
+    # (bucket_key, parent_id) -> amount; parent totals rank the stack.
+    per_bucket: dict[str, dict[int | None, int]] = {}
     names: dict[int | None, str] = {}
     totals: dict[int | None, int] = {}
-    for tx_date, category_id, amount in rows:
+    for key, category_id, amount in keyed_rows:
         parent_id, name = parent_of(category_id)
         names[parent_id] = name
-        key = tx_date.strftime("%Y-%m")
-        bucket = per_month.setdefault(key, {})
+        bucket = per_bucket.setdefault(key, {})
         bucket[parent_id] = bucket.get(parent_id, 0) + int(amount or 0)
         totals[parent_id] = totals.get(parent_id, 0) + int(amount or 0)
 
@@ -994,9 +1075,8 @@ def get_expense_by_category(
         })
 
     buckets = []
-    for start in starts:
-        key = start.strftime("%Y-%m")
-        amounts = per_month.get(key, {})
+    for descriptor in descriptors:
+        amounts = per_bucket.get(descriptor["key"], {})
         segments = [
             {"category_id": pid, "name": names[pid],
              "amount": amounts.get(pid, 0)} for pid in top
@@ -1007,20 +1087,237 @@ def get_expense_by_category(
                 "amount": sum(amounts.get(pid, 0) for pid in rest),
             })
         buckets.append({
-            "month": key,
-            "label": f"{CASH_FLOW_MONTH_NAMES[start.month - 1]} {start.year}",
-            "period_start": start,
-            "is_partial": start.year == as_of.year
-            and start.month == as_of.month,
+            **descriptor,
+            # Back-compat: month mode keyed buckets by "month".
+            "month": descriptor["key"],
             "total": sum(s["amount"] for s in segments),
             "segments": segments,
         })
+    total = sum(b["total"] for b in buckets)
+    active_buckets = sum(1 for b in buckets if b["total"] > 0)
     return {
         "as_of": as_of,
+        "mode": mode,
         "months": months,
+        "cycles": cycles,
+        "bucket_count": len(buckets),
+        "active_buckets": active_buckets,
+        "avg_per_active_bucket": (
+            round(total / active_buckets) if active_buckets else 0),
         "categories": category_rows,
         "buckets": buckets,
-        "total": sum(b["total"] for b in buckets),
+        "total": total,
+    }
+
+
+ACCOUNT_TREND_RANGES = ("30d", "cycles")
+
+
+def get_account_trend(
+    *,
+    as_of: date,
+    range_: str = "30d",
+    account_id: int | None = None,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> dict:
+    """Read-only balance trend reconstructed from opening + movements.
+
+    ``range_="30d"`` snapshots each of the last 30 calendar days;
+    ``range_="cycles"`` snapshots at the end of each of the last 6
+    budget periods that have started (the current cycle snapshots
+    as of today and is partial). Every bucket carries three
+    distinct IDR series matching get_financial_position semantics:
+    ``available`` (active IDR assets, not reserved, liquid subtype),
+    ``total_assets`` (all active IDR assets, reserved/investment
+    included) and ``debt`` (active IDR liabilities clamped at zero
+    plus the reimbursement payable). Non-IDR accounts are excluded
+    from those totals (no FX conversion is invented) and reported
+    in ``excluded_currencies``; a selected non-IDR account still
+    returns its native-unit balance per bucket. Asset valuations
+    override the movement balance from their date, exactly like
+    get_financial_position. ``balance_corrections`` counts
+    BALANCE_CORRECTION transactions dated inside each bucket so
+    seeding/recorded-balance jumps are annotated, never presented
+    as growth. No schema or write path is touched.
+    """
+    if not isinstance(as_of, date):
+        raise KPIQueryError("A deterministic as_of date is required")
+    if range_ not in ACCOUNT_TREND_RANGES:
+        raise KPIQueryError(
+            "range must be one of " + ", ".join(ACCOUNT_TREND_RANGES))
+
+    descriptors: list[dict] = []
+    if range_ == "30d":
+        for offset in range(29, -1, -1):
+            day = as_of - timedelta(days=offset)
+            descriptors.append({
+                "key": day.isoformat(),
+                "label": (f"{day.day} "
+                          f"{CASH_FLOW_MONTH_NAMES[day.month - 1]} "
+                          f"{day.year}"),
+                "short_label": (f"{day.day} "
+                                f"{CASH_FLOW_MONTH_NAMES[day.month - 1]}"),
+                "period_start": day,
+                "period_end": day,
+                "snapshot_date": day,
+                "is_partial": day == as_of,
+                "budget_period_id": None,
+            })
+    with session_factory() as db:
+        if range_ == "cycles":
+            periods = db.scalars(
+                select(BudgetPeriod)
+                .where(BudgetPeriod.start_date <= as_of)
+                .order_by(BudgetPeriod.start_date.desc(),
+                          BudgetPeriod.id.desc())
+                .limit(6)
+            ).all()
+            for period in reversed(list(periods)):
+                descriptors.append({
+                    "key": f"cycle-{period.id}",
+                    "label": (
+                        f"{period.start_date.day} "
+                        f"{CASH_FLOW_MONTH_NAMES[period.start_date.month - 1]} "
+                        f"{period.start_date.year} \u2013 "
+                        f"{period.end_date.day} "
+                        f"{CASH_FLOW_MONTH_NAMES[period.end_date.month - 1]} "
+                        f"{period.end_date.year}"),
+                    "short_label": (
+                        f"{period.start_date.day} "
+                        f"{CASH_FLOW_MONTH_NAMES[period.start_date.month - 1]}"),
+                    "period_start": period.start_date,
+                    "period_end": period.end_date,
+                    "snapshot_date": min(period.end_date, as_of),
+                    "is_partial": period.end_date > as_of,
+                    "budget_period_id": period.id,
+                })
+        accounts = db.scalars(
+            select(Account).order_by(Account.kind, Account.name,
+                                     Account.id)
+        ).all()
+        selected = None
+        if account_id is not None:
+            selected = next((a for a in accounts if a.id == account_id),
+                            None)
+            if selected is None:
+                raise KPIQueryError("account_id not found")
+        movement_rows = db.execute(
+            select(AccountMovement.account_id, Transaction.tx_date,
+                   AccountMovement.balance_delta)
+            .join(Transaction,
+                  Transaction.id == AccountMovement.transaction_id)
+            .where(Transaction.tx_date <= as_of)
+            .order_by(Transaction.tx_date, AccountMovement.id)
+        ).all()
+        valuation_rows = db.execute(
+            select(AssetValuation.account_id,
+                   AssetValuation.valuation_date, AssetValuation.value,
+                   AssetValuation.id)
+            .where(AssetValuation.valuation_date <= as_of)
+            .order_by(AssetValuation.valuation_date, AssetValuation.id)
+        ).all()
+        correction_dates = db.scalars(
+            select(Transaction.tx_date)
+            .where(Transaction.tx_type == "BALANCE_CORRECTION",
+                   Transaction.tx_date <= as_of)
+        ).all()
+
+    movements_by_account: dict[int, list[tuple[date, int]]] = {}
+    for acc_id, tx_date, delta in movement_rows:
+        movements_by_account.setdefault(acc_id, []).append(
+            (tx_date, int(delta or 0)))
+    valuations_by_account: dict[int, list[tuple[date, int]]] = {}
+    for acc_id, val_date, value, _vid in valuation_rows:
+        valuations_by_account.setdefault(acc_id, []).append(
+            (val_date, int(value or 0)))
+
+    def balance_at(account, snapshot: date) -> int | None:
+        if account.opening_date > snapshot:
+            return None
+        balance = account.opening_balance + sum(
+            delta for tx_date, delta
+            in movements_by_account.get(account.id, [])
+            if tx_date <= snapshot)
+        if account.kind is AccountKind.ASSET:
+            for val_date, value in valuations_by_account.get(
+                    account.id, []):
+                if val_date <= snapshot:
+                    balance = value
+        return balance
+
+    buckets = []
+    for descriptor in descriptors:
+        snapshot = descriptor["snapshot_date"]
+        available = 0
+        total_assets = 0
+        debt = 0
+        for account in accounts:
+            if not account.active:
+                continue
+            if (account.currency or "IDR") != "IDR":
+                continue
+            balance = balance_at(account, snapshot)
+            if balance is None:
+                continue
+            if account.kind is AccountKind.ASSET:
+                total_assets += balance
+                if not account.is_reserved and is_liquid_subtype(
+                        account.subtype):
+                    available += balance
+            else:
+                debt += max(0, balance)
+        try:
+            with session_factory() as _db:
+                from app.services.reimbursement import (
+                    reimbursement_payable_as_of,
+                )
+                debt += reimbursement_payable_as_of(
+                    _db, snapshot)["amount"]
+        except Exception:
+            # Pre-migration database: no payable, no crash (same
+            # guard as get_financial_position).
+            pass
+        window_end = min(descriptor["period_end"], as_of)
+        corrections = sum(
+            1 for tx_date in correction_dates
+            if descriptor["period_start"] <= tx_date <= window_end)
+        buckets.append({
+            **descriptor,
+            "available": available,
+            "total_assets": total_assets,
+            "debt": debt,
+            "account_balance": (
+                balance_at(selected, snapshot)
+                if selected is not None else None),
+            "balance_corrections": corrections,
+        })
+
+    excluded: dict[str, int] = {}
+    for account in accounts:
+        currency = account.currency or "IDR"
+        if account.active and currency != "IDR":
+            excluded[currency] = excluded.get(currency, 0) + 1
+    return {
+        "as_of": as_of,
+        "range": range_,
+        "buckets": buckets,
+        "accounts": [{
+            "id": a.id,
+            "name": a.name,
+            "kind": a.kind.value,
+            "subtype": a.subtype,
+            "currency": a.currency or "IDR",
+            "reserved": bool(a.is_reserved),
+            "included_in_idr_totals": (a.currency or "IDR") == "IDR",
+        } for a in accounts if a.active],
+        "selected_account": (
+            {"id": selected.id, "name": selected.name,
+             "kind": selected.kind.value,
+             "currency": selected.currency or "IDR"}
+            if selected is not None else None),
+        "excluded_currencies": [
+            {"currency": currency, "account_count": count}
+            for currency, count in sorted(excluded.items())],
     }
 
 
