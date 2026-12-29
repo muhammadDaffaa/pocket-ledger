@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Enqueue one normalized Gmail BCA payload from stdin.
+"""Enqueue one normalized intake payload from stdin.
+
+Gmail payloads come from the poller; a manual
+``balance_correction`` payload (source
+``manual:balance-correction``) may also be enqueued here with a
+signed amount, currency, classification, reason and evidence.
+Either way this only queues an editable Telegram draft -- the
+write happens solely when the owner taps Confirm.
 
 The explicit target selects a separate TEST or Production queue.
 Production is never the default.

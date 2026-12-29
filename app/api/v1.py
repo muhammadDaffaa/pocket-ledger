@@ -34,6 +34,7 @@ from app.services.settings import (
     update_category_active,
 )
 from app.api.schemas import (
+    BalanceCorrectionPayload,
     ItemPayload,
     PaymentPayload,
     TransactionDeletePayload,
@@ -53,6 +54,7 @@ from app.services.transactions import (
     create_expense,
     create_income,
     create_transfer,
+    create_balance_correction,
     create_liability_disbursement,
     create_liability_repayment,
     delete_transaction,
@@ -886,6 +888,39 @@ def api_v1_create_transfer(
         description=payload.description,
         allocation_category_id=payload.allocation_category_id,
         session_factory=session_factory,
+        )
+    except IdempotencyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"id": transaction_id}
+
+
+@router.post("/transactions/balance-corrections", tags=["Transactions"], status_code=201)
+def api_v1_create_balance_correction(
+    payload: BalanceCorrectionPayload,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Confirm-only intake write path for balance corrections.
+
+    Amount is signed minor units (whole rupiah for IDR, cents
+    for USD) and the declared currency must match the account,
+    enforced in the service layer. Idempotency-Key makes a
+    repeated Confirm replay instead of double-writing.
+    """
+    try:
+        transaction_id = create_balance_correction(
+            idempotency_key=idempotency_key,
+            tx_date=payload.tx_date,
+            budget_period_id=payload.budget_period_id,
+            account_id=payload.account_id,
+            amount=payload.amount,
+            reason=payload.reason,
+            classification=payload.classification,
+            evidence=payload.evidence,
+            currency=payload.currency,
+            related_transaction_id=payload.related_transaction_id,
+            related_movement_id=payload.related_movement_id,
+            session_factory=session_factory,
         )
     except IdempotencyConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

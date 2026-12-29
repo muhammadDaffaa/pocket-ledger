@@ -438,3 +438,262 @@ def test_invalid_payload_pruned_after_30_days(tmp_path, monkeypatch):
         asyncio.run(menu.process_gmail_intake_queue(context))
     assert not old.exists()
     assert fresh.exists()
+
+
+# --- Balance correction drafts (manual enqueue, Confirm-only) ---
+CORRECTION_PAYLOAD = {
+    "source": "manual:balance-correction",
+    "kind": "balance_correction",
+    "amount": 123456,
+    "currency": "IDR",
+    "classification": "INVESTMENT_SALE_SETTLEMENT",
+    "reason": "Broker cash conversion settled to RDN",
+    "evidence": "Actual broker history 29 Dec 2026",
+    "account_hint": "RDN",
+    "tx_datetime": "2026-12-29T11:00:00+07:00",
+}
+CORRECTION_ACCOUNTS = [
+    {"id": 12, "name": "RDN", "kind": "ASSET", "active": True,
+     "currency": "IDR", "current_balance": -1000},
+    {"id": 9, "name": "Saving US", "kind": "ASSET",
+     "active": True, "currency": "USD", "current_balance": 1250},
+    {"id": 1, "name": "BCA", "kind": "ASSET", "active": True,
+     "currency": "IDR", "current_balance": 2000},
+]
+
+
+def test_correction_payload_validation():
+    payload = validate_payload(CORRECTION_PAYLOAD)
+    assert payload["amount"] == 123456
+    assert payload["currency"] == "IDR"
+    # Deterministic dedupe keys when the caller omits them.
+    again = validate_payload(CORRECTION_PAYLOAD)
+    assert again["message_hash"] == payload["message_hash"]
+    assert again["fingerprint"] == payload["fingerprint"]
+    draft = payload_to_draft(payload)
+    assert draft.direction == "balance_correction"
+    assert draft.correction_classification == (
+        "INVESTMENT_SALE_SETTLEMENT")
+    assert "account" in draft.missing()
+    body = draft_body(draft, "TEST", format_idr)
+    assert "Balance correction" in body
+    assert "+Rp123.456" in body
+    assert "Status: not recorded yet" in body
+    labels = [b.text for row in draft_keyboard(draft).inline_keyboard
+              for b in row]
+    assert not any("Category" in x or "Expense" in x for x in labels)
+    # Signed negative is valid; zero / unsigned kinds are not.
+    neg = validate_payload({**CORRECTION_PAYLOAD, "amount": -50000})
+    assert neg["amount"] == -50000
+    for bad in (
+            {**CORRECTION_PAYLOAD, "amount": 0},
+            {**CORRECTION_PAYLOAD, "amount": True},
+            {**CORRECTION_PAYLOAD, "classification": "WHATEVER"},
+            {**CORRECTION_PAYLOAD, "currency": "EUR"},
+            {**CORRECTION_PAYLOAD, "currency": None},
+            {**CORRECTION_PAYLOAD, "evidence": ""},
+            {**CORRECTION_PAYLOAD, "reason": ""},
+            {**CORRECTION_PAYLOAD, "account_hint": ""},
+            # Rupiah-scale number in a USD (cents) draft.
+            {**CORRECTION_PAYLOAD, "currency": "USD",
+             "amount": 12345600},
+            # Email can never mint a correction; the manual
+            # source can never mint anything else.
+            {**CORRECTION_PAYLOAD, "source": "bca@bca.co.id"},
+            {**PAYLOAD, "source": "manual:balance-correction"},
+    ):
+        with pytest.raises(ValueError):
+            validate_payload(bad)
+
+
+def test_correction_usd_cents_and_currency_match():
+    from features.telegram.intake import (
+        parse_signed_amount, resolve_account,
+    )
+    payload = validate_payload({
+        **CORRECTION_PAYLOAD, "amount": -1250, "currency": "USD",
+        "account_hint": "Saving US",
+        "classification": "OPENING",
+    })
+    draft = payload_to_draft(payload)
+    resolve_account(draft, CORRECTION_ACCOUNTS)
+    assert draft.account_id == 9
+    assert draft.account_currency == "USD"
+    assert draft.missing() == []
+    body = draft_body(draft, "TEST", format_idr)
+    assert "-$12.50 (cents)" in body
+    assert "Rp1.250" not in body
+    # Same hint in the wrong currency never resolves.
+    wrong = payload_to_draft(validate_payload({
+        **CORRECTION_PAYLOAD, "amount": -1250, "currency": "USD",
+        "account_hint": "RDN", "classification": "OPENING",
+    }))
+    resolve_account(wrong, CORRECTION_ACCOUNTS)
+    assert wrong.account_id is None
+    # A manually forced mismatch locks Confirm.
+    wrong.account_id, wrong.account_currency = 12, "IDR"
+    assert "currency match" in wrong.missing()
+    assert parse_signed_amount("-1.250") == -1250
+    assert parse_signed_amount("+123.456") == 123456
+    with pytest.raises(ValueError):
+        parse_signed_amount("12.50")
+    with pytest.raises(ValueError):
+        parse_signed_amount("0")
+
+
+def test_correction_persist_roundtrip(tmp_path, monkeypatch):
+    from features.telegram.gmail_intake import (
+        load_persisted_drafts, persist_draft,
+    )
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    draft = payload_to_draft(validate_payload(CORRECTION_PAYLOAD))
+    persist_draft(draft)
+    loaded = load_persisted_drafts()
+    assert len(loaded) == 1
+    assert loaded[0].direction == "balance_correction"
+    assert loaded[0].amount == 123456
+    assert loaded[0].currency == "IDR"
+    assert loaded[0].correction_evidence == (
+        "Actual broker history 29 Dec 2026")
+    assert loaded[0].confirmation_key == draft.confirmation_key
+
+
+def _correction_context(tmp_path, monkeypatch):
+    inbox = tmp_path / "inbox"
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_INBOX", str(inbox))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_INTAKE_STATE",
+                       str(tmp_path / "state.json"))
+    monkeypatch.setenv("POCKET_LEDGER_GMAIL_DRAFTS",
+                       str(tmp_path / "drafts.json"))
+    context = SimpleNamespace(
+        bot_data={"allowed_user_ids": {111, 222},
+                  "ordered_allowed_user_ids": [111, 222]},
+        bot=SimpleNamespace(send_message=AsyncMock()))
+    return inbox, context
+
+
+def test_correction_enqueue_no_write_dedupe_confirm_once(
+        tmp_path, monkeypatch):
+    inbox, context = _correction_context(tmp_path, monkeypatch)
+    enqueue_payload(CORRECTION_PAYLOAD, inbox)
+    write = AsyncMock(return_value={"id": 100})
+
+    async def exercise():
+        with patch.object(menu, "gmail_intake_enabled",
+                          return_value=True), \
+             patch.object(menu, "get_accounts", AsyncMock(
+                 return_value=CORRECTION_ACCOUNTS)), \
+             patch.object(menu, "get_history", AsyncMock(
+                 return_value={"items": []})), \
+             patch.object(menu, "create_intake_balance_correction",
+                          write):
+            # Enqueue + activation writes nothing.
+            assert await menu.process_gmail_intake_queue(context) == 1
+            write.assert_not_awaited()
+            draft = context.bot_data["intake_sessions"][111]
+            assert draft.account_name == "RDN"
+            assert draft.missing() == []
+            # Identical re-enqueue dedupes by message hash.
+            enqueue_payload(CORRECTION_PAYLOAD, inbox)
+            assert await menu.process_gmail_intake_queue(context) == 0
+            write.assert_not_awaited()
+            # Confirm writes exactly once with signed amount.
+            message = SimpleNamespace(
+                reply_text=AsyncMock(), edit_text=AsyncMock())
+            query = SimpleNamespace(
+                data="intake:confirm", answer=AsyncMock(),
+                message=message)
+            update = SimpleNamespace(
+                callback_query=query, message=None,
+                effective_chat=SimpleNamespace(type="private"),
+                effective_user=SimpleNamespace(id=111))
+            with patch.object(menu, "intake_writes_enabled",
+                              return_value=True), \
+                 patch.object(menu, "get_budget_period_id_for_date",
+                              AsyncMock(return_value=7)), \
+                 patch.object(menu, "get_financial_position",
+                              AsyncMock(return_value={
+                                  "available_balance": 3000})), \
+                 patch.object(menu, "bot_environment",
+                              return_value="test"):
+                await menu._intake_callback(
+                    update, context, 111, "intake:confirm")
+                # Second Confirm: session is gone, no second write.
+                await menu._intake_callback(
+                    update, context, 111, "intake:confirm")
+            write.assert_awaited_once()
+            kwargs = write.await_args.kwargs
+            assert kwargs["amount"] == 123456
+            assert kwargs["currency"] == "IDR"
+            assert kwargs["account_id"] == 12
+            assert kwargs["classification"] == (
+                "INVESTMENT_SALE_SETTLEMENT")
+            assert kwargs["evidence"] == (
+                "Actual broker history 29 Dec 2026")
+            body = message.reply_text.await_args.args[0]
+            assert "Balance correction recorded" in body
+            assert "RDN remaining: -Rp1.000" in body
+            assert "Total liquid: Rp3.000" in body
+    asyncio.run(exercise())
+
+
+def test_correction_wife_blocked_resend_and_confirm(
+        tmp_path, monkeypatch):
+    inbox, context = _correction_context(tmp_path, monkeypatch)
+    enqueue_payload(CORRECTION_PAYLOAD, inbox)
+    write = AsyncMock(return_value={"id": 100})
+
+    async def exercise():
+        with patch.object(menu, "gmail_intake_enabled",
+                          return_value=True), \
+             patch.object(menu, "get_accounts", AsyncMock(
+                 return_value=CORRECTION_ACCOUNTS)), \
+             patch.object(menu, "get_history", AsyncMock(
+                 return_value={"items": []})), \
+             patch.object(menu, "create_intake_balance_correction",
+                          write):
+            assert await menu.process_gmail_intake_queue(context) == 1
+            draft = context.bot_data["intake_sessions"][111]
+            # Wife resend is refused.
+            message = SimpleNamespace(reply_text=AsyncMock())
+            assert await menu._resend_gmail_draft(
+                message, context, 222, draft.gmail_draft_id) is False
+            # Wife Confirm (even with the draft in her session
+            # slot) is refused at callback and submit layers.
+            context.bot_data["intake_sessions"][222] = draft
+            query = SimpleNamespace(
+                data="intake:confirm", answer=AsyncMock(),
+                message=SimpleNamespace(
+                    reply_text=AsyncMock(), edit_text=AsyncMock()))
+            update = SimpleNamespace(
+                callback_query=query, message=None,
+                effective_chat=SimpleNamespace(type="private"),
+                effective_user=SimpleNamespace(id=222))
+            await menu._intake_callback(
+                update, context, 222, "intake:confirm")
+            await menu._submit_intake(
+                query.message, context, 222, draft)
+            write.assert_not_awaited()
+            assert draft.confirmed is False
+    asyncio.run(exercise())
+
+
+def test_correction_picker_only_matching_currency():
+    draft = payload_to_draft(validate_payload({
+        **CORRECTION_PAYLOAD, "amount": -1250, "currency": "USD",
+        "account_hint": "Saving US",
+        "classification": "OPENING",
+    }))
+
+    async def exercise():
+        with patch.object(menu, "get_accounts", AsyncMock(
+                return_value=CORRECTION_ACCOUNTS)):
+            title, rows = await menu._intake_picker_rows(
+                draft, "account")
+            assert "USD" in title
+            assert [r["id"] for r in rows] == [9]
+            _, dest = await menu._intake_picker_rows(
+                draft, "destination")
+            assert dest == []
+    asyncio.run(exercise())

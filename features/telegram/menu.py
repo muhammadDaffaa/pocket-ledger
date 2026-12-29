@@ -61,14 +61,17 @@ from features.telegram.gmail_intake import (
     validate_payload,
 )
 from features.telegram.intake import (
+    BALANCE_CORRECTION,
     TX_TYPES,
     IntakeDraft,
     draft_body,
     draft_keyboard,
     edit_prompt_keyboard,
+    format_signed_money,
     looks_like_intake,
     parse_datetime_text,
     parse_intake,
+    parse_signed_amount,
     picker_keyboard,
     resolve_account,
     resolve_category,
@@ -79,6 +82,7 @@ from features.telegram.write_api import (
     TestWriteIdempotency,
     bot_environment,
     create_category,
+    create_intake_balance_correction,
     create_intake_expense,
     create_intake_income,
     create_intake_repay,
@@ -1424,7 +1428,9 @@ async def _resolve_intake_draft(draft: IntakeDraft) -> None:
 
 
 async def _intake_duplicate_check(draft: IntakeDraft) -> None:
-    if not draft.amount:
+    if not draft.amount or draft.direction == BALANCE_CORRECTION:
+        # Corrections dedupe by queue fingerprint/message hash;
+        # history item amounts are unsigned and would false-match.
         return
     try:
         history = await get_history(page_size=50)
@@ -1521,7 +1527,8 @@ def _gmail_drafts_all(context, user_id) -> list[IntakeDraft]:
 def _gmail_draft_line(draft: IntakeDraft) -> str:
     when = (draft.draft_received_at.strftime("%d %b %Y %H:%M")
             if draft.draft_received_at else "—")
-    amount = format_idr(draft.amount) if draft.amount else "—"
+    amount = (format_signed_money(draft.amount, draft.currency)
+              if draft.amount else "—")
     label = draft.description or draft.merchant or draft.direction
     return f"📨 {when} WIB · {amount} · {label}"[:120]
 
@@ -1531,7 +1538,8 @@ def _gmail_resend_keyboard(drafts: list[IntakeDraft]):
     for draft in drafts[:10]:
         when = (draft.draft_received_at.strftime("%d %b %H:%M")
                 if draft.draft_received_at else "—")
-        amount = format_idr(draft.amount) if draft.amount else "—"
+        amount = (format_signed_money(draft.amount, draft.currency)
+                  if draft.amount else "—")
         # Telegram callback_data max 64 bytes; gmail_draft_id is a
         # 64-char sha256, so the full id overflowed and every
         # Draft Gmail tap died with Button_data_invalid (24 Dec
@@ -1630,9 +1638,22 @@ async def _show_gmail_drafts(message, context, user_id) -> None:
         reply_markup=_gmail_resend_keyboard(drafts))
 
 
+def _is_draft_owner(context, user_id) -> bool:
+    """First allowlist entry is the owner (Alex).
+
+    Queued drafts (Gmail or manual balance correction) are
+    owner-only: the wife must never resend, edit, cancel or
+    Confirm one, even if a button reaches her chat.
+    """
+    ordered = _ordered_user_ids(context)
+    return bool(ordered) and user_id == ordered[0]
+
+
 async def _resend_gmail_draft(message, context, user_id,
                               gmail_draft_id: str) -> bool:
     """Reactivate a persisted Gmail draft with a fresh TTL."""
+    if not _is_draft_owner(context, user_id):
+        return False
     drafts = _gmail_drafts_all(context, user_id)
     # gmail_draft_id here may be the 32-char callback prefix.
     draft = next((d for d in drafts
@@ -1801,7 +1822,10 @@ async def _handle_intake_edit_text(update, context, user_id,
         return True
     try:
         if draft.state == "edit_amount":
-            draft.amount = parse_positive_amount(raw_text)
+            draft.amount = (
+                parse_signed_amount(raw_text)
+                if draft.direction == BALANCE_CORRECTION
+                else parse_positive_amount(raw_text))
         elif draft.state == "edit_datetime":
             parsed = parse_datetime_text(raw_text)
             if parsed is None:
@@ -1811,6 +1835,8 @@ async def _handle_intake_edit_text(update, context, user_id,
             draft.datetime_defaulted = False
         elif draft.state == "edit_description":
             draft.description = raw_text.strip()[:200] or None
+            if draft.direction == BALANCE_CORRECTION:
+                draft.correction_reason = draft.description
         else:
             return False
     except ValueError as exc:
@@ -1844,8 +1870,12 @@ async def _notify_wife_intake_approved(context, user_id,
     send = getattr(getattr(context, "bot", None), "send_message", None)
     if send is None:
         return False
-    kind = TX_TYPES.get(draft.direction, draft.direction)
+    kind = ("⚖️ Balance correction"
+            if draft.direction == BALANCE_CORRECTION
+            else TX_TYPES.get(draft.direction, draft.direction))
     detail = (
+        f"Classification: {draft.correction_classification or '-'}"
+        if draft.direction == BALANCE_CORRECTION else
         f"To: {draft.destination_account_name or '-'}"
         + (f"\nAllocation: {draft.allocation_category_name}"
            if draft.allocation_category_name else "")
@@ -1856,7 +1886,7 @@ async def _notify_wife_intake_approved(context, user_id,
         "✅ Transaction recorded (approved by Alex)",
         DIVIDER,
         f"Type: {kind}",
-        f"Amount: {format_idr(draft.amount)}",
+        f"Amount: {format_signed_money(draft.amount, draft.currency)}",
         detail,
         f"Account: {draft.account_name or '-'}",
         f"Date & time: {draft.tx_datetime.strftime('%d %b %Y %H:%M')} WIB",
@@ -1890,12 +1920,26 @@ async def _revalidate_intake_accounts(draft: IntakeDraft) -> bool:
     by_id = {a.get("id"): a for a in accounts if isinstance(a, dict)}
     ok = True
     row = by_id.get(draft.account_id)
+    if draft.direction == BALANCE_CORRECTION:
+        if draft.account_id is not None and (
+                row is None or not row.get("active", True)
+                or str(row.get("currency") or "IDR").upper()
+                != draft.currency):
+            draft.account_id = draft.account_name = None
+            draft.account_kind = draft.account_currency = None
+            ok = False
+        elif row is not None:
+            draft.account_currency = str(
+                row.get("currency") or "IDR").upper()
+            draft.account_kind = row.get("kind")
+        return ok and not draft.missing()
     if draft.account_id is not None and (
             row is None or not row.get("active", True)
             or str(row.get("currency") or "IDR").upper() != "IDR"
             or (draft.direction != "expense"
                 and row.get("kind") not in ("ASSET", None))):
         draft.account_id = draft.account_name = draft.account_kind = None
+        draft.account_currency = None
         ok = False
     if draft.destination_account_id is not None:
         want = "LIABILITY" if draft.direction == "repay" else "ASSET"
@@ -1913,6 +1957,14 @@ async def _revalidate_intake_accounts(draft: IntakeDraft) -> bool:
 
 async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
     sessions = context.bot_data.setdefault("intake_sessions", {})
+    if draft.direction == BALANCE_CORRECTION and not _is_draft_owner(
+            context, user_id):
+        await _intake_message(
+            message,
+            "🔒 Balance correction drafts are Alex-only.\n"
+            "Status: draft not recorded",
+            draft_keyboard(draft), edit=True)
+        return
     if draft.missing():
         # Body already carries the "Still needed" line; prepending
         # it again duplicated the line on every Confirm tap.
@@ -1950,7 +2002,19 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         draft.tx_datetime.date())
     description = draft.description or draft.merchant or "Shortcut intake"
     try:
-        if draft.direction == "income":
+        if draft.direction == BALANCE_CORRECTION:
+            result = await create_intake_balance_correction(
+                idempotency_key=draft.confirmation_key,
+                tx_date=draft.tx_datetime.date().isoformat(),
+                budget_period_id=cycle_id,
+                account_id=draft.account_id,
+                amount=draft.amount,
+                reason=draft.correction_reason,
+                classification=draft.correction_classification,
+                evidence=draft.correction_evidence,
+                currency=draft.currency,
+            )
+        elif draft.direction == "income":
             result = await create_intake_income(
                 idempotency_key=draft.confirmation_key,
                 tx_date=draft.tx_datetime.date().isoformat(),
@@ -2031,10 +2095,15 @@ async def _submit_intake(message, context, user_id, draft: IntakeDraft) -> None:
         "The transaction is still recorded."
         if wife_notified is False else "")
     await message.reply_text(
-        "✅ Recorded from Shortcut\n" + DIVIDER + "\n"
-        f"Type: {TX_TYPES.get(draft.direction, draft.direction)}\n"
-        f"Amount: {format_idr(draft.amount)}\n"
-        + (f"To: {draft.destination_account_name}"
+        ("✅ Balance correction recorded\n"
+         if draft.direction == BALANCE_CORRECTION
+         else "✅ Recorded from Shortcut\n") + DIVIDER + "\n"
+        f"Type: {'⚖️ Balance correction' if draft.direction == BALANCE_CORRECTION else TX_TYPES.get(draft.direction, draft.direction)}\n"
+        f"Amount: {format_signed_money(draft.amount, draft.currency)}\n"
+        + (f"Account: {draft.account_name}\n"
+           f"Classification: {draft.correction_classification}"
+           if draft.direction == BALANCE_CORRECTION else
+           f"To: {draft.destination_account_name}"
            + (f"\nAllocation: {draft.allocation_category_name}"
               if draft.allocation_category_name else "")
            if draft.direction in ("transfer", "repay") else
@@ -2066,6 +2135,18 @@ async def _intake_picker_rows(draft: IntakeDraft, kind: str):
                          "label": label})
         return "🔄 Choose payday cycle", rows
     if kind in ("account", "destination"):
+        if draft.direction == BALANCE_CORRECTION:
+            if kind == "destination":
+                return "🎯 Choose destination account", []
+            # Only accounts in the draft currency: USD cents can
+            # never be picked onto an IDR account (or vice versa).
+            rows = [
+                {**a, "name": f"{a.get('name')} ({draft.currency})"}
+                for a in await get_accounts()
+                if a.get("active", True)
+                and str(a.get("currency") or "IDR").upper()
+                == draft.currency]
+            return f"🏦 Choose {draft.currency} account", rows
         accounts = [a for a in await get_accounts()
                     if a.get("active", True)
                     and str(a.get("currency") or "IDR").upper() == "IDR"]
@@ -2139,6 +2220,10 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
         await query.answer("Draft expired. Send it again from Shortcut.",
                            show_alert=True)
         return
+    if draft.gmail_draft_id and not _is_draft_owner(context, user_id):
+        await query.answer(
+            "🔒 Queued drafts are Alex-only.", show_alert=True)
+        return
     draft.touch()
     persist_draft(draft)
     if action == "confirm" and draft.missing():
@@ -2170,9 +2255,18 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
     if action in ("edit_amount", "edit_datetime", "edit_description"):
         draft.state = action
         prompts = {
-            "edit_amount": "💰 New amount? Example: 67000, 67.000, 67rb.",
+            "edit_amount": (
+                "💰 New signed amount in cents? "
+                "Example: -1250 = -$12.50, +1250 = +$12.50."
+                if draft.direction == BALANCE_CORRECTION
+                and draft.currency == "USD" else
+                "💰 New signed amount? Example: +123456, -50000."
+                if draft.direction == BALANCE_CORRECTION else
+                "💰 New amount? Example: 67000, 67.000, 67rb."),
             "edit_datetime": "🗓️ New date & time? Example: 21-12-2026 17:30.",
             "edit_description": (
+                "📝 New reason for this balance correction?"
+                if draft.direction == BALANCE_CORRECTION else
                 "📝 New description? No subcategory picked, "
                 "so put the detail here."
                 if (draft.direction in ("expense", "income")
@@ -2190,6 +2284,9 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
     if action == "noop":
         return
     if action == "edit_type":
+        if draft.direction == BALANCE_CORRECTION:
+            await _show_intake_draft(message, draft, edit=True)
+            return
         await _intake_message(
             message, "🔀 Choose type\n"
             "Allocation is an optional tag on Transfer/Repay, "
@@ -2259,10 +2356,18 @@ async def _intake_callback(update, context, user_id, data: str) -> None:
             elif kind in ("account", "destination"):
                 row = next(a for a in await get_accounts()
                            if a.get("id") == row_id)
+                row_currency = str(
+                    row.get("currency") or "IDR").upper()
+                want_currency = (
+                    draft.currency
+                    if draft.direction == BALANCE_CORRECTION else "IDR")
+                if kind == "account" and row_currency != want_currency:
+                    raise ValueError("account currency mismatch")
                 if kind == "account":
                     draft.account_id = row_id
                     draft.account_name = row.get("name")
                     draft.account_kind = row.get("kind")
+                    draft.account_currency = row_currency
                     if draft.destination_account_id == row_id:
                         draft.destination_account_id = None
                         draft.destination_account_name = None

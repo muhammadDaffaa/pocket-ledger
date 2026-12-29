@@ -71,10 +71,13 @@ class BalanceCorrectionPayload(BaseModel):
     tx_date: date
     budget_period_id: int | None = None
     account_id: int
+    # Signed minor units: whole rupiah for IDR, cents for USD.
     amount: int
     reason: str
     classification: str
     evidence: str | None = None
+    # Declared currency; must match the account currency.
+    currency: str | None = None
     related_transaction_id: int | None = None
     related_movement_id: int | None = None
 

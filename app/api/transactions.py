@@ -149,11 +149,13 @@ def post_balance_correction(
 ) -> dict[str, int]:
     transaction_id = create_balance_correction(
         tx_date=payload.tx_date,
+        budget_period_id=payload.budget_period_id,
         account_id=payload.account_id,
         amount=payload.amount,
         reason=payload.reason,
         classification=payload.classification,
         evidence=payload.evidence,
+        currency=payload.currency,
         related_transaction_id=payload.related_transaction_id,
         related_movement_id=payload.related_movement_id,
         session_factory=session_factory,

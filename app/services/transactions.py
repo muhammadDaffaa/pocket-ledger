@@ -1087,7 +1087,7 @@ def create_transfer_batch(
     return transaction_ids
 
 
-def create_balance_correction(
+def _create_balance_correction_impl(
     *,
     tx_date: date,
     budget_period_id: int | None = None,
@@ -1096,8 +1096,11 @@ def create_balance_correction(
     reason: str,
     classification: str,
     evidence: str | None = None,
+    currency: str | None = None,
     related_transaction_id: int | None = None,
     related_movement_id: int | None = None,
+    idempotency_key: str | None = None,
+    payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
 ) -> int:
     if amount == 0:
@@ -1108,10 +1111,23 @@ def create_balance_correction(
         raise TransactionValidationError("Balance correction classification is required")
 
     with session_factory.begin() as db:
+        _idem_record = _idem_begin(
+            db, idempotency_key, "BALANCE_CORRECTION", payload_hash)
         account = db.get(Account, account_id)
         if account is None or not account.active:
             raise TransactionValidationError(
                 "Correction target account does not exist or is inactive"
+            )
+        if currency is not None and (
+                str(account.currency or "IDR").upper()
+                != currency.upper()):
+            # Minor units are currency-specific (USD cents vs
+            # whole rupiah): a declared-currency mismatch must
+            # never write, or cents would land as rupiah.
+            raise TransactionValidationError(
+                f"Balance correction currency {currency.upper()} "
+                f"does not match account currency "
+                f"{str(account.currency or 'IDR').upper()}"
             )
 
         if related_transaction_id is not None:
@@ -1187,7 +1203,28 @@ def create_balance_correction(
                 "related_movement_id": related_movement_id,
             },
         )
+        if _idem_record is not None:
+            _idem_record.transaction_id = transaction_id
     return transaction_id
+
+
+def create_balance_correction(
+    *,
+    idempotency_key: str | None = None,
+    session_factory: sessionmaker[Session] = SessionLocal,
+    **kwargs,
+) -> int:
+    """Balance correction; idempotent when a key is supplied.
+
+    Confirm-only intake drafts pass their confirmation key, so a
+    double Confirm (or a retry after a lost response) replays the
+    same transaction instead of writing the correction twice.
+    """
+    payload_hash = _payload_fingerprint(
+        "BALANCE_CORRECTION", kwargs) if idempotency_key else None
+    return _with_idempotency(
+        session_factory, idempotency_key, payload_hash,
+        _create_balance_correction_impl, **kwargs)
 
 
 def create_transaction_batch(

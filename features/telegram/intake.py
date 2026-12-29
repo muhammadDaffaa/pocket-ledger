@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from features.telegram.formatting import format_money
+
 JAKARTA = ZoneInfo("Asia/Jakarta")
 PREFIX = "PLINTAKE:"
 SESSION_TTL_SECONDS = 30 * 60
@@ -172,13 +174,73 @@ TX_TYPES = {
     "transfer": "🔁 Transfer",
     "repay": "💳 Repay",
 }
+# Balance correction is deliberately NOT in TX_TYPES: it is not a
+# type a Shortcut/Gmail draft can switch into, and a correction
+# draft cannot switch out (its signed amount, classification and
+# evidence have no meaning as expense/income/transfer/repay).
+BALANCE_CORRECTION = "balance_correction"
+CORRECTION_CLASSIFICATIONS = {
+    "OPENING_POSITION", "OPENING", "INFLOW",
+    "INVESTMENT_SALE_SETTLEMENT",
+}
+CORRECTION_CURRENCIES = {"IDR", "USD"}
+
+
+def parse_signed_amount(value: str) -> int:
+    """Parse a typed signed correction amount in minor units.
+
+    IDR amounts are whole rupiah; USD amounts are cents (the draft
+    body and edit prompt say so explicitly, so cents can never be
+    typed or read as rupiah). Thousands separators only -- a
+    decimal fraction is rejected instead of being silently
+    dropped or concatenated.
+    """
+    raw = (value or "").strip().replace(" ", "")
+    sign = 1
+    if raw[:1] in ("+", "-"):
+        sign = -1 if raw[0] == "-" else 1
+        raw = raw[1:]
+    low = raw.lower()
+    for prefix in ("rp.", "rp", "idr", "usd", "$"):
+        if low.startswith(prefix):
+            raw = raw[len(prefix):]
+            break
+    if re.fullmatch(r"[0-9]+", raw):
+        amount = int(raw)
+    elif re.fullmatch(r"[0-9]{1,3}(?:[.,][0-9]{3})+", raw):
+        amount = int(re.sub(r"[.,]", "", raw))
+    else:
+        raise ValueError(
+            "Enter a signed whole amount, e.g. +123456 or -50000 "
+            "(USD: cents, e.g. -1250 = -$12.50).")
+    amount *= sign
+    if amount == 0:
+        raise ValueError("Balance correction amount cannot be zero.")
+    return amount
+
+
+def format_signed_money(amount, currency) -> str:
+    if amount is None:
+        return "— not read yet —"
+    text = format_money(amount, currency)
+    return f"+{text}" if isinstance(amount, int) and amount > 0 else text
+
 PICKER_PAGE_SIZE = 8
 
 
 @dataclass
 class IntakeDraft:
-    direction: str = "expense"  # expense | income | transfer | repay
-    amount: int | None = None
+    direction: str = "expense"  # expense|income|transfer|repay|balance_correction
+    amount: int | None = None  # signed for balance_correction
+    # Balance-correction fields. currency is the draft's declared
+    # currency; account_currency is copied from the resolved
+    # account and must match it before Confirm unlocks. USD
+    # amounts are cents, IDR amounts whole rupiah -- never mixed.
+    currency: str = "IDR"
+    account_currency: str | None = None
+    correction_classification: str | None = None
+    correction_reason: str | None = None
+    correction_evidence: str | None = None
     account_id: int | None = None
     account_name: str | None = None
     account_hint: str | None = None
@@ -228,9 +290,11 @@ class IntakeDraft:
     @property
     def fingerprint(self) -> str:
         basis = "|".join([
-            str(self.amount), self.tx_datetime.date().isoformat(),
+            self.direction, str(self.amount),
+            self.tx_datetime.date().isoformat(),
             (self.merchant or self.description or "").lower(),
             (self.account_name or self.account_hint or "").lower(),
+            self.currency, self.correction_classification or "",
         ])
         return hashlib.sha256(basis.encode()).hexdigest()[:16]
 
@@ -242,6 +306,21 @@ class IntakeDraft:
             gaps.append("amount")
         if self.account_id is None:
             gaps.append("account")
+        if self.direction == BALANCE_CORRECTION:
+            if self.currency not in CORRECTION_CURRENCIES:
+                gaps.append("currency")
+            elif (self.account_id is not None
+                    and (self.account_currency or "").upper()
+                    != self.currency):
+                gaps.append("currency match")
+            if self.correction_classification not in (
+                    CORRECTION_CLASSIFICATIONS):
+                gaps.append("classification")
+            if not (self.correction_reason or "").strip():
+                gaps.append("reason")
+            if not (self.correction_evidence or "").strip():
+                gaps.append("evidence")
+            return gaps
         if self.direction in ("transfer", "repay"):
             if self.destination_account_id is None:
                 gaps.append("destination")
@@ -262,6 +341,8 @@ class IntakeDraft:
         picks belong to Expense/Income only and never carry across
         types, so a stale category cannot write the wrong type.
         """
+        if self.direction == BALANCE_CORRECTION:
+            return
         if direction not in TX_TYPES or direction == self.direction:
             self.direction = direction if direction in TX_TYPES else self.direction
             return
@@ -394,12 +475,13 @@ def _account_rank(hint: str, row: dict) -> int | None:
 
 
 def _best_account(hint: str, accounts: list[dict], *,
-                  kind: str | None, exclude_id=None) -> dict | None:
+                  kind: str | None, exclude_id=None,
+                  currency: str = "IDR") -> dict | None:
     best, best_key = None, None
     for row in accounts:
         if not row.get("active", True):
             continue
-        if str(row.get("currency") or "IDR").upper() != "IDR":
+        if str(row.get("currency") or "IDR").upper() != currency:
             continue
         if kind and row.get("kind") not in (kind, None):
             continue
@@ -419,15 +501,27 @@ def _best_account(hint: str, accounts: list[dict], *,
 def resolve_account(draft: IntakeDraft, accounts: list[dict]) -> None:
     if draft.account_id is not None or not draft.account_hint:
         return
-    kind = None if draft.direction == "expense" else "ASSET"
-    row = _best_account(draft.account_hint.lower(), accounts, kind=kind)
+    if draft.direction == BALANCE_CORRECTION:
+        # Any active account kind (asset or liability) in the
+        # draft's declared currency only: a USD correction can
+        # never resolve to an IDR account, or vice versa.
+        row = _best_account(draft.account_hint.lower(), accounts,
+                            kind=None, currency=draft.currency)
+    else:
+        kind = None if draft.direction == "expense" else "ASSET"
+        row = _best_account(draft.account_hint.lower(), accounts,
+                            kind=kind)
     if row is not None:
         draft.account_id = row.get("id")
         draft.account_name = row.get("name")
         draft.account_kind = row.get("kind")
+        draft.account_currency = str(
+            row.get("currency") or "IDR").upper()
 
 
 def resolve_destination(draft: IntakeDraft, accounts: list[dict]) -> None:
+    if draft.direction == BALANCE_CORRECTION:
+        return
     if draft.destination_account_id is not None or not draft.destination_hint:
         return
     want_kind = "LIABILITY" if draft.direction == "repay" else "ASSET"
@@ -463,6 +557,46 @@ def _hint_label(hint: str | None) -> str:
 def draft_body(draft: IntakeDraft, mode_label: str, format_idr) -> str:
     when = draft.tx_datetime.strftime("%d %b %Y %H:%M")
     defaulted = " (today — edit if different)" if draft.datetime_defaulted else ""
+    if draft.direction == BALANCE_CORRECTION:
+        unit = " (cents)" if draft.currency == "USD" else ""
+        lines = [
+            draft.source_label
+            or "🧾 Balance correction draft — not recorded yet",
+            "━━━━━━━━━━━━━━━",
+            "Type: ⚖️ Balance correction",
+            f"Amount: {format_signed_money(draft.amount, draft.currency)}"
+            f"{unit}",
+            f"Account: {draft.account_name or _hint_label(draft.account_hint)}",
+            f"Currency: {draft.currency}",
+            f"Classification: {draft.correction_classification or '—'}",
+            f"Reason: {draft.correction_reason or '—'}",
+            f"Evidence: {draft.correction_evidence or '—'}",
+            f"Cycle: {draft.budget_period_label or 'Auto (by date)'}",
+            f"Date & time: {when} WIB{defaulted}",
+        ]
+        if draft.draft_received_at is not None:
+            lines.append(
+                "Received: "
+                + draft.draft_received_at.strftime("%d %b %Y %H:%M")
+                + " WIB")
+            lines.append("Tap Gmail Drafts to resend this draft.")
+        if draft.type_note:
+            lines.append(f"Note: {draft.type_note}")
+        if draft.hold_reason:
+            lines.append(f"⛔ HOLD: {draft.hold_reason}")
+        if draft.duplicate_warning:
+            lines.append(f"⚠️ {draft.duplicate_warning}")
+            if not draft.duplicate_override:
+                lines.append(
+                    "Tap Confirm once to override the duplicate warning.")
+                lines.append("Tap Confirm again to save.")
+        gaps = [g for g in draft.missing() if g != "hold"]
+        if gaps:
+            lines.append(f"✏️ Still needed: {', '.join(gaps)}")
+        lines.append("Status: not recorded yet")
+        lines.append("Tap Confirm to save. Tap Cancel to discard.")
+        lines.append(mode_label)
+        return "\n".join(lines)
     lines = [
         draft.source_label or "🧾 Draft from Shortcut — not recorded yet",
         "━━━━━━━━━━━━━━━",
@@ -520,6 +654,23 @@ def draft_keyboard(draft: IntakeDraft) -> InlineKeyboardMarkup:
     down the screen; pickers page 8-at-a-time, two-across.
     """
     confirm = "✅ Confirm" if not draft.missing() else "🔒 Confirm"
+    if draft.direction == BALANCE_CORRECTION:
+        cycle_label = draft.budget_period_label or "Auto"
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton(
+                f"🔄 Cycle: {cycle_label}"[:60],
+                callback_data="intake:edit_cycle")],
+            [InlineKeyboardButton(
+                "💰 Amount", callback_data="intake:edit_amount"),
+             InlineKeyboardButton(
+                 "🏦 Account", callback_data="intake:edit_account"),
+             InlineKeyboardButton(
+                 "🗓️ Date", callback_data="intake:edit_datetime")],
+            [InlineKeyboardButton(
+                "📝 Reason", callback_data="intake:edit_description"),
+             InlineKeyboardButton(confirm, callback_data="intake:confirm"),
+             InlineKeyboardButton("❌ Cancel", callback_data="intake:cancel")],
+        ])
     if draft.direction in ("transfer", "repay"):
         middle = [
             InlineKeyboardButton("🎯 Destination", callback_data="intake:edit_destination"),

@@ -87,6 +87,18 @@ which client created the transaction.
   BCA/Jago/GoPay transaction emails as editable drafts (read-only Gmail
   access, Confirm-only, no cron polling). Step-by-step setup:
   [docs/GMAIL-ON-DEMAND-SETUP.md](docs/GMAIL-ON-DEMAND-SETUP.md) (Bahasa Indonesia).
+- ⚖️ **Balance-correction drafts** — an operator can enqueue a
+  `balance_correction` draft through the same intake queue
+  (`scripts/gmail_intake_enqueue.py`, explicit `--target`): signed
+  amount in the account's minor unit (whole rupiah for IDR, cents
+  for USD), declared currency that must match the account,
+  classification, reason and evidence are all required, and email
+  sources can never create one. Enqueueing writes nothing; the
+  owner reviews the editable Telegram draft and only Confirm
+  writes, idempotently, through
+  `POST /api/v1/transactions/balance-corrections`. Identical
+  re-enqueues dedupe by deterministic message hash/fingerprint,
+  and queued drafts are owner-only.
 - 🔐 **Safety** — Telegram `initData` HMAC validation, numeric user-ID
   allowlist, idempotent writes (safe retries), audit events, daily
   SQLite backups with integrity checks.

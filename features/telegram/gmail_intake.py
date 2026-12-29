@@ -17,7 +17,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from features.telegram.intake import (
-    JAKARTA, IntakeDraft, jakarta_now, redact,
+    BALANCE_CORRECTION, CORRECTION_CLASSIFICATIONS,
+    CORRECTION_CURRENCIES, JAKARTA, IntakeDraft, jakarta_now, redact,
 )
 from features.telegram.write_api import TEST_API_BASE_URL, api_base_url, bot_environment
 
@@ -26,11 +27,21 @@ ALLOWED_SOURCES = {"bca@bca.co.id", "kartukreditbca@bca.co.id",
                    "pasporbca@klikbca.com",
                    "noreply@jago.com", "receipts@gotagihan.gojek.com"}
 # Jago/GoPay promoted to Production 22 Dec 2026 after DEVTEST UAT + Alex go.
-ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold"}
+ALLOWED_KINDS = {"expense", "income", "transfer", "repay", "hold",
+                 BALANCE_CORRECTION}
+# Balance corrections are never created from email: the only
+# accepted source is a local operator enqueue (SSH + enqueue
+# script, same trust boundary as the poller) carrying explicit
+# reason/evidence. A spoofed bank email therefore cannot mint a
+# correction draft, and this source cannot mint any other kind.
+MANUAL_CORRECTION_SOURCE = "manual:balance-correction"
 # SEC-GMAIL-05 (27 Dec 2026): single-draft amount bound. Far above
 # any real household transaction (salary ~Rp13,7jt, car installment
 # Rp3,21jt); blocks absurd parse/spoof amounts only.
 MAX_DRAFT_AMOUNT = 250_000_000
+# USD correction bound in cents ($100,000): a rupiah-scale number
+# typed into a USD draft is rejected instead of landing as cents.
+MAX_USD_CENTS = 10_000_000
 # SEC-GMAIL-02: poller-computed sender authenticity verdict.
 ALLOWED_SENDER_AUTH = {"pass", "unverified"}
 
@@ -103,14 +114,25 @@ def validate_payload(raw: dict) -> dict:
     kind = _clean(raw.get("kind"), 20)
     message_hash = _clean(raw.get("message_hash"), 80)
     fingerprint = _clean(raw.get("fingerprint"), 80)
-    if source not in ALLOWED_SOURCES:
-        raise ValueError("source not allowlisted")
     if kind not in ALLOWED_KINDS:
         raise ValueError("kind not allowed")
-    if not message_hash or not fingerprint:
+    correction = kind == BALANCE_CORRECTION
+    if correction:
+        if source != MANUAL_CORRECTION_SOURCE:
+            raise ValueError(
+                "balance correction requires manual enqueue source")
+    elif source not in ALLOWED_SOURCES:
+        raise ValueError("source not allowlisted")
+    if not correction and (not message_hash or not fingerprint):
         raise ValueError("dedupe keys missing")
     amount = raw.get("amount")
-    if amount is not None and (isinstance(amount, bool)
+    if correction:
+        # Signed, nonzero, bounded in the account's minor unit
+        # (whole rupiah for IDR, cents for USD).
+        if (isinstance(amount, bool) or not isinstance(amount, int)
+                or amount == 0 or abs(amount) > MAX_DRAFT_AMOUNT):
+            raise ValueError("amount invalid")
+    elif amount is not None and (isinstance(amount, bool)
                                or not isinstance(amount, int)
                                or amount <= 0
                                or amount > MAX_DRAFT_AMOUNT):
@@ -134,6 +156,30 @@ def validate_payload(raw: dict) -> dict:
     # timezone/clock skew on legitimate bank mail).
     if tx_datetime > jakarta_now() + timedelta(days=1):
         raise ValueError("tx_datetime in future")
+    currency = _clean(raw.get("currency"), 10)
+    currency = currency.upper() if currency else None
+    classification = _clean(
+        raw.get("classification")
+        or raw.get("correction_classification"), 60)
+    classification = classification.upper() if classification else None
+    reason = _clean(
+        raw.get("reason") or raw.get("correction_reason")
+        or raw.get("description"), 240)
+    evidence = _clean(
+        raw.get("evidence") or raw.get("correction_evidence"), 240)
+    if correction:
+        if currency not in CORRECTION_CURRENCIES:
+            raise ValueError("correction currency invalid")
+        if currency == "USD" and abs(amount) > MAX_USD_CENTS:
+            raise ValueError("amount invalid")
+        if classification not in CORRECTION_CLASSIFICATIONS:
+            raise ValueError("correction classification invalid")
+        if not reason:
+            raise ValueError("correction reason missing")
+        if not evidence:
+            raise ValueError("correction evidence missing")
+        if not _clean(raw.get("account_hint"), 40):
+            raise ValueError("correction account_hint missing")
     payload = {
         "source": source,
         "kind": kind,
@@ -151,7 +197,25 @@ def validate_payload(raw: dict) -> dict:
         "email_date": _clean(raw.get("email_date"), 40),
         "tx_type_label": _clean(raw.get("tx_type_label"), 80),
         "sender_auth": sender_auth,
+        "currency": currency if correction else "IDR",
+        "classification": classification if correction else None,
+        "reason": reason if correction else None,
+        "evidence": evidence if correction else None,
     }
+    if correction and (not message_hash or not fingerprint):
+        # Deterministic dedupe keys from the correction content:
+        # re-enqueueing the identical correction replays into the
+        # existing message-hash dedupe instead of a second draft.
+        basis = json.dumps({
+            "kind": kind, "account_hint": payload["account_hint"],
+            "amount": amount, "currency": currency,
+            "classification": classification, "reason": reason,
+            "evidence": evidence,
+            "tx_datetime": payload["tx_datetime"],
+        }, sort_keys=True)
+        digest = hashlib.sha256(basis.encode()).hexdigest()
+        payload["message_hash"] = message_hash or digest
+        payload["fingerprint"] = fingerprint or digest[:32]
     if kind != "hold" and not amount:
         raise ValueError("amount missing")
     if kind == "hold" and not payload["hold_reason"]:
@@ -182,16 +246,30 @@ def payload_to_draft(payload: dict) -> IntakeDraft:
     draft = IntakeDraft(
         direction=kind if kind != "hold" else "expense",
         amount=payload.get("amount"),
+        currency=payload.get("currency") or "IDR",
+        correction_classification=payload.get("classification"),
+        correction_reason=payload.get("reason"),
+        correction_evidence=payload.get("evidence"),
         account_hint=payload.get("account_hint"),
         destination_hint=payload.get("destination_hint"),
         type_note=note,
         category_hint=payload.get("category_hint"),
         tx_datetime=datetime.fromisoformat(payload["tx_datetime"]),
         datetime_defaulted=False,
-        description=payload.get("description") or payload.get("merchant"),
+        description=(payload.get("reason")
+                     if kind == BALANCE_CORRECTION else
+                     payload.get("description")
+                     or payload.get("merchant")),
         merchant=payload.get("merchant"),
-        raw_text_redacted="Gmail normalized payload (raw email not stored)",
+        raw_text_redacted=(
+            "Manual balance-correction payload (no raw source stored)"
+            if kind == BALANCE_CORRECTION else
+            "Gmail normalized payload (raw email not stored)"),
         source_label=(
+            ("🚀 PRODUCTION — Balance correction draft"
+             if bot_environment() == "production" else
+             "🧪 TEST — Balance correction draft")
+            if kind == BALANCE_CORRECTION else
             f"🚀 PRODUCTION — Gmail draft · {payload['source']}"
             if bot_environment() == "production" else
             f"🧪 TEST — Gmail draft · {payload['source']}"),
@@ -238,7 +316,9 @@ def enqueue_payload(raw: dict, directory: Path | None = None) -> Path:
 # button each. Records hold only the normalized draft fields —
 # never raw email, account/card numbers, or credentials.
 _DRAFT_FIELDS = (
-    "direction", "amount", "account_id", "account_name",
+    "direction", "amount", "currency", "account_currency",
+    "correction_classification", "correction_reason",
+    "correction_evidence", "account_id", "account_name",
     "account_hint", "account_kind", "destination_account_id",
     "destination_account_name", "destination_hint",
     "destination_kind", "allocation_category_id",

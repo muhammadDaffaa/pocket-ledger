@@ -414,3 +414,39 @@ async def create_intake_repay(
         idempotency_key=idempotency_key,
         intake=True,
     )
+
+
+async def create_intake_balance_correction(
+    *,
+    idempotency_key: str | None = None,
+    tx_date: str,
+    budget_period_id: int | None = None,
+    account_id: int,
+    amount: int,
+    reason: str,
+    classification: str,
+    evidence: str | None = None,
+    currency: str,
+) -> dict[str, Any]:
+    """Confirm-only balance correction (signed minor units).
+
+    amount is whole rupiah for IDR and cents for USD; currency is
+    always sent so the backend can reject a currency mismatch
+    instead of landing cents as rupiah. Intake gate + idempotency
+    key match the other Confirm-only write paths.
+    """
+    return await post_json(
+        "/api/v1/transactions/balance-corrections",
+        {
+            "tx_date": tx_date,
+            "budget_period_id": budget_period_id,
+            "account_id": account_id,
+            "amount": amount,
+            "reason": reason,
+            "classification": classification,
+            "evidence": evidence,
+            "currency": currency,
+        },
+        idempotency_key=idempotency_key,
+        intake=True,
+    )
