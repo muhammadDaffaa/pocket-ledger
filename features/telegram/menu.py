@@ -30,6 +30,7 @@ from features.telegram.read_api import (
     get_current_budget_period_id,
     get_financial_position,
     get_history,
+    get_investment_summary,
     get_monthly_summary,
     get_reimbursement_claims,
 )
@@ -178,6 +179,9 @@ def _account_balance_line(row: dict, group: str) -> str:
         f"{name}: "
         f"{format_money(row.get('balance_as_of'), row.get('currency'))}"
     )
+    balance = _decimal_amount(row.get("balance_as_of"))
+    if balance is not None and balance < 0 and group != "liabilities":
+        line += "\n  ⚠️ negative balance — correction needed, not available money"
     limit = _decimal_amount(row.get("credit_limit"))
     if limit:
         util = row.get("utilization_pct")
@@ -267,17 +271,17 @@ def _balance_body(position) -> str:
 
     lines = ["💰 Your Balance", DIVIDER, _updated_line()]
     lines.extend(_balance_section(
-        "🟢 Available", available_rows, "available", available_balance
+        "🟢 Available (liquid)", available_rows, "available", available_balance
     ))
     if saving_rows:
         lines.append("")
         lines.extend(_balance_section(
-            "🏦 Saving", saving_rows, "saving", _rows_subtotal(saving_rows)
+            "🏦 Saving (reserved, not available)", saving_rows, "saving", _rows_subtotal(saving_rows)
         ))
     if investment_rows:
         lines.append("")
         lines.extend(_balance_section(
-            "📈 Investment",
+            "📈 Investment (not available)",
             investment_rows,
             "investment",
             _rows_subtotal(investment_rows),
@@ -293,35 +297,174 @@ def _balance_body(position) -> str:
         ))
     lines.extend([
         DIVIDER,
-        f"Total assets: {format_idr(tracked_assets)}",
-        f"Net worth: {format_idr(tracked_net_worth)}",
+        f"Total assets (IDR, incl. investment recorded cost): "
+        f"{format_idr(tracked_assets)}",
+        f"Net worth (IDR): {format_idr(tracked_net_worth)}",
     ])
+    # USD stays separate: no FX estimate in Balance (Alex,
+    # 29 Dec 2026) -- conversions use the actual broker/email
+    # IDR figure when they happen, never a rate estimate here.
+    foreign = dict(position.get("foreign_assets") or {})
     fx = position.get("fx_estimate")
-    if fx:
-        rate_date = fx.get("rate_date") or ""
-        try:
-            from datetime import date as _date
-            rate_date = _date.fromisoformat(str(rate_date)).strftime("%d %b %Y")
-        except ValueError:
-            pass
-        lines.extend([
-            f"US assets: {format_money(fx['usd_cents'], 'USD')}"
-            f" ≈ {format_idr(fx['estimated_usd_idr'])} (est.)",
-            f"Est. total assets: {format_idr(fx['estimated_total_assets'])}"
-            f" (IDR {format_idr(tracked_assets)} + US est.)",
-            f"Est. net worth: {format_idr(fx['estimated_net_worth'])}",
-            f"USD/IDR: {fx['rate']:,.0f}".replace(",", ".")
-            + f" · {rate_date} · {fx.get('source') or 'unknown'}"
-            + (" · ⚠️ stale" if fx.get("stale") else ""),
-        ])
-    else:
+    if not foreign and isinstance(fx, dict) and fx.get("usd_cents"):
+        foreign = {"USD": fx["usd_cents"]}
+    lines.extend(
+        f"{code} assets: {format_money(amount, code)} "
+        "(separate, not converted, not available)"
+        for code, amount in sorted(foreign.items())
+        if amount
+    )
+    lines.extend([DIVIDER, mode_label()])
+    return "\n".join(lines)
+
+
+def _fmt_qty(value) -> str:
+    amount = _decimal_amount(value)
+    if amount is None:
+        return "MISSING"
+    text = f"{amount:,.4f}".rstrip("0").rstrip(".")
+    return text.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _fmt_holding_money(value, currency: str) -> str:
+    """Holdings amounts are native units (rupiah / dollars), not cents."""
+    amount = _decimal_amount(value)
+    if amount is None:
+        return "MISSING"
+    if currency == "USD":
+        sign = "-" if amount < 0 else ""
+        return f"{sign}${abs(amount):,.2f}"
+    return format_idr(amount)
+
+
+def _fmt_signed_holding_money(value, currency: str) -> str:
+    amount = _decimal_amount(value)
+    if amount is None:
+        return "MISSING"
+    sign = "+" if amount > 0 else ""
+    return sign + _fmt_holding_money(amount, currency)
+
+
+def _investment_body(summary, position) -> str:
+    """📈 Investment: live ledger accounts + holdings snapshot +
+    dividends. Deterministic, 0-token. Investment/reserved money
+    is never Available; IDR/USD separate, no FX estimate;
+    RECEIVED and EXPECTED dividends never summed; a missing
+    price/dividend stays MISSING. Wife-visible, same rule as
+    the Mini App Journey (Alex, 27 Dec 2026)."""
+    lines = ["📈 Investment", DIVIDER, _updated_line(),
+             "Not counted in Available. IDR and USD stay separate "
+             "(no FX estimate)."]
+    assets = []
+    if isinstance(position, dict):
+        assets = _active_account_rows(position.get("asset_accounts"))
+    investment_rows = [
+        row for row in assets
+        if _account_subtype(row) in _INVESTMENT_SUBTYPES
+    ]
+    lines.append("")
+    lines.append("Investment accounts (recorded ledger balance):")
+    if investment_rows:
+        ordered = sorted(
+            investment_rows,
+            key=lambda row: (str(row.get("currency") or "IDR"),
+                             str(row.get("name") or "").lower()))
         lines.extend(
-            f"US assets: {format_money(amount, code)} (separate, not converted)"
-            for code, amount in sorted(
-                (position.get("foreign_assets") or {}).items()
-            )
-            if amount
-        )
+            _account_balance_line(row, "investment") for row in ordered)
+    else:
+        lines.append("— none —")
+    if not isinstance(summary, dict):
+        lines.extend(["", "Holdings & dividends: MISSING "
+                      "(investment summary unavailable).",
+                      DIVIDER, mode_label()])
+        return "\n".join(lines)
+    holdings = summary.get("holdings") or {}
+    groups = [g for g in holdings.get("groups", [])
+              if isinstance(g, dict)]
+    lines.append("")
+    lines.append("Holdings (snapshot, may lag recent trades):")
+    if not groups:
+        lines.append("— no holdings snapshot recorded (MISSING) —")
+    for group in groups:
+        currency = str(group.get("currency") or "IDR").upper()
+        snapshot = group.get("snapshot_date")
+        lines.append(
+            f"{currency} · price snapshot: "
+            f"{_fmt_date(snapshot) if snapshot else 'MISSING'}")
+        items = [i for i in group.get("items", [])
+                 if isinstance(i, dict)]
+        for item in items[:12]:
+            ticker = item.get("ticker") or "?"
+            if item.get("market_value") is None:
+                lines.append(
+                    f"{ticker}: {_fmt_qty(item.get('quantity'))} sh · "
+                    f"avg {_fmt_holding_money(item.get('avg_cost'), currency)}"
+                    " · price MISSING · value MISSING")
+                continue
+            pct = item.get("growth_percent")
+            pct_text = (f" ({float(pct):+.2f}%)"
+                        if isinstance(pct, (int, float)) else "")
+            div = item.get("dividend_received")
+            total = item.get("total_return")
+            lines.append(
+                f"{ticker}: {_fmt_qty(item.get('quantity'))} sh · "
+                f"cost {_fmt_holding_money(item.get('cost_basis'), currency)}"
+                f" · value {_fmt_holding_money(item.get('market_value'), currency)}"
+                f" · P/L {_fmt_signed_holding_money(item.get('growth'), currency)}"
+                f"{pct_text}")
+            lines.append(
+                "  dividends received: "
+                + (_fmt_holding_money(div, currency)
+                   if div is not None else "MISSING")
+                + " · total return: "
+                + (_fmt_signed_holding_money(total, currency)
+                   if total is not None else "MISSING"))
+        if group.get("missing_price_count"):
+            lines.append(
+                f"⚠️ {group['missing_price_count']} holding(s) without "
+                "a price — excluded from totals below (MISSING).")
+        lines.append(
+            f"{currency} priced total: cost "
+            f"{_fmt_holding_money(group.get('priced_cost_basis'), currency)}"
+            f" · value "
+            f"{_fmt_holding_money(group.get('priced_market_value'), currency)}"
+            f" · P/L "
+            f"{_fmt_signed_holding_money(group.get('growth'), currency)}")
+        if group.get("total_return") is not None:
+            lines.append(
+                f"{currency} total return incl. received dividends: "
+                f"{_fmt_signed_holding_money(group.get('total_return'), currency)}")
+    journey = summary.get("journey") or {}
+    lines.append("")
+    lines.append("Dividends (IDR):")
+    lines.append(
+        f"Received {summary.get('year') or ''} YTD: "
+        f"{format_idr(summary.get('received_ytd_idr'))} "
+        f"({summary.get('received_count') or 0} payments)")
+    lines.append(
+        "Received all-time: "
+        f"{format_idr(journey.get('total_received_idr'))} "
+        f"({journey.get('received_count') or 0} payments)")
+    nxt = summary.get("next_dividend")
+    if isinstance(nxt, dict) and nxt:
+        when = []
+        if nxt.get("cum_date"):
+            when.append(f"cum {_fmt_date(nxt['cum_date'])}")
+        if nxt.get("pay_date"):
+            when.append(f"pay {_fmt_date(nxt['pay_date'])}")
+        overdue = " ⚠️ overdue, still not received" if nxt.get("overdue") else ""
+        lines.append(
+            "Next expected (separate, not received): "
+            f"{nxt.get('ticker') or '?'} "
+            f"{format_idr(nxt.get('amount_idr'))}"
+            + (f" · {' · '.join(when)}" if when else " · dates MISSING")
+            + overdue)
+    else:
+        lines.append("Next expected: none recorded (MISSING).")
+    if summary.get("expected_total_idr"):
+        lines.append(
+            "Expected total (separate, never added to received): "
+            f"{format_idr(summary.get('expected_total_idr'))}")
     lines.extend([DIVIDER, mode_label()])
     return "\n".join(lines)
 
@@ -469,6 +612,7 @@ MENU_ITEMS = (
     ("Recent Activity", "🧾"),
     ("Accounts", "🏦"),
     ("Budget", "📊"),
+    ("Investment", "📈"),
     ("Categories", "🏷️"),
     (SETTINGS_LABEL, "⚙️"),
     (CLAIM_LABEL, "🧺"),
@@ -597,7 +741,7 @@ def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMar
             [menu_label("Accounts"), menu_label("Budget")],
             [menu_label("Categories"), menu_label(SETTINGS_LABEL)],
         ]
-        reimburse = []
+        reimburse = [menu_label("Investment")]
         if claim_allowed(user_id, ordered_user_ids):
             reimburse.append(menu_label(CLAIM_LABEL))
         reimburse.append(menu_label(SHOW_REIMBURSE_LABEL))
@@ -612,10 +756,12 @@ def main_reply_keyboard(user_id=None, ordered_user_ids=None) -> ReplyKeyboardMar
         return _reply_keyboard([
             [menu_label(CLAIM_LABEL), menu_label(SHOW_REIMBURSE_LABEL)],
             [menu_label("Check Balance"), menu_label("Monthly Summary")],
+            [menu_label("Investment")],
         ])
     rows = [
         [menu_label("Check Balance"), menu_label("Monthly Summary")],
-        [menu_label("Budget"), menu_label(SHOW_REIMBURSE_LABEL)],
+        [menu_label("Budget"), menu_label("Investment")],
+        [menu_label(SHOW_REIMBURSE_LABEL)],
     ]
     gmail_row = [GMAIL_DRAFTS_LABEL]
     if on_demand_enabled():
@@ -2776,6 +2922,10 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             body = _categories_body(cats)
         elif text == "Budget":
             body = _budget_body(await get_current_budget())
+        elif text == "Investment":
+            body = _investment_body(
+                await get_investment_summary(),
+                await get_financial_position())
         elif text == SHOW_REIMBURSE_LABEL:
             body = _reimbursement_body(
                 await get_reimbursement_claims(outstanding_only=False))

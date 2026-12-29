@@ -80,11 +80,12 @@ def test_check_balance_menu_renders_account_breakdown(monkeypatch) -> None:
     context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
     asyncio.run(menu.menu_text(update, context))
     body = message.reply_text.await_args.args[0]
-    assert "🟢 Available: Rp0" in body
+    assert "🟢 Available (liquid): Rp0" in body
     assert "KAS FISIK: Rp0" in body
-    assert "🏦 Saving: Rp0" in body
+    assert "🏦 Saving (reserved, not available): Rp0" in body
     assert "BCA: Rp0" in body
     assert "Anak’s Saving: Rp0" in body
+    assert "📈 Investment (not available)" in body
     assert "📈 Investment:" not in body  # no group subtotal (duplicates Total assets)
     assert "Investment RDPU: Rp164.943" in body
     assert "Investment Indonesia Stock: Rp4.104.892" in body
@@ -93,8 +94,8 @@ def test_check_balance_menu_renders_account_breakdown(monkeypatch) -> None:
     assert "CC BCA: Rp0" in body
     assert body.index("Investment Indonesia Stock") < body.index(chr(10) + "Investment RDPU:")
     assert body.index("Car Debt") < body.index("CC BCA")
-    assert "Total assets: Rp4.269.835" in body
-    assert "Net worth: -Rp111.290.165" in body
+    assert "Total assets (IDR, incl. investment recorded cost): Rp4.269.835" in body
+    assert "Net worth (IDR): -Rp111.290.165" in body
 
 
 def test_balance_body_excludes_inactive_and_keeps_summary_fallback() -> None:

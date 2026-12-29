@@ -1097,6 +1097,33 @@ def api_v1_financial_position(
     )
 
 
+@router.get("/analytics/investment", tags=["Analytics"])
+def api_v1_investment(
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Investment/Journey summary for the Telegram Investment button.
+
+    Read-only and deterministic (0-token): holdings snapshot,
+    received vs expected dividends kept separate, IDR/USD never
+    converted. Same enable gate as the Mini App dividend card:
+    Production stays dark unless POCKET_LEDGER_DIVIDEND_ENABLED=1.
+    """
+    production = (
+        os.getenv("POCKET_LEDGER_ENV", "").strip().lower()
+        == "production")
+    if production and os.getenv(
+            "POCKET_LEDGER_DIVIDEND_ENABLED", "0") != "1":
+        return {"enabled": False, "summary": None}
+    try:
+        from app.services.dividends import get_dividend_summary
+        summary = get_dividend_summary(
+            today=date.today(), session_factory=session_factory)
+    except Exception:
+        # Pre-migration DB: report MISSING, never break the button.
+        return {"enabled": True, "summary": None}
+    return {"enabled": True, "summary": summary}
+
+
 @router.get("/analytics/cash-flow", tags=["Analytics"])
 def api_v1_cash_flow(
     as_of: date,

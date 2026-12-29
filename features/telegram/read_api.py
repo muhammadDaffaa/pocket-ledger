@@ -83,6 +83,18 @@ async def get_financial_position(as_of: date | None = None) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
+async def get_investment_summary() -> dict | None:
+    """Live investment/Journey summary; None = MISSING/unavailable."""
+    try:
+        payload = await _get("/api/v1/analytics/investment")
+    except Exception:
+        return None
+    if not isinstance(payload, dict) or not payload.get("enabled"):
+        return None
+    summary = payload.get("summary")
+    return summary if isinstance(summary, dict) else None
+
+
 async def get_history(page_size: int = 10) -> dict:
     payload = await _get(
         f"/api/v1/transactions/history?page=1&page_size={page_size}"

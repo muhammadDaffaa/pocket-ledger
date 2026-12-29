@@ -56,11 +56,14 @@ def test_production_alex_quick_insight_keyboard(monkeypatch) -> None:
     assert not isinstance(markup, InlineKeyboardMarkup)
     assert _rows(markup) == [
         ["💰 Check Balance", "📊 Monthly Summary"],
-        ["📊 Budget", "🧾 Show Reimburse"],
+        ["📊 Budget", "📈 Investment"],
+        ["🧾 Show Reimburse"],
         ["📨 Gmail Drafts"],
     ]
     wife_labels = _labels(main_reply_keyboard(123, [456, 123]))
     assert "📨 Gmail Drafts" not in wife_labels
+    # Journey is wife-visible (Alex, 27 Dec 2026).
+    assert "📈 Investment" in wife_labels
     assert "🧺 Claim Reimbursement" in wife_labels
     assert "➕ Add Transaction" not in wife_labels
     assert markup.one_time_keyboard is False
@@ -104,7 +107,7 @@ def test_readonly_screens_use_reply_keyboard_not_inline(monkeypatch) -> None:
     context = _context()
 
     body, markup = _last(_send(context, "💰 Check Balance"))
-    assert "🟢 Available: Rp5.000" in body
+    assert "🟢 Available (liquid): Rp5.000" in body
     assert isinstance(markup, ReplyKeyboardMarkup)
     assert _labels(markup) == _labels(main_reply_keyboard())
 
@@ -398,6 +401,7 @@ def test_production_wife_claim_and_show_layout(monkeypatch) -> None:
     assert _rows(main_reply_keyboard(123, [456, 123])) == [
         ["🧺 Claim Reimbursement", "🧾 Show Reimburse"],
         ["💰 Check Balance", "📊 Monthly Summary"],
+        ["📈 Investment"],
     ]
 
 
@@ -411,7 +415,8 @@ def test_dev_test_full_feature_layout_and_settings(monkeypatch) -> None:
             ["📊 Monthly Summary", "🧾 Recent Activity"],
             ["🏦 Accounts", "📊 Budget"],
             ["🏷️ Categories", "⚙️ Settings"],
-            ["🧺 Claim Reimbursement", "🧾 Show Reimburse"],
+            ["📈 Investment", "🧺 Claim Reimbursement",
+             "🧾 Show Reimburse"],
             ["📨 Gmail Drafts", "🔄 Refresh"],
         ]
     assert _labels(settings_reply_keyboard(456, [456, 123])) == [
@@ -467,3 +472,138 @@ def test_dev_test_add_transaction_category_and_alex_claim(monkeypatch) -> None:
         context, "🧺 Claim Reimbursement", user_id=456))
     assert "Step 1 of 5: Amount" in body
     assert "How much did you pay?" in body
+
+
+def _investment_position():
+    return {
+        "available_balance": 1416852,
+        "asset_accounts": [
+            {"name": "BCA", "subtype": "SAVINGS", "balance_as_of": 39724,
+             "active": True, "reserved": False, "currency": "IDR"},
+            {"name": "RDN", "subtype": "SAVINGS", "balance_as_of": 333148,
+             "active": True, "reserved": False, "currency": "IDR"},
+            {"name": "Saving RDPU", "subtype": "SAVINGS_FUND",
+             "balance_as_of": -23136, "active": True, "reserved": True,
+             "currency": "IDR"},
+            {"name": "Saving IDX", "subtype": "SAVINGS_FUND",
+             "balance_as_of": 3918308, "active": True, "reserved": True,
+             "currency": "IDR"},
+            {"name": "Saving US", "subtype": "SAVINGS_FUND",
+             "balance_as_of": 4999, "active": True, "reserved": True,
+             "currency": "USD"},
+        ],
+        "liability_accounts": [],
+        "foreign_assets": {"USD": 4999},
+    }
+
+
+def _investment_summary():
+    return {
+        "year": 2026, "received_ytd_idr": 50000, "received_count": 2,
+        "expected_total_idr": 25000,
+        "journey": {"total_received_idr": 120000, "received_count": 5},
+        "next_dividend": {
+            "ticker": "POWR", "amount_idr": 25000,
+            "cum_date": "2027-01-06", "pay_date": "2027-01-20",
+            "overdue": False},
+        "holdings": {"count": 3, "groups": [
+            {"currency": "IDR", "snapshot_date": "2026-12-23",
+             "priced_cost_basis": 1000000, "priced_market_value": 800000,
+             "growth": -200000, "total_return": None,
+             "missing_price_count": 1,
+             "items": [
+                 {"ticker": "CDIA", "quantity": 3500, "avg_cost": 285.71,
+                  "cost_basis": 1000000, "market_value": 800000,
+                  "growth": -200000, "growth_percent": -20.0,
+                  "dividend_received": None, "total_return": None},
+                 {"ticker": "BEEF", "quantity": 21, "avg_cost": 142.98,
+                  "cost_basis": 3002.58, "market_value": None,
+                  "growth": None, "growth_percent": None,
+                  "dividend_received": None, "total_return": None},
+             ]},
+            {"currency": "USD", "snapshot_date": "2026-12-23",
+             "priced_cost_basis": 49.99, "priced_market_value": 51.09,
+             "growth": 1.10, "total_return": 1.99,
+             "missing_price_count": 0,
+             "items": [
+                 {"ticker": "AMDY", "quantity": 1.415, "avg_cost": 35.22,
+                  "cost_basis": 49.99, "market_value": 51.09,
+                  "growth": 1.10, "growth_percent": 2.2,
+                  "dividend_received": 0.89, "total_return": 1.99},
+             ]},
+        ]},
+    }
+
+
+def test_investment_body_separates_and_labels_missing() -> None:
+    body = telegram_menu._investment_body(
+        _investment_summary(), _investment_position())
+    assert "📈 Investment" in body
+    assert "Not counted in Available" in body
+    assert "no FX estimate" in body
+    # Investment accounts shown; liquid accounts are not investment.
+    assert "Saving IDX: Rp3.918.308" in body
+    assert "Saving US: $49.99" in body
+    assert "BCA:" not in body and "RDN:" not in body
+    # Negative RDPU flagged, never presented as spendable.
+    assert "Saving RDPU: -Rp23.136" in body
+    assert "⚠️ negative balance" in body
+    # Holdings: snapshot dated, MISSING honest, USD native dollars.
+    assert "price snapshot: 23 Dec 2026" in body
+    assert "CDIA: 3.500 sh" in body
+    assert "P/L -Rp200.000 (-20.00%)" in body
+    assert "BEEF:" in body and "price MISSING" in body
+    assert "AMDY:" in body and "value $51.09" in body
+    assert "dividends received: $0.89" in body
+    # Received vs expected separate, never summed.
+    assert "Received 2026 YTD: Rp50.000 (2 payments)" in body
+    assert "Received all-time: Rp120.000 (5 payments)" in body
+    assert "Next expected (separate, not received): POWR Rp25.000" in body
+    assert "Expected total (separate, never added to received): Rp25.000" in body
+    assert "Rp75.000" not in body
+
+
+def test_investment_body_missing_summary_is_honest() -> None:
+    body = telegram_menu._investment_body(None, _investment_position())
+    assert "Saving IDX: Rp3.918.308" in body
+    assert "Holdings & dividends: MISSING" in body
+
+
+def test_investment_button_handler_wife_visible(monkeypatch) -> None:
+    async def fake_summary():
+        return _investment_summary()
+
+    async def fake_position():
+        return _investment_position()
+
+    monkeypatch.setattr(
+        telegram_menu, "get_investment_summary", fake_summary)
+    monkeypatch.setattr(
+        telegram_menu, "get_financial_position", fake_position)
+    # Wife (123) may open Investment; it is read-only.
+    body, markup = _last(_send(_context(), "📈 Investment", user_id=123))
+    assert "📈 Investment" in body
+    assert "📈 Investment" in _labels(markup)
+
+
+def test_balance_body_investment_not_in_available_no_fx() -> None:
+    position = _investment_position()
+    position.update({
+        "tracked_assets": 5311896, "tracked_liabilities": 0,
+        "tracked_net_worth": 5311896,
+        "fx_estimate": {"usd_cents": 4999, "estimated_usd_idr": 900000,
+                        "estimated_total_assets": 6211896,
+                        "estimated_net_worth": 6211896,
+                        "rate": 18000, "rate_date": "2026-12-29",
+                        "source": "test", "stale": False},
+    })
+    body = telegram_menu._balance_body(position)
+    assert "🟢 Available (liquid): Rp1.416.852" in body
+    assert "📈 Investment (not available)" in body
+    assert "Saving RDPU: -Rp23.136" in body
+    assert "⚠️ negative balance" in body
+    assert "Saving US: $49.99" in body
+    assert "USD assets: $49.99 (separate, not converted, not available)" in body
+    # No FX estimate pollutes Balance anymore.
+    assert "est." not in body and "USD/IDR" not in body
+    assert "Rp900.000" not in body

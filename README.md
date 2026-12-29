@@ -82,10 +82,18 @@ which client created the transaction.
   Budget / Settings), multi-transaction queue with impact preview
   before saving, English UI.
 - 🤖 **Telegram bot** — reply-button views (balance, monthly summary,
-  budget, reimbursement, intake drafts) read live from the API on
-  every tap (deterministic, no LLM/token in the button path) and
-  carry an "Updated: … WIB · live data" stamp; guided transaction
-  wizard with preview-and-confirm.
+  budget, investment, reimbursement, intake drafts) read live from
+  the API on every tap (deterministic, no LLM/token in the button
+  path) and carry an "Updated: … WIB · live data" stamp; guided
+  transaction wizard with preview-and-confirm. Balance keeps
+  Available (liquid) clearly separate from reserved/investment
+  accounts (never counted as available, negative balances flagged);
+  the Investment view shows recorded investment accounts, the
+  holdings snapshot (cost/value/P&L, missing prices labelled
+  MISSING), and received vs expected dividends kept separate.
+  IDR and USD are never converted with an FX estimate in these
+  views — a currency conversion is recorded at the actual
+  broker/bank figure when it happens.
 - 📬 **Gmail on-demand intake** — tap "🔍 Cek Gmail" in Telegram to pull
   BCA/Jago/GoPay transaction emails as editable drafts (read-only Gmail
   access, Confirm-only, no cron polling). Step-by-step setup:
