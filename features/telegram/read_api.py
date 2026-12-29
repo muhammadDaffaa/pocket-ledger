@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import Any
 
 import httpx
@@ -75,7 +76,7 @@ async def get_categories(tx_type: str | None = None) -> list[dict]:
 
 
 async def get_financial_position(as_of: date | None = None) -> dict:
-    value = as_of or date.today()
+    value = as_of or datetime.now(ZoneInfo("Asia/Jakarta")).date()
     payload = await _get(
         f"/api/v1/analytics/financial-position?as_of={value.isoformat()}"
     )
@@ -95,7 +96,7 @@ async def get_transaction(transaction_id: int) -> dict:
 
 
 async def get_monthly_summary(as_of: date | None = None) -> dict:
-    value = as_of or date.today()
+    value = as_of or datetime.now(ZoneInfo("Asia/Jakarta")).date()
     start = value.replace(day=1)
     cash_flow = await _get(
         "/api/v1/analytics/cash-flow"

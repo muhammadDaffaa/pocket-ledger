@@ -81,7 +81,10 @@ which client created the transaction.
 - 📱 **Telegram Mini App** — bottom-tab mobile UI (Home / Transactions /
   Budget / Settings), multi-transaction queue with impact preview
   before saving, English UI.
-- 🤖 **Telegram bot** — balance/budget views and a guided transaction
+- 🤖 **Telegram bot** — reply-button views (balance, monthly summary,
+  budget, reimbursement, intake drafts) read live from the API on
+  every tap (deterministic, no LLM/token in the button path) and
+  carry an "Updated: … WIB · live data" stamp; guided transaction
   wizard with preview-and-confirm.
 - 📬 **Gmail on-demand intake** — tap "🔍 Cek Gmail" in Telegram to pull
   BCA/Jago/GoPay transaction emails as editable drafts (read-only Gmail

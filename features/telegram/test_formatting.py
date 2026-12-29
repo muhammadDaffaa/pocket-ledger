@@ -137,3 +137,67 @@ def test_accounts_menu_renders_formatted_amounts(monkeypatch) -> None:
     context = SimpleNamespace(bot_data={"allowed_user_ids": {123}, "callbacks": {}})
     asyncio.run(menu.menu_text(update, context))
     assert "moved to the Mini App" in message.reply_text.await_args.args[0]
+
+
+def test_reply_outputs_carry_live_freshness_and_current_values() -> None:
+    monthly = menu._monthly_body({
+        "label": "Dec 2026", "is_partial": True,
+        "income": 1000, "expense": 400, "surplus": 600})
+    assert "Updated:" in monthly and "live data" in monthly
+    assert "Month: Dec 2026 (month to date)" in monthly
+
+    key = menu._jakarta_now().strftime("%Y-%m")
+    summary = {"cash_flow": {"buckets": [
+        {"month_key": "2020-01", "income": 1},
+        {"month_key": key, "income": 2},
+        {"month_key": "2999-01", "income": 3}]}}
+    assert menu._current_month_bucket(summary)["income"] == 2
+
+    budget = menu._budget_body({
+        "period": {"start_date": "2026-12-25", "end_date": "2027-01-24",
+                   "overall_limit": 0},
+        "parents": [
+            {"name": "Transport", "tx_type": "EXPENSE", "ceiling": 400000,
+             "actual": 514000, "remaining": -114000, "utilization": 128.5},
+            {"name": "Food", "tx_type": "EXPENSE", "ceiling": 0,
+             "actual": 766400},
+            {"name": "Quiet", "tx_type": "EXPENSE", "ceiling": 0,
+             "actual": 0}]})
+    assert "Period: 25 Dec 2026 → 24 Jan 2027" in budget
+    assert "over by Rp114.000" in budget and "128% used" in budget
+    assert "Food: Rp766.400 spent, no ceiling set" in budget
+    assert "Quiet" not in budget
+
+    accounts = menu._accounts_body([
+        {"name": "Cash", "kind": "ASSET", "active": True,
+         "current_balance": 1000, "currency": "IDR"},
+        {"name": "Old", "kind": "ASSET", "active": False,
+         "current_balance": 999000, "currency": "IDR"},
+        {"name": "Card", "kind": "LIABILITY", "active": True,
+         "current_balance": 5000, "currency": "IDR"}])
+    assert "Cash: Rp1.000" in accounts and "Old" not in accounts
+    assert "Card (liability): Rp5.000" in accounts
+
+    recent = menu._recent_body([{
+        "id": 7, "tx_type": "BALANCE_CORRECTION", "tx_date": "2026-12-29",
+        "description": "Fix", "items": [{"amount": 1000}]}])
+    assert "#7 29 Dec 2026 · Balance Correction · Fix - Rp1.000" in recent
+
+    cats = menu._categories_body([
+        {"id": 1, "name": "Food", "tx_type": "EXPENSE",
+         "parent_category_id": None},
+        {"id": 2, "name": "Coffee", "tx_type": "EXPENSE",
+         "parent_category_id": 1}])
+    assert "Food\n  ↳ Coffee" in cats
+
+    balance = menu._balance_body({
+        "available_balance": 0, "tracked_assets": 0,
+        "tracked_liabilities": 1787354, "tracked_net_worth": -1787354,
+        "asset_accounts": [],
+        "liability_accounts": [{
+            "name": "Card", "subtype": "CREDIT_CARD",
+            "balance_as_of": 1787354, "active": True, "reserved": False,
+            "credit_limit": 7000000, "available_limit": 5212646,
+            "utilization_pct": 25.53}]})
+    assert "Updated:" in balance
+    assert "Limit Rp7.000.000 · used 25.5% · available Rp5.212.646" in balance

@@ -111,6 +111,24 @@ def _transaction_amount_suffix(row: dict) -> str:
 DIVIDER = "━━━━━━━━━━━━━━━"
 
 
+def _jakarta_now() -> datetime:
+    return datetime.now(ZoneInfo("Asia/Jakarta"))
+
+
+def _updated_line(now: datetime | None = None) -> str:
+    """Freshness stamp: every reply-button output is read live from
+    the API at tap time (0-token, no cache); the stamp proves it."""
+    stamp = (now or _jakarta_now()).strftime("%d %b %Y %H:%M")
+    return f"Updated: {stamp} WIB · live data"
+
+
+def _fmt_date(value) -> str:
+    try:
+        return date.fromisoformat(str(value)[:10]).strftime("%d %b %Y")
+    except (TypeError, ValueError):
+        return str(value or "-")
+
+
 # Mirror app.services.liquidity: Available = active, non-reserved,
 # and not an investment/locked subtype. Display grouping only; the
 # authoritative totals still come from the financial-position payload.
@@ -156,10 +174,19 @@ def _account_subtype(row: dict) -> str:
 
 def _account_balance_line(row: dict, group: str) -> str:
     name = str(row.get("name") or "Unnamed account")
-    return (
+    line = (
         f"{name}: "
         f"{format_money(row.get('balance_as_of'), row.get('currency'))}"
     )
+    limit = _decimal_amount(row.get("credit_limit"))
+    if limit:
+        util = row.get("utilization_pct")
+        util_text = f"{float(util):.1f}%" if isinstance(util, (int, float)) else "-"
+        line += (
+            f"\n  Limit {format_idr(limit)} · used {util_text}"
+            f" · available {format_idr(row.get('available_limit'))}"
+        )
+    return line
 
 
 def _rows_subtotal(rows: list[dict]) -> Decimal:
@@ -194,12 +221,15 @@ def _balance_section(title: str, rows: list[dict], group: str, subtotal, show_su
 
 def _balance_body(position) -> str:
     if not position or not isinstance(position, dict):
-        return "💰 Your Balance\n" + DIVIDER + "\nNo financial position returned."
+        return ("💰 Your Balance\n" + DIVIDER
+                + f"\n{_updated_line()}"
+                + "\nNo financial position returned.")
 
     # Older payloads without account detail keep the summary-only body.
     if "asset_accounts" not in position and "liability_accounts" not in position:
         return (
             "💰 Your Balance\n" + DIVIDER + "\n"
+            f"{_updated_line()}\n"
             f"Available: {format_idr(position.get('available_balance'))}\n"
             f"Tracked net worth: {format_idr(position.get('tracked_net_worth'))}\n"
             + DIVIDER + f"\n{mode_label()}"
@@ -235,7 +265,7 @@ def _balance_body(position) -> str:
     if tracked_net_worth is None:
         tracked_net_worth = tracked_assets - tracked_liabilities
 
-    lines = ["💰 Your Balance", DIVIDER]
+    lines = ["💰 Your Balance", DIVIDER, _updated_line()]
     lines.extend(_balance_section(
         "🟢 Available", available_rows, "available", available_balance
     ))
@@ -297,67 +327,126 @@ def _balance_body(position) -> str:
 
 
 def _monthly_body(bucket) -> str:
+    bucket = bucket if isinstance(bucket, dict) else {}
+    label = bucket.get("label") or "This month"
+    partial = " (month to date)" if bucket.get("is_partial") else ""
     return (
         "📊 Monthly Summary\n" + DIVIDER + "\n"
+        f"{_updated_line()}\n"
+        f"Month: {label}{partial}\n"
         f"Income: {format_idr(bucket.get('income'))}\n"
         f"Expense: {format_idr(bucket.get('expense'))}\n"
         + DIVIDER + f"\nSurplus: {format_idr(bucket.get('surplus'))}"
     )
 
 
+def _current_month_bucket(summary) -> dict:
+    """Pick the bucket for the current Jakarta month, never a stale
+    trailing bucket if the API window shifts."""
+    buckets = []
+    if isinstance(summary, dict):
+        buckets = summary.get("cash_flow", {}).get("buckets", []) or []
+    buckets = [b for b in buckets if isinstance(b, dict)]
+    if not buckets:
+        return {}
+    key = _jakarta_now().strftime("%Y-%m")
+    for bucket in buckets:
+        if bucket.get("month_key") == key:
+            return bucket
+    return buckets[-1]
+
+
 def _recent_body(items) -> str:
+    header = "🧾 Recent Activity\n" + DIVIDER + f"\n{_updated_line()}"
     if not items:
-        return "🧾 Recent Activity\n" + DIVIDER + "\nNo recent transactions."
+        return header + "\nNo recent transactions."
     lines = [
-        f"#{row['id']} {(row.get('tx_type') or '').title()} · "
+        f"#{row['id']} {_fmt_date(row.get('tx_date'))} · "
+        f"{(row.get('tx_type') or '').replace('_', ' ').title()} · "
         f"{row.get('description') or row.get('counterparty') or row['tx_type']}"
         f"{_transaction_amount_suffix(row)}"
         for row in items[:10]
     ]
-    return "🧾 Recent Activity\n" + DIVIDER + "\n" + "\n".join(lines)
+    return header + "\n" + "\n".join(lines)
 
 
 def _accounts_body(accounts) -> str:
-    if not accounts:
-        return "🏦 Accounts\n" + DIVIDER + "\nNo accounts found."
+    header = "🏦 Accounts\n" + DIVIDER + f"\n{_updated_line()}"
+    rows = _active_account_rows(accounts)
+    if not rows:
+        return header + "\nNo active accounts found."
     lines = [
-        f"{row['name']}: {format_money(row.get('current_balance', row.get('opening_balance')), row.get('currency'))}"
-        for row in accounts
+        f"{row['name']}"
+        f"{' (liability)' if row.get('kind') == 'LIABILITY' else ''}: "
+        f"{format_money(row.get('current_balance', row.get('opening_balance')), row.get('currency'))}"
+        for row in rows
     ]
-    return "🏦 Accounts\n" + DIVIDER + "\n" + "\n".join(lines)
+    return header + "\n" + "\n".join(lines)
 
 
 def _categories_body(categories) -> str:
-    lines = ["⚙️ Categories", DIVIDER]
+    lines = ["⚙️ Categories", DIVIDER, _updated_line()]
+    rows_all = [c for c in (categories or []) if isinstance(c, dict)]
     for tx_type, icon in (("EXPENSE", "🔴"), ("INCOME", "🟢"), ("ALLOCATION", "🟣")):
-        rows = [c for c in categories if c.get("tx_type") == tx_type]
+        rows = [c for c in rows_all if c.get("tx_type") == tx_type]
+        parents = [c for c in rows if not c.get("parent_category_id")]
         lines.append(f"{icon} {tx_type.title()}")
-        lines += [f"{c['name']}" for c in rows] or ["(none)"]
+        if not parents:
+            lines.append("(none)")
+            continue
+        for parent in sorted(parents, key=lambda c: str(c.get("name") or "").casefold()):
+            lines.append(str(parent.get("name") or "-"))
+            children = [c for c in rows
+                        if c.get("parent_category_id") == parent.get("id")]
+            lines += [f"  ↳ {c.get('name')}" for c in sorted(
+                children, key=lambda c: str(c.get("name") or "").casefold())]
     return "\n".join(lines)
 
 
 def _budget_body(payload) -> str:
+    header = "📊 Budget\n" + DIVIDER + f"\n{_updated_line()}"
     if not payload:
-        return "📊 Budget\n" + DIVIDER + "\nNo current budget period."
+        return header + "\nNo current budget period."
     period = payload.get("period", {})
-    lines = ["📊 Budget", DIVIDER,
-             f"Period: {period.get('start_date')} → {period.get('end_date')}"]
+    lines = [header,
+             f"Period: {_fmt_date(period.get('start_date'))} → "
+             f"{_fmt_date(period.get('end_date'))}"]
+    try:
+        end_date = date.fromisoformat(str(period.get("end_date"))[:10])
+        days_left = (end_date - _jakarta_now().date()).days + 1
+        if days_left > 0:
+            lines.append(f"Days left in cycle: {days_left} (incl. today)")
+    except (TypeError, ValueError):
+        pass
     overall = period.get("overall_limit")
     if overall:
         lines.append(f"Overall limit: {format_idr(overall)}")
-    for parent in payload.get("parents", []):
+    parents = [p for p in payload.get("parents", []) if isinstance(p, dict)]
+    with_ceiling = [p for p in parents if (p.get("ceiling") or 0) > 0]
+    no_ceiling = [p for p in parents if not (p.get("ceiling") or 0)]
+    with_ceiling.sort(key=lambda p: -(p.get("utilization") or 0))
+    no_ceiling.sort(key=lambda p: -(p.get("actual") or 0))
+    for parent in with_ceiling:
         ceiling = parent.get("ceiling") or 0
         actual = parent.get("actual") or 0
-        if ceiling:
-            badge = " (allocation)" if parent.get("tx_type") == "ALLOCATION" else ""
+        remaining = parent.get("remaining")
+        if not isinstance(remaining, (int, float)):
+            remaining = ceiling - actual
+        badge = " (allocation)" if parent.get("tx_type") == "ALLOCATION" else ""
+        util = parent.get("utilization")
+        util_text = f" · {float(util):.0f}% used" if isinstance(util, (int, float)) else ""
+        state = (f"⚠️ over by {format_idr(-remaining)}" if remaining < 0
+                 else f"remaining {format_idr(remaining)}")
+        lines.append(
+            f"{parent.get('name')}{badge}: {format_idr(actual)} / "
+            f"{format_idr(ceiling)} · {state}{util_text}"
+        )
+    for parent in no_ceiling:
+        if parent.get("actual"):
             lines.append(
-                f"{parent.get('name')}{badge}: {format_idr(actual)} / "
-                f"{format_idr(ceiling)}"
-            )
-        else:
-            lines.append(f"{parent.get('name')}: {format_idr(actual)} spent, no ceiling set")
+                f"{parent.get('name')}: {format_idr(parent.get('actual'))} "
+                "spent, no ceiling set")
     return "\n".join(lines)
-
 
 
 # Reply-keyboard-only navigation. The bottom reply keyboard never
@@ -578,7 +667,7 @@ def _reimbursement_body(payload) -> str:
             if isinstance(c.get("outstanding_amount"), int)
             and c["outstanding_amount"] > 0)
     lines = [
-        "🧾 Show Reimburse", DIVIDER,
+        "🧾 Show Reimburse", DIVIDER, _updated_line(),
         f"Outstanding: {format_idr(outstanding_total)} "
         f"({outstanding_count} claims)",
     ]
@@ -610,7 +699,7 @@ def _reimbursement_body(payload) -> str:
         lines.append(f"What for: {desc}")
         lines.append(f"Category: {category}")
         lines.append(
-            f"Purchase date: {claim.get('purchase_date') or '-'}")
+            f"Purchase date: {_fmt_date(claim.get('purchase_date'))}")
         if (claim.get("outstanding_amount") or 0) > 0:
             lines.append(
                 "Remaining: " + format_idr(claim.get("outstanding_amount")))
@@ -1625,11 +1714,13 @@ async def _show_gmail_drafts(message, context, user_id) -> None:
     if not drafts:
         await message.reply_text(
             "📨 Gmail Drafts\n" + DIVIDER
+            + f"\n{_updated_line()}"
             + "\nNo Gmail drafts waiting for Confirm.",
             reply_markup=main_reply_keyboard(
                 user_id, _ordered_user_ids(context)))
         return
-    lines = [f"📨 Gmail Drafts: {len(drafts)} waiting", DIVIDER]
+    lines = [f"📨 Gmail Drafts: {len(drafts)} waiting", DIVIDER,
+             _updated_line()]
     lines += [_gmail_draft_line(d) for d in drafts[:10]]
     lines.append("Status: not recorded yet")
     lines.append("Tap Resend to reopen a draft, then Confirm to save.")
@@ -2677,7 +2768,7 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             body = _recent_body(history.get("items", []))
         elif text == "Monthly Summary":
             summary = await get_monthly_summary()
-            body = _monthly_body(summary["cash_flow"].get("buckets", [{}])[-1])
+            body = _monthly_body(_current_month_bucket(summary))
         elif text == "Categories":
             cats = (await get_categories("EXPENSE")
                     + await get_categories("INCOME")
