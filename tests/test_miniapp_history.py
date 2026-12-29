@@ -61,7 +61,8 @@ def test_history_empty_and_validation(session_factory):
         page=1, page_size=5, x_telegram_init_data="x",
         session_factory=session_factory)
     assert result == {"items": [], "total": 0, "page": 1,
-                      "page_size": 5, "pages": 1}
+                      "page_size": 5, "pages": 1,
+                      "daily_subtotals": []}
     with pytest.raises(HTTPException) as exc:
         miniapp.miniapp_transaction_history(
             page=0, page_size=5, x_telegram_init_data="x",

@@ -50,7 +50,10 @@ describe('all-tabs audit fixes', () => {
       String(url).includes('/form-data')
         ? new Response(JSON.stringify({ environment: 'test', categories: [], budget_period_id: null, budget_periods: [], writes_enabled: true }),
             { status: 200, headers: { 'Content-Type': 'application/json' } })
-        : new Response(JSON.stringify(summary), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+        : String(url).includes('/transactions/history')
+          ? new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 20, pages: 1, daily_subtotals: [] }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } })
+          : new Response(JSON.stringify(summary), { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<ToastProvider><App /></ToastProvider>)
     await screen.findByText(/Available/)
     fireEvent.click(screen.getByRole('button', { name: /Accounts/ }))

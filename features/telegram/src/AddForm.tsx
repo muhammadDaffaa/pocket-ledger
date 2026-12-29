@@ -4,6 +4,7 @@ import { claimCreatedMessage } from './reimbursement'
 import { useToast } from './toast'
 import { idr, idrRaw, signedIdr } from './privacy'
 import { Bar, BrandLogo, Button, Pill, Sheet } from './components'
+import { Icon } from './components/icons'
 
 export type EditInitial = {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
@@ -43,8 +44,8 @@ export const jakartaTodayIso = () => new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 }).format(new Date())
 const chip = (t: TxType) =>
-  t === 'EXPENSE' ? '🔴 Expense' : t === 'INCOME' ? '🟢 Income'
-  : t === 'TRANSFER' ? '🔁 Transfer' : '💳 Repay'
+  t === 'EXPENSE' ? 'Expense' : t === 'INCOME' ? 'Income'
+  : t === 'TRANSFER' ? 'Transfer' : 'Pay debt'
 
 export default function AddForm({ initData, accounts, liabilities = [], balance, netWorth, budgetParents, onDone, initial, onSaved }: {
   initData: string
@@ -327,9 +328,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         toast.success(claimCreatedMessage(
           claim, outstandingTotal, outstandingCount))
         if (claim.duplicate_warning) {
-          toast.info('⚠️ A similar claim already exists (same amount + date)'
+          toast.info('A similar claim already exists (same amount + date)'
             + ` (claim #${claim.duplicate_warning.claim_ids.join(', #')}).`
-            + ' The new claim is still recorded — cancel one from'
+            + 'The new claim is still recorded — cancel one from'
             + ' the Wife reimbursement list if it is a duplicate.')
         }
         keyRef.current = newKey()
@@ -340,7 +341,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       }
       const r = await postItem({ ...item, key: keyRef.current })
       if (onSaved) await onSaved(r.id)
-      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idrRaw(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` · 🟣 ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}. Balance after ${idrRaw(balanceAfter)}.`)
+      toast.success(`${editing ? 'Edit saved as transaction' : 'Transaction saved'} #${r.id}: ${chip(item.type)} ${idrRaw(item.amount)}${item.categoryName ? ` · ${item.categoryName}` : ''}${item.allocationName ? ` ·  ${item.allocationName}` : ''} via ${item.accountName}${item.description ? ` · ${item.description}` : ''}. Balance after ${idrRaw(balanceAfter)}.`)
       keyRef.current = newKey()
       setConfirming(null)
       setAmount(''); setDesc('')
@@ -360,10 +361,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     for (const it of queue) {
       try {
         const r = await postItem(it)
-        done.push(`✅ ${chip(it.type)} ${idrRaw(it.amount)}${it.description ? ` · ${it.description}` : ''} → #${r.id}`)
+        done.push(` ${chip(it.type)} ${idrRaw(it.amount)}${it.description ? ` · ${it.description}` : ''} → #${r.id}`)
       } catch (e) {
         failed.push(it)
-        done.push(`❌ ${chip(it.type)} ${idrRaw(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message  : 'failed'}`)
+        done.push(` ${chip(it.type)} ${idrRaw(it.amount)}${it.description ? ` · ${it.description}` : ''} — ${e instanceof Error ? e.message  : 'failed'}`)
       }
     }
     setQueue(failed)
@@ -373,7 +374,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     if (failed.length === 0) {
       toast.success(`All ${done.length} queued transaction${done.length === 1 ? '' : 's'} saved. Details are listed below.`)
     } else {
-      toast.error(`${failed.length} of ${done.length} queued transactions FAILED and stayed in the queue — see the ❌ lines below for the reason, fix them, then tap Save all again. The ✅ ones are already saved, do not re-enter them.`)
+      toast.error(`${failed.length} of ${done.length} queued transactions FAILED and stayed in the queue — see the  lines below for the reason, fix them, then tap Save all again. The  ones are already saved, do not re-enter them.`)
     }
     onDone()
   }
@@ -382,12 +383,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
     ? (<div className="pl-state pl-state-error" role="alert"><p>{loadMsg}</p>
         <Button variant="secondary" onClick={loadForm}>↻ Retry</Button></div>)
     : <div className="pl-state" role="status" aria-busy="true">Loading form…</div>
-  if (!form.writes_enabled) return <div className="pl-state" role="status">🔒 Writes disabled in this environment.</div>
+  if (!form.writes_enabled) return <div className="pl-state" role="status"> Writes disabled in this environment.</div>
 
   const balanceAfter = balance + impact.total
   return (
     <div className="pl-card pl-form">
-      <h2 className="pl-form-title">{editing ? '✏️ Edit Transaction' : '➕ Add Transaction'}</h2>
+      <h2 className="pl-form-title">{editing ? 'Edit Transaction' : 'Add Transaction'}</h2>
       <div className="pl-seg pl-type-seg" role="group" aria-label="Transaction type">
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
@@ -423,7 +424,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           {type === 'EXPENSE' && creditCards.map((a) => (
-            <option key={a.account_id} value={a.account_id}>💳 {a.name} · debt {idr(a.balance_as_of)}</option>))}
+            <option key={a.account_id} value={a.account_id}> {a.name} · debt {idr(a.balance_as_of)}</option>))}
         </select></label>
       )}
       {type === 'TRANSFER' ? (
@@ -443,7 +444,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </select></label>
       )}
       {(type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') && (
-        <label className="pl-field">🟣 Allocation (optional)
+        <label className="pl-field"> Allocation (optional)
           <select aria-label="Allocation" value={allocation ?? ''}
             onChange={(e) => {
               setAllocation(e.target.value ? Number(e.target.value) : null)
@@ -456,7 +457,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </select>
           <small className="pl-muted">
             {allocation !== null && allocation === suggestedAllocationId
-              ? '💡 Default suggestion for this destination — change or clear it freely.'
+              ? 'Default suggestion for this destination — change or clear it freely.'
               : 'Fills allocation. Not spending.'}
           </small>
         </label>
@@ -476,20 +477,20 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             : 'Auto from date.'}</small>
         </label>
       )}
-      <label className="pl-field">Description<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></label>
+      <label className="pl-field">Note<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></label>
 
       {!editing && !confirming && !wifeMode && (
         <Button variant="secondary" className="pl-btn-full" disabled={busy} onClick={addToQueue}>
-          ➕ Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
+           Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
         </Button>
       )}
 
       {queue.length > 0 && (
         <div className="pl-queue">
-          <h3>🧺 Queue ({queue.length})</h3>
+          <h3> Queue ({queue.length})</h3>
           <Button variant="secondary" className="pl-btn-full" disabled={busy}
             onClick={() => setCancelQueueOpen(true)}>
-            🗑️ Cancel queue
+             Cancel queue
           </Button>
           {queue.map((it) => (
             <div className="pl-row pl-queue-row" key={it.localId}>
@@ -499,13 +500,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <small className="pl-row-sub">{it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
-                  {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''} · {it.date}
-                  {it.budgetPeriodLabel ? ` · 📊 ${it.budgetPeriodLabel}` : ''}</small></span></span>
+                  {it.allocationName ? ` ·  ${it.allocationName}` : ''} · {it.date}
+                  {it.budgetPeriodLabel ? ` ·  ${it.budgetPeriodLabel}` : ''}</small></span></span>
               <span className="pl-row-actions"><strong>{idrRaw(it.amount)}</strong>
                 <button type="button" className="pl-icon-btn" aria-label="Edit queue item" title="Edit"
-                  onClick={() => editQueueItem(it)}>✏️</button>
+                  onClick={() => editQueueItem(it)}><Icon name="pencil" size={18} /></button>
                 <button type="button" className="pl-icon-btn" aria-label="Remove from queue"
-                  onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idrRaw(it.amount)}. It was not saved.`) }}>✖️</button></span>
+                  onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idrRaw(it.amount)}. It was not saved.`) }}><Icon name="x" size={18} /></button></span>
             </div>
           ))}
         </div>
@@ -513,7 +514,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
 
       {impactItems.length > 0 && (
         <div className="pl-impact">
-          <h3>👀 Impact preview{queue.length > 0 ? ` — ${queue.length} transactions` : ''}</h3>
+          <h3> Impact preview{queue.length > 0 ? ` — ${queue.length} transactions` : ''}</h3>
           <div className="pl-row">
             <span>Total balance</span>
             <strong><span className="pl-impact-before">{idr(balance)}</span>
@@ -523,7 +524,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </div>
           {impactItems.some((it) => it.wifeReimburse) && (
             <div className="pl-row">
-              <span>🧾 Wife reimbursement debt</span>
+              <span> Wife reimbursement debt</span>
               <strong>+{idrRaw(impactItems
                 .filter((it) => it.wifeReimburse)
                 .reduce((a, it) => a + it.amount, 0))} (account balances unchanged)</strong>
@@ -551,7 +552,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <span className="pl-impact-name"><BrandLogo name={liab.name} size={28} decorative /> {liab.name}</span>
                 <span>debt <span className="pl-impact-before">{idr(liab.balance_as_of)}</span>
                   {' '}<span className="pl-impact-arrow" aria-hidden="true">→</span>{' '}
-                  <strong className={`pl-impact-after ${after <= 0 ? 'pl-pos' : ''}`}>{after <= 0 ? 'paid off ✅' : idr(after)}</strong> ({signed(delta)})</span>
+                  <strong className={`pl-impact-after ${after <= 0 ? 'pl-pos' : ''}`}>{after <= 0 ? 'paid off ' : idr(after)}</strong> ({signed(delta)})</span>
               </div>
             )
           })}
@@ -562,7 +563,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               - [...impact.perLiability.values()].reduce((a, b) => a + b, 0)
             return (
             <div className="pl-row">
-              <span>🧭 Net worth</span>
+              <span> Net worth</span>
               <span>{idr(netWorth)} → <strong>{idr(netWorth + nwDelta)}</strong>
                 {' '}({nwDelta === 0 ? 'unchanged' : signed(nwDelta)})</span>
             </div>)
@@ -575,7 +576,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             return (
               <div key={parentId}>
                 <div className="pl-row">
-                  <span>📊 {b.name}</span>
+                  <span> {b.name}</span>
                   <span><span className="pl-impact-before">{idr(b.actual)}</span>
                     {' '}<span className="pl-impact-arrow" aria-hidden="true">→</span>{' '}
                     <strong className={`pl-impact-after ${over ? 'pl-neg' : ''}`}>{idr(after)}</strong>
@@ -584,20 +585,20 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 {b.ceiling > 0 && (
                   <Bar value={after} max={b.ceiling} over={over} label={`${b.name} budget`} />
                 )}
-                {over && <p className="pl-warn">⚠️ Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
+                {over && <p className="pl-warn"> Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
               </div>
             )
           })}
           {[...impact.perAllocation.entries()].map(([name, delta]) => (
             <div className="pl-row" key={name}>
-              <span>🟣 Allocation · {name}</span>
+              <span> Allocation · {name}</span>
               <strong>{signed(delta)}</strong>
             </div>
           ))}
           {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
-            <p className="pl-muted">📊 Other periods excluded.</p>
+            <p className="pl-muted"> Other periods excluded.</p>
           )}
-          {balanceAfter < 0 && <p className="pl-warn">⚠️ Total balance goes negative — sure?</p>}
+          {balanceAfter < 0 && <p className="pl-warn"> Total balance goes negative — sure?</p>}
         </div>
       )}
 
@@ -625,13 +626,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         return (
           <div className="pl-confirm" role="dialog"
             aria-label="Confirm transaction">
-            <h3>✅ Confirm</h3>
+            <h3> Confirm</h3>
             {items.map((it) => (
               <div className="pl-row" key={it.localId}>
                 <span>{chip(it.type)} · {it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
-                  {it.allocationName ? ` · 🟣 ${it.allocationName}` : ''}
+                  {it.allocationName ? ` ·  ${it.allocationName}` : ''}
                   {' '}· {it.date}
                   {it.description ? ` · ${it.description}` : ''}</span>
                 <strong>{idrRaw(it.amount)}</strong>
@@ -639,7 +640,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             ))}
             {single?.wifeReimburse ? (<>
               <div className="pl-row">
-                <span>🧾 Becomes wife reimbursement debt</span>
+                <span> Becomes wife reimbursement debt</span>
                 <strong>{idrRaw(single.amount)}</strong></div>
               <p className="pl-muted pl-hint">
                 The expense is recorded once on the transaction date
@@ -652,22 +653,22 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             )}
             {parent && single && parent.ceiling > 0 && (
               <div className="pl-row">
-                <span>📊 {parent.name} remaining after</span>
+                <span> {parent.name} remaining after</span>
                 <strong className={parent.ceiling - parent.actual - single.amount < 0 ? 'pl-neg' : ''}>
                   {idr(parent.ceiling - parent.actual - single.amount)}</strong>
               </div>)}
             {defaults.length > 0 && (
-              <p className="pl-warn">⚠️ Default — check: {defaults.join(', ')}.
+              <p className="pl-warn"> Default — check: {defaults.join(', ')}.
                 These were picked for you; Discard to change them.</p>)}
             <Button className="pl-btn-full" disabled={busy}
               onClick={() => confirming === 'queue' ? saveAll() : submitSingle()}>
               {busy ? 'Saving…' : confirming === 'queue'
-                ? `✅ Confirm save all (${queue.length})`
-                : '✅ Confirm save'}
+                ? `Confirm save all (${queue.length})`
+                : 'Confirm save'}
             </Button>
             <Button variant="secondary" className="pl-btn-full" disabled={busy}
               onClick={() => setConfirming(null)}>
-              ✖️ Discard — back to form (input kept)
+               Discard — back to form (input kept)
             </Button>
           </div>
         )
@@ -676,13 +677,13 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       {!confirming && (<div className="pl-sticky">
         {queue.length > 0 ? (
           <Button className="pl-btn-full" disabled={busy} onClick={() => setConfirming('queue')}>
-            {busy ? 'Saving…' : `💾 Save all (${queue.length})`}
+            {busy ? 'Saving…' : `Save all (${queue.length})`}
           </Button>
         ) : (
           <Button className="pl-btn-full" disabled={busy} onClick={requestSingle}>
-            {busy ? 'Saving…' : editing ? '💾 Save Edit'
-              : wifeMode ? '💾 Record wife reimbursement claim'
-              : '💾 Save Transaction'}
+            {busy ? 'Saving…' : editing ? 'Save Edit'
+              : wifeMode ? 'Record wife reimbursement claim'
+              : 'Save Transaction'}
           </Button>
         )}
       </div>)}
@@ -690,7 +691,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           <Sheet open={cancelQueueOpen} danger
         title={`Cancel all ${queue.length} queued items?`}
         description="Nothing in the queue has been saved yet. Cancelling discards every queued item."
-        confirmLabel="🗑️ Cancel all" cancelLabel="Keep queue"
+        confirmLabel="Cancel all" cancelLabel="Keep queue"
         onCancel={() => setCancelQueueOpen(false)}
         onConfirm={() => {
           setCancelQueueOpen(false); setQueue([]); setResults([])

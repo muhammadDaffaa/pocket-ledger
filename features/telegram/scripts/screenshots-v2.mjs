@@ -142,7 +142,15 @@ await page.route('**/api/miniapp/**', async (route) => {
     if (type) items = items.filter((t) => t.tx_type === type)
     if (accountId) items = items.filter((t) => t.movements.some((m) => m.account_id === Number(accountId)))
     if (categoryId) items = items.filter((t) => (t.items ?? []).some((i) => i.category_id === Number(categoryId)) || t.category_id === Number(categoryId))
-    return json({ items, total: items.length, page: 1, page_size: 20, pages: 1 })
+    const daily = {}
+    for (const t of items) {
+      daily[t.tx_date] ??= { tx_date: t.tx_date, income: 0, expense: 0, net: 0 }
+      const tot = (t.items ?? []).reduce((a, i) => a + i.amount, 0)
+      if (t.tx_type === 'INCOME') daily[t.tx_date].income += tot
+      if (t.tx_type === 'EXPENSE') daily[t.tx_date].expense += tot
+      daily[t.tx_date].net = daily[t.tx_date].income - daily[t.tx_date].expense
+    }
+    return json({ items, total: items.length, page: 1, page_size: 20, pages: 1, daily_subtotals: Object.values(daily) })
   }
   if (url.includes('/reimbursement')) return json({ claims: [] })
   return json({})
@@ -182,6 +190,7 @@ await page.evaluate(() => window.scrollBy(0, 900))
 await shot('utilization-2')
 await page.getByRole('button', { name: 'Add transaction' }).click()
 await shot('add')
+await page.getByRole('button', { name: 'Close add transaction' }).click()
 await page.getByRole('button', { name: /^Transactions/ }).click()
 await shot('transactions')
 await page.getByRole('button', { name: /^Settings/ }).click()

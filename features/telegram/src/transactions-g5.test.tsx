@@ -60,7 +60,7 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Cancel queue/ }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /🗑️ Cancel all/ }))
+      { name: /Cancel all/ }))
     expect(screen.queryByText(/Queue \(1\)/)).not.toBeInTheDocument()
     expect(await screen.findByText(/Queue cancelled/)).toBeInTheDocument()
   })
@@ -100,7 +100,9 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
       }
       if (u.includes('/history')) {
         return new Response(JSON.stringify({
-          items: [], total: 0, page: 1, page_size: 5, pages: 1,
+          items: [tx], total: 1, page: 1, page_size: 20, pages: 1,
+          daily_subtotals: [{ tx_date: tx.tx_date, income: 0,
+            expense: 25000, net: -25000 }],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }
       return new Response(JSON.stringify(summary),

@@ -154,6 +154,14 @@ export type TransactionHistoryPage = {
   page: number
   page_size: number
   pages: number
+  daily_subtotals?: {
+    tx_date: string; income: number; expense: number; net: number
+  }[]
+}
+
+export type TransactionFilters = {
+  q?: string; txType?: string
+  accountId?: number | null; categoryId?: number | null
 }
 
 export async function getMiniAppSummary(initData: string): Promise<MiniAppSummary> {
@@ -320,9 +328,17 @@ export async function getPeriodComparison(
 
 export async function getTransactionHistory(
   initData: string, page: number, pageSize = 5,
+  filters: TransactionFilters = {},
 ): Promise<TransactionHistoryPage> {
+  const params = new URLSearchParams({
+    page: String(page), page_size: String(pageSize),
+  })
+  if (filters.q?.trim()) params.set('q', filters.q.trim())
+  if (filters.txType) params.set('tx_type', filters.txType)
+  if (filters.accountId) params.set('account_id', String(filters.accountId))
+  if (filters.categoryId) params.set('category_id', String(filters.categoryId))
   const r = await fetch(
-    `/api/miniapp/transactions/history?page=${page}&page_size=${pageSize}`,
+    `/api/miniapp/transactions/history?${params.toString()}`,
     { headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData } })
   if (!r.ok) throw await miniAppError(r, 'History failed')
   return r.json() as Promise<TransactionHistoryPage>

@@ -9,7 +9,8 @@ import SavingsGoalEditor from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
 import { idr, idrRaw, useMasked } from './privacy'
-import RecentHistory from './RecentHistory'
+import TransactionsV2 from './screens/transactions-v2'
+import AddSheet from './screens/add-sheet'
 import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
 import Shell, { type Page } from './Shell'
 import HomeScreen from './screens/Home'
@@ -97,11 +98,11 @@ export default function App() {
   // Recent history intent: center Add collapses it (form first, no
   // long scroll); Transactions tab opens it. Signal re-applies the
   // intent when already on the tab.
-  const [recentStartOpen, setRecentStartOpen] = useState(false)
-  const [recentOpenSignal, setRecentOpenSignal] = useState(0)
-  const showTransactions = (recentOpen: boolean) => {
-    setRecentStartOpen(recentOpen)
-    setRecentOpenSignal((n) => n + 1)
+  // UI v2 Fase 4: Add is a bottom sheet over the current tab;
+  // Transactions is its own grouped/filterable list.
+  const [addOpen, setAddOpen] = useState(false)
+  const [txRefreshSignal, setTxRefreshSignal] = useState(0)
+  const showTransactions = () => {
     setPage('ledger')
     setTab('transactions')
   }
@@ -378,7 +379,7 @@ export default function App() {
     setEdit({ id: tx.id, initial: editInitialFromTx(
       tx, date, liabilityIds,
       data?.position.asset_accounts[0]?.account_id ?? 0) })
-    setTab('transactions')
+    setAddOpen(true)
   }
   const removeTx = (id: number, label: string, amount: number,
                     refresh = true): Promise<boolean> =>
@@ -552,9 +553,9 @@ export default function App() {
       onToggleTheme={toggleTheme}
       onSelectTab={(t) => {
         setReimbOpen(false); setInsightsOpen(false); setPage('ledger')
-        if (t === 'transactions') showTransactions(true); else setTab(t)
+        if (t === 'transactions') showTransactions(); else setTab(t)
       }}
-      onAdd={() => { setEdit(null); setPayInitial(null); showTransactions(false) }}>
+      onAdd={() => { setEdit(null); setPayInitial(null); setAddDate(null); setAddOpen(true) }}>
       <section className="pl-content" aria-live="polite">
         {error && (<div className="pl-state pl-state-error" role="alert">
           <p>{error}</p>
@@ -658,66 +659,35 @@ export default function App() {
                     recurringDueDate: occ.date,
                     prefill: true,
                   })
-                  setTab('transactions')
+                  setAddOpen(true)
                 }}
                 onAddTransaction={() => {
                   setEdit(null); setAddDate(null); setPayInitial(null)
-                  setTab('transactions')
+                  setAddOpen(true)
                 }}
                 onEditTransaction={openEditTx}
                 onAddOnDate={(d) => {
-                  setEdit(null); setPayInitial(null); setAddDate(d); setTab('transactions')
+                  setEdit(null); setPayInitial(null); setAddDate(d); setAddOpen(true)
                 }} />
             )}
 
             {page === 'ledger' && tab === 'transactions' && (
-              <Card>
-                <h2 className="pl-card-title">{edit ? `✏️ Edit Transaction #${edit.id}` : '➕ Add Transaction'}</h2>
-                <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
-                  accounts={data.position.asset_accounts.filter((a) => a.currency !== 'USD')}
-                  liabilities={liabilities}
-                  balance={data.position.available_balance}
-                  netWorth={data.position.tracked_net_worth}
-                  budgetParents={data.budget?.parents ?? []}
-                  initial={edit?.initial ?? payInitial ?? (addDate ? {
-                    type: 'EXPENSE', amount: 0,
-                    accountId: data.position.asset_accounts[0]?.account_id ?? 0,
-                    date: addDate,
-                  } : undefined)}
-                  onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null); setTab('home') } : undefined}
-                  onDone={() => load(initData)} />
-                {edit && (<>
-                  <Button variant="secondary" className="pl-btn-full" onClick={() => { setEdit(null); setTab('home') }}>
-                    ✖️ Cancel edit
-                  </Button>
-                  <Button variant="danger" className="pl-btn-full"
-                    onClick={() => removeTx(edit.id,
-                      edit.initial.description || `Transaction #${edit.id}`,
-                      edit.initial.amount)}>
-                    Delete transaction
-                  </Button>
-                </>)}
-                {!edit && (
-                  <RecentHistory initData={initData}
-                    initialItems={data.recent}
-                    initialTotal={data.recent_total ?? data.recent.length}
-                    startOpen={recentStartOpen}
-                    openSignal={recentOpenSignal}
-                    onEdit={(tx, amt) => openEditTx({
-                      id: tx.id, tx_type: tx.tx_type,
-                      description: tx.description || tx.tx_type,
-                      raw_description: tx.description ?? '',
-                      amount: amt, category_id: tx.category_id,
-                      category_name: null,
-                      allocation_category_id:
-                        tx.allocation_category_id ?? null,
-                      movements: tx.movements,
-                    }, tx.tx_date)}
-                    onDelete={(tx, amt) => removeTx(
-                      tx.id, tx.description || tx.tx_type, amt, false)}
-                    onRefresh={() => load(initData)} />
-                )}
-              </Card>
+              <TransactionsV2 initData={initData}
+                accounts={[...data.position.asset_accounts,
+                  ...liabilities]}
+                refreshSignal={txRefreshSignal}
+                onEdit={(tx, amt) => openEditTx({
+                  id: tx.id, tx_type: tx.tx_type,
+                  description: tx.description || tx.tx_type,
+                  raw_description: tx.description ?? '',
+                  amount: amt, category_id: tx.category_id,
+                  category_name: null,
+                  allocation_category_id:
+                    tx.allocation_category_id ?? null,
+                  movements: tx.movements,
+                }, tx.tx_date)}
+                onDelete={(tx, amt) => removeTx(
+                  tx.id, tx.description || tx.tx_type, amt, false)} />
             )}
 
 
@@ -776,6 +746,40 @@ export default function App() {
         )}
       </section>
 
+      {addOpen && data && (
+        <AddSheet title={edit ? 'Edit transaction' : 'Add transaction'}
+          onClose={() => { setAddOpen(false); setEdit(null); setPayInitial(null) }}>
+          <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
+            accounts={data.position.asset_accounts.filter((a) => a.currency !== 'USD')}
+            liabilities={liabilities}
+            balance={data.position.available_balance}
+            netWorth={data.position.tracked_net_worth}
+            budgetParents={data.budget?.parents ?? []}
+            initial={edit?.initial ?? payInitial ?? (addDate ? {
+              type: 'EXPENSE', amount: 0,
+              accountId: data.position.asset_accounts[0]?.account_id ?? 0,
+              date: addDate,
+            } : undefined)}
+            onSaved={edit ? async () => { await deleteTransaction(initData, edit.id); setEdit(null) } : undefined}
+            onDone={() => {
+              setAddOpen(false); setPayInitial(null)
+              setTxRefreshSignal((n) => n + 1)
+              load(initData)
+            }} />
+          {edit && (<>
+            <Button variant="secondary" className="pl-btn-full"
+              onClick={() => { setEdit(null); setAddOpen(false) }}>
+              Cancel edit
+            </Button>
+            <Button variant="danger" className="pl-btn-full"
+              onClick={() => removeTx(edit.id,
+                edit.initial.description || `Transaction #${edit.id}`,
+                edit.initial.amount)}>
+              Delete transaction
+            </Button>
+          </>)}
+        </AddSheet>
+      )}
       {editingGoal && data && (
         <SavingsGoalEditor initData={initData} goal={editingGoal}
           accounts={data.position.asset_accounts}

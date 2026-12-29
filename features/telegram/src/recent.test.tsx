@@ -142,7 +142,7 @@ describe('recent history hide/open + paging', () => {
     expect(screen.queryByText(/Page/)).not.toBeInTheDocument()
   })
 
-  it('Add collapses recent; Transactions tab opens it', async () => {
+  it('Add opens bottom sheet; Transactions tab lists history', async () => {
     window.Telegram = { WebApp: {
       colorScheme: 'light', themeParams: {}, initData: 'signed-test',
       ready: () => {}, expand: () => {},
@@ -165,21 +165,26 @@ describe('recent history hide/open + paging', () => {
             categories: [], budget_period_id: null, budget_periods: [],
             writes_enabled: true }),
           { status: 200, headers: { 'Content-Type': 'application/json' } })
-        : new Response(JSON.stringify(summary),
-          { status: 200, headers: { 'Content-Type': 'application/json' } })))
+        : String(url).includes('/transactions/history')
+          ? new Response(JSON.stringify({
+              items: ALL.slice(0, 10), total: 12, page: 1,
+              page_size: 20, pages: 1, daily_subtotals: [] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } })
+          : new Response(JSON.stringify(summary),
+            { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<ToastProvider><App /></ToastProvider>)
     await screen.findByText(/Available/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }))
-    const head = await screen.findByRole('button',
-      { name: 'Show recent transactions' })
-    expect(head).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText(/Tx 12/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('dialog',
+      { name: 'Add transaction' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',
+      { name: 'Close add transaction' }))
 
     fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
     expect(await screen.findByText(/Tx 12/)).toBeInTheDocument()
-    expect(screen.getByText('Page 1 / 3')).toBeInTheDocument()
-    expect(screen.queryByText(/Tx 7/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Search transactions'))
+      .toBeInTheDocument()
   })
 
   it('groups rows under one date heading with type word, not color only', () => {

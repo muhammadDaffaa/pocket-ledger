@@ -86,3 +86,30 @@ English UI (Alex, 29 Dec 2026). Production deploy only on Alex's explicit go per
   Utilization visually checked.
 - Next: Fase 4 Add bottom sheet + Transactions. Production NOT
   deployed; Pi untouched.
+
+## Fase 4 — Add bottom sheet + Transactions (29 Dec 2026)
+- Add (center button, Home add/pay/date, edit) opens a bottom
+  sheet wrapping the existing AddForm: write logic and Confirm
+  flow untouched. Type labels Expense/Income/Transfer/Pay debt,
+  big amount, account/category/note. Sheet height follows
+  visualViewport and focused fields scroll into view, so the
+  keyboard does not cover input or the sticky action bar
+  (phone keyboard behaviour still needs Alex UAT).
+- Transactions tab is a new grouped list: date groups with
+  backend daily subtotals, search, account/category/type filters,
+  title clamped to 2 lines, tap to edit, delete via existing
+  Confirm sheet. RecentHistory component retained (tests) but no
+  longer mounted.
+- Backend read-only: history endpoint gains q/tx_type/account_id/
+  category_id filters (existing catalog query) + daily_subtotals
+  (income/expense item totals, transfers excluded). Count query
+  category filter aligned with list (allocation category match).
+  Tests: tests/test_miniapp_history_filters.py (2) + history (3).
+- Emoji removed from AddForm; queue edit/remove are SVG icons.
+- Size gzip: initial JS 113.78 -> 114.66 kB, CSS 10.39 -> 11.00 kB
+  (sheet + transactions in initial chunk).
+- Validation: build PASS; vitest 217/217 after contract updates;
+  pytest history+filters+period-comparison 9/9; screenshots-v2
+  390px light/dark/empty/long, overflowFails=0, Add sheet +
+  Transactions visually checked.
+- Next: Fase 5 Accounts + Settings. Production NOT deployed.

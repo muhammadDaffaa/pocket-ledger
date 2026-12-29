@@ -172,7 +172,7 @@ describe('allocation picker in Add Transaction', () => {
     const posts: Record<string, unknown>[] = []
     renderAddForm(posts)
     expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Repay/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Pay debt/ }))
     const picker = await screen.findByLabelText('Allocation') as HTMLSelectElement
     expect(picker.value).toBe('54')
     fireEvent.change(screen.getByPlaceholderText('50000'),

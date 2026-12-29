@@ -262,32 +262,74 @@ def miniapp_summary(
 def miniapp_transaction_history(
     page: int = 1,
     page_size: int = 5,
+    q: str = "",
+    tx_type: str = "",
+    account_id: int | None = None,
+    category_id: int | None = None,
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    """Paged transaction history, newest first (Alex 19 Dec 2026:
-    Recent collapsible, 5 historical per page, no long scroll).
-    Read-only; same initData auth as summary."""
+    """Paged transaction history, newest first (Alex 19 Dec 2026).
+
+    UI v2 Fase 4 read-only filters: q (description/counterparty/
+    category search), tx_type, account_id, category_id (parent
+    matches subcategories). daily_subtotals are backend-computed
+    per date on the returned page: income/expense item totals,
+    transfers excluded from both. Read-only; same initData auth.
+    """
     _authorize(x_telegram_init_data)
     if page < 1:
         raise HTTPException(422, "page must be at least 1")
     if not 1 <= page_size <= 20:
         raise HTTPException(422, "page_size must be between 1 and 20")
-    from app.models.domain import Transaction as _HistoryTx
-    with session_factory() as db:
-        total = int(db.scalar(
-            select(func.count()).select_from(_HistoryTx)) or 0)
+    if len(q) > 100:
+        raise HTTPException(422, "q must be at most 100 characters")
+    from app.models.domain import TransactionType as _TxType
+    type_filter = None
+    if tx_type:
+        try:
+            type_filter = _TxType(tx_type)
+        except ValueError:
+            raise HTTPException(
+                422, "tx_type must be one of "
+                + ", ".join(t.value for t in _TxType))
+    if account_id is not None and account_id < 1:
+        raise HTTPException(422, "account_id must be positive")
+    if category_id is not None and category_id < 1:
+        raise HTTPException(422, "category_id must be positive")
+    from app.services.catalog import count_transactions
+    total = count_transactions(
+        tx_type=type_filter, search=q.strip() or None,
+        account_id=account_id, category_id=category_id,
+        session_factory=session_factory)
     pages = max(1, (total + page_size - 1) // page_size)
     page = min(page, pages)
     history = list_transactions(
         limit=page_size, offset=(page - 1) * page_size,
+        tx_type=type_filter, search=q.strip() or None,
+        account_id=account_id, category_id=category_id,
         session_factory=session_factory)
+    items = _history_items(history)
+    daily: dict[str, dict] = {}
+    for tx in items:
+        day = tx["tx_date"]
+        day_key = day.isoformat() if hasattr(day, "isoformat") else str(day)
+        bucket = daily.setdefault(day_key, {
+            "tx_date": day_key, "income": 0, "expense": 0, "net": 0})
+        item_total = sum(int(i.get("amount") or 0)
+                         for i in tx.get("items") or [])
+        if tx["tx_type"] == "INCOME":
+            bucket["income"] += item_total
+        elif tx["tx_type"] == "EXPENSE":
+            bucket["expense"] += item_total
+        bucket["net"] = bucket["income"] - bucket["expense"]
     return {
-        "items": _history_items(history),
+        "items": items,
         "total": total,
         "page": page,
         "page_size": page_size,
         "pages": pages,
+        "daily_subtotals": [daily[k] for k in sorted(daily, reverse=True)],
     }
 
 

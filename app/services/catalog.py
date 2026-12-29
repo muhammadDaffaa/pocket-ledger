@@ -253,6 +253,7 @@ def count_transactions(
                 or_(
                     TransactionItem.category_id == category_id,
                     Category.parent_category_id == category_id,
+                    Transaction.allocation_category_id == category_id,
                 )
             )
         if classification is not None:
