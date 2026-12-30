@@ -107,7 +107,7 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
   it('does not render the setup checklist card', async () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
-    expect(await screen.findByText(/Tagihan jatuh tempo/)).toBeInTheDocument()
+    expect(await screen.findByText(/Bills due/)).toBeInTheDocument()
     expect(screen.queryByText(/Upcoming obligations/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Setup checklist/)).not.toBeInTheDocument()
   })
@@ -116,7 +116,7 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
     expect((await screen.findAllByText('Rp123.456.789')).length).toBeGreaterThan(0)
-    // Beranda v3: akun/USD pindah Dompet (Fase 5), tidak di Beranda.
+    // Home v3: akun/USD pindah Wallet (Fase 5), tidak di Home.
     expect(screen.queryByText(/\$49\.99/)).toBeNull()
 
     const monkey = screen.getByRole('button', { name: 'Hide balances' })
@@ -136,7 +136,7 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     expect(screen.queryByText(/500\.000/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp••••••/).length).toBeGreaterThan(3)
     expect(screen.queryByText(/\$••••/)).toBeNull()
-    // Beranda v3: no FX estimate, account names move to Dompet.
+    // Home v3: no FX estimate, account names move to Wallet.
     expect(screen.queryByText(/USD\/IDR/)).not.toBeInTheDocument()
     expect(screen.queryByText(new RegExp(LONG))).toBeNull()
     expect(localStorage.getItem('pl-mask-balances')).toBe('1')
@@ -151,10 +151,10 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     localStorage.setItem('pl-mask-balances', '1')
     // privacy module reads storage at import; toggle via UI instead
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Uang tersedia/)
+    await screen.findByText(/Available money/)
     fireEvent.click(screen.getByRole('button', { name: 'Hide balances' }))
-    fireEvent.click(screen.getByRole('button', { name: /Tambah transaksi/ }))
-    const amount = await screen.findByLabelText(/Nominal \(Rp\)/)
+    fireEvent.click(screen.getByRole('button', { name: /Add transaction/ }))
+    const amount = await screen.findByLabelText(/Amount \(Rp\)/)
     fireEvent.change(amount, { target: { value: '75000' } })
     // Typed preview visible (user's own entry), balances masked.
     expect(screen.getByText('Rp75.000')).toBeInTheDocument()

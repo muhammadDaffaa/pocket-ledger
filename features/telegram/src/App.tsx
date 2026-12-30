@@ -391,12 +391,12 @@ export default function App() {
     setPendingDelete(null)
     try {
       await deleteTransaction(initData, pending.id)
-      toast.success(`Transaksi ${pending.label} ${idrRaw(Math.abs(pending.amount))} dihapus. Saldo kembali seperti semula.`)
+      toast.success(`Transaction ${pending.label} ${idrRaw(Math.abs(pending.amount))} deleted. Balances are back to how they were.`)
       setEdit(null)
       if (pending.refresh) load(initData)
       pending.resolve(true)
     } catch (e) {
-      toast.error(`Gagal menghapus transaksi ${pending.label}: ${errText(e, 'unknown error')}. Tidak ada yang dihapus.`)
+      toast.error(`Failed to delete transaction ${pending.label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
       pending.resolve(false)
     }
   }
@@ -482,7 +482,7 @@ export default function App() {
   function deletePeriod(bp: NonNullable<MiniAppSummary['budget_periods']>[number]) {
     if (busy) return
     setPendingAction({
-      title: `Delete budget period ${bp.start_date} → ${bp.end_date}?`,
+      title: `Delete budget period ${fmtDate(bp.start_date)} → ${fmtDate(bp.end_date)}?`,
       description: 'Its ceilings/allocations go too. Periods with transactions are rejected.',
       confirmLabel: 'Delete', cancelLabel: 'Keep', danger: true,
       run: () => doDeletePeriod(bp),
@@ -598,7 +598,7 @@ export default function App() {
             {page === 'ledger' && tab === 'budget' && aturBudget && (<>
               <button type="button" className="v3-row v3-row-btn"
                 onClick={() => setAturBudget(false)}>
-                <span className="v3-row-main"><span>‹ Kembali ke Insight</span></span>
+                <span className="v3-row-main"><span>‹ Back to Insight</span></span>
               </button>
 
               <BudgetScreen data={data} budgets={planningBudgets(data)}
@@ -633,7 +633,7 @@ export default function App() {
       </section>
 
       {addOpen && data && (
-        <TambahSheetV3 title={edit ? 'Ubah transaksi' : 'Tambah transaksi'}
+        <TambahSheetV3 title={edit ? 'Edit transaction' : 'Add transaction'}
           onClose={() => { setAddOpen(false); setEdit(null); setPayInitial(null) }}>
           <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
             accounts={data.position.asset_accounts.filter((a) => a.currency !== 'USD')}
@@ -655,13 +655,13 @@ export default function App() {
           {edit && (<>
             <Button variant="secondary" className="pl-btn-full"
               onClick={() => { setEdit(null); setAddOpen(false) }}>
-              Batal ubah
+              Cancel edit
             </Button>
             <Button variant="danger" className="pl-btn-full"
               onClick={() => removeTx(edit.id,
                 edit.initial.description || `Transaction #${edit.id}`,
                 edit.initial.amount)}>
-              Hapus transaksi
+              Delete transaction
             </Button>
           </>)}
         </TambahSheetV3>
@@ -674,10 +674,10 @@ export default function App() {
       )}
       <Sheet open={pendingDelete !== null} danger
         title={pendingDelete
-          ? `Hapus transaksi "${pendingDelete.label}" (${idrRaw(Math.abs(pendingDelete.amount))})?`
+          ? `Delete transaction "${pendingDelete.label}" (${idrRaw(Math.abs(pendingDelete.amount))})?`
           : ''}
-        description="Saldo dan alokasi akan kembali seperti semula."
-        confirmLabel="Hapus" cancelLabel="Tetap simpan"
+        description="Balances and allocations will go back to how they were."
+        confirmLabel="Delete" cancelLabel="Keep it"
         onCancel={() => {
           pendingDelete?.resolve(false); setPendingDelete(null)
         }}

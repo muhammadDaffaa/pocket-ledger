@@ -109,30 +109,30 @@ describe("Add Expense — Wife's money (reimbursement)", () => {
           remaining: 900000, utilization: 10, children: [] }]}
         onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Tambah transaksi/))
+    expect(await screen.findByText(/Add transaction/))
       .toBeInTheDocument()
-    expect(screen.getByLabelText(/^Akun/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Lainnya/ }))
-    fireEvent.change(screen.getByLabelText('Dibayar pakai'),
+    expect(screen.getByLabelText(/^Account/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /More/ }))
+    fireEvent.change(screen.getByLabelText('Paid with'),
       { target: { value: 'wife' } })
     // Account picker gone; no wife account/balance anywhere.
-    expect(screen.queryByLabelText(/^Akun/))
+    expect(screen.queryByLabelText(/^Account/))
       .not.toBeInTheDocument()
     expect(screen.queryByText(/wife's balance Rp/i))
       .not.toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '300000' } })
     fireEvent.click(screen.getByRole('button',
-      { name: /Catat klaim reimbursement istri/ }))
+      { name: /Record wife reimbursement claim/ }))
     const card = await screen.findByRole('dialog',
-      { name: /Konfirmasi transaksi/ })
-    expect(card).toHaveTextContent(/Jadi utang reimbursement istri/)
+      { name: /Confirm transaction/ })
+    expect(card).toHaveTextContent(/Becomes wife reimbursement debt/)
     expect(card).toHaveTextContent(/Rp300\.000/)
-    expect(card).toHaveTextContent(/Groceries sisa setelah/)
+    expect(card).toHaveTextContent(/Groceries remaining after/)
     expect(card).toHaveTextContent(/Rp600\.000/)
     expect(posts).toHaveLength(0)
     fireEvent.click(screen.getByRole('button',
-      { name: /Konfirmasi simpan/ }))
+      { name: /Confirm and save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].body).toMatchObject({
       amount: 300000, category_id: 9 })

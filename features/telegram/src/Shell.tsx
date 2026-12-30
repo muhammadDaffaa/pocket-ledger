@@ -9,10 +9,14 @@ export type Page = 'ledger' | 'dividend'
 // App shell (G2 extraction, G8 pl- rebuild): header, page switch
 // and bottom tab bar. State stays in App; renders + reports taps.
 const THEME_LABEL: Record<ThemeMode, string> = {
-  system: 'Sistem', light: 'Terang', dark: 'Gelap',
+  system: 'System', light: 'Light', dark: 'Dark',
 }
 const THEME_NEXT: Record<ThemeMode, ThemeMode> = {
   system: 'light', light: 'dark', dark: 'system',
+}
+const TAB_LABEL: Record<Tab, string> = {
+  home: 'Home', budget: 'Insight',
+  transactions: 'Transactions', settings: 'Wallet',
 }
 
 export default function Shell({ hasDividend, isProduction, page, masked, theme,
@@ -63,8 +67,8 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
     </button>
     <button type="button" className="pl-icon-toggle"
       onClick={onToggleTheme}
-      aria-label={`Tema: ${THEME_LABEL[themeMode]}. Ketuk untuk ${THEME_LABEL[THEME_NEXT[themeMode]]}`}
-      title={`Tema: ${THEME_LABEL[themeMode]}`}>
+      aria-label={`Theme: ${THEME_LABEL[themeMode]}. Tap for ${THEME_LABEL[THEME_NEXT[themeMode]]}`}
+      title={`Theme: ${THEME_LABEL[themeMode]}`}>
       <Icon name={themeMode === 'system' ? 'monitor'
         : themeMode === 'dark' ? 'moon' : 'sun'} />
     </button>
@@ -88,21 +92,21 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
       <span className="pl-tab-icon"><Icon name={t.id} /></span>
-      <span>{t.label}</span>
+      <span>{TAB_LABEL[t.id]}</span>
     </button>
   ))}
   <button type="button" className="pl-tab-add"
-    aria-label="Tambah transaksi"
+    aria-label="Add transaction"
     onClick={onAdd}>
     <span className="pl-tab-add-plus" aria-hidden="true">＋</span>
-    <span>Tambah</span>
+    <span>Add</span>
   </button>
   {TABS.slice(2).map((t) => (
     <button key={t.id} className={tab === t.id ? 'on' : ''}
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
       <span className="pl-tab-icon"><Icon name={t.id} /></span>
-      <span>{t.label}</span>
+      <span>{TAB_LABEL[t.id]}</span>
     </button>
   ))}
 </nav>

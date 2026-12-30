@@ -41,10 +41,10 @@ describe('all-tabs audit fixes', () => {
     }))
     render(<ToastProvider><App /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
-    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
+    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
   })
 
-  it('Beranda v3 has no Accounts/Liabilities cards; recent empty state shows', async () => {
+  it('Home v3 has no Accounts/Liabilities cards; recent empty state shows', async () => {
     stubTelegram()
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
       String(url).includes('/form-data')
@@ -55,13 +55,13 @@ describe('all-tabs audit fixes', () => {
               { status: 200, headers: { 'Content-Type': 'application/json' } })
           : new Response(JSON.stringify(summary), { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Uang tersedia/)
-    // Fase 2 Beranda: hero + perhatian + tagihan/terakhir saja.
+    await screen.findByText(/Available money/)
+    // Fase 2 Home: hero + perhatian + tagihan/terakhir saja.
     expect(screen.queryByRole('button', { name: /Accounts/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Liabilities/ })).toBeNull()
     expect(screen.queryByText(/Monthly|Allocation|Savings Goals/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
-    expect(await screen.findByText(/Belum ada transaksi/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
+    expect(await screen.findByText(/No transactions yet/)).toBeInTheDocument()
   })
 
   it('add form load error offers Retry', async () => {
@@ -75,7 +75,7 @@ describe('all-tabs audit fixes', () => {
     }))
     render(<ToastProvider><AddForm initData="x" accounts={[]} liabilities={[]}
       balance={0} netWorth={0} budgetParents={[]} onDone={() => {}} /></ToastProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: /Coba lagi/ }))
-    expect(await screen.findByText(/Tulis dinonaktifkan/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /Try again/ }))
+    expect(await screen.findByText(/Writes are disabled/)).toBeInTheDocument()
   })
 })

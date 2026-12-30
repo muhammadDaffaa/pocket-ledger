@@ -21,7 +21,7 @@ const SWIPE_OPEN = -88
 const fmtDate = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('id-ID', {
+    : d.toLocaleDateString('en-GB', {
         weekday: 'long', day: 'numeric', month: 'short',
         year: 'numeric', timeZone: 'UTC' })
 }
@@ -37,15 +37,15 @@ export const txDisplayAmount = (tx: RecentTransaction) => {
 }
 
 const TYPE_LABEL: Record<string, string> = {
-  EXPENSE: 'Keluar', INCOME: 'Masuk', TRANSFER: 'Transfer',
-  LIABILITY_REPAYMENT: 'Bayar utang', BALANCE_CORRECTION: 'Koreksi saldo',
+  EXPENSE: 'Expense', INCOME: 'Income', TRANSFER: 'Transfer',
+  LIABILITY_REPAYMENT: 'Repay debt', BALANCE_CORRECTION: 'Balance correction',
 }
 const TYPE_CHIPS: { id: string; label: string }[] = [
-  { id: '', label: 'Semua' },
-  { id: 'EXPENSE', label: 'Keluar' },
-  { id: 'INCOME', label: 'Masuk' },
+  { id: '', label: 'All' },
+  { id: 'EXPENSE', label: 'Expense' },
+  { id: 'INCOME', label: 'Income' },
   { id: 'TRANSFER', label: 'Transfer' },
-  { id: 'LIABILITY_REPAYMENT', label: 'Bayar utang' },
+  { id: 'LIABILITY_REPAYMENT', label: 'Repay debt' },
 ]
 
 function TxRow({ tx, onEdit, onDelete }: {
@@ -73,7 +73,7 @@ function TxRow({ tx, onEdit, onDelete }: {
       <span className="v3-tx-title">{label}</span>
       <small>
         {locked
-          ? 'Keluar · kelola dari Reimbursement istri'
+          ? 'Expense · manage from Wife reimbursement'
           : [TYPE_LABEL[tx.tx_type] ?? tx.tx_type, categoryName,
               accountNames].filter(Boolean).join(' · ')}
       </small>
@@ -96,13 +96,13 @@ function TxRow({ tx, onEdit, onDelete }: {
   return (
     <div className="v3-tx-swipe">
       <button type="button" className="v3-tx-delete"
-        aria-label={`Hapus transaksi ${label}`}
+        aria-label={`Delete transaction ${label}`}
         tabIndex={open ? 0 : -1} aria-hidden={!open}
         onClick={async () => {
           setDx(0)
           await onDelete(tx, amt)
         }}>
-        <Icon name="trash" size={18} /> Hapus
+        <Icon name="trash" size={18} /> Delete
       </button>
       <div className="v3-tx-row v3-tx-front"
         style={{ transform: `translateX(${dx}px)` }}
@@ -126,7 +126,7 @@ function TxRow({ tx, onEdit, onDelete }: {
           setDx((v) => (v <= SWIPE_OPEN / 2 ? SWIPE_OPEN : 0))
         }}>
         <button type="button" className="v3-row-main v3-tx-open"
-          aria-label={`Ubah transaksi ${label}`}
+          aria-label={`Edit transaction ${label}`}
           onClick={() => {
             if (moved.current) { moved.current = false; return }
             if (open) { setDx(0); return }
@@ -181,7 +181,7 @@ export default function TransaksiV3({ initData, accounts,
         (result.daily_subtotals ?? []).map((d) => [d.tx_date, d])))
     } catch (e) {
       setError(e instanceof Error && e.message
-        ? e.message : 'Transaksi belum bisa dimuat.')
+        ? e.message : 'Transactions could not be loaded.')
     } finally {
       setLoading(false)
     }
@@ -241,12 +241,12 @@ export default function TransaksiV3({ initData, accounts,
 
   return (
     <div className="v3-tx">
-      <h1 className="v3-halo">Transaksi</h1>
-      <section className="v3-card" aria-label="Transaksi">
+      <h1 className="v3-halo">Transactions</h1>
+      <section className="v3-card" aria-label="Transactions">
         <label className="v3-search">
           <Icon name="search" size={18} />
-          <input type="search" value={q} placeholder="Cari transaksi"
-            aria-label="Cari transaksi"
+          <input type="search" value={q} placeholder="Search transactions"
+            aria-label="Search transactions"
             onChange={(e) => {
               const value = e.target.value
               setQ(value)
@@ -255,12 +255,12 @@ export default function TransaksiV3({ initData, accounts,
                 () => applyFilters(currentFilters({ q: value })), 300)
             }} />
         </label>
-        {chipRow('Filter tipe', TYPE_CHIPS, txType, (id) => {
+        {chipRow('Filter by type', TYPE_CHIPS, txType, (id) => {
           setTxType(id)
           applyFilters(currentFilters({ txType: id }))
         })}
-        {chipRow('Filter akun',
-          [{ id: '', label: 'Semua akun' },
+        {chipRow('Filter by account',
+          [{ id: '', label: 'All accounts' },
             ...accounts.map((a) => ({
               id: String(a.account_id), label: a.name }))],
           accountId, (id) => {
@@ -268,8 +268,8 @@ export default function TransaksiV3({ initData, accounts,
             applyFilters(currentFilters({
               accountId: id ? Number(id) : null }))
           })}
-        {categories.length > 0 && chipRow('Filter kategori',
-          [{ id: '', label: 'Semua kategori' },
+        {categories.length > 0 && chipRow('Filter by category',
+          [{ id: '', label: 'All categories' },
             ...categories.map((c) => ({
               id: String(c.id),
               label: c.parent_category_id ? `— ${c.name}` : c.name }))],
@@ -284,8 +284,8 @@ export default function TransaksiV3({ initData, accounts,
             aria-pressed={showCorrection}
             onClick={() => setShowCorrection((v) => !v)}>
             {showCorrection
-              ? 'Sembunyikan koreksi saldo'
-              : `Tampilkan koreksi saldo${
+              ? 'Hide balance corrections'
+              : `Show balance corrections${
                   hiddenCorrection > 0 ? ` (${hiddenCorrection})` : ''}`}
           </button>
           {hasFilters && (
@@ -294,27 +294,27 @@ export default function TransaksiV3({ initData, accounts,
                 setQ(''); setTxType(''); setAccountId('')
                 setCategoryId('')
                 applyFilters({})
-              }}>Bersihkan filter · {total} hasil</button>
+              }}>Clear filters · {total} results</button>
           )}
         </div>
         {error && (
           <p className="v3-note" role="alert">{error}{' '}
             <button type="button" className="v3-chip"
               onClick={() => void load(page, filtersRef.current)}>
-              Coba lagi</button></p>
+              Try again</button></p>
         )}
         {loading && items.length === 0
-          ? <p className="v3-note" role="status">Memuat transaksi…</p>
+          ? <p className="v3-note" role="status">Loading transactions…</p>
           : visible.length === 0
             ? <p className="v3-note">
                 {items.length > 0
-                  ? 'Semua transaksi di halaman ini koreksi saldo. '
-                    + 'Tap “Tampilkan koreksi saldo” untuk melihatnya.'
+                  ? 'Every transaction on this page is a balance correction. '
+                    + 'Tap “Show balance corrections” to see them.'
                   : hasFilters
-                    ? 'Tidak ada transaksi yang cocok. '
-                      + 'Coba pencarian lain atau bersihkan filter.'
-                    : 'Belum ada transaksi. Tap + untuk mencatat '
-                      + 'transaksi pertama.'}
+                    ? 'No matching transactions. '
+                      + 'Try a different search or clear the filters.'
+                    : 'No transactions yet. Tap + to record '
+                      + 'your first transaction.'}
               </p>
             : groups.map((group) => {
               const sub = subtotals[group.date]
@@ -325,7 +325,7 @@ export default function TransaksiV3({ initData, accounts,
                     {sub && (
                       <span className={sub.net < 0 ? 'v3-neg' : 'v3-pos'}>
                         {signedIdr(sub.net)}
-                        <small>masuk {idr(sub.income)} · keluar{' '}
+                        <small>in {idr(sub.income)} · out{' '}
                           {idr(sub.expense)}</small>
                       </span>
                     )}
@@ -342,16 +342,16 @@ export default function TransaksiV3({ initData, accounts,
               )
             })}
         {pages > 1 && (
-          <nav className="v3-pager" aria-label="Halaman transaksi">
+          <nav className="v3-pager" aria-label="Transaction pages">
             <button type="button" disabled={loading || page <= 1}
-              aria-label="Halaman sebelumnya"
+              aria-label="Previous page"
               onClick={() => void load(page - 1, filtersRef.current)}>
-              Sebelumnya</button>
-            <span aria-live="polite">Halaman {page} / {pages}</span>
+              Previous</button>
+            <span aria-live="polite">Page {page} / {pages}</span>
             <button type="button" disabled={loading || page >= pages}
-              aria-label="Halaman berikutnya"
+              aria-label="Next page"
               onClick={() => void load(page + 1, filtersRef.current)}>
-              Berikutnya</button>
+              Next</button>
           </nav>
         )}
       </section>

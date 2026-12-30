@@ -63,18 +63,18 @@ export function compactIdr(n: number): string {
   if (isMasked()) return idr(n)
   const abs = Math.abs(n); const sign = n < 0 ? '−' : ''
   if (abs >= 1_000_000) {
-    return `${sign}Rp${(abs / 1_000_000).toLocaleString('id-ID',
-      { maximumFractionDigits: 1 })} jt`
+    return `${sign}Rp${(abs / 1_000_000).toLocaleString('en-GB',
+      { maximumFractionDigits: 1 })}M`
   }
-  if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1_000)} rb`
+  if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1_000)}k`
   return idr(n)
 }
 
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('id-ID',
-      { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    : d.toLocaleDateString('en-GB',
+      { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
 function useCountUp(target: number): number {
@@ -117,7 +117,7 @@ function Trend({ initData, trend: injected }: {
   const pts = (trend?.buckets ?? []).map((b) => b.available)
   if (failed || pts.length < 2) {
     return <p className="v3-note">
-      {failed ? 'Tren belum bisa dimuat' : 'Tren: belum cukup data'}</p>
+      {failed ? "Couldn't load trend" : 'Trend: not enough data yet'}</p>
   }
   const min = Math.min(...pts); const max = Math.max(...pts)
   const span = max - min || 1
@@ -129,8 +129,8 @@ function Trend({ initData, trend: injected }: {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="v3-trend" role="img"
       preserveAspectRatio="none"
-      aria-label={`Tren uang tersedia 30 hari, ${
-        delta >= 0 ? 'naik' : 'turun'} ${idr(Math.abs(delta))}`}>
+      aria-label={`Available money trend, last 30 days, ${
+        delta >= 0 ? 'up' : 'down'} ${idr(Math.abs(delta))}`}>
       <path d={d} fill="none" strokeWidth="3" strokeLinejoin="round"
         strokeLinecap="round" />
     </svg>
@@ -180,7 +180,7 @@ export default function BerandaV3({ data, initData, trend,
   if (overdue.length > 0) {
     attention.push({
       key: 'overdue', tone: 'neg',
-      title: `${overdue.length} tagihan lewat jatuh tempo`,
+      title: `${overdue.length} overdue bill${overdue.length === 1 ? '' : 's'}`,
       sub: `${overdue[0].name} · ${fmtDay(overdue[0].date)}`,
       right: idr(overdue.reduce((s, o) => s + o.remaining_amount, 0)),
     })
@@ -188,34 +188,34 @@ export default function BerandaV3({ data, initData, trend,
   if (ccOwed > pos.available_balance && ccOwed > 0) {
     attention.push({
       key: 'cc', tone: 'warn',
-      title: 'Tagihan CC lebih besar dari kas',
-      sub: `CC ${idr(ccOwed)} · kas ${idr(pos.available_balance)}`,
+      title: 'Card bill is higher than cash',
+      sub: `Card ${idr(ccOwed)} · cash ${idr(pos.available_balance)}`,
       right: idr(ccOwed - pos.available_balance),
     })
   }
   if (reimburse > 0) {
     attention.push({
       key: 'reimburse', tone: 'warn',
-      title: 'Klaim istri belum dibayar',
-      sub: `${data.reimbursement?.claim_count ?? 0} klaim · ketuk untuk bayar`,
+      title: "Wife's claim not paid yet",
+      sub: `${data.reimbursement?.claim_count ?? 0} claim${(data.reimbursement?.claim_count ?? 0) === 1 ? '' : 's'} · tap to pay`,
       right: idr(reimburse),
-      onTap: onOpenReimburse, tapLabel: 'Buka klaim istri',
+      onTap: onOpenReimburse, tapLabel: "Open wife's claims",
     })
   }
   if (aman < 0) {
     attention.push({
       key: 'aman', tone: 'neg',
-      title: 'Tagihan sebelum gajian melebihi kas',
-      sub: `Tagihan ${idr(billsBeforePayday)} sebelum ${fmtDay(cycle.payday)}`,
+      title: 'Bills before payday exceed cash',
+      sub: `Bills ${idr(billsBeforePayday)} before ${fmtDay(cycle.payday)}`,
       right: compactIdr(aman),
     })
   }
   if (noBudget > 0 && expenseParents.length > 0) {
     attention.push({
       key: 'budget', tone: '',
-      title: `${noBudget} dari ${expenseParents.length} kategori belum ada budget`,
-      right: 'Atur ›', onTap: onOpenBudget,
-      tapLabel: 'Atur budget kategori',
+      title: `${noBudget} of ${expenseParents.length} categories have no budget`,
+      right: 'Set up ›', onTap: onOpenBudget,
+      tapLabel: 'Set up category budgets',
     })
   }
   const shownAttention = attention.slice(0, 3)
@@ -226,14 +226,14 @@ export default function BerandaV3({ data, initData, trend,
   const shownDues = dues.slice(0, 3)
 
   return (<>
-      <h1 className="v3-halo">Halo, {data.user.first_name}</h1>
+      <h1 className="v3-halo">Hello, {data.user.first_name}</h1>
 
-      <section className="v3-card v3-hero" aria-label="Uang tersedia">
+      <section className="v3-card v3-hero" aria-label="Available money">
         <div className="v3-hero-head">
-          <small>Uang tersedia</small>
+          <small>Available money</small>
           <button type="button" className="v3-info-btn"
             aria-expanded={infoOpen}
-            aria-label="Cara hitung aman per hari"
+            aria-label="How safe per day is calculated"
             onClick={() => setInfoOpen((v) => !v)}>
             <Icon name="info" size={18} />
           </button>
@@ -241,22 +241,24 @@ export default function BerandaV3({ data, initData, trend,
         <div className="v3-big">{idr(heroValue)}</div>
         <Trend initData={initData} trend={trend} />
         <small className={aman < 0 ? 'v3-neg' : undefined}>
-          Aman per hari ±{compactIdr(aman)} · {cycle.sisaHari} hari ke
-          gajian{billsBeforePayday > 0 ? ' (setelah tagihan)' : ''}
+          Safe per day ±{compactIdr(aman)} · {cycle.sisaHari}{' '}
+          day{cycle.sisaHari === 1 ? '' : 's'} to payday
+          {billsBeforePayday > 0 ? ' (after bills)' : ''}
         </small>
         {infoOpen && (
           <p className="v3-note">
-            Siklus {fmtDay(cycle.start)} – {fmtDay(cycle.end)}. Aman per
-            hari = (uang tersedia − tagihan jatuh tempo sebelum{' '}
-            {fmtDay(cycle.payday)} sebesar {idr(billsBeforePayday)}) ÷{' '}
-            {cycle.sisaHari} hari. Tren: uang tersedia 30 hari terakhir.
+            Cycle {fmtDay(cycle.start)} – {fmtDay(cycle.end)}. Safe per
+            day = (available money − bills due before{' '}
+            {fmtDay(cycle.payday)} of {idr(billsBeforePayday)}) ÷{' '}
+            {cycle.sisaHari} days. Trend: available money over the
+            last 30 days.
           </p>
         )}
       </section>
 
       {shownAttention.length > 0 && (
-        <section className="v3-card" aria-label="Perlu perhatian">
-          <b className="v3-warn">Perlu perhatian</b>
+        <section className="v3-card" aria-label="Needs attention">
+          <b className="v3-warn">Needs attention</b>
           {shownAttention.map((a) => {
             const inner = (<>
               <span className="v3-row-main">
@@ -275,21 +277,21 @@ export default function BerandaV3({ data, initData, trend,
         </section>
       )}
 
-      <section className="v3-card" aria-label="Tagihan dan transaksi terakhir">
+      <section className="v3-card" aria-label="Bills and recent transactions">
         {shownDues.length > 0 && (<>
-          <b>Tagihan jatuh tempo</b>
+          <b>Bills due</b>
           {shownDues.map((o) => (
             <button key={`${o.obligation_id}-${o.date}`} type="button"
               className="v3-row v3-row-btn"
-              aria-label={`Bayar ${o.name} ${idr(o.remaining_amount)} jatuh tempo ${fmtDay(o.date)}`}
+              aria-label={`Pay ${o.name} ${idr(o.remaining_amount)} due ${fmtDay(o.date)}`}
               onClick={() => onPayObligation(o)}>
               <span className="v3-row-main">
                 <span>{o.name}</span>
                 <small className={o.overdue ? 'v3-neg' : undefined}>
                   {o.overdue
-                    ? `Lewat ${o.days_late} hari · ${fmtDay(o.date)}`
+                    ? `${o.days_late} day${o.days_late === 1 ? '' : 's'} overdue · ${fmtDay(o.date)}`
                     : fmtDay(o.date)}
-                  {o.payment_status === 'partial' ? ' · sebagian' : ''}
+                  {o.payment_status === 'partial' ? ' · partly paid' : ''}
                 </small>
               </span>
               <b>{idr(o.remaining_amount)}</b>
@@ -297,7 +299,7 @@ export default function BerandaV3({ data, initData, trend,
           ))}
         </>)}
         {recent.length > 0 && (<>
-          <b>Transaksi terakhir</b>
+          <b>Recent transactions</b>
           {recent.map((tx) => {
             const type = tx.tx_type.toUpperCase()
             const amt = Math.max(0, ...tx.movements.map(
@@ -306,7 +308,7 @@ export default function BerandaV3({ data, initData, trend,
               ? '−' : type === 'INCOME' ? '+' : ''
             return (
               <button key={tx.id} type="button" className="v3-row v3-row-btn"
-                aria-label={`Ubah transaksi ${tx.description || type}`}
+                aria-label={`Edit transaction ${tx.description || type}`}
                 onClick={() => onEditTransaction({
                   id: tx.id, tx_type: type,
                   description: tx.description || type,
@@ -328,7 +330,7 @@ export default function BerandaV3({ data, initData, trend,
           })}
         </>)}
         {shownDues.length === 0 && recent.length === 0 && (
-          <p className="v3-note">Belum ada tagihan atau transaksi.</p>
+          <p className="v3-note">No bills or transactions yet.</p>
         )}
       </section>
   </>)

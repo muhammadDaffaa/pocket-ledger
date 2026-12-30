@@ -50,19 +50,19 @@ const months = [
     net_worth_change: 0, is_partial: true },
 ]
 
-describe('monthly card removed from Beranda v3', () => {
+describe('monthly card removed from Home v3', () => {
   it('no Monthly/surplus card; hero only', async () => {
     renderApp(months)
-    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
+    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Monthly/ })).toBeNull()
     expect(screen.queryByText(/surplus/i)).toBeNull()
     expect(screen.queryByText(/debt-to-asset/)).toBeNull()
   })
 
-  it('empty monthly data still renders Beranda honestly', async () => {
+  it('empty monthly data still renders Home honestly', async () => {
     renderApp([])
-    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
-    expect(screen.getByText(/Belum ada tagihan atau transaksi/))
+    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
+    expect(screen.getByText(/No bills or transactions yet/))
       .toBeInTheDocument()
   })
 })

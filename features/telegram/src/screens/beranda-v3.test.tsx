@@ -53,7 +53,7 @@ function summary(over: Partial<MiniAppSummary> = {}): MiniAppSummary {
         description: 'Correction TEST', category_id: null,
         movements: [{ account_id: 1, account: 'Bank TEST', balance_delta: 999 }] },
       { id: 2, tx_type: 'EXPENSE', tx_date: '2026-12-29',
-        description: 'Belanja TEST', category_id: 11,
+        description: 'Shopping TEST', category_id: 11,
         movements: [{ account_id: 1, account: 'Bank TEST', balance_delta: -75_000 }] },
     ],
     ...over,
@@ -84,15 +84,15 @@ function renderBeranda(data = summary(), pts = [1_000_000, 2_000_000]) {
 
 afterEach(cleanup)
 
-describe('cycle + aman per hari', () => {
-  it('payday cycle anchor 25, sisa hari to cycle end', () => {
+describe('cycle + safe per day', () => {
+  it('payday cycle anchor 25, days left to cycle end', () => {
     expect(cycleWindow('2026-12-30', 25)).toEqual({
       start: '2026-12-25', end: '2027-01-24',
       payday: '2027-01-25', sisaHari: 25 })
     expect(cycleWindow('2027-01-24', 25).sisaHari).toBe(1)
     expect(cycleWindow('2027-01-10', 25).start).toBe('2026-12-25')
   })
-  it('aman = (available - bills before payday) / sisa hari', () => {
+  it('safe per day = (available - bills before payday) / days left', () => {
     expect(amanPerHari(2_000_000, 300_000, 25)).toBe(68_000)
     expect(amanPerHari(100_000, 300_000, 10)).toBe(-20_000)
   })
@@ -104,41 +104,41 @@ describe('cycle + aman per hari', () => {
   })
 })
 
-describe('Beranda v3 render', () => {
-  it('hero, aman setelah tagihan, perhatian CC + budget, no old cards', () => {
+describe('Home v3 render', () => {
+  it('hero, safe per day after bills, card + budget attention, no old cards', () => {
     renderBeranda()
-    expect(screen.getByText('Halo, TEST')).toBeInTheDocument()
-    expect(screen.getByText('Uang tersedia')).toBeInTheDocument()
-    // (2.000.000 - 300.000) / 25 = 68.000 -> Rp68 rb
-    expect(screen.getByText(/Aman per hari ±Rp68 rb · 25 hari ke gajian/))
+    expect(screen.getByText('Hello, TEST')).toBeInTheDocument()
+    expect(screen.getByText('Available money')).toBeInTheDocument()
+    // (2.000.000 - 300.000) / 25 = 68.000 -> Rp68k
+    expect(screen.getByText(/Safe per day ±Rp68k · 25 days to payday/))
       .toBeInTheDocument()
-    expect(screen.getByText('Perlu perhatian')).toBeInTheDocument()
-    expect(screen.getByText('Tagihan CC lebih besar dari kas'))
+    expect(screen.getByText('Needs attention')).toBeInTheDocument()
+    expect(screen.getByText('Card bill is higher than cash'))
       .toBeInTheDocument()
     expect(screen.getByText('Rp500.000')).toBeInTheDocument()
-    expect(screen.getByText('1 dari 2 kategori belum ada budget'))
+    expect(screen.getByText('1 of 2 categories have no budget'))
       .toBeInTheDocument()
     for (const gone of ['Accounts', 'Liabilities', 'Monthly', 'Allocation',
       'Savings Goals', 'Setup', 'Upcoming', 'surplus']) {
       expect(screen.queryByText(new RegExp(gone, 'i'))).toBeNull()
     }
-    // No wrong budget % on Beranda (142% bug stays Fase 3).
+    // No wrong budget % on Home (142% bug stays Phase 3).
     expect(screen.queryByText(/%/)).toBeNull()
   })
 
   it('bills + recent without Correction; taps wired', () => {
     const props = renderBeranda()
-    expect(screen.getByText('Tagihan jatuh tempo')).toBeInTheDocument()
-    expect(screen.getByText('Transaksi terakhir')).toBeInTheDocument()
+    expect(screen.getByText('Bills due')).toBeInTheDocument()
+    expect(screen.getByText('Recent transactions')).toBeInTheDocument()
     expect(screen.queryByText('Correction TEST')).toBeNull()
     expect(screen.getByText('−Rp75.000')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Bayar Internet TEST/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Pay Internet TEST/ }))
     expect(props.onPayObligation).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: /Atur budget/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Set up category budgets/ }))
     expect(props.onOpenBudget).toHaveBeenCalledOnce()
   })
 
-  it('attention card hidden when empty; trend <2 = belum cukup data', () => {
+  it('attention card hidden when empty; trend <2 = not enough data yet', () => {
     const data = summary({
       position: { ...summary().position, available_balance: 9_000_000 },
       debt_health: { cc_owed: 100_000 } as MiniAppSummary['debt_health'],
@@ -147,16 +147,16 @@ describe('Beranda v3 render', () => {
       recurring: { ...summary().recurring!, remaining_items: [] },
     })
     renderBeranda(data, [9_000_000])
-    expect(screen.queryByText('Perlu perhatian')).toBeNull()
-    expect(screen.getByText('Tren: belum cukup data')).toBeInTheDocument()
-    expect(screen.queryByText('Tagihan jatuh tempo')).toBeNull()
+    expect(screen.queryByText('Needs attention')).toBeNull()
+    expect(screen.getByText('Trend: not enough data yet')).toBeInTheDocument()
+    expect(screen.queryByText('Bills due')).toBeNull()
   })
 
   it('info icon reveals formula, hidden by default', () => {
     renderBeranda()
-    expect(screen.queryByText(/Siklus 25 Des/)).toBeNull()
+    expect(screen.queryByText(/Cycle 25 Dec 2026/)).toBeNull()
     fireEvent.click(screen.getByRole('button',
-      { name: 'Cara hitung aman per hari' }))
-    expect(screen.getByText(/Siklus 25 Des – 24 Jan/)).toBeInTheDocument()
+      { name: 'How safe per day is calculated' }))
+    expect(screen.getByText(/Cycle 25 Dec 2026 – 24 Jan 2027/)).toBeInTheDocument()
   })
 })

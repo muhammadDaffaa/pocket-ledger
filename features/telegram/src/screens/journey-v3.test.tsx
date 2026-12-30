@@ -2,7 +2,8 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import JourneyV3, {
-  computeLadderV3, forecast, monthsToTarget, passiveLevel,
+  computeLadderV3, deriveInvestmentCapital, forecast,
+  monthsToTarget, passiveLevel,
 } from './journey-v3'
 import { ToastProvider } from '../toast'
 import type { DividendSummary } from '../api'
@@ -71,7 +72,7 @@ const dividend: DividendSummary = {
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('journey v3 logic', () => {
-  it('ladder: modal x yield 5%, langkah + target', () => {
+  it('ladder: capital x 5% yield, steps + target', () => {
     const r = computeLadderV3(10_000_000, 5, 20_000_000)
     expect(r.map((x) => x.step))
       .toEqual([100_000, 1_000_000, 10_000_000, 20_000_000])
@@ -79,18 +80,18 @@ describe('journey v3 logic', () => {
     expect(r[1].progress).toBe(50)
     expect(r[1].shortfall).toBe(10_000_000)
   })
-  it('passive level + kurang modal level berikutnya', () => {
-    // 500rb/tahun = Rp1.370/hari: belum Permen (2rb/hari).
+  it('passive level + capital needed for next level', () => {
+    // Rp500K/year = Rp1,370/day: not yet Candy (Rp2K/day).
     const p = passiveLevel(500_000, 10_000_000, 5)
     expect(Math.round(p.perDay)).toBe(1_370)
     expect(p.reached).toBeNull()
-    expect(p.next?.name).toBe('Permen')
+    expect(p.next?.name).toBe('Candy')
     expect(Math.round(p.shortfallCapital)).toBe(4_600_000)
     const kopi = passiveLevel(15_000 * 365, 109_500_000, 5)
-    expect(kopi.reached?.name).toBe('Kopi')
-    expect(kopi.next?.name).toBe('Makan siang')
+    expect(kopi.reached?.name).toBe('Coffee')
+    expect(kopi.next?.name).toBe('Lunch')
   })
-  it('forecast compound: disetor vs hasil + dividen setahun', () => {
+  it('forecast compound: deposited vs gain + annual dividends', () => {
     const f = forecast(10_000_000, 1_000_000, 1, 8, 5)
     expect(f.deposited).toBe(22_000_000)
     expect(f.value).toBeGreaterThan(f.deposited)
@@ -98,14 +99,57 @@ describe('journey v3 logic', () => {
     const bear = forecast(10_000_000, 500_000, 5, -5, 3)
     expect(bear.dividendYear).toBeCloseTo(bear.value * 0.03)
   })
-  it('monthsToTarget null tanpa target', () => {
+  it('monthsToTarget null without a target', () => {
     expect(monthsToTarget(10_000_000, 1_000_000, null)).toBeNull()
     expect(monthsToTarget(200_000_000, 0, 5_000_000)).toBe(0)
+  })
+  it('deriveInvestmentCapital: savings IDR excl. RDN settlement, '
+    + 'incl. IDX + negative RDPU; USD ignored', () => {
+    // Fixture: RDN settlement Rp60,355 excluded, RDPU Rp0,
+    // IDX Rp10,000,000 included, USD item ignored -> Rp10,000,000
+    // even when App's broken prop filter passes 0.
+    expect(deriveInvestmentCapital(dividend, [], 0)).toBe(10_000_000)
+    const negRdpu: DividendSummary = { ...dividend, savings: {
+      count: 3, totals: { IDR: 9_900_000 },
+      items: [
+        { name: 'RDN', label: 'Settlement cash', currency: 'IDR',
+          balance: 500_000, is_reserved: false, description: null },
+        { name: 'RDPU', label: 'Money market fund', currency: 'IDR',
+          balance: -100_000, is_reserved: false, description: null },
+        { name: 'IDX stocks', label: 'Recorded capital',
+          currency: 'IDR', balance: 10_000_000,
+          is_reserved: true, description: null },
+      ] } }
+    expect(deriveInvestmentCapital(negRdpu, [], 0)).toBe(9_900_000)
+  })
+  it('deriveInvestmentCapital: accounts fallback (uppercase '
+    + 'subtypes, IDR, active, excl. RDN), else prop', () => {
+    const noSavings: DividendSummary = { ...dividend,
+      savings: { count: 0, totals: {}, items: [] } }
+    const accounts = [
+      { name: 'IDX stocks', subtype: 'SAVINGS_FUND',
+        balance_as_of: 8_000_000, currency: 'IDR', active: true },
+      { name: 'RDPU', subtype: 'RDPU', balance_as_of: -50_000,
+        currency: 'IDR', active: true },
+      { name: 'RDN', subtype: 'BROKERAGE', balance_as_of: 900_000,
+        currency: 'IDR', active: true },
+      { name: 'US stocks', subtype: 'BROKERAGE',
+        balance_as_of: 49_99, currency: 'USD', active: true },
+      { name: 'Old fund', subtype: 'MUTUAL_FUND',
+        balance_as_of: 700_000, currency: 'IDR', active: false },
+      { name: 'Bank', subtype: 'BANK', balance_as_of: 5_000_000,
+        currency: 'IDR', active: true },
+    ]
+    expect(deriveInvestmentCapital(noSavings, accounts, 0))
+      .toBe(7_950_000)
+    // Nothing derivable -> prop passes through unchanged.
+    expect(deriveInvestmentCapital(noSavings, [], 123_000))
+      .toBe(123_000)
   })
 })
 
 describe('JourneyV3 screen', () => {
-  it('urutan spec + label RECEIVED/EXPECTED/ESTIMATE terpisah', () => {
+  it('spec order + RECEIVED/EXPECTED/ESTIMATE labels separate', () => {
     render(<ToastProvider>
       <JourneyV3 initData="x" dividend={dividend} isTest
         investmentCapital={10_000_000}
@@ -116,64 +160,86 @@ describe('JourneyV3 screen', () => {
     const heads = screen.getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent)
     expect(heads.slice(0, 6)).toEqual([
-      'Target dividen 2026', 'Passive income',
-      'Dividen diterima 12 bulan', 'Kesehatan dividen',
-      'Komposisi portofolio', 'Detail per saham',
+      '2026 dividend target', 'Passive income',
+      'Dividends received (12 months)', 'Dividend health',
+      'Portfolio composition', 'Per-stock detail',
     ])
-    expect(screen.getByText(/Sisa menuju target/)).toBeInTheDocument()
-    expect(screen.getByText(/per jam/)).toBeInTheDocument()
-    expect(screen.getByText('Permen')).toBeInTheDocument()
-    expect(screen.getByText('Makan siang')).toBeInTheDocument()
-    // Bulan kosong = titik; 12 kolom bulan.
-    expect(screen.getAllByRole('button', { name: /: diterima/ }))
+    expect(screen.getByText(/Remaining to target/)).toBeInTheDocument()
+    expect(screen.getByText(/per hour/)).toBeInTheDocument()
+    expect(screen.getByText('Candy')).toBeInTheDocument()
+    expect(screen.getByText('Parking')).toBeInTheDocument()
+    expect(screen.getByText('Coffee')).toBeInTheDocument()
+    expect(screen.getByText('Lunch')).toBeInTheDocument()
+    // Empty month = dot; 12 month columns, English month labels.
+    expect(screen.getAllByRole('button', { name: /: received/ }))
       .toHaveLength(12)
-    // Sumber terbesar 100% > 25% -> peringatan + simulasi -50%.
-    expect(screen.getByText(/di atas 25%/)).toBeInTheDocument()
-    expect(screen.getByText(/turun 50%/)).toBeInTheDocument()
-    // Komposisi + US terpisah tanpa konversi diam-diam.
-    expect(screen.getByText('Kas RDN')).toBeInTheDocument()
-    expect(screen.getByText(/tidak dikonversi/)).toBeInTheDocument()
-    // Detail saham: harga + sumber + waktu, jadwal belum ada data.
-    expect(screen.getByText(/sumber: snapshot manual/))
+    expect(screen.getByRole('button', { name: /^May / }))
       .toBeInTheDocument()
-    expect(screen.getByText(/Jadwal dividen berikutnya belum ada data/))
+    // Largest source 100% > 25% -> warning + -50% simulation.
+    expect(screen.getByText(/over 25%/)).toBeInTheDocument()
+    expect(screen.getByText(/fell 50%/)).toBeInTheDocument()
+    // Composition + US separate, no silent conversion.
+    expect(screen.getByText('RDN cash')).toBeInTheDocument()
+    expect(screen.getByText(/not converted/)).toBeInTheDocument()
+    // Per-stock detail: price + source + date, no schedule data.
+    expect(screen.getByText(/source: snapshot manual/))
       .toBeInTheDocument()
-    // Kondisi porto di atas forecast, label bukan janji.
-    expect(screen.getByText('Kondisi porto')).toBeInTheDocument()
-    expect(screen.getByText(/Simulasi pasar turun 20%/))
+    expect(screen.getByText(/No next dividend schedule data yet/))
       .toBeInTheDocument()
-    expect(screen.getByText(/perkiraan, bukan janji/))
+    // Portfolio condition above forecast, not-a-promise label.
+    expect(screen.getByText('Portfolio condition')).toBeInTheDocument()
+    expect(screen.getByText('Investment capital')).toBeInTheDocument()
+    expect(screen.getByText(/Simulation: market down 20%/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/estimate, not a promise/))
       .toBeInTheDocument()
     expect(screen.getByText('Bearish -5%')).toBeInTheDocument()
+    expect(screen.getByText('Moderate +8%')).toBeInTheDocument()
     expect(screen.getByText('Bullish +14%')).toBeInTheDocument()
-    expect(screen.getByText(/Dividen pertama hanya/))
+    expect(screen.getByText('Growth forecast')).toBeInTheDocument()
+    expect(screen.getAllByText(/5 years/).length)
+      .toBeGreaterThan(0)
+    expect(screen.getAllByText(/\/mo$/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/first dividend is counted only/))
       .toBeInTheDocument()
   })
 
-  it('catat dividen: draft -> tinjau -> Confirm', async () => {
+  it('capital derived from savings when App prop is Rp0', () => {
+    render(<ToastProvider>
+      <JourneyV3 initData="x" dividend={dividend} isTest={false}
+        investmentCapital={0} onChanged={() => {}} />
+    </ToastProvider>)
+    // IDX Rp10,000,000 (RDN settlement cash excluded), not Rp0.
+    expect(screen.getAllByText('Rp10.000.000').length)
+      .toBeGreaterThan(0)
+    expect(screen.queryByText(/Investment capital Rp0\b/))
+      .not.toBeInTheDocument()
+  })
+
+  it('record dividend: draft -> review -> Confirm', async () => {
     const { createDividend } = await import('../api')
     render(<ToastProvider>
       <JourneyV3 initData="x" dividend={dividend} isTest={false}
         investmentCapital={10_000_000} onChanged={() => {}} />
     </ToastProvider>)
     fireEvent.click(screen.getByRole('button',
-      { name: /Catat dividen/ }))
+      { name: /Record dividend/ }))
     fireEvent.change(screen.getByLabelText(/Ticker/),
       { target: { value: 'dummy-a' } })
-    fireEvent.change(screen.getByLabelText(/Nominal/),
+    fireEvent.change(screen.getByLabelText(/Amount/),
       { target: { value: '250000' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Tinjau draft' }))
-    expect(screen.getByText(/Confirm catatan dividen/))
+    fireEvent.click(screen.getByRole('button', { name: 'Review draft' }))
+    expect(screen.getByText(/Confirm dividend record/))
       .toBeInTheDocument()
     expect(createDividend).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button',
-      { name: 'Confirm simpan' }))
+      { name: 'Confirm and save' }))
     expect(createDividend).toHaveBeenCalledWith('x',
       expect.objectContaining({ ticker: 'DUMMY-A',
         amount_idr: 250_000, status: 'EXPECTED' }))
   })
 
-  it('tanpa harga terverifikasi: belum ada data, bukan angka', () => {
+  it('no verified price: no data yet, not a figure', () => {
     const noPrice: DividendSummary = {
       ...dividend, target_idr: null, target_percent: null,
       holdings: { count: 1, groups: [{
@@ -195,9 +261,9 @@ describe('JourneyV3 screen', () => {
       <JourneyV3 initData="x" dividend={noPrice} isTest={false}
         investmentCapital={10_000_000} onChanged={() => {}} />
     </ToastProvider>)
-    expect(screen.getByText(/Harga pasar belum ada data/))
+    expect(screen.getByText(/No verified market price data yet/))
       .toBeInTheDocument()
-    expect(screen.getByText(/Target tahunan belum diatur/))
+    expect(screen.getByText(/No annual target set yet/))
       .toBeInTheDocument()
   })
 })

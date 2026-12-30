@@ -57,7 +57,7 @@ export default function TambahSheetV3({ title, onClose, children }: {
         <div className="v3-sheet-head">
           <span className="v3-sheet-grip" aria-hidden="true" />
           <button type="button" className="v3-icon-btn"
-            aria-label="Tutup tambah transaksi" onClick={onClose}>
+            aria-label="Close add transaction" onClick={onClose}>
             <Icon name="x" size={20} />
           </button>
         </div>

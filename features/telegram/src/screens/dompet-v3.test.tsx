@@ -83,7 +83,7 @@ afterEach(() => {
   sessionStorage.clear(); localStorage.clear()
 })
 
-describe('Dompet v3 Fase 5 part A', () => {
+describe('Wallet v3 Phase 5 part A', () => {
   it('groupAccounts: usable/locked/investment, USD separate, inactive out', () => {
     const groups = groupAccounts(summary().position.asset_accounts)
     expect(groups.map((g) => [g.id, g.total])).toEqual([
@@ -106,22 +106,22 @@ describe('Dompet v3 Fase 5 part A', () => {
     expect(fallback.map((r) => r.name)).toEqual(['Cicilan TEST'])
   })
 
-  it('renders utang/akun/target/alokasi, zero debt and inactive hidden', () => {
+  it('renders debt/accounts/goals/allocation, zero debt and inactive hidden', () => {
     render(<ToastProvider><DompetV3 data={summary()} initData="x"
       onDone={() => {}} /></ToastProvider>)
-    expect(screen.getByRole('heading', { name: 'Dompet' }))
+    expect(screen.getByRole('heading', { name: 'Wallet' }))
       .toBeInTheDocument()
     expect(screen.getByText('Cicilan TEST')).toBeInTheDocument()
-    expect(screen.getByText(/13 dari 48 cicilan/)).toBeInTheDocument()
+    expect(screen.getByText(/13 of 48 installments/)).toBeInTheDocument()
     expect(screen.queryByText('Lunas TEST')).not.toBeInTheDocument()
-    expect(screen.getByText('Bisa dipakai')).toBeInTheDocument()
-    expect(screen.getByText('Terkunci')).toBeInTheDocument()
-    expect(screen.getByText('Investasi')).toBeInTheDocument()
-    expect(screen.getByText('USD (terpisah)')).toBeInTheDocument()
+    expect(screen.getByText('Usable')).toBeInTheDocument()
+    expect(screen.getByText('Locked')).toBeInTheDocument()
+    expect(screen.getByText('Investment')).toBeInTheDocument()
+    expect(screen.getByText('USD (separate)')).toBeInTheDocument()
     expect(screen.getAllByText('$123.45')).toHaveLength(2)
     expect(screen.queryByText('Nonaktif TEST')).not.toBeInTheDocument()
     expect(screen.getByText('Education TEST')).toBeInTheDocument()
-    expect(screen.getByText('0,8%')).toBeInTheDocument()
+    expect(screen.getByText('0.8%')).toBeInTheDocument()
     expect(screen.getByText('Alloc TEST')).toBeInTheDocument()
     expect(screen.getByText('Alloc Anak TEST')).toBeInTheDocument()
     // Journey entry absent until App wires onOpenJourney.
@@ -132,7 +132,7 @@ describe('Dompet v3 Fase 5 part A', () => {
   it('collapse open/close per section', () => {
     render(<ToastProvider><DompetV3 data={summary()} initData="x"
       onDone={() => {}} /></ToastProvider>)
-    const head = screen.getByRole('button', { name: /^Akun/ })
+    const head = screen.getByRole('button', { name: /^Accounts/ })
     expect(head).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(head)
     expect(head).toHaveAttribute('aria-expanded', 'false')
@@ -149,22 +149,22 @@ describe('Dompet v3 Fase 5 part A', () => {
     expect(onOpenJourney).toHaveBeenCalledTimes(1)
   })
 
-  it('Pengaturan opens existing Settings subview, back returns', async () => {
+  it('Settings opens existing Settings subview, back returns', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(
       JSON.stringify({ categories: [], budget_period_id: 1,
         writes_enabled: true }),
       { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<ToastProvider><DompetV3 data={summary()} initData="x"
       onDone={() => {}} /></ToastProvider>)
-    fireEvent.click(screen.getByRole('button', { name: /Pengaturan/ }))
-    expect(await screen.findByRole('heading', { name: 'Pengaturan' }))
+    fireEvent.click(screen.getByRole('button', { name: /Settings/ }))
+    expect(await screen.findByRole('heading', { name: 'Settings' }))
       .toBeInTheDocument()
     // Existing Settings CRUD preserved inside the subview.
     expect(await screen.findByRole('button', { name: /My Accounts/ }))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
-      { name: /Kembali ke Dompet/ }))
-    expect(screen.getByRole('heading', { name: 'Dompet' }))
+      { name: /Back to Wallet/ }))
+    expect(screen.getByRole('heading', { name: 'Wallet' }))
       .toBeInTheDocument()
   })
 })

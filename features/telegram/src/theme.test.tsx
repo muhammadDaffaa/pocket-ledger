@@ -35,7 +35,7 @@ describe('theme resolution', () => {
     expect(getStoredTheme()).toBe('light')
   })
 
-  it('ignores invalid stored values, defaults to Sistem', () => {
+  it('ignores invalid stored values, defaults to System', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'sepia')
     expect(getStoredTheme()).toBeNull()
     expect(getStoredThemeMode()).toBe('system')
@@ -51,39 +51,39 @@ describe('theme resolution', () => {
 })
 
 describe('theme toggle in header', () => {
-  it('cycles Sistem -> Terang -> Gelap -> Sistem', () => {
+  it('cycles System -> Light -> Dark -> System', () => {
     render(<App />)
     const badge = screen.getByText(/TEST/)
     const toggle = screen.getByRole('button',
-      { name: 'Tema: Sistem. Ketuk untuk Terang' })
+      { name: 'Theme: System. Tap for Light' })
     expect(badge.parentElement).toContainElement(toggle)
     expect(toggle.querySelector('[data-icon="monitor"]')).not.toBeNull()
     expect(document.documentElement.dataset.theme).toBe('light')
 
     fireEvent.click(toggle)
     const terang = screen.getByRole('button',
-      { name: 'Tema: Terang. Ketuk untuk Gelap' })
+      { name: 'Theme: Light. Tap for Dark' })
     expect(terang.querySelector('[data-icon="sun"]')).not.toBeNull()
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
 
     fireEvent.click(terang)
     const gelap = screen.getByRole('button',
-      { name: 'Tema: Gelap. Ketuk untuk Sistem' })
+      { name: 'Theme: Dark. Tap for System' })
     expect(gelap.querySelector('[data-icon="moon"]')).not.toBeNull()
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
 
     fireEvent.click(gelap)
     expect(screen.getByRole('button',
-      { name: 'Tema: Sistem. Ketuk untuk Terang' })).toBeInTheDocument()
+      { name: 'Theme: System. Tap for Light' })).toBeInTheDocument()
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system')
   })
 
-  it('Sistem starts dark when Telegram scheme is dark', () => {
+  it('System starts dark when Telegram scheme is dark', () => {
     stubTelegram('dark')
     render(<App />)
     expect(screen.getByRole('button',
-      { name: 'Tema: Sistem. Ketuk untuk Terang' })).toBeInTheDocument()
+      { name: 'Theme: System. Tap for Light' })).toBeInTheDocument()
     expect(document.documentElement.dataset.theme).toBe('dark')
   })
 })

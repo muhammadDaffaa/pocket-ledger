@@ -1,29 +1,41 @@
-// Dompet v3 (Fase 5 part A, 30 Dec 2026): mockup v3 = spec.
-// Tab Dompet = neraca ringkas: kekayaan bersih, utang per akun
-// (sisa nol disembunyikan), akun berkelompok bisa dipakai /
-// terkunci / investasi / USD terpisah, target tabungan, alokasi
-// siklus ini, lalu pintu Journey + Pengaturan. CRUD tetap di
-// komponen Settings lama, dibuka sebagai subview supaya tidak ada
-// fitur yang hilang selama rebuild. Angka dari API summary saja;
-// USD tidak pernah dicampur ke total IDR (tanpa estimasi FX).
+// Wallet v3 (Phase 5 part A, 30 Dec 2026): mockup v3 = spec.
+// Wallet tab = balance-sheet summary: net worth, debt per account
+// (zero balances hidden), grouped accounts (usable / locked /
+// investment / USD separate), savings goals, this cycle's
+// allocation, then Journey + Settings entries. CRUD stays in the
+// existing Settings component, opened as a subview so no feature
+// is lost during the rebuild. Figures come from the API summary
+// only; USD is never mixed into IDR totals (no FX estimate).
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import type { MiniAppSummary } from '../api'
-import { idr, money } from '../privacy'
+import { idr, isMasked, money } from '../privacy'
 import { Icon, type IconName } from '../components/icons'
 import { loadUiState, saveUiState } from '../ui-shared'
-import { compactIdr } from './beranda-v3'
 import './dompet-v3.css'
 
-// Settings lama (CRUD akun/kategori/target) code-split seperti
-// sebelumnya; App tetap prefetch chunk-nya saat idle.
+// Existing Settings (account/category/goal CRUD) code-split as
+// before; App still prefetches its chunk when idle.
+
+// English compact IDR for this screen (the shared beranda helper
+// still renders Indonesian jt/rb suffixes).
+const compactIdr = (n: number): string => {
+  if (isMasked()) return idr(n)
+  const abs = Math.abs(n); const sign = n < 0 ? '−' : ''
+  if (abs >= 1_000_000) {
+    return `${sign}Rp${(abs / 1_000_000).toLocaleString('en-GB',
+      { maximumFractionDigits: 1 })}M`
+  }
+  if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1_000)}K`
+  return idr(n)
+}
 const Settings = lazy(() => import('../Settings'))
 
 type Account = MiniAppSummary['position']['asset_accounts'][number]
 type Liability = MiniAppSummary['position']['liability_accounts'][number]
 
-// Selaras NON_LIQUID_SUBTYPES backend (app/services/liquidity.py):
-// subtype instrumen investasi/deposito = grup Investasi, walau
-// juga terkunci untuk target.
+// Mirrors backend NON_LIQUID_SUBTYPES (app/services/liquidity.py):
+// investment/deposit instrument subtypes = Investment group, even
+// when also locked for a goal.
 const INVESTMENT_SUBTYPES = new Set([
   'SAVINGS_FUND', 'INVESTMENT', 'BROKERAGE', 'STOCK', 'STOCKS',
   'MUTUAL_FUND', 'RDPU', 'ETF', 'BOND', 'DEPOSIT', 'TIME_DEPOSIT',
@@ -31,33 +43,33 @@ const INVESTMENT_SUBTYPES = new Set([
 ])
 
 const SUBTYPE_LABEL: Record<string, string> = {
-  BANK: 'Bank', E_WALLET: 'E-wallet', CASH: 'Tunai',
-  SAVINGS: 'Tabungan', CREDIT_CARD: 'Kartu kredit',
-  INSTALLMENT: 'Cicilan', LOAN: 'Pinjaman', INVESTMENT: 'Investasi',
-  STOCK: 'Saham', STOCKS: 'Saham', BROKERAGE: 'Sekuritas',
-  MUTUAL_FUND: 'Reksa dana', RDPU: 'Reksa dana pasar uang',
-  ETF: 'ETF', BOND: 'Obligasi', DEPOSIT: 'Deposito',
-  TIME_DEPOSIT: 'Deposito', FIXED_DEPOSIT: 'Deposito',
-  SAVINGS_FUND: 'Dana tabungan',
+  BANK: 'Bank', E_WALLET: 'E-wallet', CASH: 'Cash',
+  SAVINGS: 'Savings', CREDIT_CARD: 'Credit card',
+  INSTALLMENT: 'Installment', LOAN: 'Loan', INVESTMENT: 'Investment',
+  STOCK: 'Stocks', STOCKS: 'Stocks', BROKERAGE: 'Brokerage',
+  MUTUAL_FUND: 'Mutual fund', RDPU: 'Money market fund',
+  ETF: 'ETF', BOND: 'Bond', DEPOSIT: 'Deposit',
+  TIME_DEPOSIT: 'Time deposit', FIXED_DEPOSIT: 'Fixed deposit',
+  SAVINGS_FUND: 'Savings fund',
 }
 const subtypeLabel = (s?: string) =>
   SUBTYPE_LABEL[(s ?? '').toUpperCase()]
-  ?? (s ? s.replaceAll('_', ' ').toLowerCase() : 'Akun')
+  ?? (s ? s.replaceAll('_', ' ').toLowerCase() : 'Account')
 
 export type AccountGroup = {
   id: 'usable' | 'locked' | 'investment' | 'usd'
   title: string; rows: Account[]; total: number
 }
 
-/** Grup akun aktif: USD selalu terpisah (tidak masuk total IDR),
- *  lalu investasi, lalu terkunci (reserved), sisanya bisa dipakai. */
+/** Active account groups: USD always separate (never in IDR
+ *  totals), then investment, then locked (reserved), rest usable. */
 export function groupAccounts(accounts: Account[]): AccountGroup[] {
   const active = accounts.filter((a) => a.active !== false)
   const groups: AccountGroup[] = [
-    { id: 'usable', title: 'Bisa dipakai', rows: [], total: 0 },
-    { id: 'locked', title: 'Terkunci', rows: [], total: 0 },
-    { id: 'investment', title: 'Investasi', rows: [], total: 0 },
-    { id: 'usd', title: 'USD (terpisah)', rows: [], total: 0 },
+    { id: 'usable', title: 'Usable', rows: [], total: 0 },
+    { id: 'locked', title: 'Locked', rows: [], total: 0 },
+    { id: 'investment', title: 'Investment', rows: [], total: 0 },
+    { id: 'usd', title: 'USD (separate)', rows: [], total: 0 },
   ]
   for (const a of active) {
     const g = a.currency === 'USD' ? groups[3]
@@ -79,13 +91,13 @@ export type DebtRow = {
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('id-ID',
+    : d.toLocaleDateString('en-GB',
       { day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
 
-/** Sisa utang per akun; yang sudah nol/lunas disembunyikan.
- *  Utamakan debt_health (ada cicilan + limit), fallback akun
- *  liabilitas dari position. */
+/** Remaining debt per account; zero/paid-off rows hidden.
+ *  Prefers debt_health (installments + limits), falls back to
+ *  liability accounts from position. */
 export function debtRows(data: MiniAppSummary): DebtRow[] {
   const items = (data.debt_health?.debt_items ?? [])
     .filter((d) => d.owed > 0)
@@ -96,8 +108,8 @@ export function debtRows(data: MiniAppSummary): DebtRow[] {
         ? (inst.paid_count / inst.total_count) * 100
         : d.remaining_pct != null ? 100 - d.remaining_pct : null
       const sub = inst?.paid_count != null && inst.total_count
-        ? `${inst.paid_count} dari ${inst.total_count} cicilan`
-          + (inst.next_due ? ` · berikut ${fmtDay(inst.next_due)}` : '')
+        ? `${inst.paid_count} of ${inst.total_count} installments`
+          + (inst.next_due ? ` · next ${fmtDay(inst.next_due)}` : '')
         : subtypeLabel(d.subtype)
       return {
         key: String(d.account_id ?? d.name), name: d.name,
@@ -121,7 +133,7 @@ const pct = (v: number, max: number) =>
   max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : 0
 const pctLabel = (v: number, max: number) => {
   const p = max > 0 ? (v / max) * 100 : 0
-  return `${p > 0 && p < 1 ? p.toFixed(1).replace('.', ',')
+  return `${p > 0 && p < 1 ? p.toFixed(1)
     : Math.round(p)}%`
 }
 
@@ -193,14 +205,14 @@ export default function DompetV3({ data, initData, onDone,
   data: MiniAppSummary
   initData: string
   onDone: () => void
-  /** Pintu Journey (halaman dividend); App yang me-wire.
-   *  Tanpa callback, entry Journey tidak ditampilkan. */
+  /** Journey entry (dividend page); wired by App.
+   *  Without the callback, the Journey entry is not shown. */
   onOpenJourney?: () => void
 }) {
-  const [view, setView] = useState<'dompet' | 'pengaturan'>('dompet')
+  const [view, setView] = useState<'wallet' | 'settings'>('wallet')
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
     loadUiState('dompet-v3', {
-      utang: true, akun: true, target: true, alokasi: true,
+      debt: true, accounts: true, goals: true, allocation: true,
     }))
   const toggle = (k: string) => setOpen((s) => {
     const next = { ...s, [k]: !s[k] }
@@ -224,18 +236,18 @@ export default function DompetV3({ data, initData, onDone,
     (s, p) => s + (p.allocation_actual ?? p.actual), 0)
   const allocCeiling = alloc.reduce((s, p) => s + p.ceiling, 0)
 
-  if (view === 'pengaturan') {
+  if (view === 'settings') {
     return (
       <div className="v3-dompet">
         <button type="button" className="v3-row v3-row-btn"
-          onClick={() => setView('dompet')}>
-          <span className="v3-row-main"><span>‹ Kembali ke Dompet</span></span>
+          onClick={() => setView('wallet')}>
+          <span className="v3-row-main"><span>‹ Back to Wallet</span></span>
         </button>
-        <h1 className="v3-halo">Pengaturan</h1>
+        <h1 className="v3-halo">Settings</h1>
         <div className="v3-dompet-settings">
           <Suspense fallback={(
             <div className="pl-state" role="status" aria-busy="true">
-              Memuat pengaturan…</div>
+              Loading settings…</div>
           )}>
             <Settings initData={initData}
               accounts={pos.asset_accounts}
@@ -250,23 +262,23 @@ export default function DompetV3({ data, initData, onDone,
 
   return (
     <div className="v3-dompet">
-      <h1 className="v3-halo">Dompet</h1>
+      <h1 className="v3-halo">Wallet</h1>
 
-      <section className="v3-card v3-hero" aria-label="Kekayaan bersih">
-        <small>Kekayaan bersih</small>
+      <section className="v3-card v3-hero" aria-label="Net worth">
+        <small>Net worth</small>
         <div className="v3-big">{idr(pos.tracked_net_worth)}</div>
-        <small>Aset {compactIdr(pos.tracked_assets)} dikurangi utang{' '}
-          {compactIdr(pos.tracked_liabilities)} · tersedia{' '}
+        <small>Assets {compactIdr(pos.tracked_assets)} minus debt{' '}
+          {compactIdr(pos.tracked_liabilities)} · available{' '}
           {compactIdr(pos.available_balance)}</small>
       </section>
 
-      <Section id="utang" title="Utang"
+      <Section id="debt" title="Debt"
         summary={debts.length > 0
-          ? `${debts.length} akun · sisa ${idr(debtTotal)}`
-          : 'Tidak ada utang tercatat'}
-        open={open.utang ?? true} onToggle={() => toggle('utang')}>
+          ? `${debts.length} account${debts.length === 1 ? '' : 's'} · ${idr(debtTotal)} remaining`
+          : 'No debt recorded'}
+        open={open.debt ?? true} onToggle={() => toggle('debt')}>
         {debts.length === 0
-          ? <p className="v3-note">Tidak ada sisa utang. Semua lunas.</p>
+          ? <p className="v3-note">No debt remaining. All paid off.</p>
           : debts.map((d) => (
             <div key={d.key}>
               <Row label={d.name} sub={d.sub} right={idr(d.owed)}
@@ -274,12 +286,12 @@ export default function DompetV3({ data, initData, onDone,
               {d.paidPct != null && (
                 <>
                   <Bar value={d.paidPct} max={100} tone="g" />
-                  <small>Lunas {Math.round(d.paidPct)}%</small>
+                  <small>{Math.round(d.paidPct)}% paid off</small>
                 </>
               )}
               {d.creditLimit != null && d.utilizationPct != null && (
                 <>
-                  <Row label="Limit terpakai"
+                  <Row label="Limit used"
                     right={`${Math.round(d.utilizationPct)}%`} />
                   <Bar value={d.owed} max={d.creditLimit} tone="w" />
                 </>
@@ -287,19 +299,19 @@ export default function DompetV3({ data, initData, onDone,
             </div>
           ))}
         {dsr != null && debts.length > 0 && (
-          <Row label="Porsi cicilan dari pemasukan"
+          <Row label="Debt payments share of income"
             right={`${Math.round(dsr)}%`} />)}
       </Section>
 
-      <Section id="akun" title="Akun"
+      <Section id="accounts" title="Accounts"
         summary={groups.length > 0
           ? groups.map((g) => `${g.title} ${g.id === 'usd'
             ? money(g.total, 'USD') : compactIdr(g.total)}`).join(' · ')
-          : 'Belum ada akun'}
-        open={open.akun ?? true} onToggle={() => toggle('akun')}>
+          : 'No accounts yet'}
+        open={open.accounts ?? true} onToggle={() => toggle('accounts')}>
         {groups.length === 0
           ? <p className="v3-note">
-            Belum ada akun. Tambah lewat Pengaturan.</p>
+            No accounts yet. Add one in Settings.</p>
           : groups.map((g) => (
             <div key={g.id} className="v3-dompet-group">
               <div className="v3-row v3-dompet-group-head">
@@ -314,7 +326,7 @@ export default function DompetV3({ data, initData, onDone,
                 <Row key={a.account_id} label={a.name}
                   sub={[subtypeLabel(a.subtype),
                     a.reserved && g.id !== 'locked'
-                      ? 'terkunci untuk target' : null,
+                      ? 'locked for a goal' : null,
                     a.description || null]
                     .filter(Boolean).join(' · ')}
                   right={money(a.balance_as_of, a.currency)}
@@ -324,15 +336,15 @@ export default function DompetV3({ data, initData, onDone,
           ))}
       </Section>
 
-      <Section id="target" title="Target tabungan"
+      <Section id="goals" title="Savings goals"
         summary={goals.length > 0
-          ? `${compactIdr(goalSaved)} terkumpul`
-            + (goalTarget > 0 ? ` dari ${compactIdr(goalTarget)}` : '')
-          : 'Belum ada target'}
-        open={open.target ?? true} onToggle={() => toggle('target')}>
+          ? `${compactIdr(goalSaved)} saved`
+            + (goalTarget > 0 ? ` of ${compactIdr(goalTarget)}` : '')
+          : 'No goals yet'}
+        open={open.goals ?? true} onToggle={() => toggle('goals')}>
         {goals.length === 0
           ? <p className="v3-note">
-            Belum ada target tabungan. Buat lewat Pengaturan.</p>
+            No savings goals yet. Create one in Settings.</p>
           : goals.map((g) => {
             const saved = g.current_saved ?? g.current_amount ?? 0
             const target = g.target_amount ?? 0
@@ -343,10 +355,10 @@ export default function DompetV3({ data, initData, onDone,
                 <Row label={g.name}
                   sub={[target > 0
                     ? `${compactIdr(saved)} / ${compactIdr(target)}`
-                    : 'Target belum diatur',
+                    : 'Target not set',
                     linked || null,
                     g.target_date
-                      ? `sampai ${fmtDay(g.target_date)}` : null]
+                      ? `by ${fmtDay(g.target_date)}` : null]
                     .filter(Boolean).join(' · ')}
                   right={target > 0
                     ? pctLabel(saved, target) : compactIdr(saved)} />
@@ -356,15 +368,15 @@ export default function DompetV3({ data, initData, onDone,
           })}
       </Section>
 
-      <Section id="alokasi" title="Alokasi siklus ini"
+      <Section id="allocation" title="Allocation this cycle"
         summary={alloc.length > 0
-          ? `${compactIdr(allocActual)} teralokasi`
+          ? `${compactIdr(allocActual)} allocated`
             + (allocCeiling > 0
-              ? ` dari ${compactIdr(allocCeiling)}` : '')
-          : 'Belum ada alokasi'}
-        open={open.alokasi ?? true} onToggle={() => toggle('alokasi')}>
+              ? ` of ${compactIdr(allocCeiling)}` : '')
+          : 'No allocation yet'}
+        open={open.allocation ?? true} onToggle={() => toggle('allocation')}>
         {alloc.length === 0
-          ? <p className="v3-note">Belum ada kategori alokasi siklus ini.</p>
+          ? <p className="v3-note">No allocation categories this cycle.</p>
           : alloc.map((p) => {
             const actual = p.allocation_actual ?? p.actual
             return (
@@ -372,7 +384,7 @@ export default function DompetV3({ data, initData, onDone,
                 <Row label={p.name}
                   sub={p.ceiling > 0
                     ? `${compactIdr(actual)} / ${compactIdr(p.ceiling)}`
-                    : 'Belum ada target alokasi'}
+                    : 'No allocation target set'}
                   right={p.ceiling > 0
                     ? pctLabel(actual, p.ceiling) : compactIdr(actual)} />
                 {p.ceiling > 0 && (
@@ -393,14 +405,14 @@ export default function DompetV3({ data, initData, onDone,
           })}
       </Section>
 
-      <section className="v3-card" aria-label="Menu dompet">
+      <section className="v3-card" aria-label="Wallet menu">
         {onOpenJourney && (
           <Entry icon="sprout" title="Journey"
-            sub="Dividen dan perjalanan investasi"
+            sub="Dividends and your investment journey"
             onClick={onOpenJourney} />)}
-        <Entry icon="sliders" title="Pengaturan"
-          sub="Akun, kategori, target, dan lainnya"
-          onClick={() => setView('pengaturan')} />
+        <Entry icon="sliders" title="Settings"
+          sub="Accounts, categories, goals, and more"
+          onClick={() => setView('settings')} />
       </section>
     </div>
   )

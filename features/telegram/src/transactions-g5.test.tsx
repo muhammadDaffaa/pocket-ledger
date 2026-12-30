@@ -38,30 +38,30 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
       <AddForm initData="signed-test" accounts={accounts} balance={1000000}
         budgetParents={parents} onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
+    expect(await screen.findByText(/Add transaction/)).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '25000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Tambah ke antrean/ }))
-    expect(await screen.findByText(/Antrean \(1\)/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Add to queue/ }))
+    expect(await screen.findByText(/Queue \(1\)/)).toBeInTheDocument()
     // BrandLogo (decorative, account name is adjacent text) in queue row.
     expect(document.querySelector('.pl-queue-row .pl-brand img'))
       .not.toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: /Batalkan antrean/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Cancel queue/ }))
     const sheet = await screen.findByRole('dialog',
-      { name: /Batalkan semua 1 item antrean/ })
+      { name: /Cancel all 1 queued items/ })
     expect(sheet).toHaveAttribute('aria-modal', 'true')
     // Safe default: focus starts on the keep/cancel action.
-    expect(screen.getByRole('button', { name: /Tetap antre/ }))
+    expect(screen.getByRole('button', { name: /Keep queue/ }))
       .toHaveFocus()
-    fireEvent.click(screen.getByRole('button', { name: /Tetap antre/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Keep queue/ }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText(/Antrean \(1\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Queue \(1\)/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Batalkan antrean/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Cancel queue/ }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /Batalkan semua/ }))
-    expect(screen.queryByText(/Antrean \(1\)/)).not.toBeInTheDocument()
+      { name: /Cancel all/ }))
+    expect(screen.queryByText(/Queue \(1\)/)).not.toBeInTheDocument()
     expect(await screen.findByText(/Queue cancelled/)).toBeInTheDocument()
   })
 
@@ -109,21 +109,21 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } })
     }))
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Uang tersedia/)
-    fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
-    // Hapus lewat swipe kiri -> Hapus -> sheet konfirmasi.
+    await screen.findByText(/Available money/)
+    fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
+    // Delete lewat swipe kiri -> Delete -> sheet konfirmasi.
     const row = (await screen.findByRole('button',
-      { name: /Ubah transaksi Kopi/ })).closest('.v3-tx-front') as HTMLElement
+      { name: /Edit transaction Kopi/ })).closest('.v3-tx-front') as HTMLElement
     fireEvent.pointerDown(row, { clientX: 300 })
     fireEvent.pointerMove(row, { clientX: 200 })
     fireEvent.pointerUp(row)
     fireEvent.click(screen.getByRole('button',
-      { name: 'Hapus transaksi Kopi' }))
+      { name: 'Delete transaction Kopi' }))
     const sheet = await screen.findByRole('dialog',
-      { name: /Hapus transaksi "Kopi"/ })
-    expect(sheet).toHaveTextContent(/Saldo dan alokasi akan kembali/)
-    expect(screen.getByRole('button', { name: /^Tetap simpan$/ })).toHaveFocus()
-    fireEvent.click(screen.getByRole('button', { name: /^Tetap simpan$/ }))
+      { name: /Delete transaction "Kopi"/ })
+    expect(sheet).toHaveTextContent(/Balances and allocations will go back/)
+    expect(screen.getByRole('button', { name: /^Keep it$/ })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: /^Keep it$/ }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(deletes).toHaveLength(0)
     expect(screen.getByText(/Kopi/)).toBeInTheDocument()
@@ -132,11 +132,11 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
     fireEvent.pointerMove(row, { clientX: 200 })
     fireEvent.pointerUp(row)
     fireEvent.click(screen.getByRole('button',
-      { name: 'Hapus transaksi Kopi' }))
+      { name: 'Delete transaction Kopi' }))
     fireEvent.click(await screen.findByRole('button',
-      { name: /^Hapus$/ }))
+      { name: /^Delete$/ }))
     await vi.waitFor(() => expect(deletes).toHaveLength(1))
-    expect(await screen.findByText(/dihapus\. Saldo kembali/))
+    expect(await screen.findByText(/deleted\. Balances are back/))
       .toBeInTheDocument()
   })
 })

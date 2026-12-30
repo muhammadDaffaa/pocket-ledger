@@ -202,7 +202,7 @@ describe('savings goal edit/delete in Settings', () => {
 
 import App from './App'
 
-describe('savings goal actions on Budget (not Beranda v3)', () => {
+describe('savings goal actions on Budget (not Home v3)', () => {
   it('shows breakdown and edit/delete on the Budget goal row', async () => {
     ;(window as never as { Telegram: unknown }).Telegram = { WebApp: {
       colorScheme: 'light', themeParams: {}, initData: 'signed-test',
@@ -227,10 +227,13 @@ describe('savings goal actions on Budget (not Beranda v3)', () => {
                  writes_enabled: true })
         : json(summary)))
     render(<ToastProvider><App /></ToastProvider>)
-    // Beranda v3: no Savings Goals card; goals live in Insight/Budget.
-    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
+    // Home v3: no Savings Goals card; goals live in Insight/Budget.
+    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
     expect(screen.queryByText('Savings Goals')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^Insight$/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
+    fireEvent.click(await screen.findByRole('button',
+      { name: /Set up budget/ }))
     expect(await screen.findByText('Savings Goals')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Savings Goals/ }))
     expect(screen.getByText(/Anak’s Saving IDX · 📍 Stockbit · Rp4\.000\.000/))

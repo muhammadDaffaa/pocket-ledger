@@ -17,9 +17,9 @@ import './insight-v3.css'
 
 type Seg = 'arus' | 'budget' | 'utang'
 const SEGS: { id: Seg; label: string }[] = [
-  { id: 'arus', label: 'Arus' },
+  { id: 'arus', label: 'Flow' },
   { id: 'budget', label: 'Budget' },
-  { id: 'utang', label: 'Utang & target' },
+  { id: 'utang', label: 'Debt & goals' },
 ]
 
 const pct = (v: number, max: number) =>
@@ -27,8 +27,8 @@ const pct = (v: number, max: number) =>
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('id-ID',
-      { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    : d.toLocaleDateString('en-GB',
+      { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
 function Bar({ value, max, tone }: {
@@ -109,40 +109,41 @@ function Arus({ initData, data, comparison, categories }: {
 
   if (failed) {
     return <section className="v3-card"><p className="v3-note">
-      Insight belum bisa dimuat. Coba lagi nanti.</p></section>
+      Couldn't load Insight. Try again later.</p></section>
   }
   return (<>
-    <section className="v3-card" aria-label="Masuk versus keluar siklus ini">
+    <section className="v3-card" aria-label="Money in vs out this cycle">
       <small>{period
-        ? `Siklus ${fmtDay(period.start_date)} – ${fmtDay(period.end_date)}`
-        : 'Siklus ini'}</small>
+        ? `Cycle ${fmtDay(period.start_date)} – ${fmtDay(period.end_date)}`
+        : 'This cycle'}</small>
       {!cur
-        ? <p className="v3-note">Belum cukup data siklus ini.</p>
+        ? <p className="v3-note">Not enough data for this cycle yet.</p>
         : (<>
           <div>
-            <Row label="Masuk" right={compactIdr(cur.income)} />
+            <Row label="Money in" right={compactIdr(cur.income)} />
             <Bar value={cur.income}
               max={Math.max(cur.income, cur.expense)} tone="g" />
           </div>
           <div>
-            <Row label="Keluar" right={compactIdr(cur.expense)} />
+            <Row label="Money out" right={compactIdr(cur.expense)} />
             <Bar value={cur.expense}
               max={Math.max(cur.income, cur.expense)} tone="n" />
           </div>
           <small>{!dayN || dayN.previous_expense == null
-            ? 'Banding siklus lalu: belum cukup data'
-            : `Hari ke-${dayN.day_n}: keluar ${compactIdr(dayN.current_expense)}`
-              + ` vs ${compactIdr(dayN.previous_expense)} siklus lalu`
+            ? 'Vs last cycle: not enough data yet'
+            : `Day ${dayN.day_n}: out ${compactIdr(dayN.current_expense)}`
+              + ` vs ${compactIdr(dayN.previous_expense)} last cycle`
               + (dayN.delta != null
-                ? ` (${dayN.delta > 0 ? 'lebih boros' : dayN.delta < 0
-                  ? 'lebih hemat' : 'sama'} ${compactIdr(Math.abs(dayN.delta))})`
+                ? dayN.delta === 0 ? ' (same)'
+                  : ` (${compactIdr(Math.abs(dayN.delta))} ${
+                    dayN.delta > 0 ? 'more' : 'less'})`
                 : '')}</small>
         </>)}
     </section>
-    <section className="v3-card" aria-label="Uang keluar ke mana">
-      <small>Uang keluar ke mana</small>
+    <section className="v3-card" aria-label="Where the money went">
+      <small>Where the money went</small>
       {top.length === 0
-        ? <p className="v3-note">Belum ada pengeluaran siklus ini.</p>
+        ? <p className="v3-note">No spending this cycle yet.</p>
         : top.map((s) => (
           <div key={s.category_id ?? s.name}>
             <button type="button" className="v3-row v3-row-btn"
@@ -159,9 +160,9 @@ function Arus({ initData, data, comparison, categories }: {
             {s.category_id != null && openCat === s.category_id && (
               <div className="v3-cat-tx">
                 {!catTx
-                  ? <small>Memuat transaksi…</small>
+                  ? <small>Loading transactions…</small>
                   : catTx.items.length === 0
-                    ? <small>Belum ada transaksi kategori ini.</small>
+                    ? <small>No transactions in this category yet.</small>
                     : catTx.items.map((t) => (
                       <Row key={t.id}
                         label={t.description || t.tx_type}
@@ -175,7 +176,7 @@ function Arus({ initData, data, comparison, categories }: {
             )}
           </div>
         ))}
-      {rest > 0 && <Row label="Lainnya" right={compactIdr(rest)} />}
+      {rest > 0 && <Row label="Other" right={compactIdr(rest)} />}
     </section>
   </>)
 }
@@ -204,19 +205,19 @@ function Budget({ data, onAtur }: {
     ? Math.round((berActual / berCeiling) * 100) : null
   return (<>
     <section className="v3-card v3-hero"
-      aria-label="Kategori yang punya budget">
-      <small>Kategori yang punya budget</small>
+      aria-label="Categories with a budget">
+      <small>Categories with a budget</small>
       <div className="v3-big">{idr(berActual)}</div>
       <small>{berCeiling > 0
-        ? `dari ${idr(berCeiling)} (${usedPct}%)`
-        : 'Belum ada kategori ber-budget'}</small>
+        ? `of ${idr(berCeiling)} (${usedPct}%)`
+        : 'No categories have a budget yet'}</small>
       {berCeiling > 0 && (
         <Bar value={berActual} max={berCeiling}
           tone={berActual > berCeiling ? 'n' : 'g'} />)}
     </section>
-    <section className="v3-card" aria-label="Budget per kategori">
+    <section className="v3-card" aria-label="Budget by category">
       {ber.length === 0
-        ? <p className="v3-note">Belum ada budget. Tap Atur untuk mulai.</p>
+        ? <p className="v3-note">No budget yet. Tap Set up to start.</p>
         : ber.map((p) => {
           const over = p.actual > p.ceiling
           const pc = Math.round((p.actual / p.ceiling) * 100)
@@ -224,7 +225,7 @@ function Budget({ data, onAtur }: {
             <div key={p.id}>
               <Row label={p.name} tone={over ? 'v3-neg' : undefined}
                 right={over
-                  ? `${pc}% · lewat ${compactIdr(p.actual - p.ceiling)}`
+                  ? `${pc}% · ${compactIdr(p.actual - p.ceiling)} over`
                   : `${pc}%`} />
               <Bar value={p.actual} max={p.ceiling}
                 tone={over ? 'n' : 'a'} />
@@ -232,19 +233,19 @@ function Budget({ data, onAtur }: {
           )
         })}
       <button type="button" className="v3-row v3-row-btn" onClick={onAtur}>
-        <span className="v3-row-main"><span>Atur budget</span></span>
+        <span className="v3-row-main"><span>Set up budget</span></span>
         <b aria-hidden="true">›</b>
       </button>
     </section>
-    <section className="v3-card" aria-label="Belum ada budget">
-      <small>Belum ada budget · {idr(belumActual)}</small>
+    <section className="v3-card" aria-label="No budget yet">
+      <small>No budget yet · {idr(belumActual)}</small>
       {belum.length === 0
-        ? <p className="v3-note">Semua pengeluaran sudah ber-budget.</p>
+        ? <p className="v3-note">All spending is covered by a budget.</p>
         : [...belum].sort((a, b) => b.actual - a.actual)
           .slice(0, 5).map((p) => (
             <Row key={p.id} label={p.name} right={idr(p.actual)} />
           ))}
-      {belum.length > 5 && <small>+ {belum.length - 5} kategori lainnya</small>}
+      {belum.length > 5 && <small>+ {belum.length - 5} more categor{belum.length - 5 === 1 ? 'y' : 'ies'}</small>}
     </section>
   </>)
 }
@@ -262,15 +263,15 @@ function Utang({ data }: { data: MiniAppSummary }) {
   const allocCeiling = alloc.reduce((s, p) => s + p.ceiling, 0)
   const goals = data.goals ?? []
   return (<>
-    <section className="v3-card v3-hero" aria-label="Kekayaan bersih">
-      <small>Kekayaan bersih</small>
+    <section className="v3-card v3-hero" aria-label="Net worth">
+      <small>Net worth</small>
       <div className="v3-big">{compactIdr(pos.tracked_net_worth)}</div>
-      <small>Aset {compactIdr(pos.tracked_assets)} dikurangi utang{' '}
+      <small>Assets {compactIdr(pos.tracked_assets)} minus debt{' '}
         {compactIdr(pos.tracked_liabilities)}</small>
     </section>
-    <section className="v3-card" aria-label="Progres lunas dan limit">
+    <section className="v3-card" aria-label="Payoff and limit progress">
       {items.length === 0
-        ? <p className="v3-note">Tidak ada utang tercatat. Mantap.</p>
+        ? <p className="v3-note">No debt recorded. Nice.</p>
         : items.map((d) => {
           const inst = d.installment
           const paidPct = inst?.paid_count != null && inst.total_count
@@ -280,40 +281,40 @@ function Utang({ data }: { data: MiniAppSummary }) {
             <div key={d.account_id ?? d.name}>
               <Row label={d.name}
                 sub={inst?.paid_count != null && inst.total_count
-                  ? `${inst.paid_count} dari ${inst.total_count} cicilan`
+                  ? `${inst.paid_count} of ${inst.total_count} instalments`
                     + (inst.next_due
-                      ? ` · berikut ${fmtDay(inst.next_due)}` : '')
+                      ? ` · next ${fmtDay(inst.next_due)}` : '')
                   : undefined}
                 right={paidPct != null
-                  ? `lunas ${Math.round(paidPct)}%` : idr(d.owed)} />
+                  ? `${Math.round(paidPct)}% paid off` : idr(d.owed)} />
               {paidPct != null && (
                 <Bar value={paidPct} max={100} tone="g" />)}
               {d.credit_limit != null && d.utilization_pct != null && (
                 <>
-                  <Row label="Limit terpakai"
+                  <Row label="Limit used"
                     right={`${Math.round(d.utilization_pct)}%`} />
                   <Bar value={d.owed} max={d.credit_limit} tone="w" />
                 </>
               )}
-              <small>Sisa {idr(d.owed)}</small>
+              <small>Remaining {idr(d.owed)}</small>
             </div>
           )
         })}
       {dh?.debt_service_ratio_pct != null && (
-        <Row label="Porsi cicilan dari pemasukan"
+        <Row label="Debt payments as share of income"
           right={`${Math.round(dh.debt_service_ratio_pct)}%`} />)}
     </section>
-    <section className="v3-card" aria-label="Target dan alokasi">
+    <section className="v3-card" aria-label="Goals and allocation">
       {allocCeiling > 0 && (
         <div>
-          <Row label="Alokasi siklus ini"
+          <Row label="Allocation this cycle"
             sub={`${compactIdr(allocActual)} / ${compactIdr(allocCeiling)}`}
             right={`${Math.round((allocActual / allocCeiling) * 100)}%`} />
           <Bar value={allocActual} max={allocCeiling} tone="a" />
         </div>
       )}
       {goals.length === 0 && allocCeiling === 0
-        ? <p className="v3-note">Belum ada target tabungan.</p>
+        ? <p className="v3-note">No savings goals yet.</p>
         : goals.map((g) => {
           const saved = g.current_saved ?? g.current_amount ?? 0
           const target = g.target_amount ?? 0
@@ -323,9 +324,9 @@ function Utang({ data }: { data: MiniAppSummary }) {
               <Row label={g.name}
                 sub={target > 0
                   ? `${compactIdr(saved)} / ${compactIdr(target)}`
-                  : 'Target belum diatur'}
+                  : 'No target set'}
                 right={pc != null
-                  ? `${pc < 1 ? pc.toFixed(1).replace('.', ',')
+                  ? `${pc < 1 ? pc.toFixed(1)
                     : Math.round(pc)}%`
                   : compactIdr(saved)} />
               {pc != null && <Bar value={saved} max={target} tone="a" />}
@@ -348,7 +349,7 @@ export default function InsightV3({ data, initData, comparison,
   return (
     <div className="v3-insight">
       <h1 className="v3-halo">Insight</h1>
-      <div className="v3-seg" role="tablist" aria-label="Bagian insight">
+      <div className="v3-seg" role="tablist" aria-label="Insight sections">
         {SEGS.map((s) => (
           <button key={s.id} type="button" role="tab"
             aria-selected={seg === s.id}

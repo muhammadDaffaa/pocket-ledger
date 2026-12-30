@@ -65,7 +65,7 @@ async function openBudget() {
   render(<ToastProvider><App /></ToastProvider>)
   fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
   fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
-  fireEvent.click(await screen.findByRole('button', { name: /Atur budget/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Set up budget/ }))
   expect(await screen.findByText(/^Remaining$/)).toBeInTheDocument()
 }
 
@@ -77,7 +77,7 @@ describe('G6 Sheet replaces native confirm on Budget', () => {
     fireEvent.click(await screen.findByRole('button',
       { name: /Delete budget period 2026-12-25/ }))
     const sheet = await screen.findByRole('dialog',
-      { name: /Delete budget period 2026-12-25/ })
+      { name: /Delete budget period 25 Dec 2026/ })
     expect(sheet).toHaveAttribute('aria-modal', 'true')
     expect(screen.getByRole('button', { name: /^Keep$/ })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: /^Keep$/ }))

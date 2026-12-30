@@ -21,7 +21,10 @@ describe('Telegram Mini App foundation', () => {
     render(<App />)
     expect(screen.getByRole('navigation', { name: 'Main' }))
       .toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tambah transaksi' }))
+    expect(screen.getByRole('button', { name: 'Add transaction' }))
       .toBeInTheDocument()
+    for (const label of ['Home', 'Insight', 'Add', 'Transactions', 'Wallet']) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
   })
 })

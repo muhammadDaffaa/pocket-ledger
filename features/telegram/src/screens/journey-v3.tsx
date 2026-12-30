@@ -1,10 +1,10 @@
-// Journey v2 (Fase 5 part B, 30 Dec 2026): layar dividen v3,
-// Bahasa Indonesia, token v3, tanpa emoji. Menggantikan
-// DividendCard lama di App; file lama dipertahankan untuk test
-// lama. RECEIVED / EXPECTED / ESTIMATE selalu terpisah dan
-// berlabel; harga/jadwal tanpa data terverifikasi tampil
-// "belum ada data", tidak pernah diisi angka tebakan. Catat
-// dividen tetap draft -> tinjau -> Confirm (tidak auto-write).
+// Journey v3 (Phase 5 part B, 30 Dec 2026): dividend screen v3,
+// English, v3 tokens, no emoji. Replaces the old DividendCard in
+// App; the old file is kept for its tests. RECEIVED / EXPECTED /
+// ESTIMATE always stay separate and labelled; prices/schedules
+// without verified data show "no data yet", never a guessed
+// figure. Recording a dividend stays draft -> review -> Confirm
+// (never auto-write).
 import { useMemo, useState } from 'react'
 import {
   createDividend, markDividendReceived, setDividendTarget,
@@ -18,7 +18,7 @@ import './journey-v3.css'
 
 type Account = {
   name: string; subtype?: string; balance_as_of: number
-  currency?: string
+  currency?: string; active?: boolean
 }
 export type JourneyV3Props = {
   initData: string; dividend: DividendSummary; isTest: boolean
@@ -27,16 +27,16 @@ export type JourneyV3Props = {
 }
 
 const fmtDate = (iso: string | null) => {
-  if (!iso) return 'belum ada data'
+  if (!iso) return 'no data yet'
   const d = new Date(`${iso}T00:00:00`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('id-ID',
+    : d.toLocaleDateString('en-GB',
         { day: 'numeric', month: 'short', year: 'numeric' })
 }
 const pct1 = (n: number) =>
-  `${n.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`
+  `${n.toLocaleString('en-GB', { maximumFractionDigits: 1 })}%`
 const moneyNative = (n: number | null, currency: string) => {
-  if (n === null) return 'belum ada data'
+  if (n === null) return 'no data yet'
   if (isMasked()) return currency === 'USD' ? '$••••' : 'Rp••••••'
   return currency === 'USD'
     ? `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US',
@@ -44,9 +44,9 @@ const moneyNative = (n: number | null, currency: string) => {
     : idrRaw(Math.round(n))
 }
 
-/** Tangga dividen (logika Fase 1, sama dengan computeLadder di
- *  DividendCard): modal investasi API x yield, langkah
- *  100rb/1jt/10jt/target. Perkiraan, bukan janji. */
+/** Dividend ladder (Phase 1 logic, same as computeLadder in
+ *  DividendCard): investment capital x yield, steps
+ *  100K/1M/10M/target. An estimate, not a promise. */
 export function computeLadderV3(capital: number, yieldPct: number,
   target: number | null) {
   const estAnnual = capital * yieldPct / 100
@@ -62,12 +62,12 @@ export function computeLadderV3(capital: number, yieldPct: number,
   }))
 }
 
-/** Level passive income per hari (perkiraan dari modal x yield). */
+/** Daily passive-income levels (estimate from capital x yield). */
 export const PASSIVE_LEVELS = [
-  { name: 'Permen', perDay: 2_000 },
-  { name: 'Parkir', perDay: 5_000 },
-  { name: 'Kopi', perDay: 15_000 },
-  { name: 'Makan siang', perDay: 50_000 },
+  { name: 'Candy', perDay: 2_000 },
+  { name: 'Parking', perDay: 5_000 },
+  { name: 'Coffee', perDay: 15_000 },
+  { name: 'Lunch', perDay: 50_000 },
 ] as const
 
 export function passiveLevel(estAnnual: number, capital: number,
@@ -88,13 +88,13 @@ export function passiveLevel(estAnnual: number, capital: number,
 
 export const SCENARIOS = [
   { id: 'bearish', name: 'Bearish', growthPct: -5, yieldPct: 3 },
-  { id: 'moderat', name: 'Moderat', growthPct: 8, yieldPct: 5 },
+  { id: 'moderate', name: 'Moderate', growthPct: 8, yieldPct: 5 },
   { id: 'bullish', name: 'Bullish', growthPct: 14, yieldPct: 6 },
 ] as const
 export type ScenarioId = typeof SCENARIOS[number]['id']
 
-/** Forecast compound bulanan: modal awal dari akun investasi API
- *  + setoran bulanan, return tahunan skenario. Perkiraan. */
+/** Monthly-compound forecast: starting investment capital +
+ *  monthly deposit, scenario annual return. An estimate. */
 export function forecast(initial: number, monthlyDeposit: number,
   years: number, growthPct: number, yieldPct: number) {
   const months = years * 12
@@ -108,9 +108,9 @@ export function forecast(initial: number, monthlyDeposit: number,
   }
 }
 
-/** Bulan sampai perkiraan dividen tahunan mencapai target
- *  (skenario Moderat + setoran tertentu); null bila > 50 tahun
- *  atau target tidak ada. */
+/** Months until estimated annual dividends reach the target
+ *  (Moderate scenario + given deposit); null when > 50 years
+ *  or there is no target. */
 export function monthsToTarget(initial: number, monthlyDeposit: number,
   targetAnnualDividend: number | null, growthPct = 8, yieldPct = 5) {
   if (!targetAnnualDividend || targetAnnualDividend <= 0) return null
@@ -125,8 +125,8 @@ export function monthsToTarget(initial: number, monthlyDeposit: number,
 
 const BAR_COLORS = ['var(--j3-c1)', 'var(--j3-c2)', 'var(--j3-c3)',
   'var(--j3-c4)', 'var(--j3-c5)', 'var(--j3-c6)']
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 type Draft = {
   ticker: string; amount: string; status: 'EXPECTED' | 'RECEIVED'
@@ -135,6 +135,41 @@ type Draft = {
 const EMPTY: Draft = {
   ticker: '', amount: '', status: 'EXPECTED',
   cumDate: '', payDate: '', receivedDate: '', note: '',
+}
+
+const INVESTMENT_SUBTYPES = new Set([
+  'INVESTMENT', 'BROKERAGE', 'STOCK', 'STOCKS', 'MUTUAL_FUND',
+  'RDPU', 'ETF', 'BOND', 'DEPOSIT', 'TIME_DEPOSIT',
+  'FIXED_DEPOSIT', 'SAVINGS_FUND',
+])
+
+/** Investment capital (IDR) for estimates. App's prop filter
+ *  (subtype === 'investment') never matches the uppercase API
+ *  enums / Saving accounts, so it arrives as Rp0. Derive here:
+ *  dividend.savings.items in IDR excluding RDN settlement cash
+ *  (name RDN / label settlement), including IDX + RDPU (a
+ *  negative balance reduces the total); fall back to the
+ *  accounts prop (investment subtypes, IDR, active, excluding
+ *  RDN by name); use the derived figure when > 0, else the
+ *  prop. RECEIVED/EXPECTED/ESTIMATE stay separate regardless. */
+export function deriveInvestmentCapital(
+  dividend: DividendSummary, accounts: Account[] = [],
+  propCapital = 0,
+): number {
+  const fromSavings = (dividend.savings?.items ?? [])
+    .filter((i) => i.currency === 'IDR'
+      && !/\brdn\b/i.test(i.name)
+      && !/settlement/i.test(i.label))
+    .reduce((sum, i) => sum + i.balance, 0)
+  if (fromSavings > 0) return fromSavings
+  const fromAccounts = accounts
+    .filter((a) => a.active !== false
+      && (a.currency ?? 'IDR') === 'IDR'
+      && INVESTMENT_SUBTYPES.has((a.subtype ?? '').toUpperCase())
+      && !/\brdn\b/i.test(a.name))
+    .reduce((sum, a) => sum + a.balance_as_of, 0)
+  if (fromAccounts > 0) return fromAccounts
+  return propCapital
 }
 
 function Seg<T extends string | number>({ label, value, options,
@@ -165,7 +200,10 @@ function Bar({ value, warn }: { value: number; warn?: boolean }) {
 }
 
 export default function JourneyV3({ initData, dividend, isTest,
-  investmentCapital = 0, accounts = [], onChanged }: JourneyV3Props) {
+  investmentCapital: propCapital = 0, accounts = [],
+  onChanged }: JourneyV3Props) {
+  const investmentCapital = deriveInvestmentCapital(
+    dividend, accounts, propCapital)
   const toast = useToast()
   const [busy, setBusy] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -173,9 +211,9 @@ export default function JourneyV3({ initData, dividend, isTest,
   const [targetInput, setTargetInput] = useState<string | null>(null)
   const [pendingReceive, setPendingReceive] = useState<
     { id: number; ticker: string; amount: number } | null>(null)
-  const [period, setPeriod] = useState<'hari' | 'bulan' | 'tahun'>('hari')
+  const [period, setPeriod] = useState<'day' | 'month' | 'year'>('day')
   const [selMonth, setSelMonth] = useState<string | null>(null)
-  const [scenario, setScenario] = useState<ScenarioId>('moderat')
+  const [scenario, setScenario] = useState<ScenarioId>('moderate')
   const [horizon, setHorizon] = useState(5)
   const [deposit, setDeposit] = useState(1_000_000)
 
@@ -193,21 +231,21 @@ export default function JourneyV3({ initData, dividend, isTest,
     / verifiedCost : 0
   const yieldPct = yoc > 0 ? Math.round(yoc * 10) / 10 : 5
   const yieldLabel = yoc > 0
-    ? `yield on cost terverifikasi ${pct1(yieldPct)}`
-    : 'asumsi yield 5%'
+    ? `verified yield on cost ${pct1(yieldPct)}`
+    : 'assumed 5% yield'
   const estAnnual = investmentCapital * yieldPct / 100
   const passive = passiveLevel(estAnnual, investmentCapital, yieldPct)
   const ladder = computeLadderV3(investmentCapital, yieldPct,
     dividend.target_idr)
   const nextStep = ladder.find((r) => !r.reached)
 
-  // 1) Target tahunan.
+  // 1) Annual target.
   const target = dividend.target_idr
   const received = dividend.received_ytd_idr
   const targetPct = target && target > 0 ? received / target * 100 : null
   const estYearTotal = received + dividend.expected_total_idr
 
-  // 3) Batang 12 bulan RECEIVED, warna per saham top5 + Lainnya.
+  // 3) 12-month RECEIVED bars, colour per top-5 stock + Other.
   const journey = dividend.journey
   const tickerTotals = useMemo(() => {
     const totals = new Map<string, number>()
@@ -226,7 +264,7 @@ export default function JourneyV3({ initData, dividend, isTest,
       .sort((a, b) => b.total - a.total)
   }, [journey])
   const topTickers = tickerTotals.slice(0, 5).map((t) => t.ticker)
-  const colorOf = (name: string) => name === 'Lainnya'
+  const colorOf = (name: string) => name === 'Other'
     ? BAR_COLORS[5]
     : BAR_COLORS[Math.max(0, topTickers.indexOf(name)) % 5]
   const months12 = useMemo(() => {
@@ -246,11 +284,11 @@ export default function JourneyV3({ initData, dividend, isTest,
       const segMap = new Map<string, number>()
       for (const s of m?.segments ?? []) {
         const name = topTickers.includes(s.ticker)
-          ? s.ticker : 'Lainnya'
+          ? s.ticker : 'Other'
         segMap.set(name, (segMap.get(name) ?? 0) + s.amount_idr)
       }
       if (m && !m.segments?.length && m.amount_idr > 0) {
-        segMap.set('Lainnya', m.amount_idr)
+        segMap.set('Other', m.amount_idr)
       }
       return {
         key, label: MONTH_SHORT[d.getMonth()],
@@ -259,13 +297,13 @@ export default function JourneyV3({ initData, dividend, isTest,
           .sort((a, b) => b.amount - a.amount),
       }
     })
-    // topTickers turunan tickerTotals; cukup journey sebagai basis.
+    // topTickers derives from tickerTotals; journey is the basis.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [journey, tickerTotals])
   const maxMonth = Math.max(1, ...months12.map((m) => m.total))
   const selectedMonth = months12.find((m) => m.key === selMonth)
 
-  // 4) Kesehatan sumber dividen.
+  // 4) Dividend source health.
   const totalReceivedAll = journey?.total_received_idr
     ?? tickerTotals.reduce((a, t) => a + t.total, 0)
   const largest = tickerTotals[0] ?? null
@@ -273,34 +311,35 @@ export default function JourneyV3({ initData, dividend, isTest,
     ? largest.total / totalReceivedAll * 100 : null
   const sourceCount = tickerTotals.filter((t) => t.total > 0).length
 
-  // 5) Komposisi: saham / RDPU / kas RDN (IDR), US terpisah.
+  // 5) Composition: stocks / RDPU / RDN cash (IDR), US separate.
   const savingsItems = dividend.savings?.items ?? []
   const classify = (name: string, label: string, currency: string) => {
     const s = `${name} ${label}`.toLowerCase()
     if (currency !== 'IDR') return 'us'
-    if (/rdpu|reksa/.test(s)) return 'rdpu'
-    if (/rdn|kas|settlement/.test(s)) return 'kas'
-    return 'saham'
+    if (/rdpu|reksa|money market/.test(s)) return 'rdpu'
+    if (/rdn|kas|cash|settlement/.test(s)) return 'cash'
+    return 'stocks'
   }
-  const comp = { saham: 0, rdpu: 0, kas: 0, us: 0 }
+  const comp = { stocks: 0, rdpu: 0, cash: 0, us: 0 }
   if (savingsItems.length) {
     for (const s of savingsItems) {
       comp[classify(s.name, s.label, s.currency)] += s.balance
     }
   } else {
     for (const a of accounts) {
-      if (a.subtype !== 'investment' && !/rdn|rdpu/i.test(a.name)) continue
+      if (!INVESTMENT_SUBTYPES.has((a.subtype ?? '').toUpperCase())
+        && !/rdn|rdpu/i.test(a.name)) continue
       comp[classify(a.name, '', a.currency ?? 'IDR')] += a.balance_as_of
     }
   }
-  const compIdrTotal = comp.saham + comp.rdpu + comp.kas
+  const compIdrTotal = comp.stocks + comp.rdpu + comp.cash
   const compRows = [
-    { name: 'Saham (modal tercatat)', value: comp.saham },
-    { name: 'RDPU', value: comp.rdpu },
-    { name: 'Kas RDN', value: comp.kas },
+    { name: 'Stocks (recorded capital)', value: comp.stocks },
+    { name: 'RDPU (money market fund)', value: comp.rdpu },
+    { name: 'RDN cash', value: comp.cash },
   ]
 
-  // Kondisi porto + forecast.
+  // Portfolio condition + forecast.
   const marketValue = idrGroups.reduce(
     (a, g) => a + g.priced_market_value, 0)
   const missingPrices = idrGroups.reduce(
@@ -313,11 +352,11 @@ export default function JourneyV3({ initData, dividend, isTest,
     scen.growthPct, scen.yieldPct)
   const fcExtraDeposit = forecast(investmentCapital, deposit + 500_000,
     horizon, 8, 5)
-  const fcBaseModerat = forecast(investmentCapital, deposit, horizon, 8, 5)
+  const fcBaseModerate = forecast(investmentCapital, deposit, horizon, 8, 5)
   const fcBullish = forecast(investmentCapital, deposit, horizon, 14, 6)
   const monthsTarget = monthsToTarget(investmentCapital, deposit, target)
 
-  // Insight maks 4.
+  // Insights, max 4.
   const rdn = accounts.find((a) => /rdn/i.test(a.name)
     && a.balance_as_of > 0)
   const negative = accounts.filter((a) => a.balance_as_of < 0)
@@ -325,17 +364,17 @@ export default function JourneyV3({ initData, dividend, isTest,
     (a, g) => a + (g.missing_dividend_count ?? 0), 0)
   const overdue = dividend.next_dividend?.overdue ? 1 : 0
   const insights = [
-    ...(negative.length ? [{ t: 'Saldo negatif',
-      d: `${negative.map((a) => a.name).join(', ')} perlu koreksi` }] : []),
-    ...(missingDiv + overdue > 0 ? [{ t: 'Dividen belum tercatat',
-      d: `${missingDiv + overdue} catatan perlu dicek` }] : []),
-    ...(rdn ? [{ t: 'Kas RDN menganggur',
-      d: `${idr(rdn.balance_as_of)} belum terinvestasi` }] : []),
+    ...(negative.length ? [{ t: 'Negative balance',
+      d: `${negative.map((a) => a.name).join(', ')} needs correcting` }] : []),
+    ...(missingDiv + overdue > 0 ? [{ t: 'Dividends not yet recorded',
+      d: `${missingDiv + overdue} record(s) to check` }] : []),
+    ...(rdn ? [{ t: 'Idle RDN cash',
+      d: `${idr(rdn.balance_as_of)} not yet invested` }] : []),
     ...(largestShare !== null && largestShare > 25
-      ? [{ t: 'Sumber dividen terkonsentrasi',
-          d: `${largest?.ticker} menyumbang ${pct1(largestShare)} dividen diterima` }] : []),
-    ...(nextStep ? [{ t: 'Tangga berikutnya',
-      d: `${idr(nextStep.step)}/tahun, kurang modal sekitar ${idr(nextStep.shortfall)} (perkiraan)` }] : []),
+      ? [{ t: 'Concentrated dividend source',
+          d: `${largest?.ticker} provides ${pct1(largestShare)} of dividends received` }] : []),
+    ...(nextStep ? [{ t: 'Next ladder step',
+      d: `${idr(nextStep.step)}/year, about ${idr(nextStep.shortfall)} more capital needed (estimate)` }] : []),
   ].slice(0, 4)
 
   async function receive(id: number, ticker: string, amount: number) {
@@ -344,13 +383,13 @@ export default function JourneyV3({ initData, dividend, isTest,
     try {
       const r = await markDividendReceived(initData, id)
       toast.success(r.already_received
-        ? `Dividen ${ticker} sudah tercatat diterima, tidak dobel.`
-        : `Dividen ${ticker} ${idrRaw(amount)} tercatat diterima.`)
+        ? `Dividend ${ticker} was already recorded as received; not duplicated.`
+        : `Dividend ${ticker} ${idrRaw(amount)} recorded as received.`)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menandai dividen ${ticker} diterima: `
-        + `${e instanceof Error ? e.message : 'error tidak diketahui'}. `
-        + 'Tidak ada yang berubah.')
+      toast.error(`Failed to mark dividend ${ticker} as received: `
+        + `${e instanceof Error ? e.message : 'unknown error'}. `
+        + 'Nothing changed.')
     } finally { setBusy('') }
   }
 
@@ -374,35 +413,35 @@ export default function JourneyV3({ initData, dividend, isTest,
           ? (draft.receivedDate || null) : null,
         note: draft.note.trim() || null,
       })
-      toast.success(`Dividen ${draft.ticker.trim().toUpperCase()} `
-        + `${idrRaw(draftAmount)} tercatat (${draft.status}).`)
+      toast.success(`Dividend ${draft.ticker.trim().toUpperCase()} `
+        + `${idrRaw(draftAmount)} recorded (${draft.status}).`)
       setDraft(null); setReview(false)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menyimpan dividen: `
-        + `${e instanceof Error ? e.message : 'error tidak diketahui'}. `
-        + 'Draft tetap di sini.')
+      toast.error(`Failed to save dividend: `
+        + `${e instanceof Error ? e.message : 'unknown error'}. `
+        + 'Your draft is still here.')
     } finally { setBusy('') }
   }
 
   async function saveTarget() {
     if (targetInput === null || busy) return
     const value = Number(targetInput.replace(/[^\d]/g, ''))
-    if (!value) { toast.error('Target harus lebih dari 0.'); return }
+    if (!value) { toast.error('Target must be more than 0.'); return }
     setBusy('target')
     try {
       await setDividendTarget(initData, value)
-      toast.success(`Target dividen ${idrRaw(value)} tersimpan.`)
+      toast.success(`Dividend target ${idrRaw(value)} saved.`)
       setTargetInput(null)
       onChanged()
     } catch (e) {
-      toast.error(`Gagal menyimpan target: `
-        + `${e instanceof Error ? e.message : 'error tidak diketahui'}.`)
+      toast.error(`Failed to save target: `
+        + `${e instanceof Error ? e.message : 'unknown error'}.`)
     } finally { setBusy('') }
   }
 
-  const passiveValue = period === 'hari' ? passive.perDay
-    : period === 'bulan' ? passive.perMonth : passive.perYear
+  const passiveValue = period === 'day' ? passive.perDay
+    : period === 'month' ? passive.perMonth : passive.perYear
 
   return (
     <div className="j3">
@@ -411,82 +450,82 @@ export default function JourneyV3({ initData, dividend, isTest,
         {isTest && <span className="j3-badge warn">TEST DUMMY</span>}
       </header>
       <p className="j3-note">
-        Diterima (RECEIVED) berbeda dari terjadwal (EXPECTED) dan
-        perkiraan (ESTIMATE). Ketiganya tidak pernah dijumlahkan
-        tanpa label.
+        Received (RECEIVED) is different from scheduled (EXPECTED)
+        and estimated (ESTIMATE). The three are never added
+        together without a label.
       </p>
 
-      {/* 1) Target tahunan */}
-      <section className="j3-card j3-hero" aria-label="Target dividen tahunan">
+      {/* 1) Annual target */}
+      <section className="j3-card j3-hero" aria-label="Annual dividend target">
         <div className="j3-card-head">
-          <h3>Target dividen {dividend.year}</h3>
+          <h3>{dividend.year} dividend target</h3>
           <span className="j3-badge">RECEIVED</span>
         </div>
-        <p className="j3-sub">Sudah diterima tahun ini</p>
+        <p className="j3-sub">Received so far this year</p>
         <strong className="j3-big">{idr(received)}</strong>
         {target ? (<>
           <Bar value={targetPct ?? 0} />
           <div className="j3-rows">
-            <div className="j3-row"><span>Target setahun</span>
+            <div className="j3-row"><span>Annual target</span>
               <b>{idr(target)}</b></div>
-            <div className="j3-row"><span>Tercapai</span>
+            <div className="j3-row"><span>Reached</span>
               <b>{pct1(targetPct ?? 0)}</b></div>
-            <div className="j3-row"><span>Sisa menuju target</span>
+            <div className="j3-row"><span>Remaining to target</span>
               <b>{idr(Math.max(0, target - received))}</b></div>
           </div>
         </>) : (
-          <p className="j3-note">Target tahunan belum diatur.</p>
+          <p className="j3-note">No annual target set yet.</p>
         )}
         <div className="j3-rows">
           <div className="j3-row">
-            <span>Terjadwal belum diterima (EXPECTED)</span>
+            <span>Scheduled, not yet received (EXPECTED)</span>
             <b>{idr(dividend.expected_total_idr)}</b></div>
           <div className="j3-row">
-            <span>Perkiraan total tahun ini (ESTIMATE)</span>
+            <span>Estimated total this year (ESTIMATE)</span>
             <b>{idr(estYearTotal)}</b></div>
         </div>
         <p className="j3-note">
-          Perkiraan total = diterima + terjadwal, hanya bila semua
-          jadwal benar-benar dibayar. Bukan janji.
+          Estimated total = received + scheduled, only if every
+          scheduled dividend is actually paid. Not a promise.
         </p>
         {targetInput === null ? (
           <button type="button" className="j3-btn ghost"
             onClick={() => setTargetInput(target ? String(target) : '')}>
-            {target ? 'Ubah target' : 'Atur target'}</button>
+            {target ? 'Change target' : 'Set target'}</button>
         ) : (
           <div className="j3-inline-form">
             <input value={targetInput} inputMode="numeric"
-              aria-label="Target dividen (Rp)" placeholder="5000000"
+              aria-label="Dividend target (Rp)" placeholder="5000000"
               onChange={(e) => setTargetInput(e.target.value)} />
             <button type="button" className="j3-btn ghost"
-              onClick={() => setTargetInput(null)}>Batal</button>
+              onClick={() => setTargetInput(null)}>Cancel</button>
             <button type="button" className="j3-btn" disabled={busy !== ''}
-              onClick={saveTarget}>Simpan target</button>
+              onClick={saveTarget}>Save target</button>
           </div>
         )}
       </section>
 
       {/* 2) Passive income */}
-      <section className="j3-card" aria-label="Passive income perkiraan">
+      <section className="j3-card" aria-label="Estimated passive income">
         <div className="j3-card-head">
           <h3>Passive income</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
-        <Seg label="Periode passive income" value={period}
+        <Seg label="Passive income period" value={period}
           onChange={setPeriod}
           options={[
-            { id: 'hari', label: 'Hari' },
-            { id: 'bulan', label: 'Bulan' },
-            { id: 'tahun', label: 'Tahun' },
+            { id: 'day', label: 'Day' },
+            { id: 'month', label: 'Month' },
+            { id: 'year', label: 'Year' },
           ]} />
         <strong className="j3-big">{idr(Math.round(passiveValue))}</strong>
         <p className="j3-sub">
-          per {period} · sekitar {idr(Math.round(passive.perHour))} per jam
+          per {period} · about {idr(Math.round(passive.perHour))} per hour
         </p>
         <p className="j3-note">
-          Perkiraan dari modal investasi {idr(investmentCapital)} x{' '}
-          {yieldLabel} = {idr(Math.round(estAnnual))}/tahun.
-          Diterima nyata tahun ini: {idr(received)} (RECEIVED).
+          Estimate from investment capital {idr(investmentCapital)} x{' '}
+          {yieldLabel} = {idr(Math.round(estAnnual))}/year.
+          Actually received this year: {idr(received)} (RECEIVED).
         </p>
         <ul className="j3-levels">
           {PASSIVE_LEVELS.map((l) => {
@@ -495,31 +534,31 @@ export default function JourneyV3({ initData, dividend, isTest,
             return (
               <li key={l.name} className={hit ? 'hit' : isNext ? 'next' : ''}>
                 <span>{l.name}</span>
-                <small>{idr(l.perDay)}/hari</small>
-                <b>{hit ? 'Tercapai (perkiraan)'
+                <small>{idr(l.perDay)}/day</small>
+                <b>{hit ? 'Reached (estimate)'
                   : isNext
-                    ? `kurang modal sekitar ${idr(Math.round(passive.shortfallCapital))}`
-                    : 'Belum'}</b>
+                    ? `about ${idr(Math.round(passive.shortfallCapital))} more capital needed`
+                    : 'Not yet'}</b>
               </li>
             )
           })}
         </ul>
         {passive.reached && !passive.next && (
-          <p className="j3-note">Semua level tercapai menurut perkiraan.</p>)}
+          <p className="j3-note">All levels reached on this estimate.</p>)}
       </section>
 
-      {/* 3) Batang dividen 12 bulan */}
-      <section className="j3-card" aria-label="Dividen diterima 12 bulan">
+      {/* 3) 12-month dividend bars */}
+      <section className="j3-card" aria-label="Dividends received, 12 months">
         <div className="j3-card-head">
-          <h3>Dividen diterima 12 bulan</h3>
+          <h3>Dividends received (12 months)</h3>
           <span className="j3-badge">RECEIVED</span>
         </div>
         <div className="j3-bars" role="group"
-          aria-label="Batang dividen per bulan, ketuk bulan untuk detail">
+          aria-label="Monthly dividend bars; tap a month for detail">
           {months12.map((m) => (
             <button key={m.key} type="button" className="j3-barcol"
               aria-pressed={selMonth === m.key}
-              aria-label={`${m.label} ${m.year}: diterima ${idr(m.total)}`}
+              aria-label={`${m.label} ${m.year}: received ${idr(m.total)}`}
               onClick={() => setSelMonth(
                 selMonth === m.key ? null : m.key)}>
               <span className="j3-barstack">
@@ -538,9 +577,9 @@ export default function JourneyV3({ initData, dividend, isTest,
         {tickerTotals.length > 0 && (
           <ul className="j3-legend">
             {[...topTickers,
-              ...(tickerTotals.length > 5 ? ['Lainnya'] : [])]
+              ...(tickerTotals.length > 5 ? ['Other'] : [])]
               .map((name) => {
-                const total = name === 'Lainnya'
+                const total = name === 'Other'
                   ? tickerTotals.slice(5)
                       .reduce((a, t) => a + t.total, 0)
                   : tickerTotals.find((t) => t.ticker === name)?.total ?? 0
@@ -558,65 +597,65 @@ export default function JourneyV3({ initData, dividend, isTest,
         )}
         {selectedMonth ? (
           <p className="j3-note" aria-live="polite">
-            <b>{selectedMonth.label} {selectedMonth.year}</b> diterima{' '}
+            <b>{selectedMonth.label} {selectedMonth.year}</b> received{' '}
             <b>{idr(selectedMonth.total)}</b>
             {selectedMonth.segments.map((s) => (
               <span key={s.name}> · {s.name} {idr(s.amount)}</span>
             ))}
-            {selectedMonth.total === 0 && ' · bulan kosong'}
+            {selectedMonth.total === 0 && ' · empty month'}
           </p>
         ) : (
           <p className="j3-note">
-            Warna per saham (5 teratas + Lainnya). Bulan kosong
-            tampil sebagai titik. Ketuk bulan untuk detail.
-            Total diterima tercatat: {idr(totalReceivedAll)}.
+            Colour per stock (top 5 + Other). Empty months show
+            as a dot. Tap a month for detail.
+            Total recorded as received: {idr(totalReceivedAll)}.
           </p>
         )}
       </section>
 
-      {/* 4) Kesehatan sumber dividen */}
-      <section className="j3-card" aria-label="Kesehatan sumber dividen">
-        <div className="j3-card-head"><h3>Kesehatan dividen</h3></div>
+      {/* 4) Dividend source health */}
+      <section className="j3-card" aria-label="Dividend source health">
+        <div className="j3-card-head"><h3>Dividend health</h3></div>
         {largest && largestShare !== null ? (<>
           <div className="j3-rows">
             <div className="j3-row">
-              <span>Sumber terbesar: {largest.ticker}</span>
+              <span>Largest source: {largest.ticker}</span>
               <b className={largestShare > 25 ? 'j3-warn' : ''}>
                 {pct1(largestShare)}</b></div>
           </div>
           <Bar value={largestShare} warn={largestShare > 25} />
           {largestShare > 25 && (
             <p className="j3-note j3-warn">
-              Peringatan: satu sumber di atas 25% dividen diterima.
+              Warning: one source is over 25% of dividends received.
             </p>)}
           <div className="j3-rows">
-            <div className="j3-row"><span>Jumlah sumber dividen</span>
-              <b>{sourceCount} saham</b></div>
+            <div className="j3-row"><span>Dividend sources</span>
+              <b>{sourceCount} stock{sourceCount === 1 ? '' : 's'}</b></div>
             <div className="j3-row">
-              <span>Diversifikasi</span>
-              <b>{sourceCount >= 5 ? 'Cukup tersebar'
-                : sourceCount >= 3 ? 'Mulai tersebar' : 'Masih sempit'}</b>
+              <span>Diversification</span>
+              <b>{sourceCount >= 5 ? 'Well spread'
+                : sourceCount >= 3 ? 'Getting spread' : 'Still narrow'}</b>
             </div>
           </div>
           <p className="j3-note">
-            Simulasi: bila dividen {largest.ticker} turun 50%,
-            total diterima turun sekitar{' '}
-            {idr(Math.round(largest.total / 2))} menjadi{' '}
+            Simulation: if the {largest.ticker} dividend fell 50%,
+            total received would drop by about{' '}
+            {idr(Math.round(largest.total / 2))} to{' '}
             {idr(Math.round(totalReceivedAll - largest.total / 2))}{' '}
-            ({pct1(largestShare / 2)} lebih rendah). Simulasi,
-            bukan prediksi.
+            ({pct1(largestShare / 2)} lower). A simulation,
+            not a prediction.
           </p>
         </>) : (
           <p className="j3-note">
-            Belum ada dividen diterima tercatat, kesehatan sumber
-            belum bisa dinilai.
+            No dividends recorded as received yet, so source
+            health cannot be assessed.
           </p>
         )}
       </section>
 
-      {/* 5) Komposisi portofolio */}
-      <section className="j3-card" aria-label="Komposisi portofolio">
-        <div className="j3-card-head"><h3>Komposisi portofolio</h3></div>
+      {/* 5) Portfolio composition */}
+      <section className="j3-card" aria-label="Portfolio composition">
+        <div className="j3-card-head"><h3>Portfolio composition</h3></div>
         {compIdrTotal > 0 || comp.us !== 0 ? (<>
           {compRows.map((r) => (
             <div key={r.name} className="j3-comp">
@@ -630,26 +669,27 @@ export default function JourneyV3({ initData, dividend, isTest,
             </div>
           ))}
           <div className="j3-rows">
-            <div className="j3-row"><span>Total IDR tercatat</span>
+            <div className="j3-row"><span>Total recorded IDR</span>
               <b>{idr(Math.round(compIdrTotal))}</b></div>
-            <div className="j3-row"><span>US (terpisah)</span>
+            <div className="j3-row"><span>US (separate)</span>
               <b>{comp.us !== 0
-                ? moneyNative(comp.us, 'USD') : 'belum ada data'}</b></div>
+                ? moneyNative(comp.us, 'USD') : 'no data yet'}</b></div>
           </div>
           <p className="j3-note">
-            Porsi dihitung dari total IDR tercatat. Nilai US tidak
-            dikonversi ke IDR tanpa kurs terverifikasi.
+            Shares are calculated from total recorded IDR. US
+            values are not converted to IDR without a verified
+            exchange rate.
           </p>
         </>) : (
-          <p className="j3-note">Komposisi belum ada data.</p>
+          <p className="j3-note">No composition data yet.</p>
         )}
       </section>
 
-      {/* 6) Detail per saham */}
-      <section className="j3-card" aria-label="Detail per saham">
-        <div className="j3-card-head"><h3>Detail per saham</h3></div>
+      {/* 6) Per-stock detail */}
+      <section className="j3-card" aria-label="Per-stock detail">
+        <div className="j3-card-head"><h3>Per-stock detail</h3></div>
         {dividend.holdings.groups.every((g) => !g.items.length) && (
-          <p className="j3-note">Belum ada data kepemilikan saham.</p>)}
+          <p className="j3-note">No stock holdings data yet.</p>)}
         {dividend.holdings.groups.map((g) => (
           <div key={g.currency}>
             {g.items.map((h) => {
@@ -664,50 +704,50 @@ export default function JourneyV3({ initData, dividend, isTest,
                   <div className="j3-row">
                     <b>{h.ticker}</b>
                     <span>{h.allocation_percent === null
-                      ? 'porsi belum ada data'
-                      : `porsi ${pct1(h.allocation_percent)}`}</span>
+                      ? 'share: no data yet'
+                      : `share ${pct1(h.allocation_percent)}`}</span>
                   </div>
                   <div className="j3-grid">
-                    <div><small>Modal</small>
+                    <div><small>Capital</small>
                       <b>{moneyNative(h.cost_basis, h.currency)}</b></div>
                     <div><small>Yield on cost</small>
                       <b>{h.dividend_yield_on_cost_percent === null
-                        ? 'belum ada data'
+                        ? 'no data yet'
                         : pct1(h.dividend_yield_on_cost_percent)}</b></div>
                     <div><small>Dividend yield</small>
                       <b>{divYield === null
-                        ? 'belum ada data' : pct1(divYield)}</b></div>
-                    <div><small>Dividen diterima</small>
+                        ? 'no data yet' : pct1(divYield)}</b></div>
+                    <div><small>Dividends received</small>
                       <b>{h.dividend_received === null
-                        ? 'belum ada data'
+                        ? 'no data yet'
                         : moneyNative(h.dividend_received,
                             h.currency)}</b></div>
                     <div><small>Floating P/L</small>
                       <b className={h.growth === null ? ''
                         : h.growth > 0 ? 'j3-pos'
                         : h.growth < 0 ? 'j3-neg' : ''}>
-                        {h.growth === null ? 'belum ada data'
+                        {h.growth === null ? 'no data yet'
                           : `${moneyNative(h.growth, h.currency)}`
                             + (h.growth_percent === null ? ''
                               : ` (${pct1(h.growth_percent)})`)}</b></div>
                     <div><small>Total return</small>
-                      <b>{h.total_return === null ? 'belum ada data'
+                      <b>{h.total_return === null ? 'no data yet'
                         : `${moneyNative(h.total_return, h.currency)}`
                           + (h.total_return_percent === null ? ''
                             : ` (${pct1(h.total_return_percent)})`)}</b></div>
                   </div>
                   <p className="j3-note">
                     {h.last_price === null
-                      ? 'Harga pasar belum ada data terverifikasi.'
-                      : `Harga ${moneyNative(h.last_price, h.currency)}`
-                        + ` per ${fmtDate(h.price_date)}`
+                      ? 'No verified market price data yet.'
+                      : `Price ${moneyNative(h.last_price, h.currency)}`
+                        + ` as of ${fmtDate(h.price_date)}`
                         + (h.source_note
-                          ? ` · sumber: ${h.source_note}` : '')}
+                          ? ` · source: ${h.source_note}` : '')}
                     {' · '}
                     {schedule
-                      ? `Jadwal EXPECTED: cum ${fmtDate(schedule.cum_date)}`
-                        + `, bayar ${fmtDate(schedule.pay_date)}`
-                      : 'Jadwal dividen berikutnya belum ada data.'}
+                      ? `EXPECTED schedule: cum ${fmtDate(schedule.cum_date)}`
+                        + `, pay ${fmtDate(schedule.pay_date)}`
+                      : 'No next dividend schedule data yet.'}
                   </p>
                 </article>
               )
@@ -716,134 +756,134 @@ export default function JourneyV3({ initData, dividend, isTest,
         ))}
         {usdGroups.length > 0 && (
           <p className="j3-note">
-            Saham US ditampilkan dalam USD, terpisah dari IDR.
+            US stocks are shown in USD, separate from IDR.
           </p>)}
       </section>
 
-      {/* Kondisi porto (di atas forecast) */}
-      <section className="j3-card" aria-label="Kondisi portofolio">
-        <div className="j3-card-head"><h3>Kondisi porto</h3></div>
+      {/* Portfolio condition (above the forecast) */}
+      <section className="j3-card" aria-label="Portfolio condition">
+        <div className="j3-card-head"><h3>Portfolio condition</h3></div>
         <div className="j3-rows">
-          <div className="j3-row"><span>Modal investasi (akun API)</span>
+          <div className="j3-row"><span>Investment capital</span>
             <b>{idr(investmentCapital)}</b></div>
-          <div className="j3-row"><span>Nilai pasar saham IDR</span>
+          <div className="j3-row"><span>IDR stocks market value</span>
             <b>{hasMarket
               ? `${idr(Math.round(marketValue))}`
                 + (missingPrices > 0
-                  ? ` (sebagian, ${missingPrices} harga belum ada data)`
+                  ? ` (partial, ${missingPrices} price(s) missing)`
                   : '')
-              : 'belum ada data'}</b></div>
-          <div className="j3-row"><span>Porsi posisi terbesar</span>
-            <b>{maxAlloc > 0 ? pct1(maxAlloc) : 'belum ada data'}</b></div>
+              : 'no data yet'}</b></div>
+          <div className="j3-row"><span>Largest position share</span>
+            <b>{maxAlloc > 0 ? pct1(maxAlloc) : 'no data yet'}</b></div>
           {hasMarket && (
             <div className="j3-row">
-              <span>Simulasi pasar turun 20%</span>
+              <span>Simulation: market down 20%</span>
               <b>{idr(Math.round(marketValue * 0.8))}
-                <small> · turun {idr(Math.round(marketValue * 0.2))}</small>
+                <small> · down {idr(Math.round(marketValue * 0.2))}</small>
               </b></div>
           )}
         </div>
         <p className="j3-note">
-          Naikkan setoran vs pasar bagus ({horizon} tahun,
-          perkiraan): tambah setoran Rp500.000/bulan pada skenario
-          Moderat menghasilkan sekitar{' '}
-          {idr(Math.round(fcExtraDeposit.value - fcBaseModerat.value))}{' '}
-          lebih banyak; pasar Bullish dengan setoran sama
-          menghasilkan sekitar{' '}
-          {idr(Math.round(fcBullish.value - fcBaseModerat.value))}{' '}
-          lebih banyak dari Moderat. Setoran ada di kendalimu,
-          pasar tidak.
+          Bigger deposit vs a good market ({horizon} years,
+          estimate): adding Rp500,000/mo on the Moderate scenario
+          produces about{' '}
+          {idr(Math.round(fcExtraDeposit.value - fcBaseModerate.value))}{' '}
+          more; a Bullish market with the same deposit produces
+          about{' '}
+          {idr(Math.round(fcBullish.value - fcBaseModerate.value))}{' '}
+          more than Moderate. The deposit is in your control,
+          the market is not.
         </p>
         <p className="j3-note">
           {target
             ? monthsTarget === null
-              ? 'Target dividen tahunan belum tercapai dalam 50 tahun pada skenario Moderat dengan setoran terpilih (perkiraan).'
+              ? 'The annual dividend target is not reached within 50 years on the Moderate scenario with the selected deposit (estimate).'
               : monthsTarget === 0
-                ? 'Perkiraan dividen tahunan sudah mencapai target pada skenario Moderat.'
-                : `Lama mencapai target dividen tahunan: sekitar ${monthsTarget} bulan pada skenario Moderat dengan setoran ${idr(deposit)}/bulan (perkiraan).`
-            : 'Lama mencapai target belum bisa dihitung karena target belum diatur.'}
+                ? 'Estimated annual dividends already reach the target on the Moderate scenario.'
+                : `Time to reach the annual dividend target: about ${monthsTarget} months on the Moderate scenario with a ${idr(deposit)}/mo deposit (estimate).`
+            : 'Time to target cannot be calculated because no target is set.'}
         </p>
       </section>
 
-      {/* Forecast 3 skenario */}
-      <section className="j3-card" aria-label="Perkiraan pertumbuhan">
+      {/* 3-scenario forecast */}
+      <section className="j3-card" aria-label="Growth forecast">
         <div className="j3-card-head">
-          <h3>Perkiraan pertumbuhan</h3>
+          <h3>Growth forecast</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
-        <Seg label="Skenario" value={scenario} onChange={setScenario}
+        <Seg label="Scenario" value={scenario} onChange={setScenario}
           options={SCENARIOS.map((s) => ({
             id: s.id,
             label: `${s.name} ${s.growthPct > 0 ? '+' : ''}${s.growthPct}%`,
           }))} />
         <Seg label="Horizon" value={horizon} onChange={setHorizon}
           options={[1, 3, 5, 10].map((y) => ({
-            id: y, label: `${y} tahun`,
+            id: y, label: `${y} year${y === 1 ? '' : 's'}`,
           }))} />
-        <Seg label="Setoran per bulan" value={deposit}
+        <Seg label="Monthly deposit" value={deposit}
           onChange={setDeposit}
           options={[500_000, 1_000_000, 2_000_000].map((d) => ({
-            id: d, label: `${idr(d)}/bln`,
+            id: d, label: d >= 1_000_000 ? `Rp${d/1_000_000}M/mo` : `Rp${d/1_000}k/mo`,
           }))} />
         <strong className="j3-big">{idr(Math.round(fc.value))}</strong>
         <p className="j3-sub">
-          perkiraan nilai setelah {horizon} tahun · skenario{' '}
-          {scen.name} (tumbuh {scen.growthPct}%/tahun, yield{' '}
+          estimated value after {horizon} year{horizon === 1 ? '' : 's'} ·{' '}
+          {scen.name} scenario (growth {scen.growthPct}%/year, yield{' '}
           {scen.yieldPct}%)
         </p>
         <div className="j3-rows">
-          <div className="j3-row"><span>Modal awal (akun investasi)</span>
+          <div className="j3-row"><span>Starting capital (investment)</span>
             <b>{idr(investmentCapital)}</b></div>
-          <div className="j3-row"><span>Total disetor</span>
+          <div className="j3-row"><span>Total deposited</span>
             <b>{idr(Math.round(fc.deposited))}</b></div>
-          <div className="j3-row"><span>Hasil perkiraan</span>
+          <div className="j3-row"><span>Estimated gain</span>
             <b className={fc.gain < 0 ? 'j3-neg' : 'j3-pos'}>
               {idr(Math.round(fc.gain))}</b></div>
           <div className="j3-row">
-            <span>Perkiraan dividen setahun di akhir horizon</span>
+            <span>Estimated annual dividends at horizon end</span>
             <b>{idr(Math.round(fc.dividendYear))}</b></div>
         </div>
         <p className="j3-note">
-          Compound bulanan dari modal awal akun investasi API plus
-          setoran. Ini perkiraan, bukan janji; hasil nyata bisa
-          jauh berbeda.
+          Monthly compounding from starting investment capital
+          plus deposits. This is an estimate, not a promise;
+          actual results can differ a lot.
         </p>
       </section>
 
-      {/* Tangga dividen otomatis */}
-      <section className="j3-card" aria-label="Tangga dividen">
+      {/* Automatic dividend ladder */}
+      <section className="j3-card" aria-label="Dividend ladder">
         <div className="j3-card-head">
-          <h3>Tangga dividen</h3>
+          <h3>Dividend ladder</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <p className="j3-note">
-          Modal investasi {idr(investmentCapital)} x {yieldLabel} ={' '}
-          perkiraan dividen {idr(Math.round(estAnnual))}/tahun.
-          Bukan janji. Dividen pertama hanya dihitung dari catatan
-          RECEIVED{journey?.first_received
+          Investment capital {idr(investmentCapital)} x {yieldLabel} ={' '}
+          estimated dividends {idr(Math.round(estAnnual))}/year.
+          Not a promise. The first dividend is counted only from
+          RECEIVED records{journey?.first_received
             ? `: ${journey.first_received.ticker} `
               + `${idr(journey.first_received.amount_idr)}`
-              + ` pada ${fmtDate(journey.first_received.date)}`
-            : ' (belum ada)'}.
+              + ` on ${fmtDate(journey.first_received.date)}`
+            : ' (none yet)'}.
         </p>
         {ladder.map((r) => (
           <div key={r.step} className="j3-comp">
             <div className="j3-row">
-              <span>{idr(r.step)}/tahun</span>
-              <b>{r.reached ? 'Tercapai (perkiraan)'
+              <span>{idr(r.step)}/year</span>
+              <b>{r.reached ? 'Reached (estimate)'
                 : pct1(r.progress)}</b>
             </div>
             <Bar value={r.progress} />
             {!r.reached && (
               <small className="j3-sub">
-                Kurang modal sekitar {idr(Math.round(r.shortfall))}{' '}
-                (perlu sekitar {idr(Math.round(r.capitalNeeded))})
+                About {idr(Math.round(r.shortfall))} more capital
+                needed (about {idr(Math.round(r.capitalNeeded))} total)
               </small>)}
           </div>
         ))}
       </section>
 
-      {/* Insight maks 4 */}
+      {/* Insights, max 4 */}
       {insights.length > 0 && (
         <section className="j3-card" aria-label="Insight">
           <div className="j3-card-head"><h3>Insight</h3></div>
@@ -856,21 +896,21 @@ export default function JourneyV3({ initData, dividend, isTest,
         </section>
       )}
 
-      {/* EXPECTED berikutnya + tandai diterima */}
-      <section className="j3-card" aria-label="Dividen terjadwal berikutnya">
+      {/* Next EXPECTED + mark received */}
+      <section className="j3-card" aria-label="Next scheduled dividends">
         <div className="j3-card-head">
-          <h3>Dividen berikutnya</h3>
+          <h3>Next dividends</h3>
           <span className="j3-badge warn">EXPECTED</span>
         </div>
         {dividend.next.length === 0
           ? <p className="j3-note">
-              Belum ada jadwal dividen tercatat.</p>
+              No dividend schedule recorded yet.</p>
           : dividend.next.map((n) => (
             <div key={n.id} className="j3-row j3-next">
               <span>
                 <b>{n.ticker}</b>
                 <small className="j3-sub">
-                  Cum {fmtDate(n.cum_date)} · Bayar {fmtDate(n.pay_date)}
+                  Cum {fmtDate(n.cum_date)} · Pay {fmtDate(n.pay_date)}
                 </small>
               </span>
               <span className="j3-next-amt">
@@ -879,31 +919,31 @@ export default function JourneyV3({ initData, dividend, isTest,
                   disabled={busy !== ''}
                   onClick={() => setPendingReceive(
                     { id: n.id, ticker: n.ticker, amount: n.amount_idr })}>
-                  Tandai diterima</button>
+                  Mark received</button>
               </span>
             </div>
           ))}
       </section>
 
-      {/* Catat dividen: draft -> tinjau -> Confirm */}
+      {/* Record dividend: draft -> review -> Confirm */}
       {!draft && (
         <button type="button" className="j3-btn j3-btn-full"
           onClick={() => { setDraft({ ...EMPTY }); setReview(false) }}>
-          Catat dividen (draft, lalu Confirm)</button>
+          Record dividend (draft, then Confirm)</button>
       )}
       {draft && !review && (
         <form className="j3-card j3-form"
           onSubmit={(e) => {
             e.preventDefault(); if (draftValid) setReview(true)
           }}>
-          <h3>Draft dividen</h3>
+          <h3>Dividend draft</h3>
           <label>Ticker
             <input value={draft.ticker} required maxLength={30}
-              placeholder="mis. BBCA"
+              placeholder="e.g. BBCA"
               onChange={(e) => setDraft(
                 { ...draft, ticker: e.target.value })} />
           </label>
-          <label>Nominal (Rp)
+          <label>Amount (Rp)
             <input value={draft.amount} required inputMode="numeric"
               placeholder="250000"
               onChange={(e) => setDraft(
@@ -914,62 +954,62 @@ export default function JourneyV3({ initData, dividend, isTest,
               onChange={(e) => setDraft({
                 ...draft,
                 status: e.target.value as Draft['status'] })}>
-              <option value="EXPECTED">EXPECTED (terjadwal)</option>
-              <option value="RECEIVED">RECEIVED (sudah diterima)</option>
+              <option value="EXPECTED">EXPECTED (scheduled)</option>
+              <option value="RECEIVED">RECEIVED (already received)</option>
             </select>
           </label>
           {draft.status === 'EXPECTED' ? (<>
-            <label>Tanggal cum
+            <label>Cum date
               <input type="date" value={draft.cumDate}
                 onChange={(e) => setDraft(
                   { ...draft, cumDate: e.target.value })} />
             </label>
-            <label>Tanggal bayar
+            <label>Pay date
               <input type="date" value={draft.payDate}
                 onChange={(e) => setDraft(
                   { ...draft, payDate: e.target.value })} />
             </label>
           </>) : (
-            <label>Tanggal diterima
+            <label>Date received
               <input type="date" value={draft.receivedDate} required
                 onChange={(e) => setDraft(
                   { ...draft, receivedDate: e.target.value })} />
             </label>
           )}
-          <label>Catatan (opsional)
+          <label>Note (optional)
             <input value={draft.note} maxLength={500}
               onChange={(e) => setDraft(
                 { ...draft, note: e.target.value })} />
           </label>
           <div className="j3-actions">
             <button type="button" className="j3-btn ghost"
-              onClick={() => setDraft(null)}>Batalkan draft</button>
+              onClick={() => setDraft(null)}>Discard draft</button>
             <button type="submit" className="j3-btn"
-              disabled={!draftValid}>Tinjau draft</button>
+              disabled={!draftValid}>Review draft</button>
           </div>
         </form>
       )}
       {draft && review && (
-        <section className="j3-card" aria-label="Konfirmasi catatan dividen">
-          <h3>Confirm catatan dividen</h3>
+        <section className="j3-card" aria-label="Confirm dividend record">
+          <h3>Confirm dividend record</h3>
           <p>
             {draft.ticker.trim().toUpperCase()} · {idrRaw(draftAmount)}
             {' · '}{draft.status}
             {draft.status === 'EXPECTED'
               ? ` · Cum ${fmtDate(draft.cumDate || null)}`
-                + ` · Bayar ${fmtDate(draft.payDate || null)}`
-              : ` · Diterima ${fmtDate(draft.receivedDate || null)}`}
+                + ` · Pay ${fmtDate(draft.payDate || null)}`
+              : ` · Received ${fmtDate(draft.receivedDate || null)}`}
           </p>
           <p className="j3-note">
-            Hanya catatan; saldo akun tidak berubah.
+            Record only; account balances do not change.
           </p>
           <div className="j3-actions">
             <button type="button" className="j3-btn ghost"
               disabled={busy !== ''}
-              onClick={() => setReview(false)}>Kembali</button>
+              onClick={() => setReview(false)}>Back</button>
             <button type="button" className="j3-btn"
               disabled={busy !== ''} onClick={saveDraft}>
-              {busy === 'save' ? 'Menyimpan…' : 'Confirm simpan'}</button>
+              {busy === 'save' ? 'Saving…' : 'Confirm and save'}</button>
           </div>
         </section>
       )}
@@ -979,11 +1019,11 @@ export default function JourneyV3({ initData, dividend, isTest,
 
       <Sheet open={pendingReceive !== null}
         title={pendingReceive
-          ? `Tandai dividen ${pendingReceive.ticker} `
-            + `${idrRaw(pendingReceive.amount)} diterima hari ini?`
+          ? `Mark dividend ${pendingReceive.ticker} `
+            + `${idrRaw(pendingReceive.amount)} as received today?`
           : ''}
-        description="Hanya catatan; saldo akun tidak berubah. Uang masuk akun tetap dicatat lewat intake."
-        confirmLabel="Tandai diterima" cancelLabel="Batal"
+        description="Record only; account balances do not change. Money entering an account is still recorded through intake."
+        confirmLabel="Mark received" cancelLabel="Cancel"
         onCancel={() => setPendingReceive(null)}
         onConfirm={() => {
           const p = pendingReceive
@@ -994,9 +1034,9 @@ export default function JourneyV3({ initData, dividend, isTest,
   )
 }
 
-/** Impor PDF Stockbit (hanya TEST; server 404 di production):
- *  unggah -> draft -> Confirm eksplisit. Unggah tidak menulis
- *  apa pun; saldo akun tidak pernah bergerak. */
+/** Stockbit PDF import (TEST only; server 404s in production):
+ *  upload -> draft -> explicit Confirm. Uploading writes
+ *  nothing; account balances never move. */
 function StockbitImport({ initData, onChanged }: {
   initData: string; onChanged: () => void
 }) {
@@ -1011,12 +1051,12 @@ function StockbitImport({ initData, onChanged }: {
       const d = await stockbitImportDraft(initData, file)
       setDraft(d)
       toast.success(d.rows.length
-        ? `Draft siap: ${d.rows.length} baris terbaca. Belum ada yang ditulis; tinjau lalu Confirm.`
-        : 'Tidak ada baris terbaca dari PDF itu. Tidak ada yang ditulis.')
+        ? `Draft ready: ${d.rows.length} row(s) read. Nothing written yet; review, then Confirm.`
+        : 'No rows could be read from that PDF. Nothing was written.')
     } catch (e) {
-      toast.error(`Draft impor gagal: `
-        + `${e instanceof Error ? e.message : 'error tidak diketahui'}. `
-        + 'Tidak ada yang ditulis.')
+      toast.error(`Import draft failed: `
+        + `${e instanceof Error ? e.message : 'unknown error'}. `
+        + 'Nothing was written.')
     } finally { setBusy('') }
   }
 
@@ -1026,76 +1066,76 @@ function StockbitImport({ initData, onChanged }: {
     try {
       const r = await stockbitImportConfirm(initData, draft.rows)
       toast.success(
-        `Impor terkonfirmasi. Kepemilikan diperbarui: `
-        + `${r.updated_tickers.join(', ') || 'tidak ada'}`
+        `Import confirmed. Holdings updated: `
+        + `${r.updated_tickers.join(', ') || 'none'}`
         + (r.skipped.length
-          ? `. Dilewati: ${r.skipped.map((x) => x.ticker).join(', ')}`
+          ? `. Skipped: ${r.skipped.map((x) => x.ticker).join(', ')}`
           : '')
-        + '. Saldo akun tidak berubah.')
+        + '. Account balances unchanged.')
       setDraft(null)
       onChanged()
     } catch (e) {
-      toast.error(`Confirm impor gagal: `
-        + `${e instanceof Error ? e.message : 'error tidak diketahui'}. `
-        + 'Tidak ada yang ditulis.')
+      toast.error(`Import Confirm failed: `
+        + `${e instanceof Error ? e.message : 'unknown error'}. `
+        + 'Nothing was written.')
     } finally { setBusy('') }
   }
 
   return (
-    <section className="j3-card" aria-label="Impor PDF Stockbit (TEST)">
+    <section className="j3-card" aria-label="Stockbit PDF import (TEST)">
       <div className="j3-card-head">
-        <h3>Impor PDF Stockbit</h3>
+        <h3>Stockbit PDF import</h3>
         <span className="j3-badge warn">TEST</span>
       </div>
       <p className="j3-note">
-        Unggah PDF riwayat transaksi untuk pratinjau draft.
-        Mengunggah tidak menulis apa pun; hanya tombol Confirm
-        yang memperbarui snapshot kepemilikan.
+        Upload a transaction-history PDF for a draft preview.
+        Uploading writes nothing; only the Confirm button
+        updates the holdings snapshot.
       </p>
-      <label className="j3-file">PDF riwayat transaksi
+      <label className="j3-file">Transaction-history PDF
         <input type="file" accept="application/pdf,.pdf"
           disabled={busy !== ''}
           onChange={(e) => onFile(e.target.files?.[0])} />
       </label>
-      {busy === 'draft' && <p className="j3-note">Membaca PDF…</p>}
+      {busy === 'draft' && <p className="j3-note">Reading PDF…</p>}
       {draft && (<>
         {draft.already_imported && (
           <p className="j3-note j3-warn">
-            File yang sama sudah pernah diimpor (dedupe);
-            Confirm lagi akan ditolak.</p>)}
+            This same file was already imported (dedupe);
+            Confirming again will be rejected.</p>)}
         {draft.warnings.map((w) => (
-          <p className="j3-note" key={w}>Peringatan: {w}</p>))}
+          <p className="j3-note" key={w}>Warning: {w}</p>))}
         {draft.positions.length > 0 && (
           <div className="j3-rows">
             {draft.positions.map((pos) => (
               <div className="j3-row" key={pos.ticker}>
                 <span><b>{pos.ticker}</b>
                   <small className="j3-sub">
-                    {pos.quantity_shares.toLocaleString('id-ID')} lembar
-                    {' · '}rata-rata {pos.avg_cost === null
-                      ? 'belum ada data'
+                    {pos.quantity_shares.toLocaleString('en-GB')} shares
+                    {' · '}average {pos.avg_cost === null
+                      ? 'no data yet'
                       : idrRaw(Math.round(pos.avg_cost))}
                   </small></span>
-                <span>{pos.blocked ? 'Terblokir, riwayat sebagian'
-                  : pos.closed ? 'Tertutup, tidak diubah'
-                  : 'Diperbarui saat Confirm'}</span>
+                <span>{pos.blocked ? 'Blocked, partial history'
+                  : pos.closed ? 'Closed, unchanged'
+                  : 'Updated on Confirm'}</span>
               </div>
             ))}
           </div>)}
         <p className="j3-note">
-          {draft.rows.length} baris terbaca. Harga pasar tidak ada
-          di file; tetap belum ada data sampai harga snapshot
-          terverifikasi dicatat.
+          {draft.rows.length} row(s) read. Market prices are not
+          in the file; they stay as no data yet until a verified
+          price snapshot is recorded.
         </p>
         <div className="j3-actions">
           <button type="button" className="j3-btn ghost"
             disabled={busy !== ''}
-            onClick={() => setDraft(null)}>Batalkan draft</button>
+            onClick={() => setDraft(null)}>Discard draft</button>
           <button type="button" className="j3-btn"
             disabled={busy !== '' || draft.rows.length === 0
               || draft.already_imported}
             onClick={confirm}>
-            {busy === 'confirm' ? 'Mengonfirmasi…' : 'Confirm impor'}
+            {busy === 'confirm' ? 'Confirming…' : 'Confirm import'}
           </button>
         </div>
       </>)}

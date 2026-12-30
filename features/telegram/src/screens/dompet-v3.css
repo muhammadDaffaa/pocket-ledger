@@ -1,7 +1,13 @@
-/* Dompet + Pengaturan v3 (Fase 5 part A): mockup v3 = spec.
-   Token tokens-v3.css, kartu .v3-card/.v3-row dari beranda-v3.css,
-   track/fill dari insight-v3.css. Touch >=44px, tanpa emoji,
-   light/dark via token, reduced-motion di bawah. */
+/* Wallet + Settings v3 (Phase 5 part A): mockup v3 = spec.
+   Tokens from tokens-v3.css, .v3-card/.v3-row cards from
+   beranda-v3.css, track/fill from insight-v3.css. Touch >=44px,
+   no emoji, light/dark via tokens, reduced-motion below. */
+/* Row wrap: label keeps ~45% so a long value wraps/stacks
+   instead of crushing the label to one character per line. */
+.v3-dompet .v3-row{flex-wrap:wrap}
+.v3-dompet .v3-row-main{flex:1 1 auto;min-width:45%}
+.v3-dompet .v3-row b{flex:0 1 auto;margin-left:auto;
+  white-space:normal;overflow-wrap:anywhere;text-align:right}
 .v3-dompet{display:flex;flex-direction:column;gap:12px;width:100%;
   max-width:560px;margin-inline:auto}
 .v3-dompet-head{width:100%;min-height:44px;display:flex;
@@ -31,8 +37,8 @@
 .v3-dompet-entry-icon{flex:none;width:44px;height:44px;
   display:grid;place-items:center;border-radius:12px;
   background:var(--v3-hero);color:var(--v3-accent)}
-/* Subview Pengaturan: Settings lama apa adanya (CRUD utuh),
-   wrapper menyamakan ritme kartu v3. */
+/* Settings subview: existing Settings as-is (full CRUD),
+   wrapper matches the v3 card rhythm. */
 .v3-dompet-settings .pl-settings{gap:12px}
 .v3-dompet-settings .pl-card{border-radius:20px}
 @media(prefers-reduced-motion:reduce){

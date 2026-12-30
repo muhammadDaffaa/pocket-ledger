@@ -25,10 +25,10 @@ export const errText = (e: unknown, fallback: string) =>
 
 export type Tab = 'home' | 'transactions' | 'budget' | 'settings'
 export const TABS: { id: Tab; label: string }[] = [
-  { id: 'home', label: 'Beranda' },
+  { id: 'home', label: 'Home' },
   { id: 'budget', label: 'Insight' },
-  { id: 'transactions', label: 'Transaksi' },
-  { id: 'settings', label: 'Dompet' },
+  { id: 'transactions', label: 'Transactions' },
+  { id: 'settings', label: 'Wallet' },
 ]
 
 export function Collapsible({ title, open, onToggle, badge, summary, children }: {

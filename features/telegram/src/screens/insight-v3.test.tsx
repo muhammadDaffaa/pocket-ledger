@@ -38,7 +38,7 @@ function summary(): MiniAppSummary {
     debt_health: {
       cc_owed: 0, other_debt: 5_000_000, total_debt: 5_000_000,
       debt_items: [{
-        account_id: 9, name: 'Cicilan TEST', subtype: 'INSTALLMENT',
+        account_id: 9, name: 'Instalment TEST', subtype: 'INSTALLMENT',
         owed: 5_000_000, share_pct: 100, credit_limit: null,
         utilization_pct: null, available_limit: null,
         recorded_principal: 6_000_000, paid_recorded: 1_000_000,
@@ -61,8 +61,8 @@ function summary(): MiniAppSummary {
 
 const comparison: PeriodComparison = {
   as_of: '2026-12-30', has_current: true, has_previous: false,
-  periods: [{ budget_period_id: 1, label: 'Siklus TEST',
-    short_label: 'Des', period_start: '2026-12-25',
+  periods: [{ budget_period_id: 1, label: 'Cycle TEST',
+    short_label: 'Dec', period_start: '2026-12-25',
     period_end: '2027-01-24', is_current: true, is_partial: true,
     income: 10_000_000, expense: 4_500_000, net: 5_500_000 }],
   comparison: { day_n: 6, current_period_id: 1,
@@ -77,8 +77,8 @@ const categories: ExpenseByCategory = {
   as_of: '2026-12-30', mode: 'cycle', months: 0, cycles: 1,
   total: 1_726_000, bucket_count: 1, active_buckets: 1,
   avg_per_active_bucket: 1_726_000, categories: [],
-  buckets: [{ key: 'c1', month: '2026-12', label: 'Siklus TEST',
-    short_label: 'Des', period_start: '2026-12-25',
+  buckets: [{ key: 'c1', month: '2026-12', label: 'Cycle TEST',
+    short_label: 'Dec', period_start: '2026-12-25',
     period_end: '2027-01-24', budget_period_id: 1, is_partial: true,
     total: 1_726_000,
     segments: [
@@ -91,50 +91,50 @@ const categories: ExpenseByCategory = {
 afterEach(cleanup)
 
 describe('InsightV3', () => {
-  it('splitBudget: ber-budget terpisah dari belum (bukan 142%)', () => {
+  it('splitBudget: budgeted kept separate from unbudgeted (not 142%)', () => {
     const s = splitBudget(summary())
     expect(s.berActual).toBe(826_000)
     expect(s.berCeiling).toBe(1_400_000)
     expect(s.belumActual).toBe(900_000)
   })
 
-  it('Arus default: masuk/keluar + kategori, maks 3 kartu', () => {
+  it('Flow default: money in/out + categories, max 3 cards', () => {
     const { container } = render(
       <InsightV3 data={summary()} initData="t"
         comparison={comparison} categories={categories}
         onAturBudget={vi.fn()} />)
-    expect(screen.getByText('Masuk')).toBeInTheDocument()
-    expect(screen.getByText('Keluar')).toBeInTheDocument()
-    expect(screen.getByText(/Banding siklus lalu: belum cukup data/))
+    expect(screen.getByText('Money in')).toBeInTheDocument()
+    expect(screen.getByText('Money out')).toBeInTheDocument()
+    expect(screen.getByText(/Vs last cycle: not enough data yet/))
       .toBeInTheDocument()
     expect(screen.getByText('Lifestyle TEST')).toBeInTheDocument()
     expect(container.querySelectorAll('.v3-card').length)
       .toBeLessThanOrEqual(3)
   })
 
-  it('Budget: hero hanya ber-budget, belum terpisah, over ditandai', () => {
+  it('Budget: hero is budgeted only, unbudgeted separate, over flagged', () => {
     render(<InsightV3 data={summary()} initData="t"
       comparison={comparison} categories={categories}
       onAturBudget={vi.fn()} />)
     fireEvent.click(screen.getByRole('tab', { name: 'Budget' }))
     expect(screen.getByText('Rp826.000')).toBeInTheDocument()
-    expect(screen.getByText(/dari Rp1\.400\.000 \(59%\)/))
+    expect(screen.getByText(/of Rp1\.400\.000 \(59%\)/))
       .toBeInTheDocument()
-    expect(screen.getByText(/129% · lewat/)).toBeInTheDocument()
-    expect(screen.getByText(/Belum ada budget · Rp900\.000/))
+    expect(screen.getByText(/129% · Rp116k over/)).toBeInTheDocument()
+    expect(screen.getByText(/No budget yet · Rp900\.000/))
       .toBeInTheDocument()
   })
 
-  it('Utang & target: kekayaan bersih, cicilan, DSR, target', () => {
+  it('Debt & goals: net worth, instalments, DSR, goals', () => {
     render(<InsightV3 data={summary()} initData="t"
       comparison={comparison} categories={categories}
       onAturBudget={vi.fn()} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Utang & target' }))
-    expect(screen.getByText('Kekayaan bersih')).toBeInTheDocument()
-    expect(screen.getByText(/13 dari 48 cicilan/)).toBeInTheDocument()
-    expect(screen.getByText('Porsi cicilan dari pemasukan'))
+    fireEvent.click(screen.getByRole('tab', { name: 'Debt & goals' }))
+    expect(screen.getByText('Net worth')).toBeInTheDocument()
+    expect(screen.getByText(/13 of 48 instalments/)).toBeInTheDocument()
+    expect(screen.getByText('Debt payments as share of income'))
       .toBeInTheDocument()
     expect(screen.getByText('Education TEST')).toBeInTheDocument()
-    expect(screen.getByText('Alokasi siklus ini')).toBeInTheDocument()
+    expect(screen.getByText('Allocation this cycle')).toBeInTheDocument()
   })
 })

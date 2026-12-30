@@ -56,22 +56,22 @@ describe('TransaksiV3', () => {
       accounts={[{ account_id: 1, name: 'Bank TEST' }]}
       onEdit={onEdit} onDelete={onDelete} />)
     expect(await screen.findByText('Belanja TEST')).toBeInTheDocument()
-    expect(screen.getByText(/Selasa, 29 Des 2026/)).toBeInTheDocument()
-    expect(screen.getByText(/masuk Rp0 · keluar Rp100\.000/))
+    expect(screen.getByText(/Tuesday, 29 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/in Rp0 · out Rp100\.000/))
       .toBeInTheDocument()
     // Correction hidden by default, toggle shows it.
     expect(screen.queryByText('Koreksi TEST')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
-      { name: /Tampilkan koreksi saldo \(1\)/ }))
+      { name: /Show balance corrections \(1\)/ }))
     expect(screen.getByText('Koreksi TEST')).toBeInTheDocument()
-    expect(screen.getByText(/Koreksi saldo · Bank TEST/))
+    expect(screen.getByText(/Balance correction · Bank TEST/))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
-      { name: /Sembunyikan koreksi saldo/ }))
+      { name: /Hide balance corrections/ }))
     expect(screen.queryByText('Koreksi TEST')).not.toBeInTheDocument()
 
     // Filter chips hit the same history API params as v2.
-    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expense' }))
     await waitFor(() => expect(urls.some(
       (u) => u.includes('tx_type=EXPENSE'))).toBe(true))
     fireEvent.click(screen.getByRole('button', { name: 'Bank TEST' }))
@@ -81,18 +81,18 @@ describe('TransaksiV3', () => {
       { name: 'Living' }))
     await waitFor(() => expect(urls.some(
       (u) => u.includes('category_id=11'))).toBe(true))
-    expect(screen.getByLabelText('Cari transaksi')).toBeInTheDocument()
+    expect(screen.getByLabelText('Search transactions')).toBeInTheDocument()
 
     // Swipe left reveals Hapus; tap goes through onDelete
     // (App sheet konfirmasi + DELETE tidak berubah).
     const row = screen.getByRole('button',
-      { name: /Ubah transaksi Belanja TEST/ })
+      { name: /Edit transaction Belanja TEST/ })
       .closest('.v3-tx-front') as HTMLElement
     fireEvent.pointerDown(row, { clientX: 300 })
     fireEvent.pointerMove(row, { clientX: 200 })
     fireEvent.pointerUp(row)
     fireEvent.click(screen.getByRole('button',
-      { name: /Hapus transaksi Belanja TEST/ }))
+      { name: /Delete transaction Belanja TEST/ }))
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1))
     expect(onEdit).not.toHaveBeenCalled()
   })
@@ -106,7 +106,7 @@ describe('TransaksiV3', () => {
       { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<TransaksiV3 initData="x" refreshSignal={0} accounts={[]}
       onEdit={() => {}} onDelete={async () => true} />)
-    expect(await screen.findByText(/Belum ada transaksi/))
+    expect(await screen.findByText(/No transactions yet/))
       .toBeInTheDocument()
   })
 })
@@ -114,13 +114,13 @@ describe('TransaksiV3', () => {
 describe('Tambah v3', () => {
   it('sheet dialog + tutup + Escape', () => {
     const onClose = vi.fn()
-    render(<TambahSheetV3 title="Tambah transaksi" onClose={onClose}>
+    render(<TambahSheetV3 title="Add transaction" onClose={onClose}>
       <p>Isi form</p>
     </TambahSheetV3>)
-    expect(screen.getByRole('dialog', { name: 'Tambah transaksi' }))
+    expect(screen.getByRole('dialog', { name: 'Add transaction' }))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
-      { name: 'Tutup tambah transaksi' }))
+      { name: 'Close add transaction' }))
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(2)
@@ -147,21 +147,21 @@ describe('Tambah v3', () => {
           { status: 201, headers: { 'Content-Type': 'application/json' } })
       }))
     render(<ToastProvider>
-      <TambahSheetV3 title="Tambah transaksi" onClose={() => {}}>
+      <TambahSheetV3 title="Add transaction" onClose={() => {}}>
         <AddForm initData="signed-test"
           accounts={[{ account_id: 1, name: 'Bank TEST', balance_as_of: 1000000 }]}
           balance={1000000} budgetParents={[]} onDone={() => {}} />
       </TambahSheetV3>
     </ToastProvider>)
-    expect(await screen.findByText('Tambah transaksi'))
+    expect(await screen.findByText('Add transaction'))
       .toBeInTheDocument()
     // Lainnya collapsed: Paid with/tanggal/periode belum tampil.
-    expect(screen.queryByLabelText('Dibayar pakai'))
+    expect(screen.queryByLabelText('Paid with'))
       .not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Lainnya/ }))
-    expect(screen.getByLabelText('Dibayar pakai')).toBeInTheDocument()
-    expect(screen.getByLabelText(/Tanggal/)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Periode budget/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /More/ }))
+    expect(screen.getByLabelText('Paid with')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Date/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Budget period/)).toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '25000' } })
@@ -170,12 +170,12 @@ describe('Tambah v3', () => {
     expect(screen.getByRole('button', { name: 'Transport TEST' }))
       .toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button',
-      { name: /Simpan transaksi/ }))
+      { name: /Save transaction/ }))
     expect(await screen.findByRole('dialog',
-      { name: /Konfirmasi transaksi/ })).toBeInTheDocument()
+      { name: /Confirm transaction/ })).toBeInTheDocument()
     expect(posts).toHaveLength(0)
     fireEvent.click(screen.getByRole('button',
-      { name: /Konfirmasi simpan/ }))
+      { name: /Confirm and save/ }))
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toMatchObject({
       tx_type: 'EXPENSE', amount: 25000, account_id: 1,
