@@ -299,7 +299,7 @@ const widths = (process.argv[5] ?? '320,360,390').split(',').map(Number)
 const theme = process.argv[6] ?? 'light'
 let overflowFails = 0
 for (const width of widths) {
-  const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2 })
+  const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true })
   await page.addInitScript((t) => {
     window.Telegram = { WebApp: { colorScheme: t, themeParams: {}, initData: 'dummy-test-init-data', ready() {}, expand() {} } }
     localStorage.setItem('pl-theme', t)
@@ -355,6 +355,35 @@ for (const width of widths) {
     await page.screenshot({ path: `${outDir}/${prefix}-${name}-${width}.png` })
   }
   await shot('home')
+  // Weekly tooltip: tap W1 (mobile path), assert exact range +
+  // amounts, screenshot, tap again to close.
+  const w1 = page.getByRole('button', { name: /^W1, 25 Dec 2026/ })
+  await w1.scrollIntoViewIfNeeded()
+  await w1.tap()
+  const tip = page.getByRole('tooltip')
+  await tip.waitFor()
+  const tipText = await tip.innerText()
+  if (!tipText.includes('25 Dec 2026') || !tipText.includes('Income')
+      || !tipText.includes('Expense')) {
+    throw new Error(`tooltip tidak lengkap: ${tipText}`)
+  }
+  console.log(`  tooltip ${theme}: ${tipText.replace(/\n/g, ' | ')}`)
+  await shot('home-tooltip')
+  await w1.tap()
+  // Contrast audit: hero/muted computed colours per theme.
+  const colors = await page.evaluate(() => {
+    const pick = (sel) => {
+      const el = document.querySelector(sel)
+      return el ? getComputedStyle(el).color : 'MISSING'
+    }
+    return {
+      heroLabel: pick('.v3-hero small'),
+      heroBig: pick('.v3-hero .v3-big'),
+      muted: pick('.qw-flow-legend small'),
+      tabInactive: pick('.pl-tabbar button:not(.on)'),
+    }
+  })
+  console.log(`  colors ${theme}: ${JSON.stringify(colors)}`)
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await shot('home-accounts')
   await page.evaluate(() => window.scrollTo(0, 0))

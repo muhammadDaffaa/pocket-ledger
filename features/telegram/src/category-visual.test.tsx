@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   CategoryChip, DONUT_COLORS, FlowBars, categoryVisual,
@@ -46,6 +46,38 @@ describe('Quiet Wealth colorful category visuals', () => {
     expect(container.querySelectorAll('.qw-bar-in')).toHaveLength(2)
     expect(container.querySelectorAll('.qw-bar-out')).toHaveLength(2)
   })
+  it('weekly tooltip: tap/hover/focus shows range + exact amounts', () => {
+    render(<FlowBars incomeLabel="Income" expenseLabel="Expense"
+      buckets={[
+        { label: 'W1', income: 11111111, expense: 123456,
+          detail: '25 Dec 2026 – 31 Dec 2026' },
+        { label: 'W2', income: 0, expense: 5000,
+          detail: '01 Jan 2027 – 07 Jan 2027' }]} />)
+    const w1 = screen.getByRole('button', {
+      name: /W1, 25 Dec 2026 – 31 Dec 2026: Income Rp11\.111\.111, Expense Rp123\.456/ })
+    // tap (click) opens, second tap closes
+    fireEvent.click(w1)
+    let tip = screen.getByRole('tooltip')
+    expect(tip).toHaveTextContent('W1 · 25 Dec 2026 – 31 Dec 2026')
+    expect(tip).toHaveTextContent('IncomeRp11.111.111')
+    expect(tip).toHaveTextContent('ExpenseRp123.456')
+    expect(w1).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(w1)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    // keyboard focus opens, Escape closes
+    fireEvent.focus(w1)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+    fireEvent.keyDown(w1, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    // mouse hover opens the other week, leave closes
+    const w2 = screen.getByRole('button', { name: /^W2,/ })
+    fireEvent.pointerEnter(w2, { pointerType: 'mouse' })
+    tip = screen.getByRole('tooltip')
+    expect(tip).toHaveTextContent('W2 · 01 Jan 2027 – 07 Jan 2027')
+    expect(tip).toHaveTextContent('ExpenseRp5.000')
+    fireEvent.pointerLeave(w2, { pointerType: 'mouse' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
   it('cycleWeeks groups real daily buckets by cycle week', () => {
     const b = (d: string, income: number, expense: number) => ({
       label: d, period_start: d, income, expense,
@@ -55,14 +87,22 @@ describe('Quiet Wealth colorful category visuals', () => {
       b('2026-12-25', 100, 10), b('2026-12-31', 0, 5),
       b('2027-01-01', 0, 7), b('2027-01-20', 50, 0),
     ], '2026-12-25')).toEqual([
-      { label: 'W1', income: 100, expense: 15 },
-      { label: 'W2', income: 0, expense: 7 },
-      { label: 'W3', income: 0, expense: 0 },
-      { label: 'W4', income: 50, expense: 0 },
+      { label: 'W1', income: 100, expense: 15,
+        detail: '25 Dec 2026 – 31 Dec 2026' },
+      { label: 'W2', income: 0, expense: 7,
+        detail: '01 Jan 2027 – 07 Jan 2027' },
+      { label: 'W3', income: 0, expense: 0,
+        detail: '08 Jan 2027 – 14 Jan 2027' },
+      { label: 'W4', income: 50, expense: 0,
+        detail: '15 Jan 2027 – 21 Jan 2027' },
     ])
     expect(cycleWeeks([], '2026-12-25')).toEqual([])
-    // pads ghost weeks to full cycle, amounts stay zero
-    expect(cycleWeeks([b('2026-12-25', 100, 10)],
-      '2026-12-25', '2027-01-24')).toHaveLength(5)
+    // W1-W4 only: ghost weeks pad to W4, whose exact range folds
+    // days 29+ in and runs to the cycle end; amounts stay zero
+    const padded = cycleWeeks([b('2026-12-25', 100, 10),
+      b('2027-01-24', 5, 1)], '2026-12-25', '2027-01-24')
+    expect(padded).toHaveLength(4)
+    expect(padded[3]).toEqual({ label: 'W4', income: 5, expense: 1,
+      detail: '15 Jan 2027 – 24 Jan 2027' })
   })
 })

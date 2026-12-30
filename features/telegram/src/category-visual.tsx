@@ -5,7 +5,9 @@
 // category name keywords, with a stable hash fallback — never
 // from amounts, so a category keeps its colour everywhere
 // (Home recent, Transactions, Budget, Analytics, Add grid).
+import { useId, useRef, useState } from 'react'
 import { Icon, type IconName } from './components/icons'
+import { idr } from './privacy'
 
 export type CategoryVisual = {
   icon: IconName; fg: string; bg: string; bar: string
@@ -26,25 +28,25 @@ const RULES: { keys: string[]; visual: CategoryVisual }[] = [
       'reksa', 'mutual'],
     visual: V('trending', '#183B32', '#D8E6DC') },
   { keys: ['grocer', 'supermarket', 'belanja dapur', 'sembako'],
-    visual: V('cart', '#C05B2E', '#F7E3D3') },
+    visual: V('cart', '#A84E24', '#F7E3D3') },
   { keys: ['food', 'makan', 'coffee', 'kopi', 'restaurant',
       'resto', 'kuliner', 'beverage', 'minum', 'lunch', 'dinner',
       'breakfast', 'snack', 'cafe'],
-    visual: V('utensils', '#D97706', '#FBEED3') },
+    visual: V('utensils', '#B45309', '#FBEED3') },
   { keys: ['transport', 'car ', 'mobil', 'fuel', 'bensin',
       'gojek', 'grab', 'ojek', 'tol', 'parkir', 'parking',
       'installment', 'cicilan', 'taf'],
     visual: V('car', '#2563A8', '#DCE9F5') },
   { keys: ['baby', 'anak', 'child', 'milk', 'susu', 'popok',
       'diaper', 'hamzah'],
-    visual: V('baby', '#C2517A', '#F8E0E9') },
+    visual: V('baby', '#A93E66', '#F8E0E9') },
   { keys: ['health', 'kesehatan', 'obat', 'medicine', 'doctor',
       'dokter', 'hospital', 'rs ', 'vitamin', 'gym', 'fitness'],
     visual: V('health', '#B5503C', '#F6E0D8') },
   { keys: ['bill', 'tagihan', 'electric', 'listrik', 'pln',
       'water', 'air ', 'pdam', 'internet', 'wifi', 'xl',
       'pulsa', 'phone', 'telepon', 'utility', 'utilitas'],
-    visual: V('zap', '#B98751', '#F3E7D3') },
+    visual: V('zap', '#8A5F33', '#F3E7D3') },
   { keys: ['education', 'pendidikan', 'school', 'sekolah',
       'course', 'kursus', 'book', 'buku', 'tuition', 'spp'],
     visual: V('graduation', '#4F6FB5', '#E0E7F5') },
@@ -55,7 +57,7 @@ const RULES: { keys: string[]; visual: CategoryVisual }[] = [
     visual: V('clapper', '#8B5CA8', '#EFE3F5') },
   { keys: ['charity', 'sedekah', 'zakat', 'donasi', 'donation',
       'infaq', 'gift', 'hadiah', 'uang saku'],
-    visual: V('heart', '#C05B7A', '#F8E2EA') },
+    visual: V('heart', '#A84A68', '#F8E2EA') },
   { keys: ['core', 'living', 'household', 'rumah tangga',
       'home', 'rent', 'sewa', 'kontrakan', 'kos'],
     visual: V('home', '#2F7D6B', '#D9ECE5') },
@@ -69,7 +71,7 @@ const RULES: { keys: string[]; visual: CategoryVisual }[] = [
       'gopay', 'ovo', 'dana'],
     visual: V('flow', '#5B7A8C', '#E0E9EE') },
   { keys: ['wife', 'istri', 'reimburse'],
-    visual: V('heart', '#B5658F', '#F6E3ED') },
+    visual: V('heart', '#9C4A78', '#F6E3ED') },
   { keys: ['travel', 'liburan', 'holiday', 'vacation', 'hotel',
       'flight', 'tiket'],
     visual: V('plane', '#2E7DA8', '#DAECF5') },
@@ -77,12 +79,12 @@ const RULES: { keys: string[]; visual: CategoryVisual }[] = [
 
 const FALLBACK: CategoryVisual[] = [
   V('receipt', '#183B32', '#D8E6DC'),
-  V('receipt', '#D97706', '#FBEED3'),
+  V('receipt', '#B45309', '#FBEED3'),
   V('receipt', '#2563A8', '#DCE9F5'),
   V('receipt', '#5E8A72', '#E1EEE4'),
   V('receipt', '#B5503C', '#F6E0D8'),
   V('receipt', '#7C5CBF', '#E9E2F7'),
-  V('receipt', '#B98751', '#F3E7D3'),
+  V('receipt', '#8A5F33', '#F3E7D3'),
   V('receipt', '#5B7A8C', '#E0E9EE'),
 ]
 
@@ -138,6 +140,8 @@ export function HeroLeaf() {
 
 export type FlowBucket = {
   label: string; income: number; expense: number
+  /** Exact date range for the tooltip, e.g. cycle week dates. */
+  detail?: string
 }
 
 
@@ -173,40 +177,85 @@ export function ChartLegend({ items }: {
 }
 
 /** Weekly paired bars (jade income / amber expense) like the
- *  reference Cash Flow This Month W1–W4. Heights from real
- *  bucket values only; caller supplies buckets or falls back. */
+ *  reference Cash Flow This Month W1-W4. Heights from real
+ *  bucket values only; caller supplies buckets or falls back.
+ *  Each week is a real button: hover, keyboard focus or tap
+ *  shows a tooltip with the exact cycle-week date range and
+ *  exact income/expense (privacy mask honoured via idr()). */
 export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
   buckets: FlowBucket[]; incomeLabel: string; expenseLabel: string
 }) {
   const max = niceCeil(Math.max(1, ...buckets.flatMap(
     (b) => [b.income, b.expense])))
+  const [active, setActive] = useState<number | null>(null)
+  // A tap fires focus before click: without this, click would
+  // toggle straight back off. Only a later second tap closes.
+  const focusAt = useRef(0)
+  const tipId = useId()
+  const describe = (b: FlowBucket) =>
+    `${b.label}${b.detail ? `, ${b.detail}` : ''}: `
+    + `${incomeLabel} ${idr(b.income)}, `
+    + `${expenseLabel} ${idr(b.expense)}`
+  const cur = active == null ? null : buckets[active]
   return (
-    <div className="qw-flowbars" role="img"
-      aria-label={buckets.map((b) =>
-        `${b.label}: ${incomeLabel} ${b.income}, `
-        + `${expenseLabel} ${b.expense}`).join('; ')}>
-      <div className="qw-chart-body" aria-hidden="true">
-        <div className="qw-yaxis">
+    <div className="qw-flowbars" role="group"
+      aria-label={buckets.map(describe).join('; ')}>
+      {cur && active != null && (
+        <div className="qw-flow-tip" role="tooltip" id={tipId}
+          data-align={active === 0 ? 'start'
+            : active === buckets.length - 1 ? 'end' : 'center'}
+          style={{ left: `${((active + 0.5) / buckets.length) * 100}%` }}>
+          <b>{cur.label}{cur.detail ? ` · ${cur.detail}` : ''}</b>
+          <span><i className="in" />{incomeLabel}
+            <strong>{idr(cur.income)}</strong></span>
+          <span><i className="out" />{expenseLabel}
+            <strong>{idr(cur.expense)}</strong></span>
+        </div>
+      )}
+      <div className="qw-chart-body">
+        <div className="qw-yaxis" aria-hidden="true">
           <span>{axisLabel(max)}</span>
           <span>{axisLabel(max / 2)}</span>
           <span>0</span>
         </div>
         <div className="qw-plot-wrap">
-          <div className="qw-gridlines"><i /><i /><i /></div>
+          <div className="qw-gridlines" aria-hidden="true">
+            <i /><i /><i /></div>
           <div className="qw-flowbars-plot">
-            {buckets.map((b) => (
-              <div key={b.label} className="qw-flowbars-group">
-                <span className="qw-bar qw-bar-in"
+            {buckets.map((b, i) => (
+              <button key={b.label} type="button"
+                className={`qw-flowbars-group${active === i ? ' on' : ''}`}
+                aria-label={describe(b)}
+                aria-expanded={active === i}
+                aria-describedby={active === i ? tipId : undefined}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') setActive(i)
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') setActive(null)
+                }}
+                onFocus={() => { focusAt.current = Date.now(); setActive(i) }}
+                onBlur={() => setActive(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setActive(null)
+                }}
+                onClick={() => setActive(
+                  active === i && Date.now() - focusAt.current > 400
+                    ? null : i)}>
+                <span aria-hidden="true" className="qw-bar qw-bar-in"
                   style={{ height: `${Math.max(2, (b.income / max) * 100)}%` }} />
-                <span className="qw-bar qw-bar-out"
+                <span aria-hidden="true" className="qw-bar qw-bar-out"
                   style={{ height: `${Math.max(2, (b.expense / max) * 100)}%` }} />
-              </div>
+              </button>
             ))}
           </div>
         </div>
       </div>
       <div className="qw-flowbars-labels qw-xlabels" aria-hidden="true">
-        {buckets.map((b) => <span key={b.label}>{b.label}</span>)}
+        {buckets.map((b, i) => (
+          <span key={b.label}
+            className={active === i ? 'on' : undefined}>{b.label}</span>
+        ))}
       </div>
     </div>
   )

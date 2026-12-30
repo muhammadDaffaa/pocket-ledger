@@ -748,3 +748,93 @@ body{background:var(--v3-bg);font-size:13px;line-height:1.4}
 .qw-flow-legend{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:start}
 .qw-chart-legend{flex-direction:row;flex-wrap:nowrap}
 .qw-chart-legend span{flex-direction:row!important;white-space:nowrap}
+
+/* ===== Weekly tooltip + contrast audit (30 Dec 2026) =====
+   Root cause of invisible "Net worth": .v3-card>small:first-child
+   (dark text, for flat section titles) outranked .v3-hero small,
+   painting dark-on-pine (1.15:1). Hero labels now win explicitly;
+   the ivory Budget hero is excluded and keeps dark text.
+   Muted text darkened/lightened to WCAG AA (>=4.5:1) on every
+   surface it sits on, light and dark; reference hues preserved. */
+:root{--qw-muted:#55665B;--v3-muted:#55665B;--text-muted:#55665B}
+:root[data-theme="dark"]{--qw-muted:#A9BDB1;--v3-muted:#A9BDB1;
+  --text-muted:#A9BDB1}
+/* Pine heroes (Home, Accounts/Analytics Net worth, Perjalanan):
+   every label/muted line is pale sage, never surface muted. */
+.v3-card.v3-hero:not(.qw-budget-hero)>small:first-child,
+.v3-hero:not(.qw-budget-hero) small,
+.v3-hero:not(.qw-budget-hero) .v3-note,
+.j3-hero>small:first-child,.j3-hero small,.j3-hero .j3-sub,
+.j3-hero .j3-note,.qw-hero-split small{color:#D3E2D6}
+.v3-hero:not(.qw-budget-hero) .qw-eyebrow,
+.v3-hero:not(.qw-budget-hero) .v3-head-ic .pl-icon,
+.v3-hero:not(.qw-budget-hero) .v3-info-btn{color:#D3E2D6}
+.v3-hero:not(.qw-budget-hero) .qw-delta{color:#B9D2BE}
+.v3-hero:not(.qw-budget-hero) .qw-delta.neg{color:#F0B49E}
+.v3-hero:not(.qw-budget-hero) .v3-big,
+.j3-hero .j3-big,.qw-hero-split b{color:#F7F5EE}
+/* Ivory Budget hero: dark text + AA muted, both themes. */
+.v3-card.qw-budget-hero>small:first-child,
+.qw-budget-hero small,.qw-budget-hero .pl2-ring figcaption{
+  color:var(--v3-muted)}
+.qw-budget-hero .v3-big,.qw-budget-hero .pl2-ring strong,
+.qw-remaining b{color:var(--v3-text)}
+.qw-remaining small{color:var(--v3-muted)}
+/* Labels/muted everywhere else (Analytics, Add, nav, axes). */
+.pl-tabbar button{color:#55665B}
+:root[data-theme="dark"] .pl-tabbar button{color:#A9BDB1}
+.pl-tabbar button.on{color:#14382E}
+:root[data-theme="dark"] .pl-tabbar button.on{color:#D3E2D6}
+.qw-flow-legend .in b{color:#256B4E}
+.qw-flow-legend .out b{color:#9A551F}
+:root[data-theme="dark"] .qw-flow-legend .in b{color:#8FC7AC}
+:root[data-theme="dark"] .qw-flow-legend .out b{color:#E4B878}
+:root[data-theme="dark"] .v3-neg{color:#E8A58F}
+:root[data-theme="dark"] .v3-pos{color:#8FC7AC}
+.v3-sheet .pl-field>span,.v3-sheet .pl-field label,
+.v3-sheet .pl-amt-preview,.v3-sheet .pl-hint{color:var(--v3-muted)}
+.v3-sheet .pl-field input,.v3-sheet .pl-field select,
+.v3-sheet .pl-field textarea{color:var(--v3-text)}
+.v3-sheet .pl-field input::placeholder,
+.v3-sheet .pl-field textarea::placeholder{
+  color:var(--v3-muted);opacity:1}
+.v3-sheet .pl-type-seg button{color:var(--v3-muted)}
+.v3-sheet .pl-type-seg button.on{color:#fff}
+.qw-cat-grid button{color:var(--v3-text)}
+/* Weekly bars: button groups + tooltip (hover/focus/tap). */
+.qw-flowbars{position:relative}
+button.qw-flowbars-group{appearance:none;background:transparent;
+  border:0;padding:0;margin:0;font:inherit;cursor:pointer;
+  border-radius:8px;min-height:44px;-webkit-tap-highlight-color:transparent}
+button.qw-flowbars-group:focus-visible{
+  outline:2px solid var(--v3-accent);outline-offset:2px}
+button.qw-flowbars-group.on .qw-bar{
+  filter:brightness(1.12) saturate(1.15)}
+.qw-flowbars-labels span.on{color:var(--v3-text);font-weight:800}
+.qw-flow-tip{position:absolute;bottom:calc(100% + 6px);z-index:30;
+  transform:translateX(-50%);min-width:168px;max-width:78vw;
+  background:#14382E;color:#F7F5EE;border-radius:12px;
+  padding:9px 11px;display:flex;flex-direction:column;gap:3px;
+  box-shadow:0 10px 24px rgba(20,56,46,.28);pointer-events:none;
+  font-size:11.5px;line-height:1.35}
+.qw-flow-tip[data-align="start"]{transform:translateX(-12%)}
+.qw-flow-tip[data-align="end"]{transform:translateX(-88%)}
+.qw-flow-tip::after{content:"";position:absolute;top:100%;left:50%;
+  transform:translateX(-50%);border:6px solid transparent;
+  border-top-color:#14382E;border-bottom:0}
+.qw-flow-tip[data-align="start"]::after{left:18%}
+.qw-flow-tip[data-align="end"]::after{left:82%}
+.qw-flow-tip>b{font-size:12px;font-weight:800;color:#F7F5EE;
+  white-space:nowrap}
+.qw-flow-tip span{display:flex;align-items:center;gap:6px;
+  color:#D3E2D6}
+.qw-flow-tip span strong{margin-left:auto;color:#F7F5EE;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.qw-flow-tip i{width:8px;height:8px;border-radius:50%;flex:none}
+.qw-flow-tip i.in{background:#7FB69E}
+.qw-flow-tip i.out{background:#E4B878}
+:root[data-theme="dark"] .qw-flow-tip{background:#0B1F19;
+  border:1px solid #2A4A3C}
+:root[data-theme="dark"] .qw-flow-tip::after{border-top-color:#0B1F19}
+@media(prefers-reduced-motion:reduce){
+  button.qw-flowbars-group.on .qw-bar{filter:none}}

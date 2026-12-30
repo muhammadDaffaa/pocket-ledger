@@ -230,6 +230,7 @@ function Arus({ initData, data, comparison, categories, selected,
               {inSeries.length <= 1 && (
                 <FlowBars buckets={weeks.length > 0 ? weeks
                   : [{ label: custom ? 'Custom' : 'This cycle',
+                      detail: `${fmtDay(cur.period_start)} – ${fmtDay(cur.period_end)}`,
                       income: cur.income, expense: cur.expense }]}
                   incomeLabel="Income" expenseLabel="Expense" />)}
             </>)

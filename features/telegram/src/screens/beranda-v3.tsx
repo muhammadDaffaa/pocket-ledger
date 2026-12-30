@@ -115,29 +115,44 @@ export function compactIdr(n: number): string {
  *  means caller falls back to the aggregate in/out pair. */
 export function cycleWeeks(buckets: CashflowBucket[],
   cycleStart: string, cycleEnd?: string): { label: string;
-  income: number; expense: number }[] {
+  income: number; expense: number; detail: string }[] {
   const start = parse(cycleStart)
-  const weeks = new Map<number, { income: number; expense: number }>()
+  const weeks = new Map<number, { income: number; expense: number;
+    lastDay: number }>()
   for (const b of buckets) {
     if (!b.period_start) continue
     const day = Math.floor((parse(b.period_start) - start) / DAY)
     if (day < 0 || day > 41) continue
+    if (cycleEnd && b.period_start > cycleEnd) continue
     const w = Math.min(3, Math.floor(day / 7))
-    const cur = weeks.get(w) ?? { income: 0, expense: 0 }
+    const cur = weeks.get(w) ?? { income: 0, expense: 0, lastDay: day }
     cur.income += b.income; cur.expense += b.expense
+    cur.lastDay = Math.max(cur.lastDay, day)
     weeks.set(w, cur)
   }
   if (weeks.size === 0) return []
-  // Reference W1..W4: days 29+ fold into W4 (sums preserved).
+  // Reference W1..W4: days 29+ fold into W4 (sums preserved), so
+  // W4's exact range runs to the cycle end, not day 28.
   const cycleWeeksTotal = cycleEnd
     ? Math.min(4, Math.ceil(
         ((parse(cycleEnd) - start) / DAY + 1) / 7)) : 0
   const maxW = Math.max(...weeks.keys(), cycleWeeksTotal - 1)
-  return Array.from({ length: maxW + 1 }, (_, w) => ({
-    label: `W${w + 1}`,
-    income: weeks.get(w)?.income ?? 0,
-    expense: weeks.get(w)?.expense ?? 0,
-  }))
+  const fmt = (t: number) => new Date(t).toLocaleDateString('en-GB',
+    { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return Array.from({ length: maxW + 1 }, (_, w) => {
+    const from = start + w * 7 * DAY
+    const to = w < 3
+      ? from + 6 * DAY
+      : Math.max(from + 6 * DAY,
+          cycleEnd ? parse(cycleEnd)
+            : start + (weeks.get(w)?.lastDay ?? 27) * DAY)
+    return {
+      label: `W${w + 1}`,
+      income: weeks.get(w)?.income ?? 0,
+      expense: weeks.get(w)?.expense ?? 0,
+      detail: `${fmt(from)} – ${fmt(to)}`,
+    }
+  })
 }
 
 /** Daily in/out buckets inside the cycle (reference: many thin
@@ -427,6 +442,7 @@ export default function BerandaV3({ data, initData, trend,
                     expenseLabel="Expense" />
                 : <FlowBars incomeLabel="Income" expenseLabel="Expense"
                     buckets={[{ label: 'This cycle',
+                      detail: `${fmtDay(cycle.start)} – ${fmtDay(cycle.end)}`,
                       income: flow.income, expense: flow.expense }]} />
             })()}
             <small>Net {compactIdr(flow.net)}</small>
