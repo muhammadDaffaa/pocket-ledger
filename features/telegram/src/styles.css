@@ -1352,3 +1352,30 @@ button[aria-expanded="true"].pl-budget-categories-head {
   gap: var(--space-2); margin-top: var(--space-2);
 }
 .pl-recurring-subhead .pl-hint { margin: 0; }
+
+/* Header title clipped "Pock..." 30 Dec 2026 (Alex prod screenshot):
+   title + swap pill + PRODUCTION badge + 2 icon toggles exceeded
+   phone width. Swap pill is redundant (Ledger/Journey switch sits
+   directly below), so it goes; title never ellipsizes, badge and
+   icons stay. */
+.pl-title-swap { display: none; }
+.pl-title-btn, .pl-header p { flex: 0 1 auto; }
+.pl-title-text, .pl-header p {
+  overflow: visible; text-overflow: clip; white-space: nowrap;
+  letter-spacing: -.01em;
+}
+.pl-header, .pl-header-actions { gap: var(--space-1); }
+@media (max-width: 430px) {
+  .pl-environment .pl-icon { display: none; }
+  .pl-environment { padding-inline: var(--space-2); letter-spacing: .02em; }
+}
+@media (max-width: 360px) {
+  .pl-title-btn, .pl-header p { font-size: var(--text-sm); }
+  .pl-icon-toggle { width: 38px; height: 38px; }
+  .pl-environment { padding-inline: 6px; }
+}
+@media (max-width: 340px) {
+  .pl-title-btn, .pl-header p { font-size: .8125rem; }
+  .pl-icon-toggle { width: 34px; height: 34px; }
+  .pl-environment { font-size: .625rem; padding-inline: var(--space-1); }
+}
