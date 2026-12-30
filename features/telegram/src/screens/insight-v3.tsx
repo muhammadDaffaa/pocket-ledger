@@ -13,13 +13,14 @@ import {
 } from '../api'
 import { idr } from '../privacy'
 import { compactIdr } from './beranda-v3'
+import { Icon } from '../components/icons'
 import './insight-v3.css'
 
 type Seg = 'arus' | 'budget' | 'utang'
-const SEGS: { id: Seg; label: string }[] = [
-  { id: 'arus', label: 'Flow' },
-  { id: 'budget', label: 'Budget' },
-  { id: 'utang', label: 'Debt & goals' },
+const SEGS: { id: Seg; label: string; icon: 'flow' | 'budget' | 'target' }[] = [
+  { id: 'arus', label: 'Flow', icon: 'flow' },
+  { id: 'budget', label: 'Budget', icon: 'budget' },
+  { id: 'utang', label: 'Debt & goals', icon: 'target' },
 ]
 
 const pct = (v: number, max: number) =>
@@ -354,7 +355,7 @@ export default function InsightV3({ data, initData, comparison,
           <button key={s.id} type="button" role="tab"
             aria-selected={seg === s.id}
             className={seg === s.id ? 'on' : ''}
-            onClick={() => setSeg(s.id)}>{s.label}</button>
+            onClick={() => setSeg(s.id)}><Icon name={s.icon} size={16} /> {s.label}</button>
         ))}
       </div>
       {seg === 'arus' && (

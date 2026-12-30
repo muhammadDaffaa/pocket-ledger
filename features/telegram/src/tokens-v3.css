@@ -69,3 +69,7 @@
   border-color:transparent}
 .pl-env-prod{background:var(--v3-green);color:var(--v3-surface)}
 body{background:var(--v3-bg);color:var(--v3-text)}
+
+.v3-head-ic{display:inline-flex;align-items:center;gap:6px}
+.v3-head-ic .pl-icon{flex:none;color:var(--v3-accent)}
+.v3-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}

@@ -5,7 +5,9 @@ import {
   ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronDown, ChevronRight,
   Eye, EyeOff, FlaskConical, Home, Info, Lock, Monitor, Moon, Pencil, Plus,
   ReceiptText, Rocket, Search, SlidersHorizontal, Sprout, Sun, Trash2,
-  Wallet, XCircle,
+  Wallet, XCircle, TriangleAlert, CalendarClock, ArrowLeftRight,
+  TrendingUp, Target, PieChart, ShieldCheck, Layers, Settings,
+  PiggyBank, Landmark, Coins, ChartColumn, HeartPulse, ListChecks,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -15,6 +17,7 @@ const P = {
   transactions: ReceiptText,
   // Tab 'settings' labelnya Dompet sejak nav v3 (Fase 1).
   settings: Wallet,
+  wallet: Wallet,
   sliders: SlidersHorizontal,
   sprout: Sprout,
   eye: Eye,
@@ -36,6 +39,21 @@ const P = {
   chevronRight: ChevronRight,
   chevronDown: ChevronDown,
   search: Search,
+  alert: TriangleAlert,
+  calendar: CalendarClock,
+  flow: ArrowLeftRight,
+  trending: TrendingUp,
+  target: Target,
+  pie: PieChart,
+  shield: ShieldCheck,
+  layers: Layers,
+  gear: Settings,
+  piggy: PiggyBank,
+  landmark: Landmark,
+  coins: Coins,
+  chart: ChartColumn,
+  health: HeartPulse,
+  list: ListChecks,
 } satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof P

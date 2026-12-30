@@ -14,6 +14,7 @@ import {
 import { idr, idrRaw, isMasked } from '../privacy'
 import { useToast } from '../toast'
 import { Sheet } from '../components'
+import { Icon } from '../components/icons'
 import './journey-v3.css'
 
 type Account = {
@@ -446,7 +447,7 @@ export default function JourneyV3({ initData, dividend, isTest,
   return (
     <div className="j3">
       <header className="j3-head">
-        <h2>Journey</h2>
+        <h2 className="v3-head-ic"><Icon name="sprout" size={18} /> Journey</h2>
         {isTest && <span className="j3-badge warn">TEST DUMMY</span>}
       </header>
       <p className="j3-note">
@@ -508,7 +509,7 @@ export default function JourneyV3({ initData, dividend, isTest,
       {/* 2) Passive income */}
       <section className="j3-card" aria-label="Estimated passive income">
         <div className="j3-card-head">
-          <h3>Passive income</h3>
+          <h3 className="v3-head-ic"><Icon name="coins" size={16} /> Passive income</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <Seg label="Passive income period" value={period}
@@ -550,7 +551,7 @@ export default function JourneyV3({ initData, dividend, isTest,
       {/* 3) 12-month dividend bars */}
       <section className="j3-card" aria-label="Dividends received, 12 months">
         <div className="j3-card-head">
-          <h3>Dividends received (12 months)</h3>
+          <h3 className="v3-head-ic"><Icon name="calendar" size={16} /> Dividends received (12 months)</h3>
           <span className="j3-badge">RECEIVED</span>
         </div>
         <div className="j3-bars" role="group"
@@ -615,7 +616,7 @@ export default function JourneyV3({ initData, dividend, isTest,
 
       {/* 4) Dividend source health */}
       <section className="j3-card" aria-label="Dividend source health">
-        <div className="j3-card-head"><h3>Dividend health</h3></div>
+        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="health" size={16} /> Dividend health</h3></div>
         {largest && largestShare !== null ? (<>
           <div className="j3-rows">
             <div className="j3-row">
@@ -655,7 +656,7 @@ export default function JourneyV3({ initData, dividend, isTest,
 
       {/* 5) Portfolio composition */}
       <section className="j3-card" aria-label="Portfolio composition">
-        <div className="j3-card-head"><h3>Portfolio composition</h3></div>
+        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="pie" size={16} /> Portfolio composition</h3></div>
         {compIdrTotal > 0 || comp.us !== 0 ? (<>
           {compRows.map((r) => (
             <div key={r.name} className="j3-comp">
@@ -687,7 +688,7 @@ export default function JourneyV3({ initData, dividend, isTest,
 
       {/* 6) Per-stock detail */}
       <section className="j3-card" aria-label="Per-stock detail">
-        <div className="j3-card-head"><h3>Per-stock detail</h3></div>
+        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="list" size={16} /> Per-stock detail</h3></div>
         {dividend.holdings.groups.every((g) => !g.items.length) && (
           <p className="j3-note">No stock holdings data yet.</p>)}
         {dividend.holdings.groups.map((g) => (
@@ -762,7 +763,7 @@ export default function JourneyV3({ initData, dividend, isTest,
 
       {/* Portfolio condition (above the forecast) */}
       <section className="j3-card" aria-label="Portfolio condition">
-        <div className="j3-card-head"><h3>Portfolio condition</h3></div>
+        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="shield" size={16} /> Portfolio condition</h3></div>
         <div className="j3-rows">
           <div className="j3-row"><span>Investment capital</span>
             <b>{idr(investmentCapital)}</b></div>
@@ -808,7 +809,7 @@ export default function JourneyV3({ initData, dividend, isTest,
       {/* 3-scenario forecast */}
       <section className="j3-card" aria-label="Growth forecast">
         <div className="j3-card-head">
-          <h3>Growth forecast</h3>
+          <h3 className="v3-head-ic"><Icon name="trending" size={16} /> Growth forecast</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <Seg label="Scenario" value={scenario} onChange={setScenario}
@@ -853,7 +854,7 @@ export default function JourneyV3({ initData, dividend, isTest,
       {/* Automatic dividend ladder */}
       <section className="j3-card" aria-label="Dividend ladder">
         <div className="j3-card-head">
-          <h3>Dividend ladder</h3>
+          <h3 className="v3-head-ic"><Icon name="layers" size={16} /> Dividend ladder</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <p className="j3-note">
@@ -899,7 +900,7 @@ export default function JourneyV3({ initData, dividend, isTest,
       {/* Next EXPECTED + mark received */}
       <section className="j3-card" aria-label="Next scheduled dividends">
         <div className="j3-card-head">
-          <h3>Next dividends</h3>
+          <h3 className="v3-head-ic"><Icon name="calendar" size={16} /> Next dividends</h3>
           <span className="j3-badge warn">EXPECTED</span>
         </div>
         {dividend.next.length === 0

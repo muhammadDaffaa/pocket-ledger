@@ -160,8 +160,8 @@ function Row({ label, sub, right, tone }: {
   )
 }
 
-function Section({ id, title, summary, open, onToggle, children }: {
-  id: string; title: string; summary: string; open: boolean
+function Section({ id, icon, title, summary, open, onToggle, children }: {
+  id: string; icon: IconName; title: string; summary: string; open: boolean
   onToggle: () => void; children: ReactNode
 }) {
   return (
@@ -170,7 +170,7 @@ function Section({ id, title, summary, open, onToggle, children }: {
         aria-expanded={open} aria-controls={`v3-dompet-${id}`}
         onClick={onToggle}>
         <span className="v3-row-main">
-          <span className="v3-dompet-title">{title}</span>
+          <span className="v3-dompet-title v3-head-ic"><Icon name={icon} size={16} /> {title}</span>
           <small>{summary}</small>
         </span>
         <span className={`v3-dompet-chevron${open ? ' open' : ''}`}
@@ -265,14 +265,14 @@ export default function DompetV3({ data, initData, onDone,
       <h1 className="v3-halo">Wallet</h1>
 
       <section className="v3-card v3-hero" aria-label="Net worth">
-        <small>Net worth</small>
+        <small className="v3-head-ic"><Icon name="chart" size={16} /> Net worth</small>
         <div className="v3-big">{idr(pos.tracked_net_worth)}</div>
         <small>Assets {compactIdr(pos.tracked_assets)} minus debt{' '}
           {compactIdr(pos.tracked_liabilities)} · available{' '}
           {compactIdr(pos.available_balance)}</small>
       </section>
 
-      <Section id="debt" title="Debt"
+      <Section id="debt" icon="landmark" title="Debt"
         summary={debts.length > 0
           ? `${debts.length} account${debts.length === 1 ? '' : 's'} · ${idr(debtTotal)} remaining`
           : 'No debt recorded'}
@@ -303,7 +303,7 @@ export default function DompetV3({ data, initData, onDone,
             right={`${Math.round(dsr)}%`} />)}
       </Section>
 
-      <Section id="accounts" title="Accounts"
+      <Section id="accounts" icon="wallet" title="Accounts"
         summary={groups.length > 0
           ? groups.map((g) => `${g.title} ${g.id === 'usd'
             ? money(g.total, 'USD') : compactIdr(g.total)}`).join(' · ')
@@ -336,7 +336,7 @@ export default function DompetV3({ data, initData, onDone,
           ))}
       </Section>
 
-      <Section id="goals" title="Savings goals"
+      <Section id="goals" icon="piggy" title="Savings goals"
         summary={goals.length > 0
           ? `${compactIdr(goalSaved)} saved`
             + (goalTarget > 0 ? ` of ${compactIdr(goalTarget)}` : '')
@@ -368,7 +368,7 @@ export default function DompetV3({ data, initData, onDone,
           })}
       </Section>
 
-      <Section id="allocation" title="Allocation this cycle"
+      <Section id="allocation" icon="pie" title="Allocation this cycle"
         summary={alloc.length > 0
           ? `${compactIdr(allocActual)} allocated`
             + (allocCeiling > 0
@@ -410,7 +410,7 @@ export default function DompetV3({ data, initData, onDone,
           <Entry icon="sprout" title="Journey"
             sub="Dividends and your investment journey"
             onClick={onOpenJourney} />)}
-        <Entry icon="sliders" title="Settings"
+        <Entry icon="gear" title="Settings"
           sub="Accounts, categories, goals, and more"
           onClick={() => setView('settings')} />
       </section>

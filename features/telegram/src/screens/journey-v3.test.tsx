@@ -158,7 +158,7 @@ describe('JourneyV3 screen', () => {
         onChanged={() => {}} />
     </ToastProvider>)
     const heads = screen.getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent)
+      .map((h) => h.textContent?.trim())
     expect(heads.slice(0, 6)).toEqual([
       '2026 dividend target', 'Passive income',
       'Dividends received (12 months)', 'Dividend health',

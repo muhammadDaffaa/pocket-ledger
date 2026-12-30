@@ -230,7 +230,7 @@ export default function BerandaV3({ data, initData, trend,
 
       <section className="v3-card v3-hero" aria-label="Available money">
         <div className="v3-hero-head">
-          <small>Available money</small>
+          <small className="v3-head-ic"><Icon name="wallet" size={16} /> Available money</small>
           <button type="button" className="v3-info-btn"
             aria-expanded={infoOpen}
             aria-label="How safe per day is calculated"
@@ -258,7 +258,7 @@ export default function BerandaV3({ data, initData, trend,
 
       {shownAttention.length > 0 && (
         <section className="v3-card" aria-label="Needs attention">
-          <b className="v3-warn">Needs attention</b>
+          <b className="v3-warn v3-head-ic"><Icon name="alert" size={16} /> Needs attention</b>
           {shownAttention.map((a) => {
             const inner = (<>
               <span className="v3-row-main">
@@ -279,7 +279,7 @@ export default function BerandaV3({ data, initData, trend,
 
       <section className="v3-card" aria-label="Bills and recent transactions">
         {shownDues.length > 0 && (<>
-          <b>Bills due</b>
+          <b className="v3-head-ic"><Icon name="calendar" size={16} /> Bills due</b>
           {shownDues.map((o) => (
             <button key={`${o.obligation_id}-${o.date}`} type="button"
               className="v3-row v3-row-btn"
@@ -299,7 +299,7 @@ export default function BerandaV3({ data, initData, trend,
           ))}
         </>)}
         {recent.length > 0 && (<>
-          <b>Recent transactions</b>
+          <b className="v3-head-ic"><Icon name="transactions" size={16} /> Recent transactions</b>
           {recent.map((tx) => {
             const type = tx.tx_type.toUpperCase()
             const amt = Math.max(0, ...tx.movements.map(
