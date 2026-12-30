@@ -25,8 +25,8 @@ import { SegmentedTabs } from './components/core'
 // Phase 4: rarely-opened screens code-split out of the initial chunk,
 // prefetched on idle so navigation stays instant.
 const loadSettings = () => import('./Settings')
-const loadDividend = () => import('./DividendCard')
-const DividendCard = lazy(loadDividend)
+const loadDividend = () => import('./screens/journey-v3')
+const JourneyV3 = lazy(loadDividend)
 const ScreenFallback = (
   <div className="pl-state" role="status" aria-busy="true">Loading…</div>
 )
@@ -534,7 +534,7 @@ export default function App() {
                 onClick={() => setPage('ledger')}>
                 ⬅️ Pocket Ledger</button>
               <Suspense fallback={ScreenFallback}>
-              <DividendCard initData={initData} accounts={data.position.asset_accounts} investmentCapital={data.position.asset_accounts.filter((a) => a.subtype === 'investment' && a.currency !== 'USD' && a.balance_as_of > 0).reduce((sum, a) => sum + a.balance_as_of, 0)}
+              <JourneyV3 initData={initData} accounts={data.position.asset_accounts} investmentCapital={data.position.asset_accounts.filter((a) => a.subtype === 'investment' && a.currency !== 'USD' && a.balance_as_of > 0).reduce((sum, a) => sum + a.balance_as_of, 0)}
                 dividend={data.dividend}
                 isTest={data.environment !== 'production'}
                 onChanged={() => load(initData)} />
