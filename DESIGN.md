@@ -71,3 +71,10 @@ Every button, tab, segmented option, chip and card expander shows its pressed/se
   body contrast <4.5:1, reduced-motion broken.
 - DESIGN.md is governance; CSS variables in design-tokens.css are the
   executable token truth. Forest token value lives there, not here.
+
+## Rebuild v3 (30 Dec 2026, current)
+Supersedes sage/mint identity above. Spec: docs/mockup-v3/ (sanitized).
+Tabs Home | Insight | Add | Transactions | Wallet, English copy.
+Dark bg #0d0f14 surface #171a22 accent #8b8cff green #3ddc97 red #ff6b6b amber #ffb547; Manrope self-host; SVG icons, no emoji; touch min 44px.
+Theme System (Telegram colorScheme) | Light | Dark. Motion: tab cross-fade 300ms, cards 450ms translateY 6px stagger 70ms on open only, reduced-motion off.
+Screenshots (TEST dummy): docs/screenshots/. System flow: docs/SYSTEM-FLOW.md.
