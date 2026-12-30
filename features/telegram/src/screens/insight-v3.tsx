@@ -19,7 +19,7 @@ import { compactIdr } from './beranda-v3'
 import { Icon } from '../components/icons'
 import { Ring } from '../components/core'
 import {
-  CategoryChip, ChartLegend, DONUT_COLORS, FlowBars, HeroLeaf, TrendLines,
+  CategoryChip, ChartLegend, DONUT_COLORS, FlowBars, HeroLeaf, RateBars,
   categoryVisual,
 } from '../category-visual'
 import { cycleWeeks } from './beranda-v3'
@@ -196,44 +196,19 @@ function Arus({ initData, data, comparison, categories, selected,
               { name: 'Expense', color: '#D9A05B' }]} />
           </div>
           {(() => {
-            const daily = !custom && cur.is_current && flowBuckets
-              ? flowBuckets.filter((b) => b.period_start
-                  && b.period_start >= cur.period_start
-                  && b.period_start <= cur.period_end) : []
-            const periods = comp?.periods ?? []
-            let cumIn = 0; let cumOut = 0
-            const inSeries = daily.length > 1
-              ? daily.map((b) => (cumIn += b.income))
-              : periods.map((x) => x.income)
-            const outSeries = daily.length > 1
-              ? daily.map((b) => (cumOut += b.expense))
-              : periods.map((x) => x.expense)
-            const labels = daily.length > 1
-              ? daily.filter((_, i) => i % 7 === 0
-                  || i === daily.length - 1)
-                  .map((b) => b.period_start!.slice(8))
-              : periods.map((x) => x.short_label)
-            const weeks = daily.length > 0
-              ? cycleWeeks(flowBuckets ?? [], cur.period_start, cur.period_end) : []
-            return (<>
-              {inSeries.length > 1 && (
-                <TrendLines ariaLabel={daily.length > 1
-                    ? 'Cash flow trend, cumulative money in and out this cycle'
-                    : 'Cash flow trend, money in and out per cycle'}
-                  labels={labels}
-                  series={[
-                    { name: 'Money in', color: '#2F7D6B',
-                      values: inSeries },
-                    { name: 'Money out', color: '#D9A05B',
-                      values: outSeries },
-                  ]} />)}
-              {inSeries.length <= 1 && (
-                <FlowBars buckets={weeks.length > 0 ? weeks
-                  : [{ label: custom ? 'Custom' : 'This cycle',
-                      detail: `${fmtDay(cur.period_start)} – ${fmtDay(cur.period_end)}`,
-                      income: cur.income, expense: cur.expense }]}
-                  incomeLabel="Income" expenseLabel="Expense" />)}
-            </>)
+            const weeks = !custom && cur.is_current && flowBuckets
+              ? cycleWeeks(flowBuckets, cur.period_start, cur.period_end) : []
+            const periodBuckets = (comp?.periods ?? []).map((x) => ({
+              label: x.short_label,
+              detail: `${fmtDay(x.period_start)} – ${fmtDay(x.period_end)}`,
+              income: x.income, expense: x.expense }))
+            const buckets = weeks.length > 0 ? weeks
+              : periodBuckets.length > 0 && !custom ? periodBuckets
+              : [{ label: custom ? 'Custom' : 'This cycle',
+                  detail: `${fmtDay(cur.period_start)} – ${fmtDay(cur.period_end)}`,
+                  income: cur.income, expense: cur.expense }]
+            return <FlowBars buckets={buckets}
+              incomeLabel="Income" expenseLabel="Expense" />
           })()}
           <small>{custom
             ? `Custom range · net ${compactIdr(custom.net)}`
@@ -260,12 +235,12 @@ function Arus({ initData, data, comparison, categories, selected,
         : (<>
           <div className="v3-big">{Math.round((cur.net / cur.income) * 100)}%</div>
           <small>Net {compactIdr(cur.net)} of {compactIdr(cur.income)} in</small>
-          {(comp?.periods?.length ?? 0) > 1
-            ? <TrendLines axis={false} ariaLabel="Savings rate per cycle"
-                labels={(comp?.periods ?? []).map((x) => x.short_label)}
-                series={[{ name: 'Savings rate', color: '#2F7D6B',
-                  values: (comp?.periods ?? []).map((x) =>
-                    x.income > 0 ? (x.net / x.income) * 100 : 0) }]} />
+          {(comp?.periods?.length ?? 0) > 0
+            ? <RateBars buckets={(comp?.periods ?? []).map((x) => ({
+                label: x.short_label,
+                detail: `${fmtDay(x.period_start)} – ${fmtDay(x.period_end)}`,
+                rate: x.income > 0 ? (x.net / x.income) * 100 : 0,
+                net: x.net, income: x.income }))} />
             : <Bar value={Math.max(0, cur.net)} max={cur.income} tone="g" />}
         </>)}
     </section>

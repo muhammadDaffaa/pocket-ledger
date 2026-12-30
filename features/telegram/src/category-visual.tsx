@@ -261,6 +261,75 @@ export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
   )
 }
 
+
+/** Single block/bar per period (Savings Rate): tap/hover/focus
+ *  tooltip shows exact period dates + rate. No line, no outline. */
+export function RateBars({ buckets }: {
+  buckets: { label: string; detail?: string; rate: number;
+    net: number; income: number }[]
+}) {
+  const max = Math.max(10, ...buckets.map((b) => Math.abs(b.rate)))
+  const [active, setActive] = useState<number | null>(null)
+  const focusAt = useRef(0)
+  const tipId = useId()
+  const cur = active == null ? null : buckets[active]
+  const describe = (b: typeof buckets[number]) =>
+    `${b.label}${b.detail ? `, ${b.detail}` : ''}: savings rate ${Math.round(b.rate)}%, net ${idr(b.net)} of ${idr(b.income)} in`
+  return (
+    <div className="qw-flowbars" role="group"
+      aria-label={buckets.map(describe).join('; ')}>
+      {cur && active != null && (
+        <div className="qw-flow-tip" role="tooltip" id={tipId}
+          data-align={active === 0 ? 'start'
+            : active === buckets.length - 1 ? 'end' : 'center'}
+          style={{ left: `${((active + 0.5) / buckets.length) * 100}%` }}>
+          <b>{cur.label}{cur.detail ? ` · ${cur.detail}` : ''}</b>
+          <span><i className="in" />Savings rate
+            <strong>{Math.round(cur.rate)}%</strong></span>
+          <span><i className="out" />Net
+            <strong>{idr(cur.net)}</strong></span>
+        </div>)}
+      <div className="qw-chart-body">
+        <div className="qw-yaxis" aria-hidden="true">
+          <span>{Math.round(max)}%</span>
+          <span>{Math.round(max / 2)}%</span><span>0</span>
+        </div>
+        <div className="qw-plot-wrap">
+          <div className="qw-gridlines" aria-hidden="true">
+            <i /><i /><i /></div>
+          <div className="qw-flowbars-plot">
+            {buckets.map((b, i) => (
+              <button key={b.label + i} type="button"
+                className={`qw-flowbars-group${active === i ? ' on' : ''}`}
+                aria-label={describe(b)} aria-expanded={active === i}
+                aria-describedby={active === i ? tipId : undefined}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') setActive(i) }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') setActive(null) }}
+                onFocus={() => { focusAt.current = Date.now(); setActive(i) }}
+                onBlur={() => setActive(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setActive(null) }}
+                onClick={() => setActive(
+                  active === i && Date.now() - focusAt.current > 400
+                    ? null : i)}>
+                <span aria-hidden="true"
+                  className={`qw-bar ${b.rate >= 0 ? 'qw-bar-in' : 'qw-bar-out'}`}
+                  style={{ height: `${Math.max(2, (Math.abs(b.rate) / max) * 100)}%`, width: 22, maxWidth: 22 }} />
+              </button>))}
+          </div>
+        </div>
+      </div>
+      <div className="qw-flowbars-labels qw-xlabels" aria-hidden="true">
+        {buckets.map((b, i) => (
+          <span key={b.label + i}
+            className={active === i ? 'on' : undefined}>{b.label}</span>))}
+      </div>
+    </div>
+  )
+}
+
 /** Editorial trend lines (reference Analytics): two series,
  *  jade vs amber, dots at points, soft area under first series. */
 export function TrendLines({ series, labels, ariaLabel, axis = true }: {
