@@ -177,6 +177,17 @@ if miniapp_dist.exists():
     app.mount("/miniapp", StaticFiles(directory=miniapp_dist, html=True), name="miniapp")
 
 
+@app.middleware("http")
+async def miniapp_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/miniapp/assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path.startswith("/miniapp"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
+
+
 app.include_router(accounts.router)
 app.include_router(categories.router)
 app.include_router(transactions.router)
