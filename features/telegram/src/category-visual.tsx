@@ -5,7 +5,7 @@
 // category name keywords, with a stable hash fallback — never
 // from amounts, so a category keeps its colour everywhere
 // (Home recent, Transactions, Budget, Analytics, Add grid).
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from './components/icons'
 import { idr } from './privacy'
 
@@ -176,12 +176,96 @@ export function ChartLegend({ items }: {
   )
 }
 
+
+/** Trendline overlay geometry: measured bar tops (offset layout,
+ *  so the bar grow animation transform never skews points).
+ *  Re-measured on resize / bucket change. Flat: line + dots
+ *  only, no shadow, outline or glow. */
+type TrendPt = { x: number; y: number }
+type TrendGeom = { w: number; h: number;
+  series: Record<string, TrendPt[]> }
+function useBarTops(dep: string) {
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const [geom, setGeom] = useState<TrendGeom>(
+    { w: 0, h: 0, series: {} })
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    const measure = () => {
+      const series: Record<string, TrendPt[]> = {}
+      wrap.querySelectorAll<HTMLElement>('[data-trend]')
+        .forEach((el) => {
+          let x = el.offsetWidth / 2
+          let y = 0
+          let node: HTMLElement | null = el
+          while (node && node !== wrap) {
+            x += node.offsetLeft
+            y += node.offsetTop
+            node = node.offsetParent as HTMLElement | null
+            if (node && !wrap.contains(node)) break
+          }
+          const k = el.dataset.trend as string
+          ;(series[k] ??= []).push({ x, y })
+        })
+      const next = { w: wrap.clientWidth,
+        h: wrap.clientHeight, series }
+      setGeom((prev) => JSON.stringify(prev)
+        === JSON.stringify(next) ? prev : next)
+    }
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(measure) : null
+    ro?.observe(wrap)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [dep])
+  return { wrapRef, geom }
+}
+
+function TrendOverlay({ geom, lines, active }: {
+  geom: TrendGeom
+  lines: { key: string; color: string;
+    dot?: (i: number) => string }[]
+  active: number | null
+}) {
+  if (!geom.w || !geom.h) return null
+  return (
+    <svg className="qw-trend-overlay" aria-hidden="true"
+      focusable="false" viewBox={`0 0 ${geom.w} ${geom.h}`}>
+      {lines.map((l) => {
+        const pts = geom.series[l.key] ?? []
+        if (pts.length === 0) return null
+        return (
+          <g key={l.key} data-trend-line={l.key}>
+            {pts.length > 1 && (
+              <polyline fill="none" stroke={l.color}
+                strokeWidth="2.5" strokeLinejoin="round"
+                strokeLinecap="round"
+                points={pts.map((pt) =>
+                  `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+                  .join(' ')} />)}
+            {pts.map((pt, i) => (
+              <circle key={i} cx={pt.x} cy={pt.y}
+                r={active === i ? 5 : 3.5}
+                fill={l.dot ? l.dot(i) : l.color} />))}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
 /** Weekly paired bars (jade income / amber expense) like the
  *  reference Cash Flow This Month W1-W4. Heights from real
  *  bucket values only; caller supplies buckets or falls back.
  *  Each week is a real button: hover, keyboard focus or tap
  *  shows a tooltip with the exact cycle-week date range and
- *  exact income/expense (privacy mask honoured via idr()). */
+ *  exact income/expense (privacy mask honoured via idr()).
+ *  Alex 30 Dec 2026: bars stay AND a trendline per parameter
+ *  (jade income, amber expense) connects the bar tops. */
 export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
   buckets: FlowBucket[]; incomeLabel: string; expenseLabel: string
 }) {
@@ -197,6 +281,7 @@ export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
     + `${incomeLabel} ${idr(b.income)}, `
     + `${expenseLabel} ${idr(b.expense)}`
   const cur = active == null ? null : buckets[active]
+  const { wrapRef, geom } = useBarTops(JSON.stringify(buckets))
   return (
     <div className="qw-flowbars" role="group"
       aria-label={buckets.map(describe).join('; ')}>
@@ -218,7 +303,7 @@ export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
           <span>{axisLabel(max / 2)}</span>
           <span>0</span>
         </div>
-        <div className="qw-plot-wrap">
+        <div className="qw-plot-wrap" ref={wrapRef}>
           <div className="qw-gridlines" aria-hidden="true">
             <i /><i /><i /></div>
           <div className="qw-flowbars-plot">
@@ -242,13 +327,18 @@ export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
                 onClick={() => setActive(
                   active === i && Date.now() - focusAt.current > 400
                     ? null : i)}>
-                <span aria-hidden="true" className="qw-bar qw-bar-in"
+                <span aria-hidden="true" data-trend="in"
+                  className="qw-bar qw-bar-in"
                   style={{ height: `${Math.max(2, (b.income / max) * 100)}%` }} />
-                <span aria-hidden="true" className="qw-bar qw-bar-out"
+                <span aria-hidden="true" data-trend="out"
+                  className="qw-bar qw-bar-out"
                   style={{ height: `${Math.max(2, (b.expense / max) * 100)}%` }} />
               </button>
             ))}
           </div>
+          <TrendOverlay geom={geom} active={active} lines={[
+            { key: 'in', color: '#256B4E' },
+            { key: 'out', color: '#B97F35' }]} />
         </div>
       </div>
       <div className="qw-flowbars-labels qw-xlabels" aria-hidden="true">
@@ -262,8 +352,10 @@ export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
 }
 
 
-/** Single block/bar per period (Savings Rate): tap/hover/focus
- *  tooltip shows exact period dates + rate. No line, no outline. */
+/** Single block/bar per cycle (Savings Rate) PLUS trendline
+ *  overlay connecting the rate points (Alex 30 Dec 2026):
+ *  tap/hover/focus tooltip shows exact dates + rate + net.
+ *  No selected-column outline. */
 export function RateBars({ buckets }: {
   buckets: { label: string; detail?: string; rate: number;
     net: number; income: number }[]
@@ -275,6 +367,7 @@ export function RateBars({ buckets }: {
   const cur = active == null ? null : buckets[active]
   const describe = (b: typeof buckets[number]) =>
     `${b.label}${b.detail ? `, ${b.detail}` : ''}: savings rate ${Math.round(b.rate)}%, net ${idr(b.net)} of ${idr(b.income)} in`
+  const { wrapRef, geom } = useBarTops(JSON.stringify(buckets))
   return (
     <div className="qw-flowbars" role="group"
       aria-label={buckets.map(describe).join('; ')}>
@@ -294,7 +387,7 @@ export function RateBars({ buckets }: {
           <span>{Math.round(max)}%</span>
           <span>{Math.round(max / 2)}%</span><span>0</span>
         </div>
-        <div className="qw-plot-wrap">
+        <div className="qw-plot-wrap" ref={wrapRef}>
           <div className="qw-gridlines" aria-hidden="true">
             <i /><i /><i /></div>
           <div className="qw-flowbars-plot">
@@ -314,11 +407,15 @@ export function RateBars({ buckets }: {
                 onClick={() => setActive(
                   active === i && Date.now() - focusAt.current > 400
                     ? null : i)}>
-                <span aria-hidden="true"
+                <span aria-hidden="true" data-trend="rate"
                   className={`qw-bar ${b.rate >= 0 ? 'qw-bar-in' : 'qw-bar-out'}`}
                   style={{ height: `${Math.max(2, (Math.abs(b.rate) / max) * 100)}%`, width: 22, maxWidth: 22 }} />
               </button>))}
           </div>
+          <TrendOverlay geom={geom} active={active} lines={[
+            { key: 'rate', color: '#256B4E',
+              dot: (i) => buckets[i].rate >= 0
+                ? '#256B4E' : '#B97F35' }]} />
         </div>
       </div>
       <div className="qw-flowbars-labels qw-xlabels" aria-hidden="true">

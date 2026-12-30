@@ -843,3 +843,36 @@ button.qw-flowbars-group.on .qw-bar{filter:none}
 .v3-sheet .pl-sticky{border-top:1px solid var(--v3-border)}
 .pl2-segmented button.is-active,.j3-seg button.on{
   border:1px solid var(--v3-border)}
+
+/* Bars + trendline overlay; NO selected-column box (Alex
+   30 Dec 2026). Root cause of the W1 outline: styles.css
+   pressed/selected affordance (button:active inset ring +
+   button[aria-expanded="true"] ring/fill) painted the tapped
+   chart column. Chart columns opt out in EVERY state; the
+   selected state reads from tooltip + bold label + bigger
+   trend dot only. Flat: no shadow/outline/glow. */
+.qw-trend-overlay{position:absolute;inset:0;width:100%;
+  height:100%;pointer-events:none;overflow:visible;z-index:2}
+button.qw-flowbars-group,button.qw-flowbars-group.on,
+button.qw-flowbars-group:active,
+button.qw-flowbars-group:active:not(:disabled),
+button.qw-flowbars-group:focus,
+button.qw-flowbars-group:focus-visible,
+button.qw-flowbars-group[aria-expanded="true"],
+button.qw-flowbars-group[aria-pressed="true"],
+button.j3-barcol,button.j3-barcol:active,
+button.j3-barcol:active:not(:disabled),
+button.j3-barcol:focus,button.j3-barcol:focus-visible,
+button.j3-barcol[aria-pressed="true"],
+button.pl-stack-col,button.pl-stack-col.is-selected,
+button.pl-stack-col:active,
+button.pl-stack-col:active:not(:disabled),
+button.pl-stack-col:focus,button.pl-stack-col:focus-visible,
+button.pl-stack-col[aria-pressed="true"]{
+  background:transparent;border:0;outline:none;
+  box-shadow:none;-webkit-tap-highlight-color:transparent}
+button.qw-flowbars-group .qw-bar,
+button.pl-stack-col.is-selected .pl-stack-bar{
+  border:0;outline:none;box-shadow:none;filter:none}
+@media(prefers-reduced-motion:reduce){
+  .qw-trend-overlay{animation:none;transition:none}}

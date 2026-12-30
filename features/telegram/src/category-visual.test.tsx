@@ -2,7 +2,8 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  CategoryChip, DONUT_COLORS, FlowBars, categoryVisual,
+  CategoryChip, DONUT_COLORS, FlowBars, RateBars,
+  categoryVisual,
 } from './category-visual'
 import { cycleWeeks } from './screens/beranda-v3'
 
@@ -104,5 +105,92 @@ describe('Quiet Wealth colorful category visuals', () => {
     expect(padded).toHaveLength(4)
     expect(padded[3]).toEqual({ label: 'W4', income: 5, expense: 1,
       detail: '15 Jan 2027 – 24 Jan 2027' })
+  })
+
+  it('bars + trendlines: both parameters kept, line+dots on tops', () => {
+    // jsdom has no layout: stub measured geometry so the
+    // overlay (bar-top points) renders deterministically.
+    const stub = (prop: string, get: (el: HTMLElement) => number) =>
+      Object.defineProperty(HTMLElement.prototype, prop,
+        { configurable: true, get() { return get(this) } })
+    stub('clientWidth', () => 320)
+    stub('clientHeight', () => 104)
+    stub('offsetWidth', () => 16)
+    stub('offsetTop', () => 20)
+    stub('offsetLeft', (el) => {
+      const group = el.parentElement
+      const idx = group?.parentElement
+        ? [...group.parentElement.children].indexOf(group) : 0
+      return idx * 80 + (el.dataset.trend === 'out' ? 26 : 6)
+    })
+    try {
+      const { container } = render(<FlowBars incomeLabel="Income"
+        expenseLabel="Expense" buckets={[
+          { label: 'W1', income: 100, expense: 40 },
+          { label: 'W2', income: 50, expense: 80 },
+          { label: 'W3', income: 70, expense: 30 }]} />)
+      // bars retained for both parameters
+      expect(container.querySelectorAll('.qw-bar-in'))
+        .toHaveLength(3)
+      expect(container.querySelectorAll('.qw-bar-out'))
+        .toHaveLength(3)
+      // one trendline per parameter, dots at every bar top
+      const lines = container.querySelectorAll(
+        '[data-trend-line] polyline')
+      expect(lines).toHaveLength(2)
+      expect(container.querySelector(
+        '[data-trend-line="in"] polyline'))
+        .toHaveAttribute('stroke', '#256B4E')
+      expect(container.querySelector(
+        '[data-trend-line="out"] polyline'))
+        .toHaveAttribute('stroke', '#B97F35')
+      expect(container.querySelectorAll(
+        '[data-trend-line="in"] circle')).toHaveLength(3)
+      expect(container.querySelectorAll(
+        '[data-trend-line="out"] circle')).toHaveLength(3)
+      // flat: no shadow/outline/filter on overlay
+      const svg = container.querySelector('.qw-trend-overlay')
+      expect(svg?.getAttribute('style')).toBeNull()
+    } finally {
+      for (const prop of ['clientWidth', 'clientHeight',
+        'offsetWidth', 'offsetTop', 'offsetLeft']) {
+        // @ts-expect-error test stub cleanup
+        delete HTMLElement.prototype[prop]
+      }
+    }
+  })
+  it('savings rate: bars + trendline, tooltip date+rate+net', () => {
+    const stub = (prop: string, v: number) =>
+      Object.defineProperty(HTMLElement.prototype, prop,
+        { configurable: true, get: () => v })
+    stub('clientWidth', 320); stub('clientHeight', 104)
+    stub('offsetWidth', 22); stub('offsetTop', 30)
+    stub('offsetLeft', 10)
+    try {
+      const { container } = render(<RateBars buckets={[
+        { label: 'Nov', detail: '25 Nov 2026 – 24 Dec 2026',
+          rate: 31, net: 3456790, income: 11111111 },
+        { label: 'Dec', detail: '25 Dec 2026 – 24 Jan 2027',
+          rate: 81, net: 8969755, income: 11111111 }]} />)
+      expect(container.querySelectorAll('.qw-bar'))
+        .toHaveLength(2)
+      expect(container.querySelectorAll(
+        '[data-trend-line="rate"] polyline')).toHaveLength(1)
+      expect(container.querySelectorAll(
+        '[data-trend-line="rate"] circle')).toHaveLength(2)
+      fireEvent.click(screen.getByRole('button',
+        { name: /^Dec,/ }))
+      const tip = screen.getByRole('tooltip')
+      expect(tip).toHaveTextContent(
+        'Dec · 25 Dec 2026 – 24 Jan 2027')
+      expect(tip).toHaveTextContent('Savings rate81%')
+      expect(tip).toHaveTextContent('NetRp8.969.755')
+    } finally {
+      for (const prop of ['clientWidth', 'clientHeight',
+        'offsetWidth', 'offsetTop', 'offsetLeft']) {
+        // @ts-expect-error test stub cleanup
+        delete HTMLElement.prototype[prop]
+      }
+    }
   })
 })

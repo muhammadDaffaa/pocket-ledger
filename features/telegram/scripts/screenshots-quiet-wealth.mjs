@@ -390,6 +390,31 @@ for (const width of widths) {
   await page.getByRole('button', { name: 'See details' }).first().click()
   await page.getByRole('heading', { name: 'Analytics' }).waitFor()
   await shot('analytics')
+  // Bars + trendline overlay present; tap W1 (selected state)
+  // and assert NO selected-column box (Alex 30 Dec 2026):
+  // computed outline/box-shadow/border/background all empty.
+  const trendLines = await page.locator(
+    '[data-trend-line] polyline').count()
+  console.log(`  trendline polylines=${trendLines}`)
+  if (trendLines < 2) throw new Error('trendline overlay missing')
+  const aw1 = page.getByRole('button', { name: /^W1, 25 Dec 2026/ })
+  await aw1.scrollIntoViewIfNeeded()
+  await aw1.tap()
+  await page.getByRole('tooltip').first().waitFor()
+  const box = await aw1.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { outline: cs.outlineStyle, shadow: cs.boxShadow,
+      border: cs.borderTopWidth, bg: cs.backgroundColor,
+      expanded: el.getAttribute('aria-expanded') }
+  })
+  console.log(`  W1 selected computed=${JSON.stringify(box)}`)
+  if (box.expanded !== 'true' || box.outline !== 'none'
+      || box.shadow !== 'none' || box.border !== '0px'
+      || !/rgba\(0, 0, 0, 0\)|transparent/.test(box.bg)) {
+    throw new Error(`selected column box still visible: ${JSON.stringify(box)}`)
+  }
+  await shot('analytics-selected')
+  await aw1.tap()
   await page.evaluate(() => window.scrollBy(0, 700))
   await shot('analytics-burn')
   await page.evaluate(() => window.scrollTo(0, 0))
