@@ -76,6 +76,8 @@ describe('allocation categories', () => {
     expect(screen.queryByText(/Financial Allocation/)).toBeNull()
 
     fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Atur budget/ }))
     fireEvent.click(await screen.findByRole('button', { name: /^Details/ }))
     expect(await screen.findByText(/Spent/)).toBeInTheDocument()
     expect(screen.getByText(/Allocated/)).toBeInTheDocument()

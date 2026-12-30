@@ -14,6 +14,7 @@ import AddSheet from './screens/add-sheet'
 import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
 import Shell, { type Page } from './Shell'
 import BerandaV3 from './screens/beranda-v3'
+import InsightV3 from './screens/insight-v3'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
@@ -26,10 +27,6 @@ const loadSettings = () => import('./Settings')
 const loadDividend = () => import('./DividendCard')
 const Settings = lazy(loadSettings)
 const DividendCard = lazy(loadDividend)
-// UI v2 Fase 3: Budget sub-tab screens, lazy like Insights.
-const InsightV2 = lazy(() => import('./screens/insight-v2'))
-const UtilizationV2 = lazy(() => import('./screens/utilization-v2'))
-type BudgetSub = 'budget' | 'insight' | 'utilization'
 const ScreenFallback = (
   <div className="pl-state" role="status" aria-busy="true">Loading…</div>
 )
@@ -105,7 +102,7 @@ export default function App() {
     setTab('transactions')
   }
   const [reimbOpen, setReimbOpen] = useState(false)
-  const [budgetSub, setBudgetSub] = useState<BudgetSub>('budget')
+  const [aturBudget, setAturBudget] = useState(false)
   // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
   // title swaps to the Dividend page and back. Only reachable
   // when the summary carries dividend data (DEVTEST today;
@@ -594,27 +591,16 @@ export default function App() {
             )}
 
 
-            {page === 'ledger' && tab === 'budget' && (<>
-              <div className="pl2-budget-subtabs">
-                <SegmentedTabs label="Budget sections" value={budgetSub}
-                  onChange={setBudgetSub}
-                  options={[
-                    { id: 'budget', label: 'Budget' },
-                    { id: 'insight', label: 'Insight' },
-                    { id: 'utilization', label: 'Utilization' },
-                  ]} />
-              </div>
-              {budgetSub === 'insight' && (
-                <Suspense fallback={ScreenFallback}>
-                  <InsightV2 initData={initData} />
-                </Suspense>
-              )}
-              {budgetSub === 'utilization' && (
-                <Suspense fallback={ScreenFallback}>
-                  <UtilizationV2 data={data} budget={selectedBudget(data)} />
-                </Suspense>
-              )}
-              {budgetSub === 'budget' && (
+            {page === 'ledger' && tab === 'budget' && !aturBudget && (
+              <InsightV3 data={data} initData={initData}
+                onAturBudget={() => setAturBudget(true)} />
+            )}
+            {page === 'ledger' && tab === 'budget' && aturBudget && (<>
+              <button type="button" className="v3-row v3-row-btn"
+                onClick={() => setAturBudget(false)}>
+                <span className="v3-row-main"><span>‹ Kembali ke Insight</span></span>
+              </button>
+
               <BudgetScreen data={data} budgets={planningBudgets(data)}
                 sel={selectedBudget(data)} env={envOf(data)} busy={busy}
                 categoriesManualOpen={categoriesManualOpen}
@@ -635,7 +621,6 @@ export default function App() {
                 toggleParent={toggleParent} removeCategory={removeCategory}
                 savePlan={savePlan} onSaveBudgetConfig={saveBudgetConfig}
                 onDeletePeriod={deletePeriod} />
-              )}
             </>)}
 
             {page === 'ledger' && tab === 'settings' && (
