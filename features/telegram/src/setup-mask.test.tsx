@@ -103,44 +103,12 @@ function stub() {
         { status: 200, headers: { 'Content-Type': 'application/json' } })))
 }
 
-describe('setup checklist + balance mask', () => {
-  it('shows derived checklist with progress; dismiss is session + reopen', async () => {
+describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
+  it('does not render the setup checklist card', async () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
-    expect(await screen.findByText(/Setup checklist/)).toBeInTheDocument()
-    expect(screen.getByText(/Set ceilings · next period/)).toBeInTheDocument()
-    expect(screen.getByText(/Food, Groceries/)).toBeInTheDocument()
-    expect(screen.getByText(/Confirm opening balances/)).toBeInTheDocument()
-    expect(screen.getByText(/XL Satu, Pulsa, Car installment/))
-      .toBeInTheDocument()
-    expect(screen.getByRole('progressbar', { name: /Setup .* percent/ }))
-      .toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button',
-      { name: /Hide setup checklist/ }))
-    expect(screen.queryByText(/Set ceilings · next period/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button',
-      { name: /Setup checklist .* Show/ }))
-    expect(await screen.findByText(/Set ceilings · next period/))
-      .toBeInTheDocument()
-  })
-
-  it('ceiling row jumps to Budget next period with editor expanded', async () => {
-    stub()
-    render(<ToastProvider><App /></ToastProvider>)
-    fireEvent.click(await screen.findByRole('button',
-      { name: /Set ceilings · next period/ }))
-    expect(await screen.findByText(/Budget · 25 Dec 2026/)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Ceiling Food/)).toBeInTheDocument()
-  })
-
-  it('recurring row opens obligation form prefilled with expected name', async () => {
-    stub()
-    render(<ToastProvider><App /></ToastProvider>)
-    fireEvent.click(await screen.findByRole('button',
-      { name: /Add monthly recurring/ }))
-    const nameInput = await screen.findByLabelText(/^Name/)
-    expect(nameInput).toHaveValue('XL Satu')
+    expect(await screen.findByText(/Upcoming obligations/)).toBeInTheDocument()
+    expect(screen.queryByText(/Setup checklist/)).not.toBeInTheDocument()
   })
 
   it('monkey toggle masks hero/accounts/recurring, no FX estimate, persists, unmasks', async () => {

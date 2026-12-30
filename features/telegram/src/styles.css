@@ -1309,3 +1309,46 @@ button[aria-expanded="true"].pl-budget-categories-head {
 .pl-budget-categories-title, .pl-recent-title { flex: 1 1 0; }
 .pl-collapse-head .pl-collapse-badge, .pl-home-collapse-head .pl-pill,
 .pl-collapse-head .pl-pill { flex: 0 0 auto; max-width: none; }
+
+/* UAT fix 30 Dec 2026 (Alex screenshots): .pl-seg itself was
+   display:grid (shared rule with its buttons) so every Segmented
+   without a .pl-dash-seg wrapper stacked vertically (Cash flow
+   7D/30D/3M/6M/12M). Segmented is always one horizontal row. */
+.pl-seg {
+  display: flex; flex-direction: row; flex-wrap: nowrap;
+  gap: var(--space-1); width: 100%; max-width: 100%;
+  box-sizing: border-box;
+}
+.pl-seg button {
+  flex: 1 1 0; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+/* Collapse heads: title never ellipsizes (Monthly showed MON...);
+   badge shrinks instead, and at <=360px the badge drops to its
+   own row so title + amount + Open/Close all stay full. */
+.pl-collapse-head .pl-card-title, .pl-home-collapse-title,
+.pl-budget-categories-title, .pl-recent-title {
+  flex: 1 1 auto; min-width: min-content;
+  overflow: visible; text-overflow: clip; white-space: normal;
+}
+.pl-collapse-head .pl-collapse-badge, .pl-home-collapse-head .pl-pill,
+.pl-collapse-head .pl-pill {
+  flex: 0 1 auto; min-width: 0; max-width: 46%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .pl-collapse-head, .pl-home-collapse-head,
+  .pl-budget-categories-head, .pl-recent-head {
+    flex-wrap: wrap; row-gap: var(--space-1);
+  }
+  .pl-collapse-head .pl-collapse-badge, .pl-home-collapse-head .pl-pill,
+  .pl-collapse-head .pl-pill {
+    flex: 0 1 auto; max-width: 100%;
+  }
+  .pl-collapse-action, .pl-home-collapse-action { margin-left: auto; }
+}
+.pl-recurring-subhead {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-2); margin-top: var(--space-2);
+}
+.pl-recurring-subhead .pl-hint { margin: 0; }

@@ -155,25 +155,24 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
 
   return (
     <div ref={cardRef} className="pl-recurring-wrap"><Card className="pl-recurring">
-      <div className="pl-recurring-head">
-        <span className="pl-recurring-icon" aria-hidden="true"></span>
-        <div className="pl-recurring-title">
-          <button type="button" className="pl-collapse-head" aria-expanded={open}
-            onClick={() => { const n = !open; setOpen(n); try { localStorage.setItem('pl-upcoming-open', n ? '1' : '0') } catch { /* private mode */ } }}>
-            <span className="pl-card-title">Upcoming obligations</span>
-            <span className="pl-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
-          </button>
-          <p className="pl-muted pl-hint">
-            Period {fmtDay(recurring.period_start)} → {fmtDay(recurring.period_end)}
-          </p>
-        </div>
+      <button type="button" className="pl-home-collapse-head" aria-expanded={open}
+        onClick={() => { const n = !open; setOpen(n); try { localStorage.setItem('pl-upcoming-open', n ? '1' : '0') } catch { /* private mode */ } }}>
+        <span className="pl-home-collapse-title">Upcoming obligations</span>
+        <span className="pl-pill pl-pill-neg">{recurring.remaining_count} due</span>
+        <span className="pl-home-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
+      </button>
+      {open && (<>
+      <div className="pl-recurring-subhead">
+        <p className="pl-muted pl-hint">
+          Period {fmtDay(recurring.period_start)} → {fmtDay(recurring.period_end)}
+        </p>
         <button type="button" className="pl-recurring-add"
           onClick={onAddTransaction}>＋ Add</button>
       </div>
-      {open && (<><div className="pl-recurring-totals">
+      <div className="pl-recurring-totals">
         <div>
           <strong className="pl-neg">
-            {recurring.total_remaining > 0 ? idr(-recurring.total_remaining) : idr(0)}
+            {recurring.remaining_count} due
           </strong>
           <span className="pl-muted">still due this period</span>
         </div>

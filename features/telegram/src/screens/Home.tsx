@@ -1,7 +1,6 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { BudgetHealth, CalendarTx, MiniAppSummary, RecurringOccurrence } from '../api'
 import RecurringCard from '../RecurringCard'
-import SetupChecklist from '../SetupChecklist'
 import DebtHealth, { CcUtilization } from '../DebtHealth'
 import { ReimbursementStrip } from '../Reimbursement'
 import { computeSafeToSpend } from '../safeToSpend'
@@ -288,11 +287,6 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   amount={data.reimbursement?.amount ?? 0}
   claimCount={data.reimbursement?.claim_count ?? 0}
   onOpen={onOpenReimburse} />
-
-<SetupChecklist data={data}
-  onOpenBudget={onOpenBudgetSetup}
-  onOpenAccounts={onOpenAccounts}
-  onOpenRecurring={onOpenRecurring} />
 
 {data.recurring && (
   <RecurringCard recurring={data.recurring}

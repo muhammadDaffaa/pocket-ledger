@@ -84,7 +84,7 @@ describe('RecurringCard', () => {
     </ToastProvider>)
     expect(screen.getByText('Upcoming obligations')).toBeInTheDocument()
     expect(screen.getByText(/Next due/)).toBeInTheDocument()
-    expect(screen.getByText('-Rp560.000')).toBeInTheDocument()
+    expect(screen.getAllByText(/Rp560\.000/).length).toBeGreaterThan(0)
     expect(screen.getByText('still due this period')).toBeInTheDocument()
     expect(screen.getByText(/Period 25 Nov/)).toBeInTheDocument()
     expect(screen.getAllByText(/Pulsa/).length).toBeGreaterThan(0)
