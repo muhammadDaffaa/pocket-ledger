@@ -6,7 +6,7 @@
   max-width:560px;margin-inline:auto}
 .v3-dompet-head{width:100%;min-height:44px;display:flex;
   align-items:center;justify-content:space-between;gap:12px;
-  background:none;border:0;padding:0;cursor:pointer;color:inherit;
+  background:none;border:0;padding:0 2px;margin:0;box-sizing:border-box;cursor:pointer;color:inherit;
   font:inherit;border-radius:12px;text-align:left;
   transition:transform 150ms ease-out}
 .v3-dompet-head:active{transform:scale(.98)}
@@ -39,3 +39,5 @@
   .v3-dompet-body{animation:none}
   .v3-dompet-head,.v3-dompet-chevron{transition:none}
 }
+button.v3-dompet-head[aria-expanded="true"]{background:none;
+  box-shadow:none;padding-inline:2px}
