@@ -128,7 +128,7 @@ export default function ReimbursementPanel({ initData, sources,
         </div>
         {claims.length === 0 && (
           <p className="pl-muted pl-hint">
-            📭 No claims yet. Add an expense with
+            No claims yet. Add an expense with
             “Paid with: Wife's money (reimbursement)”.</p>)}
         {claims.map((c) => (
           <button type="button" key={c.id}
@@ -375,8 +375,8 @@ function ClaimDetail({ initData, claimId, sources, liquidTotal,
                 onClick={doClose}>
                 {busy ? 'Saving…'
                   : closing === 'cancel'
-                    ? '✅ Confirm cancel remainder'
-                    : '✅ Confirm waive remainder'}
+                    ? 'Confirm cancel remainder'
+                    : 'Confirm waive remainder'}
               </button>
               <button type="button" className="pl-btn pl-btn-secondary"
                 disabled={busy}
@@ -496,7 +496,7 @@ function PaySheet({ initData, claim, sources, liquidTotal, editing,
     return (
       <div className="pl-confirm" role="dialog"
         aria-label="Confirm payment to wife">
-        <h3>✅ Confirm {editing ? 'payment edit' : 'payment to wife'}</h3>
+        <h3>Confirm {editing ? 'payment edit' : 'payment to wife'}</h3>
         <div className="pl-row">
           <span>Pay wife from {source?.name ?? '—'}</span>
           <strong>{idrRaw(amt)}</strong>
@@ -535,7 +535,7 @@ function PaySheet({ initData, claim, sources, liquidTotal, editing,
         <button type="button" className="pl-btn pl-btn-primary pl-btn-full" disabled={busy}
           onClick={submit}>
           {busy ? 'Saving…'
-            : `✅ Confirm pay ${idrRaw(amt)}`}
+            : `Confirm pay ${idrRaw(amt)}`}
         </button>
         <button type="button" className="pl-btn pl-btn-secondary" disabled={busy}
           onClick={() => setConfirming(false)}>

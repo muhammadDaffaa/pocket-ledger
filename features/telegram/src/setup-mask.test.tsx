@@ -130,7 +130,7 @@ describe('setup checklist + balance mask', () => {
     render(<ToastProvider><App /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button',
       { name: /Set ceilings · next period/ }))
-    expect(await screen.findByText(/Budget 2026-12-25/)).toBeInTheDocument()
+    expect(await screen.findByText(/Budget · 25 Dec 2026/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Ceiling Food/)).toBeInTheDocument()
   })
 

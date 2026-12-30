@@ -18,6 +18,7 @@ export default function SetupChecklist({ data, onOpenBudget,
   onOpenRecurring: (prefillName: string | null) => void
 }) {
   const setup = deriveSetup(data)
+  const [cardOpen, setCardOpen] = useState(() => { try { return localStorage.getItem('pl-setup-open') !== '0' } catch { return true } })
   const [dismissedSig, setDismissedSig] = useState<string | null>(() => {
     try { return sessionStorage.getItem(DISMISS_KEY) } catch { return null }
   })
@@ -30,7 +31,7 @@ export default function SetupChecklist({ data, onOpenBudget,
           try { sessionStorage.removeItem(DISMISS_KEY) } catch { /* private mode */ }
           setDismissedSig(null)
         }}>
-        🧭 Setup checklist · {setup.left} left · Show ›
+        Setup checklist · {setup.left} left · Show ›
       </button>
     )
   }
@@ -50,7 +51,11 @@ export default function SetupChecklist({ data, onOpenBudget,
   return (
     <Card className="pl-setup">
       <div className="pl-setup-head">
-        <h2 className="pl-card-title">🧭 Setup checklist</h2>
+        <button type="button" className="pl-collapse-head" aria-expanded={cardOpen}
+          onClick={() => { const n = !cardOpen; setCardOpen(n); try { localStorage.setItem('pl-setup-open', n ? '1' : '0') } catch { /* private mode */ } }}>
+          <span className="pl-card-title">Setup checklist</span>
+          <span className="pl-collapse-action">{cardOpen ? 'Close ▾' : 'Open ▸'}</span>
+        </button>
         <Pill>{setup.done}/{setup.total} done</Pill>
         <button type="button" className="pl-setup-dismiss"
           aria-label="Hide setup checklist for this session"
@@ -61,7 +66,7 @@ export default function SetupChecklist({ data, onOpenBudget,
             setDismissedSig(setup.signature)
           }}>✕</button>
       </div>
-      <Bar value={setup.done} max={setup.total}
+      {cardOpen && (<><Bar value={setup.done} max={setup.total}
         label={`Setup ${pct} percent complete, ${setup.left} items left`} />
       {setup.groups.map((g) => (
         <button type="button" key={g.id} className="pl-setup-row"
@@ -74,7 +79,7 @@ export default function SetupChecklist({ data, onOpenBudget,
           </span>
           <span className="pl-setup-left">{g.missing} left ›</span>
         </button>
-      ))}
+      ))}</>)}
     </Card>
   )
 }

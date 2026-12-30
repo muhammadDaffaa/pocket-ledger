@@ -72,7 +72,7 @@ function DayN({ data }: { data: PeriodComparison }) {
   const comp = data.comparison
   if (!comp) {
     return <EmptyState title="Not enough data yet"
-      hint="Day-by-day comparison needs an active budget period." />
+      hint="Needs an active budget period." />
   }
   if (comp.previous_expense == null || comp.delta == null) {
     return (
@@ -151,7 +151,7 @@ function BalanceTrend({ initData, trend: injected }: {
   }
   if (buckets.length < 2) {
     return <EmptyState title="Not enough data yet"
-      hint="Balance, assets and debt trend appears after two periods." />
+      hint="Appears after two periods." />
   }
   const values = buckets.flatMap((b) => SERIES.map((s) => b[s.key]))
   const min = Math.min(0, ...values)
@@ -219,9 +219,9 @@ export default function InsightV2({ initData, comparison, trend }: {
         <h2 className="pl2-card-title">In vs out per period</h2>
         {failed
           ? <p className="pl2-muted" role="status">
-              Insight unavailable right now. Your budget data is unchanged.</p>
+              Insight unavailable.</p>
           : !data
-            ? <p className="pl2-muted" role="status">Loading insight…</p>
+            ? <p className="pl2-muted" role="status">Loading…</p>
             : <InOutBars data={data} />}
       </section>
       <section className="pl2-card" aria-label="Same day comparison">
@@ -229,7 +229,7 @@ export default function InsightV2({ initData, comparison, trend }: {
         {failed
           ? <p className="pl2-muted" role="status">Comparison unavailable.</p>
           : !data
-            ? <p className="pl2-muted" role="status">Loading comparison…</p>
+            ? <p className="pl2-muted" role="status">Loading…</p>
             : <DayN data={data} />}
       </section>
       <section className="pl2-card" aria-label="Balance assets debt trend">

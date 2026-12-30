@@ -71,8 +71,8 @@ describe('allocation categories', () => {
     render(<ToastProvider><App /></ToastProvider>)
 
     // Home saving/allocation progress card.
-    expect(await screen.findByText(/🟣 Allocation/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /🟣 Allocation/ }))
+    expect(await screen.findByText(/Allocation/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Allocation/ }))
     expect(screen.getByText(/Financial Allocation/)).toBeInTheDocument()
     expect(screen.getByText(/Transport \/ Car Installment/)).toBeInTheDocument()
 

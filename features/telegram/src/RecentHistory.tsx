@@ -174,7 +174,7 @@ export default function RecentHistory({ initData, initialItems,
                   aria-label={`Edit transaction ${label}`}
                   onClick={() => onEdit(tx, amt)}>
                   {tx.tx_type === 'INCOME' ? '🟢'
-                    : tx.tx_type === 'EXPENSE' ? '🔴' : '🔁'}{' '}
+                    : tx.tx_type === 'EXPENSE' ? '🔴' : ''}{' '}
                   {label}
                   <small className="pl-row-sub">
                     <span className="pl-tx-type">

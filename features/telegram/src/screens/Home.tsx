@@ -25,7 +25,7 @@ function mom(cur: number, prev: number | undefined): string {
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 function PlCollapsible({ title, open, onToggle, badge, children }: {
@@ -306,7 +306,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
 />
 )}
 
-<PlCollapsible title="🏦 Accounts" open={openCards.accounts}
+<PlCollapsible title="Accounts" open={openCards.accounts}
   onToggle={() => toggleCard('accounts')}
   badge={<Pill tone="accent">
     {pos.asset_accounts.filter((a) => a.active !== false).length} accounts</Pill>}>
@@ -322,7 +322,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   ))}
 </PlCollapsible>
 
-<PlCollapsible title="💳 Liabilities" open={openCards.liabilities}
+<PlCollapsible title="Liabilities" open={openCards.liabilities}
   onToggle={() => toggleCard('liabilities')}
   badge={<Pill tone={pos.tracked_liabilities > 0 ? 'neg' : 'pos'}>
     {pos.tracked_liabilities > 0 ? idr(pos.tracked_liabilities) : 'clear 🎉'}</Pill>}>
@@ -354,7 +354,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   <DebtHealth data={data.debt_health} />
 </PlCollapsible>
 
-<PlCollapsible title="📅 Monthly" open={openCards.monthly}
+<PlCollapsible title="Monthly" open={openCards.monthly}
   onToggle={() => toggleCard('monthly')}
   badge={data.monthly.length > 0 ? <Pill tone={data.monthly[data.monthly.length - 1].surplus < 0 ? 'neg' : 'pos'}>{data.monthly[data.monthly.length - 1].label.slice(0, 3)} surplus {idr(data.monthly[data.monthly.length - 1].surplus)}</Pill> : undefined}>
   <MonthlyCard monthly={data.monthly} />

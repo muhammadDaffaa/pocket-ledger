@@ -139,3 +139,19 @@
 @media (prefers-reduced-motion: reduce) {
   .pl2-sheet { animation: none; }
 }
+
+/* UAT fix 30 Dec 2026: sticky Save overlapped Date/cycle fields. */
+.pl2-sheet .pl-sticky {
+  background: var(--surface);
+  padding-top: var(--space-3);
+  margin-top: var(--space-3);
+  box-shadow: 0 -8px 16px color-mix(in srgb, var(--forest-deep) 8%, transparent);
+}
+.pl2-sheet-body {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  scroll-padding-bottom: 112px;
+}
+.pl2-sheet .pl-form { padding-bottom: var(--space-4); }
+/* Save sits after all fields in sheet: sticky mid-form overlapped
+   Date/cycle/note while scrolling (UAT 30 Dec 2026). */
+.pl2-sheet .pl-sticky { position: static; box-shadow: none; }

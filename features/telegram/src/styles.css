@@ -1222,3 +1222,33 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .pl-holding-total-return { font-size: var(--text-sm); margin: var(--space-1) 0; }
 .pl-stockbit-import { margin-top: var(--space-3); }
 .pl-stockbit-import input[type="file"] { min-height: 48px; width: 100%; }
+
+/* UAT fix 30 Dec 2026: expanded collapse heads clipped left,
+   bottom tab labels overflowed their cells. */
+.pl-collapse-head, .pl-home-collapse-head,
+.pl-budget-categories-head, .pl-recent-head {
+  padding-inline: var(--space-3);
+  box-sizing: border-box; max-width: 100%;
+}
+button[aria-expanded="true"].pl-collapse-head,
+button[aria-expanded="true"].pl-home-collapse-head,
+button[aria-expanded="true"].pl-budget-categories-head {
+  padding-inline: var(--space-3);
+}
+.pl-collapse-head .pl-card-title,
+.pl-home-collapse-title, .pl-budget-categories-title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.pl-tabbar button { min-width: 0; padding-inline: 0; }
+.pl-tabbar button > span:last-child {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--text-micro); letter-spacing: -.02em;
+}
+.pl-content { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+/* UAT fix 30 Dec 2026: Journey header pill borderless. */
+.pl-page-switch { border: 0; box-shadow: none; }
+.pl-page-switch button.is-active { box-shadow: none; }
+.pl-page-switch button:focus-visible {
+  outline: 3px solid var(--focus-ring); outline-offset: 2px;
+}

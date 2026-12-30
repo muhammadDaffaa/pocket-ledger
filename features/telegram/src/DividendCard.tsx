@@ -120,7 +120,7 @@ export default function DividendCard({ initData, dividend, isTest,
           <span className="pl-dash-title">Dividend target <small>· per year</small></span>
           <Pill tone="warn">🎯 {dividend.year}</Pill>
         </div>
-        <p className="pl-dash-sub">✅ Received YTD {dividend.year} (verified)</p>
+        <p className="pl-dash-sub">Received YTD {dividend.year} (verified)</p>
         <strong className="pl-dash-huge">{idr(dividend.received_ytd_idr)}</strong>
         {dividend.target_idr ? (<>
           <div className="pl-dash-progress">

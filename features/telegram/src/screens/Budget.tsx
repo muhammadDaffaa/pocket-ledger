@@ -16,6 +16,8 @@ type BudgetPeriod = NonNullable<MiniAppSummary['budget_periods']>[number]
 // All state stays in App and arrives as props; handlers keep their
 // App-side behavior. Ceiling rule: any subcategory > 0 locks the
 // ceiling to the exact subcategory total; manual only when all zero.
+const fmtRange = (a: string, b: string) => `${fmtDate(a)} → ${fmtDate(b)}`
+
 export default function BudgetScreen({ data, budgets, sel, env, busy,
   categoriesManualOpen, setCategoriesOpen, openCards, toggleCard,
   expandedParent, ceilingEdit, setCeilingEdit, allocEdit, setAllocEdit,
@@ -70,7 +72,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           {budgets.map((b) => (
             <option key={b.period.id} value={b.period.id}>
               {b.period.is_current ? 'Active · ' : 'Planned · '}
-              {b.period.start_date} → {b.period.end_date}
+              {fmtRange(b.period.start_date, b.period.end_date)}
             </option>
           ))}
         </select></label>
@@ -96,7 +98,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
     ?? (filled === 0 || !!openCards.budgetCategories)
   return (
   <Card>
-    <h2 className="pl-budget-title"> Budget {sel.period.start_date} → {sel.period.end_date}
+    <h2 className="pl-budget-title"> Budget · {fmtRange(sel.period.start_date, sel.period.end_date)}
       {sel.period.is_current
         ? <Pill tone="pos">active</Pill>
         : <Pill>planned</Pill>}</h2>
@@ -331,13 +333,13 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
   </button>
   {!openCards.cycle && (
     <p className="pl-hint pl-muted"> Active {data.budget
-      ? `${data.budget.period.start_date} → ${data.budget.period.end_date}`
+      ? fmtRange(data.budget.period.start_date, data.budget.period.end_date)
       : 'none yet'}{sel && !sel.period.is_current
-      && <> · Planning {sel.period.start_date} → {sel.period.end_date}</>}
+      && <> · Planning {fmtRange(sel.period.start_date, sel.period.end_date)}</>}
     </p>)}
   {!!openCards.cycle && (<div className="pl-home-collapse-body">
   <Row label="Active"
-    value={data.budget ? `${data.budget.period.start_date} → ${data.budget.period.end_date}` : 'none yet'} />
+    value={data.budget ? fmtRange(data.budget.period.start_date, data.budget.period.end_date) : 'none yet'} />
   <Row label="Cycle"
     value={data.budget_config
       ? (data.budget_config.cycle_type === 'PAYDAY'
@@ -380,7 +382,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       )
     })()}
     <label className="pl-field">Overall limit for {sel
-        ? `${sel.period.start_date} → ${sel.period.end_date}`
+        ? fmtRange(sel.period.start_date, sel.period.end_date)
         : 'this period'} (Rp, 0 = none)
       <input inputMode="numeric" value={overall}
         onChange={(e) => {
@@ -417,7 +419,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       <p className="pl-hint pl-muted"> Periods</p>
       {data.budget_periods!.map((bp) => (
         <div className="pl-budget-period-row" key={bp.id}>
-          <span className="pl-budget-period-name">{bp.start_date} → {bp.end_date}
+          <span className="pl-budget-period-name">{fmtRange(bp.start_date, bp.end_date)}
             {bp.is_current
               ? <small className="pl-pos"> · active</small>
               : <small className="pl-muted"> · {bp.tx_count} transactions</small>}

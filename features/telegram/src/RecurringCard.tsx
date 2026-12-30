@@ -12,7 +12,7 @@ export { compactIdr }
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /** Upcoming obligations list (calendar grid revoked by Alex
@@ -33,6 +33,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   hideDueStrip?: boolean
 }) {
   const recurring = payload
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('pl-upcoming-open') !== '0' } catch { return true } })
   const dueSafety = payload.overdue?.[0] ?? payload.global_next_due ?? null
   const seen = new Set<string>()
   const upcoming = [
@@ -155,9 +156,13 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
   return (
     <div ref={cardRef} className="pl-recurring-wrap"><Card className="pl-recurring">
       <div className="pl-recurring-head">
-        <span className="pl-recurring-icon" aria-hidden="true">🔁</span>
+        <span className="pl-recurring-icon" aria-hidden="true"></span>
         <div className="pl-recurring-title">
-          <h2>Upcoming obligations</h2>
+          <button type="button" className="pl-collapse-head" aria-expanded={open}
+            onClick={() => { const n = !open; setOpen(n); try { localStorage.setItem('pl-upcoming-open', n ? '1' : '0') } catch { /* private mode */ } }}>
+            <span className="pl-card-title">Upcoming obligations</span>
+            <span className="pl-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
+          </button>
           <p className="pl-muted pl-hint">
             Period {fmtDay(recurring.period_start)} → {fmtDay(recurring.period_end)}
           </p>
@@ -165,7 +170,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         <button type="button" className="pl-recurring-add"
           onClick={onAddTransaction}>＋ Add</button>
       </div>
-      <div className="pl-recurring-totals">
+      {open && (<><div className="pl-recurring-totals">
         <div>
           <strong className="pl-neg">
             {recurring.total_remaining > 0 ? idr(-recurring.total_remaining) : idr(0)}
@@ -183,7 +188,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           aria-label={`Pay ${dueSafety.name} ${idr(dueSafety.remaining_amount)} due ${fmtDay(dueSafety.date)}`}
           onClick={() => onPayObligation?.(dueSafety)}>
           <BrandLogo name={dueSafety.name} size={28} decorative />
-          {dueSafety.overdue ? '🚨 Overdue' : '⏰ Next due'}{' '}
+          {dueSafety.overdue ? 'Overdue' : 'Next due'}{' '}
           <strong>{fmtDay(dueSafety.date)}</strong>
           {' · '}{dueSafety.name}{' · '}
           <strong className="pl-neg">{idr(dueSafety.remaining_amount)}</strong>
@@ -193,10 +198,10 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
         </button>
       )}
       {recurring.items.length === 0 && upcoming.length === 0 ? (
-        <p className="pl-muted pl-hint">📭 No recurring yet.</p>
+        <p className="pl-muted pl-hint">No recurring yet.</p>
       ) : (<>
         {upcoming.length === 0 && (
-          <p className="pl-muted pl-hint">✅ None left due this period.</p>
+          <p className="pl-muted pl-hint">None left due this period.</p>
         )}
         {upcoming.map((o) => {
           const item = itemById.get(o.obligation_id)
@@ -227,7 +232,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
           </div>)})}
         {paid.map((o) => (
           <div className="pl-grid-row" key={`paid-${o.obligation_id}-${o.date}`}>
-            <span className="pl-name">🔁 {o.name}
+            <span className="pl-name"> {o.name}
               <small className="pl-muted"> · {fmtDay(o.date)} · ✓ Paid</small></span>
             <strong className="pl-amt pl-pos">{idr(o.amount)}</strong>
           </div>
@@ -236,7 +241,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       <button type="button" className="pl-recurring-add-obligation"
         aria-expanded={showForm} onClick={openForm}>
         {showForm ? '✖️ Close obligation form'
-          : '🔁 Add recurring obligation'}
+          : ' Add recurring obligation'}
       </button>
 
       {showForm && (
@@ -281,10 +286,11 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
             </select></label>
           <button type="button" className="pl-btn pl-btn-primary pl-btn-full"
             disabled={busy === 'save'} onClick={save}>
-            {busy === 'save' ? 'Saving…' : '💾 Save recurring obligation'}
+            {busy === 'save' ? 'Saving…' : 'Save recurring obligation'}
           </button>
         </div>
       )}
+      </>)}
       <Sheet open={pending !== null} danger
         title={pending?.title ?? ''}
         description={pending?.description}
