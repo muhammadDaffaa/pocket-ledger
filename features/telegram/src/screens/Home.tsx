@@ -188,7 +188,7 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
   )
 }
 
-export default function HomeScreen({ data, liabilities, initData, activeBudget,
+export default function HomeScreen({ data, liabilities: allLiabilities, initData, activeBudget,
   openCards, toggleCard, safeOpen, setSafeOpen, recurringAddSignal,
   recurringPrefill, allocationCard, goalsCard, onOpenReimburse,
   onOpenBudgetTab, onOpenBudgetSetup, onOpenAccounts, onOpenRecurring,
@@ -219,6 +219,7 @@ export default function HomeScreen({ data, liabilities, initData, activeBudget,
   onOpenInsights?: () => void
 }) {
   const pos = data.position
+  const liabilities = allLiabilities.filter((l) => l.balance_as_of > 0)
   const today = data.recurring?.today
     ?? new Date().toISOString().slice(0, 10)
   const safe = computeSafeToSpend(activeBudget, today)

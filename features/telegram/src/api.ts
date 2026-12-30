@@ -65,7 +65,8 @@ export type DebtItem = {
   recorded_principal: number | null; paid_recorded: number | null
   remaining_pct: number | null
   installment: { amount: number; due_day: number
-    remaining_count: number; window_total: number | null
+    remaining_count: number; total_count?: number | null
+    paid_count?: number | null; window_total: number | null
     next_due: string | null } | null
 }
 

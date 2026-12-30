@@ -45,8 +45,6 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
     if (seen.has(k) || o.remaining_amount <= 0) return false
     seen.add(k); return true
   }).sort((a, b) => a.date.localeCompare(b.date))
-  const paid = recurring.items.flatMap((i) => i.occurrences
-    .filter((o) => o.payment_status === 'paid'))
   const itemById = new Map(recurring.items.map((i) => [i.id, i]))
   const toast = useToast()
   const [showForm, setShowForm] = useState(false)
@@ -158,7 +156,7 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       <button type="button" className="pl-home-collapse-head" aria-expanded={open}
         onClick={() => { const n = !open; setOpen(n); try { localStorage.setItem('pl-upcoming-open', n ? '1' : '0') } catch { /* private mode */ } }}>
         <span className="pl-home-collapse-title">Upcoming obligations</span>
-        <span className="pl-pill pl-pill-neg">{recurring.remaining_count} due</span>
+        <span className="pl-pill pl-pill-neg">{upcoming.length} due</span>
         <span className="pl-home-collapse-action">{open ? 'Close ▾' : 'Open ▸'}</span>
       </button>
       {open && (<>
@@ -172,9 +170,9 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
       <div className="pl-recurring-totals">
         <div>
           <strong className="pl-neg">
-            {recurring.remaining_count} due
+            {upcoming.length} due
           </strong>
-          <span className="pl-muted">still due this period</span>
+          <span className="pl-muted">still due</span>
         </div>
         <div className="pl-recurring-total-right">
           <strong>{idr(recurring.total_period)}</strong>
@@ -229,13 +227,6 @@ export default function RecurringCard({ recurring: payload, initData, onDone,
               )}
             </span>
           </div>)})}
-        {paid.map((o) => (
-          <div className="pl-grid-row" key={`paid-${o.obligation_id}-${o.date}`}>
-            <span className="pl-name"> {o.name}
-              <small className="pl-muted"> · {fmtDay(o.date)} · ✓ Paid</small></span>
-            <strong className="pl-amt pl-pos">{idr(o.amount)}</strong>
-          </div>
-        ))}
       </>)}
       <button type="button" className="pl-recurring-add-obligation"
         aria-expanded={showForm} onClick={openForm}>

@@ -37,6 +37,7 @@ Formulas (labelled in UI, thresholds are proposals Alex can change):
 from __future__ import annotations
 
 import calendar
+import re
 from datetime import date
 from math import ceil
 
@@ -244,10 +245,37 @@ def get_debt_health(*, today: date | None = None,
                     item["remaining_pct"] = _pct(balance, principal)
             row = linked.get(a.id)
             if row is not None and row.amount > 0:
+                remaining_count = ceil(balance / row.amount)
+                # Tenor recorded in obligation/account label, e.g.
+                # "12/48, sisa 36x": total principal = 48 x amount,
+                # paid count derives from remaining balance count.
+                m = re.search(r"(\d+)\s*/\s*(\d+)",
+                              f"{row.name} {a.description or ''}")
+                total_count = int(m.group(2)) if m else None
+                if total_count and subtype != "CREDIT_CARD":
+                    principal = row.amount * total_count
+                    if balance <= principal:
+                        item["recorded_principal"] = principal
+                        item["paid_recorded"] = principal - balance
+                        item["remaining_pct"] = _pct(balance, principal)
+                # Next due anchored to final due date minus remaining
+                # installments, so an early-paid month is skipped.
                 nxt = _next_due(row, today)
+                if row.end_date is not None and remaining_count > 0:
+                    y = row.end_date.year
+                    mo = row.end_date.month - (remaining_count - 1)
+                    while mo <= 0:
+                        mo += 12; y -= 1
+                    anchored = date(y, mo, min(
+                        row.due_day, calendar.monthrange(y, mo)[1]))
+                    if anchored >= today:
+                        nxt = anchored
                 item["installment"] = {
                     "amount": row.amount, "due_day": row.due_day,
-                    "remaining_count": ceil(balance / row.amount),
+                    "remaining_count": remaining_count,
+                    "total_count": total_count,
+                    "paid_count": (total_count - remaining_count
+                                   if total_count else None),
                     "window_total": _window_total(row),
                     "next_due": nxt.isoformat() if nxt else None,
                 }

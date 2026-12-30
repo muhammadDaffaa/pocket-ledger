@@ -91,6 +91,8 @@ export default function HomeV2Top({ data, activeBudget, initData,
   const dsr = data.debt_health?.debt_service_ratio_pct ?? null
   const debtLeft = data.debt_health?.debt_remaining ?? null
   const largestDebt = data.debt_health?.debt_items?.[0] ?? null
+  const debtItems = (data.debt_health?.debt_items ?? [])
+    .filter((d) => d.owed > 0)
   const dues = [
     ...(data.recurring?.overdue ?? []),
     ...(data.recurring?.global_next_due
@@ -99,7 +101,8 @@ export default function HomeV2Top({ data, activeBudget, initData,
     ...(data.recurring?.remaining_items ?? [])
       .flatMap((i) => i.occurrences)
       .filter((o) => o.payment_status !== 'paid' && !o.overdue),
-  ].filter((o, i, arr) => arr.findIndex(
+  ].filter((o) => o.remaining_amount > 0 && o.payment_status !== 'paid')
+    .filter((o, i, arr) => arr.findIndex(
       (x) => x.obligation_id === o.obligation_id && x.date === o.date) === i)
     .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
   const last5 = data.recent.slice(0, 5)
@@ -149,11 +152,10 @@ export default function HomeV2Top({ data, activeBudget, initData,
             </p>))}
       </section>
 
+      {debtItems.length > 0 && (
       <section className="pl2-card" aria-label="Debt left and utilisation">
         <h2 className="pl2-card-title">Debt left</h2>
-        {(data.debt_health?.debt_items ?? []).length === 0
-          ? <p className="pl2-home-note">No debt recorded.</p>
-          : (data.debt_health?.debt_items ?? []).map((d) => {
+        {debtItems.map((d) => {
             const isCc = d.subtype === 'CREDIT_CARD'
             const pct = isCc ? d.utilization_pct : d.remaining_pct
             const basis = isCc ? d.credit_limit : d.recorded_principal
@@ -174,7 +176,7 @@ export default function HomeV2Top({ data, activeBudget, initData,
                   {isCc && basis != null
                     ? `Limit ${idr(basis)}${d.available_limit != null ? ` · ${idr(d.available_limit)} free` : ''}`
                     : basis != null
-                      ? `From ${idr(basis)} recorded${d.paid_recorded != null ? ` · paid ${idr(d.paid_recorded)}` : ''}`
+                      ? `From ${idr(basis)} total${d.paid_recorded != null ? ` · paid ${idr(d.paid_recorded)}` : ''}${d.installment?.paid_count != null ? ` · ${d.installment.paid_count}/${d.installment.total_count} paid, ${d.installment.remaining_count} left` : ''}`
                       : 'No recorded basis'}
                 </p>
               </div>)
@@ -203,7 +205,7 @@ export default function HomeV2Top({ data, activeBudget, initData,
               ? ` · basis covers ${debtLeft.basis_coverage_pct}% of total debt (card excluded)`
               : ' · of recorded principal'}
           </p>)}
-      </section>
+      </section>)}
 
       <section className="pl2-card" aria-label="Due payments">
         <h2 className="pl2-card-title">Due payments</h2>
