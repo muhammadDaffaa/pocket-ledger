@@ -255,3 +255,9 @@ def test_debt_items_visual_remaining(session_factory):
     assert wife["remaining_pct"] == 60.0
     assert h["wife_reimburse_total_claimed"] == 500_000
     assert h["wife_reimburse_paid"] == 200_000
+    agg = h["debt_remaining"]
+    assert agg["owed_with_basis"] == 116_610_000
+    assert agg["recorded_principal"] == 117_210_000
+    assert agg["remaining_pct"] == 99.5
+    assert agg["paid_pct"] == 0.5
+    assert agg["basis_coverage_pct"] == 97.7  # CC excluded, no basis

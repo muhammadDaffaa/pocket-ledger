@@ -72,6 +72,10 @@ const summary = {
     monthly_debt_service: 3333457, debt_service_ratio_pct: 30.0,
     dsr_status: 'watch', total_debt_income_multiple: 1.2,
     multiple_status: 'light',
+    debt_remaining: { owed_with_basis: 11556000,
+      recorded_principal: 15408000, paid_recorded: 3852000,
+      remaining_pct: 75.0, paid_pct: 25.0,
+      basis_coverage_pct: 88.3, total_debt: 13090667 },
     debt_items: [
       { account_id: 5, name: 'Car Installment TEST', subtype: 'LOAN', owed: 11556000, share_pct: 88.3, credit_limit: null, utilization_pct: null, available_limit: null, recorded_principal: 15408000, paid_recorded: 3852000, remaining_pct: 75.0, installment: { amount: 3210000, due_day: 5, remaining_count: 4, window_total: null, next_due: '2027-01-05' } },
       { account_id: 2, name: 'CC TEST', subtype: 'CREDIT_CARD', owed: 1234567, share_pct: 9.4, credit_limit: 7000000, utilization_pct: 17.6, available_limit: 5765433, recorded_principal: null, paid_recorded: null, remaining_pct: null, installment: null },

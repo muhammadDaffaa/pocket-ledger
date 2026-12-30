@@ -413,13 +413,13 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
       <div className="pl-holding-total">
         <strong>{g.currency}</strong>
         <span>Priced capital {moneyNative(g.priced_cost_basis, g.currency)} → Value {moneyNative(g.priced_market_value, g.currency)}</span>
-        <strong className={g.growth >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(g.growth, g.currency)} ({pctFmt(g.growth_percent)})</strong>
+        <strong className={g.growth > 0 ? 'pl-pos' : g.growth < 0 ? 'pl-neg' : 'pl-muted'}>{moneyNative(g.growth, g.currency)} ({pctFmt(g.growth_percent)})</strong>
       </div>
       <p className="pl-muted pl-hint">Snapshot price date: {g.snapshot_date ? fmtDate(g.snapshot_date) : 'MISSING'} · Recorded dividends received: {g.dividend_received === null ? 'MISSING / not recorded yet' : moneyNative(g.dividend_received, g.currency)}{g.missing_price_count ? ` · ${g.missing_price_count} price${g.missing_price_count === 1 ? '' : 's'} MISSING, excluded from the priced total` : ''}</p>
       <p className="pl-holding-total-return">Total return incl. received dividends (priced holdings):{' '}
         {g.total_return === null || g.total_return === undefined
           ? <strong className="pl-muted">MISSING{g.missing_dividend_count ? ` — dividend figure missing for ${g.missing_dividend_count} priced holding${g.missing_dividend_count === 1 ? '' : 's'}` : ''}</strong>
-          : <strong className={g.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(g.total_return, g.currency)} ({pctFmt(g.total_return_percent ?? null)})</strong>}
+          : <strong className={g.total_return > 0 ? 'pl-pos' : g.total_return < 0 ? 'pl-neg' : 'pl-muted'}>{moneyNative(g.total_return, g.currency)} ({pctFmt(g.total_return_percent ?? null)})</strong>}
       </p>
       {g.items.map((h) => <article className="pl-holding" key={`${h.market}-${h.ticker}`}>
         <div className="pl-holding-head"><strong>{h.ticker}</strong><span>{h.allocation_percent === null ? 'allocation MISSING' : `${h.allocation_percent}% of ${g.currency} value`}</span></div>
@@ -428,9 +428,9 @@ function HoldingsViz({ dividend }: { dividend: DividendSummary }) {
           <div><dt>Qty / avg</dt><dd>{h.quantity.toLocaleString('id-ID', { maximumFractionDigits: 9 })} · {moneyNative(h.avg_cost, h.currency)}</dd></div>
           <div><dt>Last price</dt><dd>{h.last_price === null ? 'MISSING' : `${moneyNative(h.last_price, h.currency)} · ${fmtDate(h.price_date)}`}</dd></div>
           <div><dt>Capital → value</dt><dd>{moneyNative(h.cost_basis, h.currency)} → {moneyNative(h.market_value, h.currency)}</dd></div>
-          <div><dt>Growth</dt><dd className={(h.growth ?? 0) >= 0 ? 'pl-pos' : 'pl-neg'}>{moneyNative(h.growth, h.currency)} ({pctFmt(h.growth_percent)})</dd></div>
+          <div><dt>Growth</dt><dd className={(h.growth ?? 0) > 0 ? 'pl-pos' : (h.growth ?? 0) < 0 ? 'pl-neg' : 'pl-muted'}>{moneyNative(h.growth, h.currency)} ({pctFmt(h.growth_percent)})</dd></div>
           <div><dt>Dividends received</dt><dd>{h.dividend_received === null ? 'MISSING / not recorded yet' : `${moneyNative(h.dividend_received, h.currency)} · yield on cost ${pctFmt(h.dividend_yield_on_cost_percent)}`}</dd></div>
-          <div><dt>Total return + dividends</dt><dd className={h.total_return === null ? 'pl-muted' : h.total_return >= 0 ? 'pl-pos' : 'pl-neg'}>{h.total_return === null ? 'MISSING' : `${moneyNative(h.total_return, h.currency)} (${pctFmt(h.total_return_percent)})`}</dd></div>
+          <div><dt>Total return + dividends</dt><dd className={h.total_return === null ? 'pl-muted' : h.total_return > 0 ? 'pl-pos' : h.total_return < 0 ? 'pl-neg' : 'pl-muted'}>{h.total_return === null ? 'MISSING' : `${moneyNative(h.total_return, h.currency)} (${pctFmt(h.total_return_percent)})`}</dd></div>
         </dl>
         {h.source_note && <p className="pl-muted pl-hint">{h.source_note}</p>}
       </article>)}

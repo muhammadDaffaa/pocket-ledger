@@ -21,7 +21,17 @@
   justify-content: space-between; font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
-.pl2-hero-warn { margin: 0; font-weight: var(--weight-bold); color: var(--surface-warn); }
+.pl2-hero--debt {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--neg) 72%, var(--forest-deep)),
+    color-mix(in srgb, var(--neg) 42%, var(--forest-deep)));
+}
+.pl2-hero--assets { background: var(--forest); }
+.pl2-hero--equal {
+  background: color-mix(in srgb, var(--text-muted) 55%, var(--forest-deep));
+}
+.pl2-hero-status { margin: 0; font-weight: var(--weight-bold); color: var(--paper); }
+.pl2-hero--debt .pl2-hero-hi { color: var(--surface-due); }
 .pl2-home-note { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
 .pl2-hero .pl2-home-note { color: var(--paper); opacity: .9; }
 .pl2-trend { margin: 0; display: grid; gap: var(--space-1); }

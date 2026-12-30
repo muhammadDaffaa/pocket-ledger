@@ -27,7 +27,12 @@ function fixture(over: Record<string, unknown> = {}) {
           balance_as_of: 200000, utilization_pct: 40 },
       ],
     },
-    debt_health: { debt_service_ratio_pct: 25, debt_items: [] },
+    debt_health: { debt_service_ratio_pct: 25,
+      debt_items: [{ name: 'Car Debt', share_pct: 97.7 }],
+      debt_remaining: { owed_with_basis: 114460000,
+        recorded_principal: 120000000, paid_recorded: 5540000,
+        remaining_pct: 95.4, paid_pct: 4.6,
+        basis_coverage_pct: 97.7, total_debt: 117208354 } },
     recurring: {
       today: '2026-12-29', period_end: '2027-01-24',
       overdue: [{
@@ -56,10 +61,13 @@ describe('home v2 top', () => {
     render(<HomeV2Top data={fixture()} activeBudget={null} initData="x"
       trend={trend} onPayObligation={onPay} onOpenAccounts={() => {}} />)
     expect(screen.getByText(/26 days/)).toBeInTheDocument()
-    expect(screen.getByText(/debt is higher than assets/)).toBeInTheDocument()
+    expect(screen.getByText(/Warning: debt is higher than assets/)).toBeInTheDocument()
+    expect(document.querySelector('.pl2-hero--debt')).not.toBeNull()
     expect(screen.getByLabelText(/Card limit: 40 percent/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Installments: 25 percent/)).toBeInTheDocument()
-    expect(screen.getByText(/Budget used/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Debt left: 95 percent/)).toBeInTheDocument()
+    expect(screen.getByText(/Paid 4.6% of recorded debt/)).toBeInTheDocument()
+    expect(screen.queryByText(/Budget used/)).toBeNull()
     expect(screen.getByText(/Overdue 1d/)).toBeInTheDocument()
     expect(screen.getByText('Coffee')).toBeInTheDocument()
     expect(screen.queryByText(/est\./)).toBeNull()

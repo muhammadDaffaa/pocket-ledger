@@ -8,7 +8,6 @@ import {
   getAccountTrend, type AccountTrend, type BudgetHealth,
   type MiniAppSummary, type RecurringOccurrence,
 } from '../api'
-import { computeSafeToSpend } from '../safeToSpend'
 import { idr, money } from '../privacy'
 import { EmptyState, Ring } from '../components/core'
 import './home-v2.css'
@@ -84,13 +83,14 @@ export default function HomeV2Top({ data, activeBudget, initData,
   const periodEnd = activeBudget?.period.end_date
     ?? data.recurring?.period_end ?? null
   const days = daysToPayday(periodEnd, today)
-  const safe = computeSafeToSpend(activeBudget, today)
   const cc = data.debt_health?.debt_items?.find(
     (d) => d.subtype === 'CREDIT_CARD' && d.utilization_pct != null)
   const ccLiab = pos.liability_accounts.find(
     (l) => l.subtype === 'CREDIT_CARD' && l.utilization_pct != null)
   const ccPct = cc?.utilization_pct ?? ccLiab?.utilization_pct ?? null
   const dsr = data.debt_health?.debt_service_ratio_pct ?? null
+  const debtLeft = data.debt_health?.debt_remaining ?? null
+  const largestDebt = data.debt_health?.debt_items?.[0] ?? null
   const dues = [
     ...(data.recurring?.overdue ?? []),
     ...(data.recurring?.global_next_due
@@ -108,7 +108,10 @@ export default function HomeV2Top({ data, activeBudget, initData,
     .reduce((s, a) => s + a.balance_as_of, 0)
   return (
     <div className="pl2-home">
-      <section className="pl2-hero" aria-label="Available balance">
+      <section className={`pl2-hero pl2-hero--${
+        pos.tracked_net_worth < 0 ? 'debt'
+          : pos.tracked_net_worth > 0 ? 'assets' : 'equal'}`}
+        aria-label="Available balance">
         <p className="pl2-hero-hi">Hi {data.user.first_name}</p>
         <button type="button" className="pl2-hero-main"
           onClick={onOpenAccounts}
@@ -126,11 +129,15 @@ export default function HomeV2Top({ data, activeBudget, initData,
             : 'Payday period not set'}</span>
           <span>Net worth <strong>{idr(pos.tracked_net_worth)}</strong></span>
         </div>
-        {pos.tracked_net_worth < 0 && (
-          <p className="pl2-hero-warn">
-            Warning: {pos.tracked_liabilities > 0
-              ? 'debt is higher than assets' : 'negative asset account'}
-          </p>)}
+        <p className="pl2-hero-status">
+          {pos.tracked_net_worth < 0
+            ? `Warning: ${pos.tracked_liabilities > 0
+              ? 'debt is higher than assets'
+              : 'negative asset account'}`
+            : pos.tracked_net_worth > 0
+              ? 'Assets are higher than debt'
+              : 'Assets equal debt'}
+        </p>
         {reserved > 0 && (
           <p className="pl2-home-note">{idr(reserved)} reserved, not available</p>)}
         {pos.asset_accounts
@@ -144,12 +151,12 @@ export default function HomeV2Top({ data, activeBudget, initData,
 
       <section className="pl2-card" aria-label="Utilisation rings">
         <div className="pl2-rings">
-          {safe.state === 'ok' || safe.state === 'over'
-            ? <Ring value={safe.expenseActual} max={safe.basis}
-                label="Budget used"
-                caption={`${idr(safe.remaining)} left`} />
+          {debtLeft?.remaining_pct != null
+            ? <Ring value={debtLeft.remaining_pct} max={100}
+                label="Debt left"
+                caption={`${idr(debtLeft.owed_with_basis)} to zero`} />
             : <div className="pl2-ring-empty"><strong>—</strong>
-                <span>Budget used</span><small>not set</small></div>}
+                <span>Debt left</span><small>no recorded basis</small></div>}
           {ccPct != null
             ? <Ring value={ccPct} max={100} label="Card limit"
                 caption={cc?.available_limit != null
@@ -162,6 +169,17 @@ export default function HomeV2Top({ data, activeBudget, initData,
             : <div className="pl2-ring-empty"><strong>—</strong>
                 <span>Installments</span><small>not enough data</small></div>}
         </div>
+        {debtLeft?.remaining_pct != null && (
+          <p className="pl2-home-note">
+            Paid {debtLeft.paid_pct}% of recorded debt
+            {largestDebt?.share_pct != null
+              ? ` · largest ${largestDebt.name} ${largestDebt.share_pct}% of total debt`
+              : ''}
+            {debtLeft.basis_coverage_pct != null
+              && debtLeft.basis_coverage_pct < 100
+              ? ` · basis covers ${debtLeft.basis_coverage_pct}% of total debt (card excluded)`
+              : ' · of recorded principal'}
+          </p>)}
       </section>
 
       <section className="pl2-card" aria-label="Due payments">

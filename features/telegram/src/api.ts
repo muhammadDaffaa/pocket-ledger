@@ -72,6 +72,12 @@ export type DebtItem = {
 export type DebtHealthData = {
   cc_owed: number; other_debt: number; total_debt: number
   debt_items?: DebtItem[]
+  debt_remaining?: {
+    owed_with_basis: number; recorded_principal: number | null
+    paid_recorded: number | null; remaining_pct: number | null
+    paid_pct: number | null; basis_coverage_pct: number | null
+    total_debt: number
+  }
   wife_reimburse_owed: number; wife_reimburse_claim_count: number
   wife_reimburse_total_claimed?: number; wife_reimburse_paid?: number
   monthly_income: number | null; income_period: string | null

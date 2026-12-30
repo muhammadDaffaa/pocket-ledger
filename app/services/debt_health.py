@@ -267,6 +267,22 @@ def get_debt_health(*, today: date | None = None,
                 "installment": None,
             })
         debt_items.sort(key=lambda i: i["owed"], reverse=True)
+        basis_items = [i for i in debt_items
+                       if i["recorded_principal"]]
+        basis_owed = sum(i["owed"] for i in basis_items)
+        basis_principal = sum(i["recorded_principal"]
+                              for i in basis_items)
+        debt_remaining = {
+            "owed_with_basis": basis_owed,
+            "recorded_principal": basis_principal or None,
+            "paid_recorded": (basis_principal - basis_owed
+                              if basis_principal else None),
+            "remaining_pct": _pct(basis_owed, basis_principal),
+            "paid_pct": _pct(basis_principal - basis_owed,
+                             basis_principal),
+            "basis_coverage_pct": _pct(basis_owed, total_debt),
+            "total_debt": total_debt,
+        }
 
     dsr = (round(monthly_debt_service * 100 / income, 1)
            if income else None)
@@ -285,6 +301,7 @@ def get_debt_health(*, today: date | None = None,
         ],
         "total_debt": total_debt,
         "debt_items": debt_items,
+        "debt_remaining": debt_remaining,
         "wife_reimburse_total_claimed": wife_total_claimed,
         "wife_reimburse_paid": wife_paid,
         "monthly_income": income,

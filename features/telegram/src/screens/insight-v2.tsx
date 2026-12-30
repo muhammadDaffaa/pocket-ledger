@@ -61,7 +61,7 @@ function InOutBars({ data }: { data: PeriodComparison }) {
         <strong>{sel.label}{sel.is_partial ? ' · in progress' : ''}</strong>
         <span>In <strong className="pl2-pos">{idr(sel.income)}</strong></span>
         <span>Out <strong className="pl2-neg">{idr(sel.expense)}</strong></span>
-        <span>Net <strong className={sel.net < 0 ? 'pl2-neg' : 'pl2-pos'}>
+        <span>Net <strong className={sel.net < 0 ? 'pl2-neg' : sel.net > 0 ? 'pl2-pos' : 'pl2-muted'}>
           {signedIdr(sel.net)}</strong></span>
       </div>
     </div>
@@ -90,7 +90,7 @@ function DayN({ data }: { data: PeriodComparison }) {
       <div className="pl2-detail">
         <strong>Day {comp.day_n}: out {idr(comp.current_expense)} vs
           {' '}{idr(comp.previous_expense)} last period</strong>
-        <span className={more ? 'pl2-neg' : 'pl2-pos'}>
+        <span className={more ? 'pl2-neg' : comp.delta < 0 ? 'pl2-pos' : 'pl2-muted'}>
           <Icon name={more ? 'up' : 'down'} size={14} />{' '}
           {more ? 'Spending more' : comp.delta < 0
             ? 'Spending less' : 'Same'} by {idr(Math.abs(comp.delta))}
