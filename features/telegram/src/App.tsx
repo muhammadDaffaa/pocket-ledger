@@ -15,6 +15,7 @@ import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
 import Shell, { type Page } from './Shell'
 import BerandaV3 from './screens/beranda-v3'
 import InsightV3 from './screens/insight-v3'
+import DompetV3 from './screens/dompet-v3'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
@@ -25,7 +26,6 @@ import { SegmentedTabs } from './components/core'
 // prefetched on idle so navigation stays instant.
 const loadSettings = () => import('./Settings')
 const loadDividend = () => import('./DividendCard')
-const Settings = lazy(loadSettings)
 const DividendCard = lazy(loadDividend)
 const ScreenFallback = (
   <div className="pl-state" role="status" aria-busy="true">Loading…</div>
@@ -624,11 +624,8 @@ export default function App() {
             </>)}
 
             {page === 'ledger' && tab === 'settings' && (
-              <Suspense fallback={ScreenFallback}>
-              <Settings initData={initData} accounts={data.position.asset_accounts}
-                liabilities={liabilities} goals={data.goals}
+              <DompetV3 data={data} initData={initData}
                 onDone={() => load(initData)} />
-              </Suspense>
             )}
           </div>
         )}

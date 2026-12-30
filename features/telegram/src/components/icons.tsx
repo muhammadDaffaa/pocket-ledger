@@ -4,7 +4,8 @@
 import {
   ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronDown, ChevronRight,
   Eye, EyeOff, FlaskConical, Home, Info, Lock, Monitor, Moon, Pencil, Plus,
-  ReceiptText, Rocket, Search, SlidersHorizontal, Sun, Trash2, XCircle,
+  ReceiptText, Rocket, Search, SlidersHorizontal, Sprout, Sun, Trash2,
+  Wallet, XCircle,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -12,7 +13,10 @@ const P = {
   home: Home,
   budget: BarChart3,
   transactions: ReceiptText,
-  settings: SlidersHorizontal,
+  // Tab 'settings' labelnya Dompet sejak nav v3 (Fase 1).
+  settings: Wallet,
+  sliders: SlidersHorizontal,
+  sprout: Sprout,
   eye: Eye,
   eyeOff: EyeOff,
   sun: Sun,
