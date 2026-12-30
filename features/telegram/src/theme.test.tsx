@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { getStoredTheme, resolveInitialTheme, THEME_STORAGE_KEY } from './theme'
+import { getStoredTheme, getStoredThemeMode, resolveInitialTheme, THEME_STORAGE_KEY } from './theme'
 
 afterEach(() => {
   cleanup()
@@ -35,40 +35,55 @@ describe('theme resolution', () => {
     expect(getStoredTheme()).toBe('light')
   })
 
-  it('ignores invalid stored values', () => {
+  it('ignores invalid stored values, defaults to System', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'sepia')
     expect(getStoredTheme()).toBeNull()
+    expect(getStoredThemeMode()).toBe('system')
     expect(resolveInitialTheme()).toBe('light')
+  })
+
+  it('stored system follows Telegram scheme', () => {
+    stubTelegram('dark')
+    localStorage.setItem(THEME_STORAGE_KEY, 'system')
+    expect(getStoredThemeMode()).toBe('system')
+    expect(resolveInitialTheme()).toBe('dark')
   })
 })
 
 describe('theme toggle in header', () => {
-  it('renders moon beside TEST badge in light mode and flips to dark sun', () => {
+  it('cycles System -> Light -> Dark -> System', () => {
     render(<App />)
     const badge = screen.getByText(/TEST/)
-    const toggle = screen.getByRole('button', { name: 'Switch to dark mode' })
+    const toggle = screen.getByRole('button',
+      { name: 'Theme: System. Tap for Light' })
     expect(badge.parentElement).toContainElement(toggle)
-    expect(toggle.querySelector('[data-icon="moon"]')).not.toBeNull()
+    expect(toggle.querySelector('[data-icon="monitor"]')).not.toBeNull()
     expect(document.documentElement.dataset.theme).toBe('light')
 
     fireEvent.click(toggle)
-    const sun = screen.getByRole('button', { name: 'Switch to light mode' })
-    expect(sun.querySelector('[data-icon="sun"]')).not.toBeNull()
+    const terang = screen.getByRole('button',
+      { name: 'Theme: Light. Tap for Dark' })
+    expect(terang.querySelector('[data-icon="sun"]')).not.toBeNull()
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
+
+    fireEvent.click(terang)
+    const gelap = screen.getByRole('button',
+      { name: 'Theme: Dark. Tap for System' })
+    expect(gelap.querySelector('[data-icon="moon"]')).not.toBeNull()
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
 
-    fireEvent.click(sun)
-    expect(screen.getByRole('button', { name: 'Switch to dark mode' })
-      .querySelector('[data-icon="moon"]')).not.toBeNull()
-    expect(document.documentElement.dataset.theme).toBe('light')
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
+    fireEvent.click(gelap)
+    expect(screen.getByRole('button',
+      { name: 'Theme: System. Tap for Light' })).toBeInTheDocument()
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system')
   })
 
-  it('starts dark with sun when Telegram scheme is dark', () => {
+  it('System starts dark when Telegram scheme is dark', () => {
     stubTelegram('dark')
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Switch to light mode' })
-      .querySelector('[data-icon="sun"]')).not.toBeNull()
+    expect(screen.getByRole('button',
+      { name: 'Theme: System. Tap for Light' })).toBeInTheDocument()
     expect(document.documentElement.dataset.theme).toBe('dark')
   })
 })

@@ -33,10 +33,24 @@ const EMPTY: Draft = {
   cumDate: '', payDate: '', receivedDate: '', note: '',
 }
 
+export function computeLadder(capital: number, yieldPct: number, target: number | null) {
+  const estAnnual = capital * yieldPct / 100
+  const steps = [100_000, 1_000_000, 10_000_000, ...(target && target > 10_000_000 ? [target] : [])]
+  return steps.map((step) => ({
+    step, estAnnual,
+    progress: step > 0 ? Math.min(100, estAnnual / step * 100) : 0,
+    reached: estAnnual >= step,
+    capitalNeeded: yieldPct > 0 ? step / (yieldPct / 100) : 0,
+    shortfall: Math.max(0, (yieldPct > 0 ? step / (yieldPct / 100) : 0) - capital),
+  }))
+}
+
 export default function DividendCard({ initData, dividend, isTest,
-                                       onChanged }: {
+                                       investmentCapital = 0, accounts = [], onChanged }: {
   initData: string
   dividend: DividendSummary
+  investmentCapital?: number
+  accounts?: { name: string; subtype?: string; balance_as_of: number; currency?: string }[]
   isTest: boolean
   onChanged: () => void
 }) {
@@ -45,9 +59,30 @@ export default function DividendCard({ initData, dividend, isTest,
   const [draft, setDraft] = useState<Draft | null>(null)
   const [review, setReview] = useState(false)
   const [targetInput, setTargetInput] = useState<string | null>(null)
-  // G8: mark-received confirmation via Sheet (was native confirm()).
+    // G8: mark-received confirmation via Sheet (was native confirm()).
   const [pendingReceive, setPendingReceive] = useState<
     { id: number; ticker: string; amount: number } | null>(null)
+  const idrHoldings = dividend.holdings.groups.filter((g) => g.currency === 'IDR')
+  const verifiedCost = idrHoldings.reduce((a, g) => a + g.priced_cost_basis, 0)
+  const yoc = verifiedCost > 0 ? idrHoldings.flatMap((g) => g.items)
+    .filter((i) => i.dividend_yield_on_cost_percent != null && i.cost_basis > 0)
+    .reduce((a, i) => a + (i.dividend_yield_on_cost_percent ?? 0) * i.cost_basis, 0) / verifiedCost : 0
+  const yieldPct = yoc > 0 ? Math.round(yoc * 10) / 10 : 5
+  const yieldLabel = yoc > 0 ? `yield on cost ${yieldPct}%` : 'asumsi yield 5%'
+  const ladder = computeLadder(investmentCapital, yieldPct, dividend.target_idr)
+  const nextStep = ladder.find((r) => !r.reached)
+  const rdn = accounts.find((a) => /rdn/i.test(a.name) && a.balance_as_of > 0)
+  const negative = accounts.filter((a) => a.balance_as_of < 0)
+  const missingDiv = idrHoldings.reduce((a, g) => a + (g.missing_dividend_count ?? 0), 0)
+  const overdue = (dividend.next_dividend?.overdue ? 1 : 0)
+  const maxAlloc = Math.max(0, ...idrHoldings.flatMap((g) => g.items.map((i) => i.allocation_percent ?? 0)))
+  const insights = [
+    ...(negative.length ? [{ t: 'Saldo negatif', d: `${negative.map((a) => a.name).join(', ')} perlu koreksi` }] : []),
+    ...(missingDiv + overdue > 0 ? [{ t: 'Dividen belum tercatat', d: `${missingDiv + overdue} catatan perlu dicek` }] : []),
+    ...(rdn ? [{ t: 'Kas RDN menganggur', d: `${idr(rdn.balance_as_of)} belum terinvestasi` }] : []),
+    ...(maxAlloc > 40 ? [{ t: 'Konsentrasi tinggi', d: `Posisi terbesar ${Math.round(maxAlloc)}% portofolio` }] : []),
+    ...(nextStep ? [{ t: 'Tangga berikutnya', d: `${idr(nextStep.step)}/tahun, kurang modal ±${idr(nextStep.shortfall)} (perkiraan)` }] : []),
+  ].slice(0, 4)
   const pct = dividend.target_percent
 
   async function receive(id: number, ticker: string, amount: number) {
@@ -174,6 +209,23 @@ export default function DividendCard({ initData, dividend, isTest,
         {' + '}{idr(dividend.estimate_inputs.expected_total_idr)})
         {' / '}{dividend.estimate_inputs.months} months, not a promise.
         Yield MISSING until cost basis is verified.</p>
+      <section className="pl-dash-card" aria-label="Journey ladder">
+        <div className="pl-dash-head"><span className="pl-dash-title">Tangga dividen <small>· perkiraan</small></span></div>
+        <p className="pl-muted pl-hint">Modal investasi {idr(investmentCapital)} × {yieldLabel} = perkiraan dividen {idr(investmentCapital * yieldPct / 100)}/tahun. Bukan janji; dividen pertama hanya dari catatan RECEIVED{dividend.journey?.first_received ? `: ${dividend.journey.first_received.ticker} ${idr(dividend.journey.first_received.amount_idr)}` : ' (belum ada)'}.</p>
+        {ladder.map((r) => (
+          <div key={r.step}>
+            <div className="r"><span>{idr(r.step)}/tahun</span>
+              <strong>{r.reached ? 'Tercapai (perkiraan)' : `${Math.round(r.progress)}%`}</strong></div>
+            <Bar value={r.estAnnual} max={r.step} label={`Progress ${r.step}`} />
+            {!r.reached && <small className="pl-muted">Kurang modal ±{idr(r.shortfall)} (perlu ±{idr(r.capitalNeeded)})</small>}
+          </div>
+        ))}
+      </section>
+      {insights.map((i) => (
+        <section key={i.t} className="pl-dash-card" aria-label={i.t}>
+          <strong>{i.t}</strong><p className="pl-muted pl-hint">{i.d}</p>
+        </section>
+      ))}
 
       <Journey dividend={dividend} />
       <DividendCalendar dividend={dividend} />

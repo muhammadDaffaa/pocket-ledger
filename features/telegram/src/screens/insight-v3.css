@@ -1,0 +1,27 @@
+/* Insight v3 (Fase 3): mockup v3 = spec. Token tokens-v3.css,
+   kartu .v3-card dari beranda-v3.css. */
+.v3-insight{display:flex;flex-direction:column;gap:12px;width:100%;
+  max-width:560px;margin-inline:auto}
+.v3-seg{display:flex;background:var(--v3-surface);border-radius:16px;
+  padding:4px}
+.v3-seg button{flex:1;min-height:44px;border:0;background:none;
+  color:var(--v3-muted);font:inherit;font-weight:700;font-size:12px;
+  border-radius:12px;cursor:pointer;
+  transition:transform 150ms ease-out}
+.v3-seg button.on{background:var(--v3-accent);color:var(--v3-on-accent)}
+.v3-seg button:active{transform:scale(.94)}
+.v3-track{height:8px;background:var(--v3-track);border-radius:8px;
+  margin-top:5px;overflow:hidden}
+.v3-fill{display:block;height:8px;border-radius:8px;
+  transform-origin:left;animation:v3-grow 600ms 150ms ease-out both}
+.v3-fill-g{background:var(--v3-green)}
+.v3-fill-n{background:var(--v3-red)}
+.v3-fill-a{background:var(--v3-accent)}
+.v3-fill-w{background:var(--v3-amber)}
+@keyframes v3-grow{from{transform:scaleX(0)}}
+.v3-cat-tx{display:flex;flex-direction:column;gap:4px;
+  padding:8px 0 4px 12px;border-left:2px solid var(--v3-track)}
+@media(prefers-reduced-motion:reduce){
+  .v3-fill{animation:none}
+  .v3-seg button{transition:none}
+}

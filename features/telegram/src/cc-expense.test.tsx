@@ -50,7 +50,7 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
         liabilities={liabilities} balance={9030939} netWorth={5000000}
         budgetParents={parents} onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Add transaction/)).toBeInTheDocument()
     const picker = screen.getByLabelText(/Account/) as HTMLSelectElement
     const labels = [...picker.options].map((o) => o.textContent)
     expect(labels.some((t) => t?.includes('CC BCA'))).toBe(true)
@@ -62,12 +62,12 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
     // Impact: CC debt 913.869 -> 2.192.869, total balance unchanged.
     expect(await screen.findByText(/2\.192\.869/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Save transaction/ }))
     const card = await screen.findByRole('dialog',
       { name: /Confirm transaction/ })
     expect(card).toHaveTextContent(/CC BCA/)
     expect(posts).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Confirm and save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toMatchObject({
       tx_type: 'EXPENSE', amount: 1279000, account_id: 5,
@@ -82,7 +82,7 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
         liabilities={liabilities} balance={9030939}
         budgetParents={parents} onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Add transaction/)).toBeInTheDocument()
     const picker = screen.getByLabelText(/Account/) as HTMLSelectElement
     fireEvent.change(picker, { target: { value: '5' } })
     expect(picker).toHaveValue('5')
@@ -105,7 +105,7 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
         liabilities={liabilities} balance={9030939}
         budgetParents={parents} onDone={() => {}} initial={initial} />
     </ToastProvider>)
-    expect(await screen.findByText(/Edit Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Edit transaction/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Account/)).toHaveValue('5')
   })
 

@@ -38,7 +38,7 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
       <AddForm initData="signed-test" accounts={accounts} balance={1000000}
         budgetParents={parents} onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Add transaction/)).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '25000' } })
     fireEvent.click(screen.getByRole('button', { name: /Add to queue/ }))
@@ -109,25 +109,34 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } })
     }))
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Available/)
+    await screen.findByText(/Available money/)
     fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
-    fireEvent.click(await screen.findByRole('button',
+    // Delete lewat swipe kiri -> Delete -> sheet konfirmasi.
+    const row = (await screen.findByRole('button',
+      { name: /Edit transaction Kopi/ })).closest('.v3-tx-front') as HTMLElement
+    fireEvent.pointerDown(row, { clientX: 300 })
+    fireEvent.pointerMove(row, { clientX: 200 })
+    fireEvent.pointerUp(row)
+    fireEvent.click(screen.getByRole('button',
       { name: 'Delete transaction Kopi' }))
     const sheet = await screen.findByRole('dialog',
       { name: /Delete transaction "Kopi"/ })
-    expect(sheet).toHaveTextContent(/Balances and allocation actuals will revert/)
-    expect(screen.getByRole('button', { name: /^Keep$/ })).toHaveFocus()
-    fireEvent.click(screen.getByRole('button', { name: /^Keep$/ }))
+    expect(sheet).toHaveTextContent(/Balances and allocations will go back/)
+    expect(screen.getByRole('button', { name: /^Keep it$/ })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: /^Keep it$/ }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(deletes).toHaveLength(0)
     expect(screen.getByText(/Kopi/)).toBeInTheDocument()
 
+    fireEvent.pointerDown(row, { clientX: 300 })
+    fireEvent.pointerMove(row, { clientX: 200 })
+    fireEvent.pointerUp(row)
     fireEvent.click(screen.getByRole('button',
       { name: 'Delete transaction Kopi' }))
     fireEvent.click(await screen.findByRole('button',
       { name: /^Delete$/ }))
     await vi.waitFor(() => expect(deletes).toHaveLength(1))
-    expect(await screen.findByText(/deleted\. Balances reverted/))
+    expect(await screen.findByText(/deleted\. Balances are back/))
       .toBeInTheDocument()
   })
 })

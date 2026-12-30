@@ -5,6 +5,7 @@ import { useToast } from './toast'
 import { idr, idrRaw, signedIdr } from './privacy'
 import { Bar, BrandLogo, Button, Pill, Sheet } from './components'
 import { Icon } from './components/icons'
+import { fmtDate } from './ui-shared'
 
 export type EditInitial = {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
@@ -45,7 +46,7 @@ export const jakartaTodayIso = () => new Intl.DateTimeFormat('en-CA', {
 }).format(new Date())
 const chip = (t: TxType) =>
   t === 'EXPENSE' ? 'Expense' : t === 'INCOME' ? 'Income'
-  : t === 'TRANSFER' ? 'Transfer' : 'Pay debt'
+  : t === 'TRANSFER' ? 'Transfer' : 'Repay debt'
 
 export default function AddForm({ initData, accounts, liabilities = [], balance, netWorth, budgetParents, onDone, initial, onSaved }: {
   initData: string
@@ -92,6 +93,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [cancelQueueOpen, setCancelQueueOpen] = useState(false)
   const [paySource, setPaySource] = useState<'account' | 'wife'>('account')
   const [touched, setTouched] = useState<Record<string, boolean>>({})
+  // Tambah v3: Paid with/tanggal/periode di "Lainnya" collapsible.
+  const [lainnyaOpen, setLainnyaOpen] = useState(
+    Boolean(initial?.amount))
   const mark = (k: string) => setTouched((t) => ({ ...t, [k]: true }))
   const keyRef = useRef(newKey())
   const editing = Boolean(initial?.amount) && !initial?.prefill
@@ -143,7 +147,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const periods = form?.budget_periods ?? []
   const periodLabel = (id: number | null) => {
     const w = periods.find((x) => x.id === id)
-    return w ? `${w.start_date} → ${w.end_date}${w.is_current ? ' (active)' : ''}` : null
+    return w ? `${fmtDate(w.start_date)} → ${fmtDate(w.end_date)}${w.is_current ? ' (active)' : ''}` : null
   }
   useEffect(() => {
     if (!periods.length || periodManual) return
@@ -381,14 +385,17 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
 
   if (!form) return loadMsg
     ? (<div className="pl-state pl-state-error" role="alert"><p>{loadMsg}</p>
-        <Button variant="secondary" onClick={loadForm}>↻ Retry</Button></div>)
+        <Button variant="secondary" onClick={loadForm}>↻ Try again</Button></div>)
     : <div className="pl-state" role="status" aria-busy="true">Loading form…</div>
-  if (!form.writes_enabled) return <div className="pl-state" role="status"> Writes disabled in this environment.</div>
+  if (!form.writes_enabled) return <div className="pl-state" role="status"> Writes are disabled in this environment.</div>
 
   const balanceAfter = balance + impact.total
   return (
-    <div className="pl-card pl-form">
-      <h2 className="pl-form-title">{editing ? 'Edit Transaction' : 'Add Transaction'}</h2>
+    <div className="pl-card pl-form v3-add">
+      <h2 className="pl-form-title">{editing ? 'Edit transaction' : 'Add transaction'}</h2>
+      <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
+        <input className="pl-amount-input" inputMode="numeric" value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       <div className="pl-seg pl-type-seg" role="group" aria-label="Transaction type">
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
@@ -401,30 +408,12 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 setAccount(accounts[0]?.account_id ?? 0) }}>{chip(t)}</button>
         ))}
       </div>
-      <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
-        <input className="pl-amount-input" inputMode="numeric" value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
-      {type === 'EXPENSE' && !editing && (
-        <label className="pl-field">Paid with
-          <select aria-label="Paid with" value={paySource}
-            onChange={(e) => setPaySource(
-              e.target.value === 'wife' ? 'wife' : 'account')}>
-            <option value="account">My / shared / CC account</option>
-            <option value="wife">Wife's money (reimbursement)</option>
-          </select>
-          {wifeMode && (
-            <small className="pl-muted">
-              Your wife fronts it first — the expense is recorded now
-              and becomes wife reimbursement debt. Your wife's
-              balance is not tracked.</small>)}
-        </label>
-      )}
       {!wifeMode && (
       <label className="pl-field">{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
         <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
           {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           {type === 'EXPENSE' && creditCards.map((a) => (
-            <option key={a.account_id} value={a.account_id}> {a.name} · debt {idr(a.balance_as_of)}</option>))}
+            <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>))}
         </select></label>
       )}
       {type === 'TRANSFER' ? (
@@ -433,18 +422,25 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : type === 'LIABILITY_REPAYMENT' ? (
-        <label className="pl-field">Liability
+        <label className="pl-field">Debt to repay
           <select value={liability} onChange={(e) => { setLiability(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
             {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
-        <label className="pl-field">Category
-          <select value={category} onChange={(e) => { setCategory(Number(e.target.value)); mark('category') }}>
-            {cats.map((c) => <option key={c.id} value={c.id}>{catLabel(c)}</option>)}
-          </select></label>
+        <div className="pl-field"><span>Category</span>
+          <div className="v3-cat-chips" role="group" aria-label="Category">
+            {cats.map((c) => (
+              <button key={c.id} type="button"
+                className={`v3-chip${category === c.id ? ' on' : ''}`}
+                aria-pressed={category === c.id}
+                onClick={() => { setCategory(c.id); mark('category') }}>
+                {catLabel(c)}</button>
+            ))}
+          </div>
+        </div>
       )}
       {(type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') && (
-        <label className="pl-field"> Allocation (optional)
+        <label className="pl-field">Allocation (optional)
           <select aria-label="Allocation" value={allocation ?? ''}
             onChange={(e) => {
               setAllocation(e.target.value ? Number(e.target.value) : null)
@@ -457,31 +453,58 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </select>
           <small className="pl-muted">
             {allocation !== null && allocation === suggestedAllocationId
-              ? 'Default suggestion for this destination — change or clear it freely.'
-              : 'Fills allocation. Not spending.'}
+              ? 'Default suggestion for this destination — feel free to change or clear it.'
+              : 'It fills the allocation. It is not an expense.'}
           </small>
         </label>
       )}
-      <label className="pl-field">{wifeMode ? 'Transaction date' : 'Date'}<input type="date" value={date} max={jakartaTodayIso()}
+      <label className="pl-field">Note<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></label>
+      <div className="v3-lainnya">
+        <button type="button" className="v3-lainnya-btn"
+          aria-expanded={lainnyaOpen}
+          onClick={() => setLainnyaOpen((v) => !v)}>
+          <span>More</span>
+          <span aria-hidden="true">{lainnyaOpen ? '▾' : '›'}</span>
+        </button>
+        {lainnyaOpen && (
+        <div className="v3-lainnya-body">
+      {type === 'EXPENSE' && !editing && (
+        <label className="pl-field">Paid with
+          <select aria-label="Paid with" value={paySource}
+            onChange={(e) => setPaySource(
+              e.target.value === 'wife' ? 'wife' : 'account')}>
+            <option value="account">My account / shared / credit card</option>
+            <option value="wife">Wife's money (reimbursement)</option>
+          </select>
+          {wifeMode && (
+            <small className="pl-muted">
+              Your wife fronts the money — the expense is recorded
+              now and becomes wife reimbursement debt. Her balance
+              is not tracked.</small>)}
+        </label>
+      )}
+      <label className="pl-field">Date<input type="date" value={date} max={jakartaTodayIso()}
         min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
         onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       {type === 'EXPENSE' && !wifeMode && periods.length > 0 && (
-        <label className="pl-field">Budget Period
+        <label className="pl-field">Budget period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>
             {periods.map((w) => (
-              <option key={w.id} value={w.id}>{w.start_date} → {w.end_date}{w.is_current ? ' (active)' : ''}</option>
+              <option key={w.id} value={w.id}>{fmtDate(w.start_date)} → {fmtDate(w.end_date)}{w.is_current ? ' (active)' : ''}</option>
             ))}
           </select>
           <small className="pl-muted">{periodManual
-            ? 'Date must be in this period.'
-            : 'Auto from date.'}</small>
+            ? 'The date must fall within this period.'
+            : 'Automatic from the date.'}</small>
         </label>
       )}
-      <label className="pl-field">Note<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></label>
+        </div>
+        )}
+      </div>
 
       {!editing && !confirming && !wifeMode && (
         <Button variant="secondary" className="pl-btn-full" disabled={busy} onClick={addToQueue}>
-           Add to queue{queue.length > 0 ? ` (${queue.length} queued)` : ''}
+           Add to queue{queue.length > 0 ? ` (${queue.length} in queue)` : ''}
         </Button>
       )}
 
@@ -500,10 +523,10 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <small className="pl-row-sub">{it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
-                  {it.allocationName ? ` ·  ${it.allocationName}` : ''} · {it.date}
+                  {it.allocationName ? ` ·  ${it.allocationName}` : ''} · {fmtDate(it.date)}
                   {it.budgetPeriodLabel ? ` ·  ${it.budgetPeriodLabel}` : ''}</small></span></span>
               <span className="pl-row-actions"><strong>{idrRaw(it.amount)}</strong>
-                <button type="button" className="pl-icon-btn" aria-label="Edit queue item" title="Edit"
+                <button type="button" className="pl-icon-btn" aria-label="Edit queued item" title="Edit"
                   onClick={() => editQueueItem(it)}><Icon name="pencil" size={18} /></button>
                 <button type="button" className="pl-icon-btn" aria-label="Remove from queue"
                   onClick={() => { setQueue((q) => q.filter((x) => x.localId !== it.localId)); toast.info(`Removed from queue: ${chip(it.type)} ${idrRaw(it.amount)}. It was not saved.`) }}><Icon name="x" size={18} /></button></span>
@@ -527,7 +550,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               <span> Wife reimbursement debt</span>
               <strong>+{idrRaw(impactItems
                 .filter((it) => it.wifeReimburse)
-                .reduce((a, it) => a + it.amount, 0))} (account balances unchanged)</strong>
+                .reduce((a, it) => a + it.amount, 0))} (account balance unchanged)</strong>
             </div>
           )}
           {[...impact.perAccount.entries()].map(([accId, delta]) => {
@@ -585,7 +608,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 {b.ceiling > 0 && (
                   <Bar value={after} max={b.ceiling} over={over} label={`${b.name} budget`} />
                 )}
-                {over && <p className="pl-warn"> Budget {b.name} will exceed its ceiling by {idr(after - b.ceiling)}.</p>}
+                {over && <p className="pl-warn"> {b.name} budget will exceed the ceiling by {idr(after - b.ceiling)}.</p>}
               </div>
             )
           })}
@@ -596,7 +619,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             </div>
           ))}
           {impactItems.some((it) => it.type === 'EXPENSE' && it.budgetPeriodId !== null && it.budgetPeriodId !== form?.budget_period_id) && (
-            <p className="pl-muted"> Other periods excluded.</p>
+            <p className="pl-muted"> Other periods are not counted.</p>
           )}
           {balanceAfter < 0 && <p className="pl-warn"> Total balance goes negative — sure?</p>}
         </div>
@@ -626,14 +649,14 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         return (
           <div className="pl-confirm" role="dialog"
             aria-label="Confirm transaction">
-            <h3> Confirm</h3>
+            <h3>Confirmation</h3>
             {items.map((it) => (
               <div className="pl-row" key={it.localId}>
                 <span>{chip(it.type)} · {it.accountName}
                   {it.toAccountName ? ` → ${it.toAccountName}` : ''}
                   {it.categoryName ? ` · ${it.categoryName}` : ''}
                   {it.allocationName ? ` ·  ${it.allocationName}` : ''}
-                  {' '}· {it.date}
+                  {' '}· {fmtDate(it.date)}
                   {it.description ? ` · ${it.description}` : ''}</span>
                 <strong>{idrRaw(it.amount)}</strong>
               </div>
@@ -643,10 +666,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 <span> Becomes wife reimbursement debt</span>
                 <strong>{idrRaw(single.amount)}</strong></div>
               <p className="pl-muted pl-hint">
-                The expense is recorded once on the transaction date
-                {single.date} and reduces the category ceiling.
-                No account balance changes; your wife's balance
-                is not tracked.</p>
+                The expense is recorded once on {fmtDate(single.date)} and reduces the category ceiling. Account balance unchanged; your wife's balance is not tracked.</p>
             </>) : (
             <div className="pl-row"><span>Balance after</span>
               <strong>{idr(balanceAfter)}</strong></div>
@@ -658,17 +678,17 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                   {idr(parent.ceiling - parent.actual - single.amount)}</strong>
               </div>)}
             {defaults.length > 0 && (
-              <p className="pl-warn"> Default — check: {defaults.join(', ')}.
-                These were picked for you; Discard to change them.</p>)}
+              <p className="pl-warn"> Defaults — check: {defaults.join(', ')}.
+                These were chosen for you; Cancel to change them.</p>)}
             <Button className="pl-btn-full" disabled={busy}
               onClick={() => confirming === 'queue' ? saveAll() : submitSingle()}>
               {busy ? 'Saving…' : confirming === 'queue'
-                ? `Confirm save all (${queue.length})`
-                : 'Confirm save'}
+                ? `Confirm and save all (${queue.length})`
+                : 'Confirm and save'}
             </Button>
             <Button variant="secondary" className="pl-btn-full" disabled={busy}
               onClick={() => setConfirming(null)}>
-               Discard — back to form (input kept)
+               Cancel — back to form (input kept)
             </Button>
           </div>
         )
@@ -681,16 +701,16 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </Button>
         ) : (
           <Button className="pl-btn-full" disabled={busy} onClick={requestSingle}>
-            {busy ? 'Saving…' : editing ? 'Save Edit'
+            {busy ? 'Saving…' : editing ? 'Save changes'
               : wifeMode ? 'Record wife reimbursement claim'
-              : 'Save Transaction'}
+              : 'Save transaction'}
           </Button>
         )}
       </div>)}
       {results.map((r, i) => <p className="pl-muted pl-result" key={i}>{r}</p>)}
           <Sheet open={cancelQueueOpen} danger
         title={`Cancel all ${queue.length} queued items?`}
-        description="Nothing in the queue has been saved yet. Cancelling discards every queued item."
+        description="Nothing in the queue has been saved yet. Cancelling discards all queued items."
         confirmLabel="Cancel all" cancelLabel="Keep queue"
         onCancel={() => setCancelQueueOpen(false)}
         onConfirm={() => {

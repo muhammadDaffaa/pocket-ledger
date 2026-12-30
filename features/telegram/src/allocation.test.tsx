@@ -57,7 +57,7 @@ const summary = {
 }
 
 describe('allocation categories', () => {
-  it('shows home allocation progress and budget split', async () => {
+  it('no allocation card on Home; budget split stays in Insight', async () => {
     window.Telegram = {
       WebApp: {
         colorScheme: 'dark', themeParams: {}, initData: 'signed-test',
@@ -70,13 +70,14 @@ describe('allocation categories', () => {
     )))
     render(<ToastProvider><App /></ToastProvider>)
 
-    // Home saving/allocation progress card.
-    expect(await screen.findByText(/Allocation/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Allocation/ }))
-    expect(screen.getByText(/Financial Allocation/)).toBeInTheDocument()
-    expect(screen.getByText(/Transport \/ Car Installment/)).toBeInTheDocument()
+    // Fase 2 Home: allocation card removed (Wallet/Insight fase
+    // berikutnya); budget split below still verified.
+    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
+    expect(screen.queryByText(/Financial Allocation/)).toBeNull()
 
-    fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Set up budget/ }))
     fireEvent.click(await screen.findByRole('button', { name: /^Details/ }))
     expect(await screen.findByText(/Spent/)).toBeInTheDocument()
     expect(screen.getByText(/Allocated/)).toBeInTheDocument()
@@ -128,12 +129,12 @@ function renderAddForm(posts: unknown[]) {
     </ToastProvider>)
 }
 
-describe('allocation picker in Add Transaction', () => {
+describe('allocation picker in Add transaction', () => {
   it('expense form never lists allocation; transfer suggestion pre-selects and can be cleared', async () => {
     const posts: Record<string, unknown>[] = []
     renderAddForm(posts)
     // Expense (default): no Allocation picker, no allocation options.
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Add transaction/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Allocation')).not.toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /Financial Allocation/ }))
       .not.toBeInTheDocument()
@@ -159,10 +160,10 @@ describe('allocation picker in Add Transaction', () => {
 
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '1000000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Save transaction/ }))
     // P0 phase 3: nothing writes before explicit Confirm.
     expect(posts).toHaveLength(0)
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm and save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].tx_type).toBe('TRANSFER')
     expect(posts[0].allocation_category_id).toBeNull()
@@ -171,16 +172,16 @@ describe('allocation picker in Add Transaction', () => {
   it('repayment pre-selects Car Installment and sends the tag', async () => {
     const posts: Record<string, unknown>[] = []
     renderAddForm(posts)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Pay debt/ }))
+    expect(await screen.findByText(/Add transaction/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Repay debt/ }))
     const picker = await screen.findByLabelText('Allocation') as HTMLSelectElement
     expect(picker.value).toBe('54')
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '3210000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Save transaction/ }))
     // P0 phase 3: nothing writes before explicit Confirm.
     expect(posts).toHaveLength(0)
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm and save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].tx_type).toBe('LIABILITY_REPAYMENT')
     expect(posts[0].allocation_category_id).toBe(54)

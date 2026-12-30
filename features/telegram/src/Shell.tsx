@@ -1,20 +1,32 @@
 import type { ReactNode } from 'react'
 import { toggleMasked } from './privacy'
 import { TABS, type Tab } from './ui-shared'
-import type { Theme } from './theme'
+import type { Theme, ThemeMode } from './theme'
 import { Icon } from './components/icons'
 
 export type Page = 'ledger' | 'dividend'
 
 // App shell (G2 extraction, G8 pl- rebuild): header, page switch
 // and bottom tab bar. State stays in App; renders + reports taps.
+const THEME_LABEL: Record<ThemeMode, string> = {
+  system: 'System', light: 'Light', dark: 'Dark',
+}
+const THEME_NEXT: Record<ThemeMode, ThemeMode> = {
+  system: 'light', light: 'dark', dark: 'system',
+}
+const TAB_LABEL: Record<Tab, string> = {
+  home: 'Home', budget: 'Insight',
+  transactions: 'Transactions', settings: 'Wallet',
+}
+
 export default function Shell({ hasDividend, isProduction, page, masked, theme,
-  tab, onTogglePage, onSelectPage, onToggleTheme, onSelectTab, onAdd, children }: {
+  themeMode, tab, onTogglePage, onSelectPage, onToggleTheme, onSelectTab, onAdd, children }: {
   hasDividend: boolean
   isProduction: boolean
   page: Page
   masked: boolean
   theme: Theme
+  themeMode: ThemeMode
   tab: Tab
   onTogglePage: () => void
   onSelectPage: (page: Page) => void
@@ -55,10 +67,10 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
     </button>
     <button type="button" className="pl-icon-toggle"
       onClick={onToggleTheme}
-      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      aria-pressed={theme === 'dark'}
-      title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+      aria-label={`Theme: ${THEME_LABEL[themeMode]}. Tap for ${THEME_LABEL[THEME_NEXT[themeMode]]}`}
+      title={`Theme: ${THEME_LABEL[themeMode]}`}>
+      <Icon name={themeMode === 'system' ? 'monitor'
+        : themeMode === 'dark' ? 'moon' : 'sun'} />
     </button>
   </div>
 </header>
@@ -80,7 +92,7 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
       <span className="pl-tab-icon"><Icon name={t.id} /></span>
-      <span>{t.label}</span>
+      <span>{TAB_LABEL[t.id]}</span>
     </button>
   ))}
   <button type="button" className="pl-tab-add"
@@ -94,7 +106,7 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
       aria-current={tab === t.id ? 'page' : undefined}
       onClick={() => onSelectTab(t.id)}>
       <span className="pl-tab-icon"><Icon name={t.id} /></span>
-      <span>{t.label}</span>
+      <span>{TAB_LABEL[t.id]}</span>
     </button>
   ))}
 </nav>

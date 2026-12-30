@@ -1,13 +1,13 @@
-// Add bottom sheet (Fase 4, 29 Dec 2026): wraps the existing
-// AddForm (write logic + Confirm flow untouched) in a bottom sheet.
-// Keyboard safety: sheet height follows visualViewport so the
-// on-screen keyboard never covers the focused input or the sticky
-// action bar; focused fields scroll into view inside the sheet.
+// Tambah v3 (rebuild Fase 4, 30 Dec 2026): bottom sheet v3 yang
+// membungkus AddForm lama (logika tulis + Confirm tidak berubah).
+// Aman keyboard: tinggi sheet mengikuti visualViewport, field
+// fokus scroll ke tengah, tombol simpan nempel bawah (CSS
+// .v3-sheet .pl-sticky di transaksi-v3.css).
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Icon } from '../components/icons'
-import './fase4.css'
+import './transaksi-v3.css'
 
-export default function AddSheet({ title, onClose, children }: {
+export default function TambahSheetV3({ title, onClose, children }: {
   title: string
   onClose: () => void
   children: ReactNode
@@ -24,7 +24,7 @@ export default function AddSheet({ title, onClose, children }: {
       const el = sheetRef.current
       if (!el) return
       const height = vv ? vv.height : window.innerHeight
-      el.style.setProperty('--pl2-vvh', `${height}px`)
+      el.style.setProperty('--v3-vvh', `${height}px`)
     }
     applyViewport()
     vv?.addEventListener('resize', applyViewport)
@@ -51,17 +51,17 @@ export default function AddSheet({ title, onClose, children }: {
   }, [])
 
   return (
-    <div className="pl2-sheet-backdrop" data-testid="pl2-add-sheet-backdrop">
-      <div ref={sheetRef} className="pl2-sheet" role="dialog"
+    <div className="v3-sheet-backdrop" data-testid="v3-tambah-sheet">
+      <div ref={sheetRef} className="v3-sheet" role="dialog"
         aria-modal="true" aria-label={title}>
-        <div className="pl2-sheet-head">
-          <span className="pl2-sheet-grip" aria-hidden="true" />
-          <button type="button" className="pl2-icon-btn"
+        <div className="v3-sheet-head">
+          <span className="v3-sheet-grip" aria-hidden="true" />
+          <button type="button" className="v3-icon-btn"
             aria-label="Close add transaction" onClick={onClose}>
             <Icon name="x" size={20} />
           </button>
         </div>
-        <div className="pl2-sheet-body">{children}</div>
+        <div className="v3-sheet-body">{children}</div>
       </div>
     </div>
   )

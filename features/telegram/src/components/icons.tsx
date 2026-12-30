@@ -3,8 +3,11 @@
 // (aria-hidden), labels stay text. Category emoji kept (user data).
 import {
   ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronDown, ChevronRight,
-  Eye, EyeOff, FlaskConical, Home, Info, Lock, Moon, Pencil, Plus,
-  ReceiptText, Rocket, Search, SlidersHorizontal, Sun, Trash2, XCircle,
+  Eye, EyeOff, FlaskConical, Home, Info, Lock, Monitor, Moon, Pencil, Plus,
+  ReceiptText, Rocket, Search, SlidersHorizontal, Sprout, Sun, Trash2,
+  Wallet, XCircle, TriangleAlert, CalendarClock, ArrowLeftRight,
+  TrendingUp, Target, PieChart, ShieldCheck, Layers, Settings,
+  PiggyBank, Landmark, Coins, ChartColumn, HeartPulse, ListChecks,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -12,10 +15,15 @@ const P = {
   home: Home,
   budget: BarChart3,
   transactions: ReceiptText,
-  settings: SlidersHorizontal,
+  // Tab 'settings' labelnya Dompet sejak nav v3 (Fase 1).
+  settings: Wallet,
+  wallet: Wallet,
+  sliders: SlidersHorizontal,
+  sprout: Sprout,
   eye: Eye,
   eyeOff: EyeOff,
   sun: Sun,
+  monitor: Monitor,
   moon: Moon,
   flask: FlaskConical,
   rocket: Rocket,
@@ -31,6 +39,21 @@ const P = {
   chevronRight: ChevronRight,
   chevronDown: ChevronDown,
   search: Search,
+  alert: TriangleAlert,
+  calendar: CalendarClock,
+  flow: ArrowLeftRight,
+  trending: TrendingUp,
+  target: Target,
+  pie: PieChart,
+  shield: ShieldCheck,
+  layers: Layers,
+  gear: Settings,
+  piggy: PiggyBank,
+  landmark: Landmark,
+  coins: Coins,
+  chart: ChartColumn,
+  health: HeartPulse,
+  list: ListChecks,
 } satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof P

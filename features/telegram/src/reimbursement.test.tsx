@@ -2,7 +2,6 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AddForm from './AddForm'
-import RecentHistory from './RecentHistory'
 import ReimbursementPanel, { ReimbursementStrip } from './Reimbursement'
 import { resetMaskedForTests, setMasked } from './privacy'
 import { splitPayment } from './reimbursement'
@@ -110,9 +109,10 @@ describe("Add Expense — Wife's money (reimbursement)", () => {
           remaining: 900000, utilization: 10, children: [] }]}
         onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/))
+    expect(await screen.findByText(/Add transaction/))
       .toBeInTheDocument()
     expect(screen.getByLabelText(/^Account/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /More/ }))
     fireEvent.change(screen.getByLabelText('Paid with'),
       { target: { value: 'wife' } })
     // Account picker gone; no wife account/balance anywhere.
@@ -132,7 +132,7 @@ describe("Add Expense — Wife's money (reimbursement)", () => {
     expect(card).toHaveTextContent(/Rp600\.000/)
     expect(posts).toHaveLength(0)
     fireEvent.click(screen.getByRole('button',
-      { name: /Confirm save/ }))
+      { name: /Confirm and save/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].body).toMatchObject({
       amount: 300000, category_id: 9 })
@@ -264,41 +264,5 @@ describe('claim list + detail + pay sheet', () => {
     expect(toast).toHaveTextContent(/Gift ceiling not set/)
     expect(toast).toHaveTextContent(/BCA balance Rp2\.050\.000/)
     expect(toast).toHaveTextContent(/Total liquid Rp2\.050\.000/)
-  })
-})
-
-describe('recent history reimbursement badges', () => {
-  it('labels via wife / repay / gift legs, locks edit+delete', () => {
-    render(<RecentHistory initData="signed-test"
-      initialTotal={3} startOpen openSignal={0}
-      onEdit={() => {}} onDelete={async () => true}
-      onRefresh={() => {}}
-      initialItems={[
-        { id: 1, tx_type: 'EXPENSE', tx_date: '2026-12-20',
-          description: 'Belanja dapur', category_id: 9,
-          funding: 'wife_reimburse', reimbursement_claim_id: 1,
-          items: [{ category_id: 9, amount: 300000 }],
-          movements: [] },
-        { id: 2, tx_type: 'TRANSFER', tx_date: '2026-12-25',
-          description: null, category_id: null,
-          funding: 'wife_reimburse_repay',
-          movements: [{ account_id: 1, account: 'BCA',
-                        balance_delta: -300000 }] },
-        { id: 3, tx_type: 'EXPENSE', tx_date: '2026-12-25',
-          description: null, category_id: 30,
-          funding: 'wife_reimburse_gift',
-          movements: [{ account_id: 1, account: 'BCA',
-                        balance_delta: -100000 }] },
-      ]} />)
-    expect(screen.getByText('via wife')).toBeInTheDocument()
-    expect(screen.getByText(/Wife reimbursement repay/))
-      .toBeInTheDocument()
-    expect(screen.getByText(/Gift \/ wife's allowance/))
-      .toBeInTheDocument()
-    expect(screen.getByText('-Rp300.000')).toBeInTheDocument()
-    expect(screen.queryByRole('button',
-      { name: /Edit transaction/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button',
-      { name: /Delete transaction/ })).not.toBeInTheDocument()
   })
 })

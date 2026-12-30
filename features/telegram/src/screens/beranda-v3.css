@@ -1,0 +1,41 @@
+/* Beranda v3 (Fase 2): mockup v3 = spec. Token dari tokens-v3.css. */
+/* Kartu stagger dari .pl-tabpane>* (tokens-v3.css); Beranda
+   satu kolom juga di desktop (grid 2 kolom lama dimatikan). */
+.pl-tabpane-home{display:flex;flex-direction:column;gap:12px;
+  width:100%;max-width:560px;margin-inline:auto}
+.v3-halo{font-size:22px;font-weight:800;margin:0;color:var(--v3-text)}
+.v3-card{background:var(--v3-surface);border-radius:20px;padding:16px;
+  display:flex;flex-direction:column;gap:12px;color:var(--v3-text);
+  font-size:14px}
+.v3-hero{background:linear-gradient(150deg,var(--v3-hero),var(--v3-surface))}
+.v3-card small{display:block;color:var(--v3-muted);font-size:12px}
+.v3-hero-head{display:flex;justify-content:space-between;align-items:center}
+.v3-info-btn{min-width:44px;min-height:44px;margin:-12px -12px -12px 0;
+  display:grid;place-items:center;background:none;border:0;
+  color:var(--v3-muted);cursor:pointer;border-radius:12px}
+.v3-info-btn:active{transform:scale(.94)}
+.v3-big{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;
+  line-height:1.1;overflow-wrap:anywhere}
+.v3-trend{width:100%;height:60px;display:block}
+.v3-trend path{stroke:var(--v3-accent);stroke-dasharray:600;
+  animation:v3-draw 900ms ease-out both}
+@keyframes v3-draw{from{stroke-dashoffset:600}}
+.v3-note{margin:0;color:var(--v3-muted);font-size:12px;line-height:1.5}
+.v3-row{display:flex;justify-content:space-between;gap:12px;
+  align-items:center;min-height:44px}
+.v3-row-main{display:flex;flex-direction:column;gap:2px;min-width:0;
+  text-align:left}
+.v3-row-main>span{overflow-wrap:anywhere}
+.v3-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.v3-row-btn{width:100%;background:none;border:0;padding:0;cursor:pointer;
+  color:inherit;font:inherit;border-radius:12px;
+  transition:transform 150ms ease-out}
+.v3-row-btn:active{transform:scale(.98)}
+.v3-warn{color:var(--v3-amber)}
+.v3-neg{color:var(--v3-red)}
+.v3-pos{color:var(--v3-green)}
+small.v3-neg{color:var(--v3-red)}
+@media(prefers-reduced-motion:reduce){
+  .v3-trend path{animation:none}
+  .v3-row-btn,.v3-info-btn{transition:none}
+}
