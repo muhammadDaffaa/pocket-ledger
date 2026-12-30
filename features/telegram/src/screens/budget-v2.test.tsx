@@ -63,6 +63,14 @@ describe('insight v2', () => {
     fireEvent.click(screen.getByRole('button', { name: '25 Nov' }))
     expect(screen.getAllByText(/Balance/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/est\./i)).toBeNull()
+    // Insight cards collapse/open like Home cards.
+    const head = screen.getByRole('button', { name: /In vs out per period/ })
+    expect(head).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(head)
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/Tap a period for detail/)).toBeNull()
+    fireEvent.click(head)
+    expect(screen.getByText(/Tap a period for detail/)).toBeInTheDocument()
   })
 
   it('empty comparison is honest', () => {

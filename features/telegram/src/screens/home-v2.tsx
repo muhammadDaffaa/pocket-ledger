@@ -149,14 +149,37 @@ export default function HomeV2Top({ data, activeBudget, initData,
             </p>))}
       </section>
 
-      <section className="pl2-card" aria-label="Utilisation rings">
-        <div className="pl2-rings">
-          {debtLeft?.remaining_pct != null
-            ? <Ring value={debtLeft.remaining_pct} max={100}
-                label="Debt left"
-                caption={`${idr(debtLeft.owed_with_basis)} to zero`} />
-            : <div className="pl2-ring-empty"><strong>—</strong>
-                <span>Debt left</span><small>no recorded basis</small></div>}
+      <section className="pl2-card" aria-label="Debt left and utilisation">
+        <h2 className="pl2-card-title">Debt left</h2>
+        {(data.debt_health?.debt_items ?? []).length === 0
+          ? <p className="pl2-home-note">No debt recorded.</p>
+          : (data.debt_health?.debt_items ?? []).map((d) => {
+            const isCc = d.subtype === 'CREDIT_CARD'
+            const pct = isCc ? d.utilization_pct : d.remaining_pct
+            const basis = isCc ? d.credit_limit : d.recorded_principal
+            return (
+              <div className="pl2-debt-row" key={d.account_id ?? d.name}>
+                <div className="pl2-debt-head">
+                  <span>{d.name}</span>
+                  <strong>{idr(d.owed)}{pct != null
+                    ? ` · ${pct}% ${isCc ? 'of limit used' : 'left'}` : ''}</strong>
+                </div>
+                {pct != null && basis != null && (
+                  <div className="pl2-debt-bar" role="img"
+                    aria-label={`${d.name}: ${idr(basis)} ${isCc ? 'limit' : 'recorded principal'} to ${idr(d.owed)} remaining, ${pct} percent ${isCc ? 'of limit used' : 'left'}`}>
+                    <div className="pl2-debt-bar-fill"
+                      style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+                  </div>)}
+                <p className="pl2-home-note">
+                  {isCc && basis != null
+                    ? `Limit ${idr(basis)}${d.available_limit != null ? ` · ${idr(d.available_limit)} free` : ''}`
+                    : basis != null
+                      ? `From ${idr(basis)} recorded${d.paid_recorded != null ? ` · paid ${idr(d.paid_recorded)}` : ''}`
+                      : 'No recorded basis'}
+                </p>
+              </div>)
+          })}
+        <div className="pl2-rings pl2-rings--2">
           {ccPct != null
             ? <Ring value={ccPct} max={100} label="Card limit"
                 caption={cc?.available_limit != null

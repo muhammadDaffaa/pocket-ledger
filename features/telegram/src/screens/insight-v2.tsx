@@ -4,7 +4,7 @@
 // Every figure is backend-computed (period-comparison +
 // account-trend read-only endpoints); transfers never count as
 // expense server-side. No FX estimate; USD stays separate.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   getAccountTrend, getPeriodComparison,
   type AccountTrend, type PeriodComparison,
@@ -197,6 +197,23 @@ function BalanceTrend({ initData, trend: injected }: {
   )
 }
 
+function InsightCard({ title, label, children }: {
+  title: string; label: string; children: ReactNode
+}) {
+  const [open, setOpen] = useState(true)
+  return (
+    <section className="pl2-card" aria-label={label}>
+      <button type="button" className="pl-home-collapse-head"
+        aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span className="pl-home-collapse-title">{title}</span>
+        <span className="pl-home-collapse-action">
+          {open ? 'Close \u25be' : 'Open \u25b8'}</span>
+      </button>
+      {open && <div className="pl-home-collapse-body">{children}</div>}
+    </section>
+  )
+}
+
 export default function InsightV2({ initData, comparison, trend }: {
   initData: string
   comparison?: PeriodComparison | null
@@ -215,27 +232,24 @@ export default function InsightV2({ initData, comparison, trend }: {
   }, [initData, comparison])
   return (
     <div className="pl2-budget-tab">
-      <section className="pl2-card" aria-label="Income versus expense">
-        <h2 className="pl2-card-title">In vs out per period</h2>
+      <InsightCard title="In vs out per period" label="Income versus expense">
         {failed
           ? <p className="pl2-muted" role="status">
               Insight unavailable.</p>
           : !data
             ? <p className="pl2-muted" role="status">Loading…</p>
             : <InOutBars data={data} />}
-      </section>
-      <section className="pl2-card" aria-label="Same day comparison">
-        <h2 className="pl2-card-title">Vs last period, same day</h2>
+      </InsightCard>
+      <InsightCard title="Vs last period, same day" label="Same day comparison">
         {failed
           ? <p className="pl2-muted" role="status">Comparison unavailable.</p>
           : !data
             ? <p className="pl2-muted" role="status">Loading…</p>
             : <DayN data={data} />}
-      </section>
-      <section className="pl2-card" aria-label="Balance assets debt trend">
-        <h2 className="pl2-card-title">Balance · assets · debt</h2>
+      </InsightCard>
+      <InsightCard title="Balance · assets · debt" label="Balance assets debt trend">
         <BalanceTrend initData={initData} trend={trend} />
-      </section>
+      </InsightCard>
     </div>
   )
 }
