@@ -132,7 +132,10 @@ function Arus({ initData, data, comparison, categories, selected,
       period_start: custom.start, period_end: custom.end,
       is_current: false, is_partial: false,
       income: custom.income, expense: custom.expense,
-      net: custom.net }
+      net: custom.net, expense_paid: custom.expense_paid,
+      debt_repayment: custom.debt_repayment,
+      cash_outflow: custom.cash_outflow,
+      repayments: custom.repayments }
     : selected
     ?? comp?.periods?.find((p) => p.is_current)
     ?? comp?.periods?.[comp.periods.length - 1]
@@ -248,6 +251,24 @@ function Arus({ initData, data, comparison, categories, selected,
                   : '')}</small>
         </>)}
     </section>
+    {cur && cur.cash_outflow != null && (
+    <section className="v3-card" aria-label="Cash outflow">
+      <small>Cash Outflow</small>
+      <div className="v3-big">{compactIdr(cur.cash_outflow)}</div>
+      <small>Money that actually left your accounts this period</small>
+      <Row label="Expense paid" sub="Paid from your accounts"
+        right={compactIdr(cur.expense_paid ?? 0)} />
+      <Row label="Debt repayment" sub="Not expense, not budget"
+        right={compactIdr(cur.debt_repayment ?? 0)} />
+      {(cur.repayments ?? []).map((r) => (
+        <Row key={r.account_id ?? r.name} label={r.name}
+          sub={`${r.sources.join(', ')} \u2192 ${r.name}${r.count > 1 ? ` \u00b7 ${r.count}\u00d7` : ''}`}
+          right={compactIdr(r.amount)} />
+      ))}
+      <small>Repaying debt reduces what you owe, so it stays out of
+        Expense and budget. Credit-card spending counts here when
+        the card is repaid, not twice.</small>
+    </section>)}
     <section className="v3-card" aria-label="Savings rate">
       <small>Savings Rate</small>
       <div className="v3-big">{compactIdr(savingsBalance)}</div>

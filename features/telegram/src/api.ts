@@ -302,6 +302,10 @@ export type PeriodComparison = {
     period_start: string; period_end: string
     is_current: boolean; is_partial: boolean
     income: number; expense: number; net: number
+    expense_paid?: number; debt_repayment?: number
+    cash_outflow?: number
+    repayments?: { account_id: number | null; name: string
+      amount: number; count: number; sources: string[] }[]
   }[]
   comparison: {
     day_n: number; current_period_id: number
@@ -972,6 +976,10 @@ export async function getAccountBreakdown(
 export type CustomRange = {
   start: string; end: string; income: number; expense: number
   net: number
+  expense_paid?: number; debt_repayment?: number
+  cash_outflow?: number
+  repayments?: { account_id: number | null; name: string
+    amount: number; count: number; sources: string[] }[]
   segments: { category_id: number | null; name: string; amount: number }[]
   accounts: { account_id: number; name: string; amount: number }[]
   available: number; total_assets: number; debt: number

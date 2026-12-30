@@ -1110,6 +1110,70 @@ def get_expense_by_category(
     }
 
 
+def _cash_outflow(db, start: date, end: date) -> dict:
+    """Cash actually leaving IDR asset accounts in [start, end].
+
+    Separate from expense/budget (Alex, 30 Dec 2026): expense paid
+    from an asset counts when paid; expense put on a liability
+    (e.g. credit card) counts only when that liability is repaid,
+    so it is never double-counted. Debt repayment (TRANSFER with a
+    negative liability leg, incl. wife-reimburse repay legs) is
+    reported on its own line and never enters expense. Ordinary
+    asset-to-asset transfers (saving/investing) and balance
+    corrections are not outflow.
+    """
+    if end < start:
+        return {"expense_paid": 0, "debt_repayment": 0,
+                "cash_outflow": 0, "repayments": []}
+    rows = db.execute(
+        select(Transaction.id, Transaction.tx_type,
+               Transaction.funding, Account.id, Account.name,
+               Account.kind, AccountMovement.balance_delta)
+        .join(AccountMovement,
+              AccountMovement.transaction_id == Transaction.id)
+        .join(Account, Account.id == AccountMovement.account_id)
+        .where(Transaction.tx_date >= start,
+               Transaction.tx_date <= end,
+               Account.currency == "IDR")
+    ).all()
+    sources: dict[int, list[str]] = {}
+    for tx_id, _t, _f, _aid, name, kind, delta in rows:
+        if kind is AccountKind.ASSET and delta < 0:
+            sources.setdefault(tx_id, []).append(name)
+    expense_paid = 0
+    repay: dict[tuple[int | None, str], dict] = {}
+    for tx_id, tx_type, funding, aid, name, kind, delta in rows:
+        kind_tx = tx_type.value if hasattr(tx_type, "value") else str(tx_type)
+        if delta >= 0:
+            continue
+        if kind_tx == "EXPENSE" and kind is AccountKind.ASSET:
+            expense_paid += -int(delta)
+        elif kind_tx == "TRANSFER" and kind is AccountKind.LIABILITY:
+            item = repay.setdefault((aid, name), {
+                "account_id": aid, "name": name, "amount": 0,
+                "count": 0, "sources": []})
+            item["amount"] += -int(delta)
+            item["count"] += 1
+            for src in sources.get(tx_id, []):
+                if src not in item["sources"]:
+                    item["sources"].append(src)
+        elif (kind_tx == "TRANSFER"
+              and funding == "wife_reimburse_repay"
+              and kind is AccountKind.ASSET):
+            item = repay.setdefault((None, "Reimburse istri"), {
+                "account_id": None, "name": "Reimburse istri",
+                "amount": 0, "count": 0, "sources": []})
+            item["amount"] += -int(delta)
+            item["count"] += 1
+            if name not in item["sources"]:
+                item["sources"].append(name)
+    repayments = sorted(repay.values(), key=lambda x: -x["amount"])
+    debt_repayment = sum(x["amount"] for x in repayments)
+    return {"expense_paid": expense_paid,
+            "debt_repayment": debt_repayment,
+            "cash_outflow": expense_paid + debt_repayment,
+            "repayments": repayments}
+
 def get_period_comparison(
     *,
     as_of: date,
@@ -1123,8 +1187,9 @@ def get_period_comparison(
     recent ``periods`` of them, chronological. Income/expense per
     period count INCOME/EXPENSE transaction items by ``tx_date``
     inside the period window (current period capped at ``as_of``);
-    TRANSFER / LIABILITY_REPAYMENT / BALANCE_CORRECTION never count,
-    so transfers are never expense.
+    TRANSFER / LIABILITY_REPAYMENT / BALANCE_CORRECTION never count
+    as expense; debt repayment is reported separately as cash
+    outflow (see _cash_outflow), never in expense/budget.
 
     The day-N comparison puts the current period (the one containing
     ``as_of``) against the previous period truncated to the same
@@ -1198,6 +1263,7 @@ def get_period_comparison(
             window_end = min(period.end_date, as_of)
             income = items_total("INCOME", period.start_date, window_end)
             expense = items_total("EXPENSE", period.start_date, window_end)
+            outflow = _cash_outflow(db, period.start_date, window_end)
             period_rows.append({
                 "budget_period_id": period.id,
                 "label": (
@@ -1217,6 +1283,7 @@ def get_period_comparison(
                 "income": income,
                 "expense": expense,
                 "net": income - expense,
+                **outflow,
             })
 
         current = next(
@@ -1314,6 +1381,7 @@ def get_custom_range(*, start: date, end: date,
                        Transaction.tx_date >= start,
                        Transaction.tx_date <= end)) or 0)
         income, expense = total("INCOME"), total("EXPENSE")
+        outflow = _cash_outflow(db, start, end)
         seg_totals, seg_names = {}, {}
         for category_id, amount in db.execute(
                 select(TransactionItem.category_id, TransactionItem.amount)
@@ -1354,7 +1422,7 @@ def get_custom_range(*, start: date, end: date,
                               session_factory=session_factory)
     snap = trend["buckets"][-1] if trend["buckets"] else {}
     return {"start": start, "end": end, "income": income,
-            "expense": expense, "net": income - expense,
+            "expense": expense, "net": income - expense, **outflow,
             "segments": segments, "accounts": accounts,
             "available": snap.get("available", 0),
             "total_assets": snap.get("total_assets", 0),

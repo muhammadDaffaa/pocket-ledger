@@ -141,3 +141,71 @@ def test_endpoint_shape(session_factory, monkeypatch):
         miniapp.miniapp_insights_period_comparison(
             periods=9, x_telegram_init_data="x",
             session_factory=session_factory)
+
+
+def test_cash_outflow_includes_repay_not_expense(session_factory):
+    """Cash outflow (30 Dec 2026): expense paid from asset +
+    debt repayment, separate from expense/budget. CC expense
+    counts only at repay; asset->asset transfer never counts."""
+    from app.models.domain import (
+        Account, AccountKind, AccountMovement, MovementRole)
+    from app.services.kpis import get_custom_range
+    with session_factory.begin() as db:
+        prev, cur, living, groceries, food, salary = _setup(db)
+        bank = Account(name="Bank TEST", kind=AccountKind.ASSET, subtype="BANK", opening_date=date(2026,12,1))
+        saving = Account(name="Saving TEST", kind=AccountKind.ASSET, subtype="SAVINGS", opening_date=date(2026,12,1))
+        hutang = Account(name="Hutang TEST",
+                         kind=AccountKind.LIABILITY, subtype="PERSONAL_DEBT", opening_date=date(2026,12,1))
+        cc = Account(name="CC TEST", kind=AccountKind.LIABILITY, subtype="CREDIT_CARD", opening_date=date(2026,12,1))
+        db.add_all([bank, saving, hutang, cc]); db.flush()
+
+        def move(tx_type, tx_date, legs, category_id=None,
+                 amount=None, funding=None):
+            tx = Transaction(tx_type=tx_type, tx_date=tx_date,
+                             description="t", funding=funding,
+                             budget_period_id=cur.id)
+            db.add(tx); db.flush()
+            if category_id is not None:
+                db.add(TransactionItem(transaction_id=tx.id,
+                                       category_id=category_id,
+                                       amount=amount))
+            for acc, delta in legs:
+                db.add(AccountMovement(
+                    transaction_id=tx.id, account_id=acc.id,
+                    role=MovementRole.SOURCE, balance_delta=delta))
+            return tx
+
+        d = date(2026, 12, 28)
+        # Expense paid from bank: expense + outflow.
+        move(TransactionType.EXPENSE, d, [(bank, -100_000)],
+             groceries.id, 100_000)
+        # Expense on CC: expense yes, outflow not yet.
+        move(TransactionType.EXPENSE, d, [(cc, 50_000)],
+             food.id, 50_000)
+        # Repay Hutang from saving: outflow, never expense.
+        move(TransactionType.TRANSFER, d,
+             [(saving, -1_500_000), (hutang, -1_500_000)])
+        # Asset -> asset saving transfer: neither.
+        move(TransactionType.TRANSFER, d,
+             [(bank, -200_000), (saving, 200_000)])
+        # Wife reimburse repay leg: outflow as repayment.
+        move(TransactionType.TRANSFER, d, [(bank, -75_000)],
+             funding="wife_reimburse_repay")
+
+    result = get_period_comparison(as_of=AS_OF,
+                                   session_factory=session_factory)
+    cur_period = result["periods"][-1]
+    assert cur_period["expense"] == 150_000
+    assert cur_period["expense_paid"] == 100_000
+    assert cur_period["debt_repayment"] == 1_575_000
+    assert cur_period["cash_outflow"] == 1_675_000
+    assert [(r["name"], r["amount"], r["sources"])
+            for r in cur_period["repayments"]] == [
+        ("Hutang TEST", 1_500_000, ["Saving TEST"]),
+        ("Reimburse istri", 75_000, ["Bank TEST"])]
+    custom = get_custom_range(start=date(2026, 12, 25),
+                              end=date(2026, 12, 29),
+                              session_factory=session_factory)
+    assert custom["expense"] == 150_000
+    assert custom["cash_outflow"] == 1_675_000
+    assert custom["debt_repayment"] == 1_575_000

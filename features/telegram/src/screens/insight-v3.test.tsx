@@ -64,7 +64,11 @@ const comparison: PeriodComparison = {
   periods: [{ budget_period_id: 1, label: 'Cycle TEST',
     short_label: 'Dec', period_start: '2026-12-25',
     period_end: '2027-01-24', is_current: true, is_partial: true,
-    income: 10_000_000, expense: 4_500_000, net: 5_500_000 }],
+    income: 10_000_000, expense: 4_500_000, net: 5_500_000,
+    expense_paid: 4_000_000, debt_repayment: 1_500_000,
+    cash_outflow: 5_500_000,
+    repayments: [{ account_id: 9, name: 'Hutang TEST',
+      amount: 1_500_000, count: 1, sources: ['Saving TEST'] }] }],
   comparison: { day_n: 6, current_period_id: 1,
     current_start: '2026-12-25', current_end: '2027-01-24',
     current_expense: 4_500_000, previous_period_id: null,
@@ -104,6 +108,12 @@ describe('InsightV3', () => {
         comparison={comparison} categories={categories}
         onAturBudget={vi.fn()} />)
     expect(screen.getByRole('heading', { name: 'Analytics' })).toBeInTheDocument()
+    expect(screen.getByText('Cash Outflow')).toBeInTheDocument()
+    expect(screen.getByText('Debt repayment')).toBeInTheDocument()
+    expect(screen.getByText(/Not expense, not budget/))
+      .toBeInTheDocument()
+    expect(screen.getByText('Hutang TEST')).toBeInTheDocument()
+    expect(screen.getByText(/Saving TEST/)).toBeInTheDocument()
     expect(screen.getByText('Savings Rate')).toBeInTheDocument()
     expect(screen.getByText('Expense Breakdown')).toBeInTheDocument()
     expect(screen.getAllByText(/Income/).length).toBeGreaterThan(0)
@@ -139,7 +149,7 @@ describe('InsightV3', () => {
     expect(screen.getByText('Calm TEST')).toBeInTheDocument()
     expect(screen.getByText(/No income recorded this cycle yet/))
       .toBeInTheDocument()
-    expect(screen.getByText('40%')).toBeInTheDocument()
+    expect(screen.getAllByText("40%").length).toBeGreaterThan(0)
   })
 
   it('Budget: hero is budgeted only, unbudgeted separate, over flagged', () => {
