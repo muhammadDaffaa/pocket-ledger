@@ -447,7 +447,7 @@ export default function JourneyV3({ initData, dividend, isTest,
   return (
     <div className="j3">
       <header className="j3-head">
-        <h2 className="v3-head-ic"><Icon name="sprout" size={18} /> Journey</h2>
+        <h2 className="v3-head-ic"><Icon name="sprout" size={18} /> Perjalanan</h2>
         {isTest && <span className="j3-badge warn">TEST DUMMY</span>}
       </header>
       <p className="j3-note">

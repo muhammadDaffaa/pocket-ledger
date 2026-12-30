@@ -116,8 +116,9 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
     expect((await screen.findAllByText('Rp123.456.789')).length).toBeGreaterThan(0)
-    // Home v3: akun/USD pindah Wallet (Fase 5), tidak di Home.
-    expect(screen.queryByText(/\$49\.99/)).toBeNull()
+    // Quiet Wealth Home: compact Accounts, USD separate (no FX).
+    expect(screen.getByText(/\$49\.99/)).toBeInTheDocument()
+    expect(screen.getByText(/USD \(separate\)/)).toBeInTheDocument()
 
     const monkey = screen.getByRole('button', { name: 'Hide balances' })
     expect(monkey).toHaveAttribute('aria-pressed', 'false')
@@ -135,10 +136,10 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     expect(screen.queryByText(/920\.816/)).not.toBeInTheDocument()
     expect(screen.queryByText(/500\.000/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp••••••/).length).toBeGreaterThan(3)
-    expect(screen.queryByText(/\$••••/)).toBeNull()
-    // Home v3: no FX estimate, account names move to Wallet.
+    expect(screen.getByText(/\$••••/)).toBeInTheDocument()
+    // No FX estimate anywhere on Home.
     expect(screen.queryByText(/USD\/IDR/)).not.toBeInTheDocument()
-    expect(screen.queryByText(new RegExp(LONG))).toBeNull()
+    expect(screen.getByText(new RegExp(LONG))).toBeInTheDocument()
     expect(localStorage.getItem('pl-mask-balances')).toBe('1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Show balances' }))
@@ -151,7 +152,7 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     localStorage.setItem('pl-mask-balances', '1')
     // privacy module reads storage at import; toggle via UI instead
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Available money/)
+    await screen.findByText(/Available balance/)
     fireEvent.click(screen.getByRole('button', { name: 'Hide balances' }))
     fireEvent.click(screen.getByRole('button', { name: /Add transaction/ }))
     const amount = await screen.findByLabelText(/Amount \(Rp\)/)

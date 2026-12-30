@@ -83,7 +83,7 @@ afterEach(() => {
   sessionStorage.clear(); localStorage.clear()
 })
 
-describe('Wallet v3 Phase 5 part A', () => {
+describe('Accounts (gear) Quiet Wealth', () => {
   it('groupAccounts: usable/locked/investment, USD separate, inactive out', () => {
     const groups = groupAccounts(summary().position.asset_accounts)
     expect(groups.map((g) => [g.id, g.total])).toEqual([
@@ -109,7 +109,7 @@ describe('Wallet v3 Phase 5 part A', () => {
   it('renders debt/accounts/goals/allocation, zero debt and inactive hidden', () => {
     render(<ToastProvider><DompetV3 data={summary()} initData="x"
       onDone={() => {}} /></ToastProvider>)
-    expect(screen.getByRole('heading', { name: 'Wallet' }))
+    expect(screen.getByRole('heading', { name: 'Accounts' }))
       .toBeInTheDocument()
     expect(screen.getByText('Cicilan TEST')).toBeInTheDocument()
     expect(screen.getByText(/13 of 48 installments/)).toBeInTheDocument()
@@ -125,7 +125,7 @@ describe('Wallet v3 Phase 5 part A', () => {
     expect(screen.getByText('Alloc TEST')).toBeInTheDocument()
     expect(screen.getByText('Alloc Anak TEST')).toBeInTheDocument()
     // Journey entry absent until App wires onOpenJourney.
-    expect(screen.queryByRole('button', { name: /Journey/ }))
+    expect(screen.queryByRole('button', { name: /Perjalanan/ }))
       .not.toBeInTheDocument()
   })
 
@@ -141,11 +141,11 @@ describe('Wallet v3 Phase 5 part A', () => {
     expect(screen.getByText('Bank TEST')).toBeInTheDocument()
   })
 
-  it('Journey button calls onOpenJourney when wired', () => {
+  it('Perjalanan button calls onOpenJourney when wired', () => {
     const onOpenJourney = vi.fn()
     render(<ToastProvider><DompetV3 data={summary()} initData="x"
       onDone={() => {}} onOpenJourney={onOpenJourney} /></ToastProvider>)
-    fireEvent.click(screen.getByRole('button', { name: /Journey/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Perjalanan/ }))
     expect(onOpenJourney).toHaveBeenCalledTimes(1)
   })
 
@@ -163,8 +163,8 @@ describe('Wallet v3 Phase 5 part A', () => {
     expect(await screen.findByRole('button', { name: /My Accounts/ }))
       .toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',
-      { name: /Back to Wallet/ }))
-    expect(screen.getByRole('heading', { name: 'Wallet' }))
+      { name: /Back to Accounts/ }))
+    expect(screen.getByRole('heading', { name: 'Accounts' }))
       .toBeInTheDocument()
   })
 })

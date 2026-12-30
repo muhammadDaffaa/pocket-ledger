@@ -72,10 +72,10 @@ describe('allocation categories', () => {
 
     // Fase 2 Home: allocation card removed (Wallet/Insight fase
     // berikutnya); budget split below still verified.
-    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
+    expect(await screen.findByText(/Available balance/)).toBeInTheDocument()
     expect(screen.queryByText(/Financial Allocation/)).toBeNull()
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Budget$/ }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
     fireEvent.click(await screen.findByRole('button', { name: /Set up budget/ }))
     fireEvent.click(await screen.findByRole('button', { name: /^Details/ }))

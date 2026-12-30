@@ -53,7 +53,7 @@ const months = [
 describe('monthly card removed from Home v3', () => {
   it('no Monthly/surplus card; hero only', async () => {
     renderApp(months)
-    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
+    expect(await screen.findByText(/Available balance/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Monthly/ })).toBeNull()
     expect(screen.queryByText(/surplus/i)).toBeNull()
     expect(screen.queryByText(/debt-to-asset/)).toBeNull()
@@ -61,7 +61,7 @@ describe('monthly card removed from Home v3', () => {
 
   it('empty monthly data still renders Home honestly', async () => {
     renderApp([])
-    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
+    expect(await screen.findByText(/Available balance/)).toBeInTheDocument()
     expect(screen.getByText(/No bills or transactions yet/))
       .toBeInTheDocument()
   })

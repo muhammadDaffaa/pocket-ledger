@@ -17,15 +17,17 @@ import {
 import { idr } from '../privacy'
 import { compactIdr } from './beranda-v3'
 import { Icon } from '../components/icons'
+import { Ring } from '../components/core'
 import './insight-v3.css'
 
-type Seg = 'arus' | 'budget' | 'utang'
+type Seg = 'budget' | 'utang'
 type Period = PeriodComparison['periods'][number]
-const SEGS: { id: Seg; label: string; icon: 'flow' | 'budget' | 'target' }[] = [
-  { id: 'arus', label: 'Flow', icon: 'flow' },
+const SEGS: { id: Seg; label: string; icon: 'budget' | 'target' }[] = [
   { id: 'budget', label: 'Budget', icon: 'budget' },
   { id: 'utang', label: 'Debt & goals', icon: 'target' },
 ]
+const DONUT_COLORS = ['#183B32', '#A8C5B1', '#B98751', '#5E8A72',
+  '#B5503C', '#9DB0A5']
 
 const pct = (v: number, max: number) =>
   max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : 0
@@ -69,8 +71,13 @@ function Arus({ initData, data, comparison, categories, selected,
   selected?: Period | null; previous?: Period | null
   custom?: CustomRange | null
 }) {
-  const [comp, setComp] = useState(comparison ?? null)
-  const [cats, setCats] = useState(categories ?? null)
+  const [compState, setComp] = useState(comparison ?? null)
+  const [catsState, setCats] = useState(categories ?? null)
+  // Parent (InsightV3) owns the fetch and passes fresh props;
+  // prefer them over the initial snapshot so categories/donut
+  // populate when the parent request lands.
+  const comp = comparison ?? compState
+  const cats = categories ?? catsState
   const [failed, setFailed] = useState(false)
   const [openCat, setOpenCat] = useState<number | null>(null)
   const [catTx, setCatTx] = useState<TransactionHistoryPage | null>(null)
@@ -189,6 +196,47 @@ function Arus({ initData, data, comparison, categories, selected,
                   : '')}</small>
         </>)}
     </section>
+    <section className="v3-card" aria-label="Savings rate">
+      <small>Savings Rate</small>
+      {!cur || cur.income <= 0
+        ? <p className="v3-note">Not enough data yet.</p>
+        : (<>
+          <div className="v3-big">{Math.round((cur.net / cur.income) * 100)}%</div>
+          <small>Net {compactIdr(cur.net)} of {compactIdr(cur.income)} in</small>
+          <Bar value={Math.max(0, cur.net)} max={cur.income} tone="g" />
+        </>)}
+    </section>
+    <section className="v3-card" aria-label="Expense breakdown">
+      <small>Expense Breakdown</small>
+      {top.length === 0 || totalOut <= 0
+        ? <p className="v3-note">Not enough data yet.</p>
+        : (
+          <div className="qw-donut-wrap">
+            <svg className="qw-donut" viewBox="0 0 42 42" role="img"
+              aria-label={`Expense breakdown, total ${compactIdr(totalOut)}`}>
+              <circle cx="21" cy="21" r="15.9" fill="none"
+                stroke="var(--v3-track)" strokeWidth="6" />
+              {(() => { let off = 25; return top.map((x, i) => {
+                const frac = x.amount / totalOut
+                const el = (<circle key={x.category_id ?? x.name}
+                  cx="21" cy="21" r="15.9" fill="none"
+                  stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
+                  strokeWidth="6"
+                  strokeDasharray={`${frac * 100} ${100 - frac * 100}`}
+                  strokeDashoffset={off} />)
+                off -= frac * 100; return el }) })()}
+            </svg>
+            <ul className="qw-legend">
+              {top.slice(0, 5).map((x, i) => (
+                <li key={x.category_id ?? x.name}>
+                  <span className="qw-swatch" aria-hidden="true"
+                    style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
+                  <span>{x.name}</span>
+                  <b>{Math.round((x.amount / totalOut) * 100)}%</b>
+                </li>))}
+            </ul>
+          </div>)}
+    </section>
     <section className="v3-card" aria-label="Where the money went">
       <small>Where the money went</small>
       {top.length === 0
@@ -260,10 +308,11 @@ export function splitBudget(data: MiniAppSummary) {
   }
 }
 
-function Budget({ data, onAtur, categories, selected, custom }: {
+function Budget({ data, onAtur, categories, selected, custom,
+  onSeeDetails }: {
   data: MiniAppSummary; onAtur: () => void
   categories?: ExpenseByCategory | null; selected?: Period | null
-  custom?: CustomRange | null
+  custom?: CustomRange | null; onSeeDetails?: () => void
 }) {
   const current = splitBudget(data)
   const bucket = custom
@@ -294,19 +343,54 @@ function Budget({ data, onAtur, categories, selected, custom }: {
     ? belum.reduce((sum, x) => sum + x.actual, 0) : current.belumActual
   const usedPct = berCeiling > 0
     ? Math.round((berActual / berCeiling) * 100) : null
+  const pace = (() => {
+    const per = custom
+      ? { start: custom.start, end: custom.end }
+      : selected
+        ? { start: selected.period_start, end: selected.period_end }
+        : data.budget?.period
+          ? { start: data.budget.period.start_date,
+              end: data.budget.period.end_date } : null
+    if (!per || usedPct === null) return null
+    const start = new Date(`${per.start}T00:00:00Z`).getTime()
+    const end = new Date(`${per.end}T00:00:00Z`).getTime()
+    if (!(end > start)) return null
+    const elapsed = Math.min(100, Math.max(0,
+      ((Math.min(Date.now(), end) - start) / (end - start)) * 100))
+    return { elapsed: Math.round(elapsed), ahead: usedPct > elapsed + 10 }
+  })()
   return (<>
     <section className="v3-card v3-hero"
       aria-label="Categories with a budget">
       <small>Categories with a budget{hist ? ' · vs current ceilings' : ''}</small>
-      <div className="v3-big">{idr(berActual)}</div>
-      <small>{berCeiling > 0
-        ? `of ${idr(berCeiling)} (${usedPct}%)`
-        : 'No categories have a budget yet'}</small>
+      <div className="qw-ring-row">
+        {berCeiling > 0 && (
+          <Ring value={berActual} max={berCeiling} label="used" />)}
+        <div>
+          <div className="v3-big">{idr(berActual)}</div>
+          <small>{berCeiling > 0
+            ? `of ${idr(berCeiling)} (${usedPct}%) · ${berCeiling - berActual >= 0 ? `${idr(berCeiling - berActual)} remaining` : `${idr(berActual - berCeiling)} over`}`
+            : 'No categories have a budget yet'}</small>
+        </div>
+      </div>
       {berCeiling > 0 && (
         <Bar value={berActual} max={berCeiling}
           tone={berActual > berCeiling ? 'n' : 'g'} />)}
     </section>
+    {pace && (
+      <section className="qw-alert" aria-label="Budget pace">
+        <Icon name="alert" size={20} />
+        <span>
+          <b>{pace.ahead ? 'Spending is ahead of pace' : 'Spending pace'}</b>
+          <br />{usedPct}% of budget used with {pace.elapsed}% of the
+          cycle elapsed.
+          {onSeeDetails && (<>{' '}
+            <button type="button" className="qw-see"
+              onClick={onSeeDetails}>See details</button></>)}
+        </span>
+      </section>)}
     <section className="v3-card" aria-label="Budget by category">
+      <small>Budget by Category</small>
       {ber.length === 0
         ? <p className="v3-note">No budget yet. Tap Set up to start.</p>
         : ber.map((p) => {
@@ -314,7 +398,9 @@ function Budget({ data, onAtur, categories, selected, custom }: {
           const pc = Math.round((p.actual / p.ceiling) * 100)
           return (
             <div key={p.id}>
-              <Row label={p.name} tone={over ? 'v3-neg' : undefined}
+              <Row label={p.name}
+                sub={`${compactIdr(p.actual)} / ${compactIdr(p.ceiling)}${over ? '' : ` · ${compactIdr(p.ceiling - p.actual)} left`}`}
+                tone={over ? 'v3-neg' : undefined}
                 right={over
                   ? `${pc}% · ${compactIdr(p.actual - p.ceiling)} over`
                   : `${pc}%`} />
@@ -441,14 +527,17 @@ function Utang({ data, trend, selected, custom }: {
 }
 
 export default function InsightV3({ data, initData, comparison,
-  categories, onAturBudget }: {
+  categories, onAturBudget, mode = 'budget', onBack, onSeeDetails }: {
   data: MiniAppSummary
   initData: string
   comparison?: PeriodComparison | null
   categories?: ExpenseByCategory | null
   onAturBudget: () => void
+  mode?: 'budget' | 'analytics'
+  onBack?: () => void
+  onSeeDetails?: () => void
 }) {
-  const [seg, setSeg] = useState<Seg>('arus')
+  const [seg, setSeg] = useState<Seg>('budget')
   const [comp, setComp] = useState(comparison ?? null)
   const [cats, setCats] = useState(categories ?? null)
   const [trend, setTrend] = useState<AccountTrend | null>(null)
@@ -492,7 +581,12 @@ export default function InsightV3({ data, initData, comparison,
   const previous = idx > 0 ? periods[idx - 1] : null
   return (
     <div className="v3-insight">
-      <h1 className="v3-halo">Insight</h1>
+      {mode === 'analytics' && onBack && (
+        <button type="button" className="v3-row v3-row-btn"
+          onClick={onBack}>
+          <span className="v3-row-main"><span>‹ Back</span></span>
+        </button>)}
+      <h1 className="v3-halo">{mode === 'analytics' ? 'Analytics' : 'Budget'}</h1>
       {periods.length > 0 && (
         <div className="v3-period-row" role="group"
           aria-label="Filter by period">
@@ -534,22 +628,24 @@ export default function InsightV3({ data, initData, comparison,
               : ''}
         </small>
       )}
-      <div className="v3-seg" role="tablist" aria-label="Insight sections">
-        {SEGS.map((s) => (
-          <button key={s.id} type="button" role="tab"
-            aria-selected={seg === s.id}
-            className={seg === s.id ? 'on' : ''}
-            onClick={() => setSeg(s.id)}><Icon name={s.icon} size={16} /> {s.label}</button>
-        ))}
-      </div>
-      {seg === 'arus' && (
+      {mode === 'budget' && (
+        <div className="v3-seg" role="tablist" aria-label="Budget sections">
+          {SEGS.map((s) => (
+            <button key={s.id} type="button" role="tab"
+              aria-selected={seg === s.id}
+              className={seg === s.id ? 'on' : ''}
+              onClick={() => setSeg(s.id)}><Icon name={s.icon} size={16} /> {s.label}</button>
+          ))}
+        </div>)}
+      {mode === 'analytics' && (
         <Arus initData={initData} data={data} comparison={comp}
           categories={cats} selected={selected} previous={previous}
           custom={custom} />)}
-      {seg === 'budget' && (
+      {mode === 'budget' && seg === 'budget' && (
         <Budget data={data} onAtur={onAturBudget} categories={cats}
-          selected={selected} custom={custom} />)}
-      {seg === 'utang' && (
+          selected={selected} custom={custom}
+          onSeeDetails={onSeeDetails} />)}
+      {mode === 'budget' && seg === 'utang' && (
         <Utang data={data} trend={trend} selected={selected}
           custom={custom} />)}
     </div>

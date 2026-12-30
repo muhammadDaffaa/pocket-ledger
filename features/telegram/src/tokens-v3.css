@@ -1,55 +1,160 @@
-/* Rebuild v3 Fase 1: token + nav. Mockup v3 = spec.
-   Old sage/mint tokens overridden here; old CSS deleted per screen
-   as phases move (Fase 2-5). */
-@font-face{font-family:Manrope;src:url("./assets/fonts/manrope-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Manrope;src:url("./assets/fonts/manrope-latin-700-normal.woff2") format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:Manrope;src:url("./assets/fonts/manrope-latin-800-normal.woff2") format("woff2");font-weight:800;font-display:swap}
+/* Pocket Ledger Quiet Wealth (approved 30 Dec 2026).
+   Deep Pine / Jade / Warm Ivory / Amber, Plus Jakarta Sans.
+   --v3-* names kept as aliases so every screen restyles from
+   this one token layer. */
+@font-face{font-family:"Plus Jakarta Sans";src:url("./assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");font-weight:200 800;font-display:swap}
 :root{
-  --v3-bg:#f5f6fb;--v3-surface:#fff;--v3-text:#171a26;--v3-muted:#5d6478;
-  --v3-accent:#5b54e8;--v3-green:#0f9d68;--v3-red:#d63d4a;--v3-amber:#a35f00;
-  --v3-track:#e7e9f2;--v3-hero:#e6e4ff;--v3-on-accent:#fff;
-  --bg:var(--v3-bg);--surface:var(--v3-surface);--surface-sage:var(--v3-hero);
-  --surface-sage-soft:var(--v3-track);--surface-mint:var(--v3-hero);
+  --qw-pine:#183B32;--qw-jade:#A8C5B1;--qw-ivory:#F5F2EA;
+  --qw-amber:#B98751;--qw-surface:#FFFFFF;--qw-surface-soft:#EAF0E9;
+  --qw-text:#1C2B25;--qw-muted:#66766D;--qw-border:#E3E0D4;
+  --qw-pos:#2E7D5B;--qw-neg:#B5503C;--qw-on-pine:#F5F2EA;
+  --v3-bg:var(--qw-ivory);--v3-surface:var(--qw-surface);
+  --v3-text:var(--qw-text);--v3-muted:var(--qw-muted);
+  --v3-accent:var(--qw-pine);--v3-green:var(--qw-pos);
+  --v3-red:var(--qw-neg);--v3-amber:#8A5F33;
+  --v3-track:var(--qw-surface-soft);--v3-hero:var(--qw-pine);
+  --v3-on-accent:var(--qw-on-pine);--v3-jade:var(--qw-jade);
+  --v3-amber-fill:var(--qw-amber);--v3-border:var(--qw-border);
+  --v3-soft:var(--qw-surface-soft);
+  --bg:var(--v3-bg);--surface:var(--v3-surface);
+  --surface-sage:var(--qw-surface-soft);
+  --surface-sage-soft:var(--qw-surface-soft);
+  --surface-mint:var(--qw-surface-soft);
   --surface-input:var(--v3-surface);--text:var(--v3-text);
-  --text-muted:var(--v3-muted);--text-accent:var(--v3-accent);
-  --accent:var(--v3-accent);--accent-text:var(--v3-on-accent);
-  --border:var(--v3-track);--pos:var(--v3-green);--neg:var(--v3-red);
-  --warn:var(--v3-amber);--forest:var(--v3-accent);--forest-deep:var(--v3-text);
-  --lime:var(--v3-accent);--paper:var(--v3-bg);--ink:var(--v3-text);
-  --font-sans:Manrope,system-ui,sans-serif;
+  --text-muted:var(--v3-muted);--text-accent:var(--qw-pine);
+  --accent:var(--qw-pine);--accent-text:var(--qw-on-pine);
+  --border:var(--qw-border);--pos:var(--qw-pos);--neg:var(--qw-neg);
+  --warn:#8A5F33;--forest:var(--qw-pine);--forest-deep:#0E2A23;
+  --lime:var(--qw-jade);--paper:var(--qw-ivory);--ink:var(--qw-text);
+  --font-sans:"Plus Jakarta Sans",system-ui,sans-serif;
   --radius-md:12px;--radius-lg:16px;--radius-xl:20px;
-  --focus-ring:var(--v3-accent);--press-ring:var(--v3-accent);
+  --shadow-card:0 8px 24px rgba(24,59,50,.08);
+  --focus-ring:var(--qw-pine);--press-ring:var(--qw-pine);
+  --chart-1:#183B32;--chart-2:#B98751;--chart-3:#5E8A72;
+  --chart-4:#B5503C;--chart-5:#A8C5B1;--chart-6:#9DB0A5;
+  --debt-loan:#2E7D5B;--debt-credit-card:#B98751;
+  --debt-personal:#5E8A72;--debt-paylater:#B5503C;
+  --debt-wife:#A8C5B1;--debt-fallback-1:#183B32;
+  --debt-fallback-2:#5E8A72;--debt-fallback-3:#B98751;
+  --debt-fallback-4:#9DB0A5;--chart-pos:#2E7D5B;
+  --chart-neg:#B5503C;--chart-warn:#B98751;--chart-marker:#B98751;
   font-family:var(--font-sans);
 }
 :root[data-theme="dark"]{
-  --v3-bg:#0d0f14;--v3-surface:#171a22;--v3-text:#f3f4f8;--v3-muted:#9aa1b2;
-  --v3-accent:#8b8cff;--v3-green:#3ddc97;--v3-red:#ff6b6b;--v3-amber:#ffb547;
-  --v3-track:#282c38;--v3-hero:#252653;--v3-on-accent:#0d0f14;
-  /* Alias lama harus diulang: :root[data-theme=dark] lama lebih
-     spesifik dari :root di atas (bg gelap kehijauan Fase 1). */
+  --qw-pine:#0E2A23;--qw-jade:#5E8A72;--qw-ivory:#101613;
+  --qw-amber:#D2A66B;--qw-surface:#18211C;--qw-surface-soft:#1E2A23;
+  --qw-text:#EDF2EE;--qw-muted:#9DB0A5;--qw-border:#2A3830;
+  --qw-pos:#6FC79B;--qw-neg:#E08A76;--qw-on-pine:#EDF2EE;
+  --v3-bg:var(--qw-ivory);--v3-surface:var(--qw-surface);
+  --v3-text:var(--qw-text);--v3-muted:var(--qw-muted);
+  --v3-accent:#7FB69E;--v3-green:var(--qw-pos);
+  --v3-red:var(--qw-neg);--v3-amber:var(--qw-amber);
+  --v3-track:var(--qw-surface-soft);--v3-hero:#0E2A23;
+  --v3-on-accent:#0E2A23;--v3-jade:var(--qw-jade);
+  --v3-amber-fill:var(--qw-amber);--v3-border:var(--qw-border);
+  --v3-soft:var(--qw-surface-soft);
   --bg:var(--v3-bg);--surface:var(--v3-surface);
-  --surface-sage:var(--v3-hero);--surface-sage-soft:var(--v3-track);
-  --surface-mint:var(--v3-hero);--surface-input:var(--v3-surface);
-  --text:var(--v3-text);--text-muted:var(--v3-muted);
-  --text-accent:var(--v3-accent);--accent:var(--v3-accent);
-  --accent-text:var(--v3-on-accent);--border:var(--v3-track);
-  --pos:var(--v3-green);--neg:var(--v3-red);--warn:var(--v3-amber);
-  --forest:var(--v3-accent);--forest-deep:var(--v3-text);
-  --lime:var(--v3-accent);--paper:var(--v3-bg);--ink:var(--v3-text);
-  --focus-ring:var(--v3-accent);--press-ring:var(--v3-accent);
+  --surface-sage:var(--qw-surface-soft);
+  --surface-sage-soft:var(--qw-surface-soft);
+  --surface-mint:var(--qw-surface-soft);
+  --surface-input:var(--v3-surface);--text:var(--v3-text);
+  --text-muted:var(--v3-muted);--text-accent:#7FB69E;
+  --accent:#7FB69E;--accent-text:#0E2A23;
+  --border:var(--qw-border);--pos:var(--qw-pos);--neg:var(--qw-neg);
+  --warn:var(--qw-amber);--forest:#7FB69E;--forest-deep:#EDF2EE;
+  --lime:var(--qw-jade);--paper:var(--qw-ivory);--ink:var(--qw-text);
+  --shadow-card:none;
+  --focus-ring:#7FB69E;--press-ring:#7FB69E;
+  --chart-1:#7FB69E;--chart-2:#D2A66B;--chart-3:#5E8A72;
+  --chart-4:#E08A76;--chart-5:#A8C5B1;--chart-6:#9DB0A5;
   background:var(--v3-bg);color:var(--v3-text);
 }
-/* Nav v3: Beranda | Insight | + | Transaksi | Dompet */
-.pl-tabbar{background:var(--v3-surface);border-radius:16px}
-.pl-tabbar button{color:var(--v3-muted);min-height:44px}
-.pl-tabbar button.on{background:transparent;color:var(--v3-accent)}
-:root[data-theme="dark"] .pl-tabbar button.on{color:var(--v3-accent)}
+body{background:var(--v3-bg);color:var(--v3-text);
+  font-family:var(--font-sans)}
+/* Header: leaf mark + wordmark, gear/eye/theme actions */
+.pl-header p{display:inline-flex;align-items:center;gap:8px}
+.pl-leaf{flex:none;width:32px;height:32px;display:grid;
+  place-items:center;border-radius:50%;background:var(--qw-pine);
+  color:#F5F2EA}
+:root[data-theme="dark"] .pl-leaf{background:#1E2A23;color:#7FB69E}
+.pl-icon-toggle{background:var(--v3-surface);
+  border:1px solid var(--v3-border);color:var(--v3-text)}
+.pl-environment{background:var(--v3-soft);color:var(--v3-accent);
+  border-color:var(--v3-border)}
+.pl-env-prod{background:var(--qw-pine);color:#F5F2EA}
+:root[data-theme="dark"] .pl-env-prod{background:#1E2A23;color:#7FB69E}
+/* Nav: Home | Transactions | + Add | Budget | Perjalanan */
+.pl-tabbar{background:var(--v3-surface);
+  border-top:1px solid var(--v3-border);border-radius:20px 20px 0 0;
+  box-shadow:0 -8px 24px rgba(24,59,50,.08)}
+:root[data-theme="dark"] .pl-tabbar{box-shadow:none}
+.pl-tabbar button{color:var(--v3-muted);min-height:52px;background:transparent}
+.pl-tabbar button.on{background:transparent;color:var(--v3-accent);
+  font-weight:800}
+:root[data-theme="dark"] .pl-tabbar button.on{color:#7FB69E}
 .pl-tabbar .pl-tab-add{color:var(--v3-muted)}
-.pl-tab-add-plus{background:var(--v3-accent);color:var(--v3-on-accent);border-radius:12px}
-/* Transisi antar tab: cross-fade 300ms View Transitions,
-   fallback fade CSS. Kartu fade-in 450ms translateY 6px,
-   jeda 70ms per kartu, hanya saat layar dibuka (tabpane
-   remount per tab; data refresh tidak remount). */
+.pl-tab-add-plus{background:#183B32;color:#F5F2EA;border-radius:50%;
+  border:3px solid var(--v3-surface)}
+:root[data-theme="dark"] .pl-tab-add-plus{background:#7FB69E;color:#0E2A23}
+/* Cards / hero / segmented shared polish */
+.v3-card,.j3-card{border:1px solid var(--v3-border);
+  box-shadow:var(--shadow-card)}
+.v3-hero,.j3-hero{background:#183B32;color:#F5F2EA;border-color:#183B32}
+:root[data-theme="dark"] .v3-hero,
+:root[data-theme="dark"] .j3-hero{background:#0E2A23;
+  border-color:#2A3830;color:#EDF2EE}
+.v3-hero small,.j3-hero .j3-sub,.j3-hero small{color:#A8C5B1}
+.v3-hero .v3-note{color:#A8C5B1}
+.v3-hero .v3-info-btn{color:#A8C5B1}
+.v3-hero .v3-trend path{stroke:#A8C5B1}
+.v3-hero .v3-track{background:rgba(168,197,177,.3)}
+.v3-seg{background:var(--v3-soft);border-radius:999px;padding:4px}
+.v3-seg button{border-radius:999px}
+.v3-seg button.on{background:#183B32;color:#F5F2EA}
+:root[data-theme="dark"] .v3-seg button.on{background:#7FB69E;color:#0E2A23}
+.v3-fill-a{background:var(--v3-amber-fill)}
+.v3-fill-g{background:var(--v3-green)}
+.qw-eyebrow{font-size:11px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase}
+.qw-see{flex:none;min-height:44px;border:0;background:none;
+  color:var(--v3-accent);font:inherit;font-weight:700;font-size:13px;
+  cursor:pointer;display:inline-flex;align-items:center;gap:2px;
+  padding:0 2px}
+.qw-head{display:flex;align-items:center;justify-content:space-between;
+  gap:12px}
+.qw-safe{background:var(--v3-soft);border:1px solid var(--v3-border);
+  border-radius:20px;padding:14px 16px;display:flex;gap:12px;
+  align-items:center;color:var(--v3-text)}
+.qw-safe .pl-icon{color:var(--v3-accent);flex:none}
+.qw-safe-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.qw-safe-main small{color:var(--v3-muted);font-size:12px}
+.qw-alert{background:color-mix(in srgb,var(--v3-amber-fill) 16%,
+  var(--v3-surface));border:1px solid var(--v3-amber-fill);
+  border-radius:20px;padding:14px 16px;display:flex;gap:12px;
+  align-items:flex-start;color:var(--v3-text);font-size:14px}
+.qw-alert .pl-icon{color:var(--v3-amber);flex:none;margin-top:2px}
+.qw-cycle-chip{display:inline-flex;align-items:center;gap:6px;
+  background:var(--v3-soft);border:1px solid var(--v3-border);
+  color:var(--v3-text);border-radius:999px;padding:6px 12px;
+  font-size:12px;font-weight:700;width:fit-content}
+.qw-donut-wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.qw-donut{width:112px;height:112px;flex:none}
+.qw-legend{list-style:none;margin:0;padding:0;display:flex;
+  flex-direction:column;gap:6px;font-size:12px;min-width:0;flex:1}
+.qw-legend li{display:flex;align-items:center;gap:8px;min-width:0}
+.qw-legend .qw-swatch{width:10px;height:10px;border-radius:3px;flex:none}
+.qw-legend b{margin-left:auto;font-variant-numeric:tabular-nums;
+  white-space:nowrap}
+.qw-ring-row{display:flex;gap:16px;align-items:center}
+.qw-ring-row>div{min-width:0;flex:1}
+.qw-ring-row .v3-big{font-size:26px;overflow-wrap:anywhere}
+.qw-ring-row .pl2-ring{flex:none}
+.qw-ring-row .pl2-ring figcaption{color:#A8C5B1}
+.qw-ring-row .pl2-ring strong{color:#F5F2EA}
+.qw-ring-row .pl2-ring-track{stroke:rgba(168,197,177,.35)}
+.qw-ring-row .pl2-ring-pos{stroke:#A8C5B1}
+.qw-ring-row .pl2-ring-warn{stroke:#D2A66B}
+.qw-ring-row .pl2-ring-neg{stroke:#E08A76}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:300ms}
 .pl-tabpane{animation:v3-fade 300ms ease-out}
 .pl-tabpane>*{animation:v3-card-in 450ms ease-out both}
@@ -64,12 +169,10 @@
   .pl-tabpane,.pl-tabpane>*{animation:none!important}
   ::view-transition-old(root),::view-transition-new(root){animation:none!important}
 }
-/* Badge env: --forest/--lime sama-sama aksen di mapping v3. */
-.pl-environment{background:var(--v3-accent);color:var(--v3-on-accent);
-  border-color:transparent}
-.pl-env-prod{background:var(--v3-green);color:var(--v3-surface)}
-body{background:var(--v3-bg);color:var(--v3-text)}
-
 .v3-card .v3-head-ic,h3.v3-head-ic,h2.v3-head-ic,b.v3-head-ic{display:inline-flex;align-items:center;gap:6px}
 .v3-head-ic .pl-icon{flex:none;color:var(--v3-accent)}
+.v3-hero .v3-head-ic .pl-icon{color:#A8C5B1}
 .v3-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+
+.v3-sheet .pl-field .pl-amount-input{color:#F5F2EA}
+.v3-sheet .pl-field .pl-amount-input::placeholder{color:#A8C5B1;opacity:1}

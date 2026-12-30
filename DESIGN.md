@@ -72,9 +72,17 @@ Every button, tab, segmented option, chip and card expander shows its pressed/se
 - DESIGN.md is governance; CSS variables in design-tokens.css are the
   executable token truth. Forest token value lives there, not here.
 
-## Rebuild v3 (30 Dec 2026, current)
-Supersedes sage/mint identity above. Spec: docs/mockup-v3/ (sanitized).
-Tabs Home | Insight | Add | Transactions | Wallet, English copy.
-Dark bg #0d0f14 surface #171a22 accent #8b8cff green #3ddc97 red #ff6b6b amber #ffb547; Manrope self-host; SVG icons, no emoji; touch min 44px.
-Theme System (Telegram colorScheme) | Light | Dark. Motion: tab cross-fade 300ms, cards 450ms translateY 6px stagger 70ms on open only, reduced-motion off.
-Screenshots (TEST dummy): docs/screenshots/. System flow: docs/SYSTEM-FLOW.md.
+## Quiet Wealth (30 Dec 2026, Alex SETUJU, current)
+Supersedes rebuild v3 identity. Deep Pine #183B32, Jade #A8C5B1,
+Warm Ivory #F5F2EA, Amber #B98751; dark bg #101613 surface #18211C
+accent-text #7FB69E. Plus Jakarta Sans self-hosted variable.
+Tabs Home | Transactions | + Add (pine circle) | Budget | Perjalanan.
+Analytics is a detail view via See details (Flow, savings rate,
+expense donut, category/account burn rate, custom range).
+Debt & goals segmented inside Budget. Accounts compact on Home,
+full accounts/settings behind header gear. English copy (Perjalanan
+label kept), SVG icons no emoji, touch min 44px.
+Theme System (Telegram colorScheme) | Light | Dark. Motion: tab
+cross-fade 300ms, cards 450ms stagger 70ms on open, reduced-motion off.
+Tokens: features/telegram/src/tokens-v3.css (--qw-* + --v3-* aliases).
+Screenshots (TEST dummy): scripts/screenshots-quiet-wealth.mjs.

@@ -7,10 +7,11 @@
 // account-trend read-only; tidak ada angka mockup di sini.
 import { useEffect, useRef, useState } from 'react'
 import {
-  getAccountTrend, type AccountTrend, type CalendarTx,
-  type MiniAppSummary, type RecurringOccurrence,
+  getAccountTrend, getPeriodComparison, type AccountTrend,
+  type CalendarTx, type MiniAppSummary, type PeriodComparison,
+  type RecurringOccurrence,
 } from '../api'
-import { idr, isMasked } from '../privacy'
+import { idr, isMasked, money } from '../privacy'
 import { Icon } from '../components/icons'
 import './beranda-v3.css'
 
@@ -129,7 +130,7 @@ function Trend({ initData, trend: injected }: {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="v3-trend" role="img"
       preserveAspectRatio="none"
-      aria-label={`Available money trend, last 30 days, ${
+      aria-label={`Available balance trend, last 30 days, ${
         delta >= 0 ? 'up' : 'down'} ${idr(Math.abs(delta))}`}>
       <path d={d} fill="none" strokeWidth="3" strokeLinejoin="round"
         strokeLinecap="round" />
@@ -143,15 +144,27 @@ type Attention = {
 }
 
 export default function BerandaV3({ data, initData, trend,
-  onPayObligation, onOpenBudget, onOpenReimburse, onEditTransaction }: {
+  comparison, onPayObligation, onOpenBudget, onOpenReimburse,
+  onEditTransaction, onOpenAnalytics, onOpenAccounts }: {
   data: MiniAppSummary
   initData: string
   trend?: AccountTrend | null
+  comparison?: PeriodComparison | null
   onPayObligation: (occ: RecurringOccurrence) => void
   onOpenBudget: () => void
   onOpenReimburse: () => void
   onEditTransaction: (tx: CalendarTx, date: string) => void
+  onOpenAnalytics?: () => void
+  onOpenAccounts?: () => void
 }) {
+  const [comp, setComp] = useState(comparison ?? null)
+  useEffect(() => {
+    if (comparison !== undefined) return
+    let live = true
+    getPeriodComparison(initData)
+      .then((v) => { if (live) setComp(v) }).catch(() => {})
+    return () => { live = false }
+  }, [initData, comparison])
   const [infoOpen, setInfoOpen] = useState(false)
   const pos = data.position
   const today = data.recurring?.today
@@ -224,13 +237,25 @@ export default function BerandaV3({ data, initData, trend,
     .filter((tx) => tx.tx_type.toUpperCase() !== 'BALANCE_CORRECTION')
     .slice(0, 5)
   const shownDues = dues.slice(0, 3)
+  const flow = comp?.periods?.find((x) => x.is_current)
+    ?? comp?.periods?.[comp.periods.length - 1] ?? null
+  const budgeted = expenseParents.filter((b) => b.ceiling > 0)
+  const budgetActual = budgeted.reduce((sum, b) => sum + b.actual, 0)
+  const budgetCeiling = budgeted.reduce((sum, b) => sum + b.ceiling, 0)
+  const budgetPct = budgetCeiling > 0
+    ? Math.round((budgetActual / budgetCeiling) * 100) : null
+  const accounts = pos.asset_accounts.filter((a) => a.active !== false)
 
   return (<>
       <h1 className="v3-halo">Hello, {data.user.first_name}</h1>
+      <span className="qw-cycle-chip">
+        <Icon name="calendar" size={14} />
+        Cycle {fmtDay(cycle.start)} – {fmtDay(cycle.end)}
+      </span>
 
-      <section className="v3-card v3-hero" aria-label="Available money">
+      <section className="v3-card v3-hero" aria-label="Available balance">
         <div className="v3-hero-head">
-          <small className="v3-head-ic"><Icon name="wallet" size={16} /> Available money</small>
+          <small className="v3-head-ic qw-eyebrow"><Icon name="wallet" size={16} /> Available balance</small>
           <button type="button" className="v3-info-btn"
             aria-expanded={infoOpen}
             aria-label="How safe per day is calculated"
@@ -240,11 +265,6 @@ export default function BerandaV3({ data, initData, trend,
         </div>
         <div className="v3-big">{idr(heroValue)}</div>
         <Trend initData={initData} trend={trend} />
-        <small className={aman < 0 ? 'v3-neg' : undefined}>
-          Safe per day ±{compactIdr(aman)} · {cycle.sisaHari}{' '}
-          day{cycle.sisaHari === 1 ? '' : 's'} to payday
-          {billsBeforePayday > 0 ? ' (after bills)' : ''}
-        </small>
         {infoOpen && (
           <p className="v3-note">
             Cycle {fmtDay(cycle.start)} – {fmtDay(cycle.end)}. Safe per
@@ -254,6 +274,68 @@ export default function BerandaV3({ data, initData, trend,
             last 30 days.
           </p>
         )}
+      </section>
+
+      <section className="qw-safe" aria-label="Safe to spend today">
+        <Icon name="shield" size={22} />
+        <span className="qw-safe-main">
+          <b className={aman < 0 ? 'v3-neg' : undefined}>
+            Safe to spend today ±{compactIdr(aman)}</b>
+          <small>{cycle.sisaHari} day{cycle.sisaHari === 1 ? '' : 's'} to
+            payday{billsBeforePayday > 0 ? ' (after bills)' : ''}</small>
+        </span>
+        <Icon name="chevronRight" size={18} />
+      </section>
+
+      <section className="v3-card" aria-label="Cash flow this cycle">
+        <div className="qw-head">
+          <b className="v3-head-ic"><Icon name="flow" size={16} />
+            Cash Flow This Cycle</b>
+          {onOpenAnalytics && (
+            <button type="button" className="qw-see"
+              onClick={onOpenAnalytics}>
+              See details <Icon name="chevronRight" size={16} />
+            </button>)}
+        </div>
+        {!flow
+          ? <p className="v3-note">Not enough data yet.</p>
+          : (<>
+            <div className="v3-row"><span className="v3-row-main">
+              <span>Money in</span></span><b className="v3-pos">
+              {compactIdr(flow.income)}</b></div>
+            <div className="v3-track" aria-hidden="true"><i
+              className="v3-fill v3-fill-g" style={{ width: `${Math.max(flow.income, flow.expense) > 0 ? (flow.income / Math.max(flow.income, flow.expense)) * 100 : 0}%` }} /></div>
+            <div className="v3-row"><span className="v3-row-main">
+              <span>Money out</span></span><b>
+              {compactIdr(flow.expense)}</b></div>
+            <div className="v3-track" aria-hidden="true"><i
+              className="v3-fill v3-fill-a" style={{ width: `${Math.max(flow.income, flow.expense) > 0 ? (flow.expense / Math.max(flow.income, flow.expense)) * 100 : 0}%` }} /></div>
+            <small>Net {compactIdr(flow.net)}</small>
+          </>)}
+      </section>
+
+      <section className="v3-card" aria-label="Budget progress">
+        <div className="qw-head">
+          <b className="v3-head-ic"><Icon name="budget" size={16} />
+            Budget Progress</b>
+          <button type="button" className="qw-see"
+            onClick={onOpenBudget}>
+            See details <Icon name="chevronRight" size={16} />
+          </button>
+        </div>
+        {budgetPct === null
+          ? <p className="v3-note">No categories have a budget yet.</p>
+          : (<>
+            <div className="v3-row"><span className="v3-row-main">
+              <span>{idr(budgetActual)} of {idr(budgetCeiling)}</span>
+              </span><b>{budgetPct}% used</b></div>
+            <div className="v3-track" aria-hidden="true"><i
+              className={`v3-fill ${budgetActual > budgetCeiling ? 'v3-fill-n' : 'v3-fill-g'}`}
+              style={{ width: `${Math.min(100, budgetPct)}%` }} /></div>
+            <small>{budgetCeiling - budgetActual >= 0
+              ? `${idr(budgetCeiling - budgetActual)} remaining`
+              : `${idr(budgetActual - budgetCeiling)} over`}</small>
+          </>)}
       </section>
 
       {shownAttention.length > 0 && (
@@ -332,6 +414,29 @@ export default function BerandaV3({ data, initData, trend,
         {shownDues.length === 0 && recent.length === 0 && (
           <p className="v3-note">No bills or transactions yet.</p>
         )}
+      </section>
+
+      <section className="v3-card" aria-label="Accounts">
+        <div className="qw-head">
+          <b className="v3-head-ic"><Icon name="wallet" size={16} />
+            Accounts</b>
+          {onOpenAccounts && (
+            <button type="button" className="qw-see"
+              onClick={onOpenAccounts}>
+              See all <Icon name="chevronRight" size={16} />
+            </button>)}
+        </div>
+        {accounts.length === 0
+          ? <p className="v3-note">No accounts yet.</p>
+          : accounts.slice(0, 5).map((a) => (
+            <div key={a.account_id} className="v3-row">
+              <span className="v3-row-main"><span>{a.name}</span>
+                {a.currency === 'USD' && <small>USD (separate)</small>}
+              </span>
+              <b>{money(a.balance_as_of, a.currency)}</b>
+            </div>))}
+        {accounts.length > 5 && (
+          <small>+ {accounts.length - 5} more accounts</small>)}
       </section>
   </>)
 }

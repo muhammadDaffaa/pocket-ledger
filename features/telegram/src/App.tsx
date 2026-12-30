@@ -12,7 +12,7 @@ import { idr, idrRaw, useMasked } from './privacy'
 import TransaksiV3 from './screens/transaksi-v3'
 import TambahSheetV3 from './screens/tambah-v3'
 import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
-import Shell, { type Page } from './Shell'
+import Shell from './Shell'
 import BerandaV3 from './screens/beranda-v3'
 import InsightV3 from './screens/insight-v3'
 import DompetV3 from './screens/dompet-v3'
@@ -20,7 +20,6 @@ import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
 import { planningBudgets, selectedBudgetFrom } from './budgetSelect'
-import { SegmentedTabs } from './components/core'
 
 // Phase 4: rarely-opened screens code-split out of the initial chunk,
 // prefetched on idle so navigation stays instant.
@@ -98,16 +97,14 @@ export default function App() {
   const [addOpen, setAddOpen] = useState(false)
   const [txRefreshSignal, setTxRefreshSignal] = useState(0)
   const showTransactions = () => {
-    setPage('ledger')
+    setView(null)
     setTab('transactions')
   }
   const [reimbOpen, setReimbOpen] = useState(false)
   const [aturBudget, setAturBudget] = useState(false)
-  // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
-  // title swaps to the Dividend page and back. Only reachable
-  // when the summary carries dividend data (DEVTEST today;
-  // Production summary dividend=null, title stays plain text).
-  const [page, setPage] = useState<Page>('ledger')
+  // Quiet Wealth: Analytics is a detail view (See details), the
+  // full accounts/settings list lives behind the header gear.
+  const [view, setView] = useState<'analytics' | 'settings' | null>(null)
   const [editingGoal, setEditingGoal] = useState<MiniAppSummary['goals'][number] | null>(null)
   const [planDraftNotice, setPlanDraftNotice] = useState('')
   const [overallDraftNotice, setOverallDraftNotice] = useState('')
@@ -441,10 +438,10 @@ export default function App() {
                 {g.target_amount ? <span className="pl-muted"> / {idr(g.target_amount)}</span> : ''}</strong>
               <button type="button" className="pl-icon-btn"
                 aria-label={`Edit savings goal ${g.name}`}
-                onClick={() => setEditingGoal(g)}>✏️</button>
+                onClick={() => setEditingGoal(g)}>Edit</button>
               <button type="button" className="pl-icon-btn"
                 aria-label={`Delete savings goal ${g.name}`}
-                onClick={() => removeGoal(g.id, g.name)}>🗑️</button>
+                onClick={() => removeGoal(g.id, g.name)}>Delete</button>
             </div>
             <GoalBreakdown goal={g} />
             {g.target_amount ? (
@@ -500,20 +497,14 @@ export default function App() {
   }
 
   return (
-    <Shell hasDividend={!!data?.dividend}
+    <Shell
       isProduction={data?.environment === 'production'}
-      page={page} masked={masked} theme={theme} themeMode={themeMode} tab={tab}
-      onTogglePage={() => {
-        setReimbOpen(false)
-        setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
-      }}
-      onSelectPage={(p) => {
-        if (p === 'dividend') { setReimbOpen(false) }
-        setPage(p)
-      }}
+      masked={masked} theme={theme} themeMode={themeMode} tab={tab}
+      settingsOpen={view === 'settings'}
+      onOpenSettings={() => { setReimbOpen(false); setView('settings') }}
       onToggleTheme={toggleTheme}
       onSelectTab={(t) => {
-        setReimbOpen(false); setPage('ledger')
+        setReimbOpen(false); setView(null); setAturBudget(false)
         const go = () => { if (t === 'transactions') showTransactions(); else setTab(t) }
         const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -524,23 +515,39 @@ export default function App() {
         {error && (<div className="pl-state pl-state-error" role="alert">
           <p>{error}</p>
           {initData && <button type="button" className="pl-btn pl-btn-secondary"
-            onClick={() => { setError(''); load(initData) }}>↻ Retry</button>}
+            onClick={() => { setError(''); load(initData) }}>Retry</button>}
         </div>)}
         {!error && !data && <div className="pl-state" role="status" aria-busy="true">Loading…</div>}
         {data && (
-          <div className={`pl-tabpane pl-tabpane-${page === 'dividend' ? 'dividend' : tab}`} key={`${page}-${tab}`}>
-            {page === 'dividend' && data.dividend && (<>
-              <button type="button" className="pl-btn pl-btn-secondary pl-page-back"
-                onClick={() => setPage('ledger')}>
-                ⬅️ Pocket Ledger</button>
+          <div className={`pl-tabpane pl-tabpane-${view ?? tab}`} key={`${view ?? tab}`}>
+            {view === 'settings' && (<>
+              <button type="button" className="v3-row v3-row-btn"
+                onClick={() => setView(null)}>
+                <span className="v3-row-main"><span>‹ Back</span></span>
+              </button>
+              <DompetV3 data={data} initData={initData}
+                onOpenJourney={() => { setView(null); setTab('perjalanan') }}
+                onDone={() => load(initData)} />
+            </>)}
+            {view === 'analytics' && (
+              <InsightV3 data={data} initData={initData} mode="analytics"
+                onBack={() => setView(null)}
+                onAturBudget={() => { setView(null); setTab('budget'); setAturBudget(true) }} />
+            )}
+            {!view && tab === 'perjalanan' && (data.dividend ? (
               <Suspense fallback={ScreenFallback}>
               <JourneyV3 initData={initData} accounts={data.position.asset_accounts} investmentCapital={data.position.asset_accounts.filter((a) => a.subtype === 'investment' && a.currency !== 'USD' && a.balance_as_of > 0).reduce((sum, a) => sum + a.balance_as_of, 0)}
                 dividend={data.dividend}
                 isTest={data.environment !== 'production'}
                 onChanged={() => load(initData)} />
               </Suspense>
-            </>)}
-            {page === 'ledger' && tab === 'home' && reimbOpen && (
+            ) : (
+              <section className="v3-card" aria-label="Perjalanan">
+                <h1 className="v3-halo">Perjalanan</h1>
+                <p className="v3-note">Not enough data yet.</p>
+              </section>
+            ))}
+            {!view && tab === 'home' && reimbOpen && (
               <ReimbursementPanel initData={initData}
                 sources={toSourceAccounts(
                   data.position.asset_accounts, liabilities)}
@@ -548,9 +555,11 @@ export default function App() {
                 onBack={() => setReimbOpen(false)}
                 onChanged={() => load(initData)} />
             )}
-            {page === 'ledger' && tab === 'home' && !reimbOpen && (
+            {!view && tab === 'home' && !reimbOpen && (
               <BerandaV3 data={data} initData={initData}
                 onOpenReimburse={() => setReimbOpen(true)}
+                onOpenAnalytics={() => setView('analytics')}
+                onOpenAccounts={() => setView('settings')}
                 onOpenBudget={() => setTab('budget')}
                 onPayObligation={(occ: RecurringOccurrence) => {
                   setEdit(null); setAddDate(null)
@@ -571,7 +580,7 @@ export default function App() {
                 onEditTransaction={openEditTx} />
             )}
 
-            {page === 'ledger' && tab === 'transactions' && (
+            {!view && tab === 'transactions' && (
               <TransaksiV3 initData={initData}
                 accounts={[...data.position.asset_accounts,
                   ...liabilities]}
@@ -591,14 +600,15 @@ export default function App() {
             )}
 
 
-            {page === 'ledger' && tab === 'budget' && !aturBudget && (
-              <InsightV3 data={data} initData={initData}
+            {!view && tab === 'budget' && !aturBudget && (
+              <InsightV3 data={data} initData={initData} mode="budget"
+                onSeeDetails={() => setView('analytics')}
                 onAturBudget={() => setAturBudget(true)} />
             )}
-            {page === 'ledger' && tab === 'budget' && aturBudget && (<>
+            {!view && tab === 'budget' && aturBudget && (<>
               <button type="button" className="v3-row v3-row-btn"
                 onClick={() => setAturBudget(false)}>
-                <span className="v3-row-main"><span>‹ Back to Insight</span></span>
+                <span className="v3-row-main"><span>‹ Back to Budget</span></span>
               </button>
 
               <BudgetScreen data={data} budgets={planningBudgets(data)}
@@ -623,11 +633,6 @@ export default function App() {
                 onDeletePeriod={deletePeriod} />
             </>)}
 
-            {page === 'ledger' && tab === 'settings' && (
-              <DompetV3 data={data} initData={initData}
-                onOpenJourney={data.dividend ? () => setPage('dividend') : undefined}
-                onDone={() => load(initData)} />
-            )}
           </div>
         )}
       </section>

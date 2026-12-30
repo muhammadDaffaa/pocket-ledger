@@ -109,7 +109,7 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } })
     }))
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Available money/)
+    await screen.findByText(/Available balance/)
     fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
     // Delete lewat swipe kiri -> Delete -> sheet konfirmasi.
     const row = (await screen.findByRole('button',

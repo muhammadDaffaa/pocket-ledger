@@ -63,7 +63,7 @@ function stubFetch() {
 
 async function openBudget() {
   render(<ToastProvider><App /></ToastProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Budget$/ }))
   fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
   fireEvent.click(await screen.findByRole('button', { name: /Set up budget/ }))
   expect(await screen.findByText(/^Remaining$/)).toBeInTheDocument()

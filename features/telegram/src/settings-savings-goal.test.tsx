@@ -228,9 +228,9 @@ describe('savings goal actions on Budget (not Home v3)', () => {
         : json(summary)))
     render(<ToastProvider><App /></ToastProvider>)
     // Home v3: no Savings Goals card; goals live in Insight/Budget.
-    expect(await screen.findByText(/Available money/)).toBeInTheDocument()
+    expect(await screen.findByText(/Available balance/)).toBeInTheDocument()
     expect(screen.queryByText('Savings Goals')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /^Insight$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Budget$/ }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Budget' }))
     fireEvent.click(await screen.findByRole('button',
       { name: /Set up budget/ }))

@@ -241,7 +241,7 @@ export default function DompetV3({ data, initData, onDone,
       <div className="v3-dompet">
         <button type="button" className="v3-row v3-row-btn"
           onClick={() => setView('wallet')}>
-          <span className="v3-row-main"><span>‹ Back to Wallet</span></span>
+          <span className="v3-row-main"><span>‹ Back to Accounts</span></span>
         </button>
         <h1 className="v3-halo">Settings</h1>
         <div className="v3-dompet-settings">
@@ -262,7 +262,7 @@ export default function DompetV3({ data, initData, onDone,
 
   return (
     <div className="v3-dompet">
-      <h1 className="v3-halo">Wallet</h1>
+      <h1 className="v3-halo">Accounts</h1>
 
       <section className="v3-card v3-hero" aria-label="Net worth">
         <small className="v3-head-ic"><Icon name="chart" size={16} /> Net worth</small>
@@ -405,9 +405,9 @@ export default function DompetV3({ data, initData, onDone,
           })}
       </Section>
 
-      <section className="v3-card" aria-label="Wallet menu">
+      <section className="v3-card" aria-label="Accounts menu">
         {onOpenJourney && (
-          <Entry icon="sprout" title="Journey"
+          <Entry icon="sprout" title="Perjalanan"
             sub="Dividends and your investment journey"
             onClick={onOpenJourney} />)}
         <Entry icon="gear" title="Settings"

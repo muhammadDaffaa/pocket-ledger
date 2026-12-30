@@ -98,18 +98,21 @@ describe('InsightV3', () => {
     expect(s.belumActual).toBe(900_000)
   })
 
-  it('Flow default: money in/out + categories, max 3 cards', () => {
+  it('Analytics: money in/out, savings rate, donut, categories', () => {
     const { container } = render(
-      <InsightV3 data={summary()} initData="t"
+      <InsightV3 data={summary()} initData="t" mode="analytics"
         comparison={comparison} categories={categories}
         onAturBudget={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Analytics' })).toBeInTheDocument()
+    expect(screen.getByText('Savings Rate')).toBeInTheDocument()
+    expect(screen.getByText('Expense Breakdown')).toBeInTheDocument()
     expect(screen.getByText('Money in')).toBeInTheDocument()
     expect(screen.getByText('Money out')).toBeInTheDocument()
     expect(screen.getByText(/Vs last cycle: not enough data yet/))
       .toBeInTheDocument()
-    expect(screen.getByText('Lifestyle TEST')).toBeInTheDocument()
+    expect(screen.getAllByText('Lifestyle TEST').length).toBeGreaterThan(0)
     expect(container.querySelectorAll('.v3-card').length)
-      .toBeLessThanOrEqual(3)
+      .toBeGreaterThanOrEqual(3)
   })
 
   it('Budget: hero is budgeted only, unbudgeted separate, over flagged', () => {

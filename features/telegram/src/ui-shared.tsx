@@ -23,12 +23,12 @@ export function saveUiState(key: string, value: unknown) {
 export const errText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message ? e.message : fallback
 
-export type Tab = 'home' | 'transactions' | 'budget' | 'settings'
+export type Tab = 'home' | 'transactions' | 'budget' | 'perjalanan'
 export const TABS: { id: Tab; label: string }[] = [
   { id: 'home', label: 'Home' },
-  { id: 'budget', label: 'Insight' },
   { id: 'transactions', label: 'Transactions' },
-  { id: 'settings', label: 'Wallet' },
+  { id: 'budget', label: 'Budget' },
+  { id: 'perjalanan', label: 'Perjalanan' },
 ]
 
 export function Collapsible({ title, open, onToggle, badge, summary, children }: {

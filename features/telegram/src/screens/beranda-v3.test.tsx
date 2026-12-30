@@ -108,22 +108,26 @@ describe('Home v3 render', () => {
   it('hero, safe per day after bills, card + budget attention, no old cards', () => {
     renderBeranda()
     expect(screen.getByText('Hello, TEST')).toBeInTheDocument()
-    expect(screen.getByText('Available money')).toBeInTheDocument()
+    expect(screen.getByText('Available balance')).toBeInTheDocument()
     // (2.000.000 - 300.000) / 25 = 68.000 -> Rp68k
-    expect(screen.getByText(/Safe per day ±Rp68k · 25 days to payday/))
+    expect(screen.getByText(/Safe to spend today ±Rp68k/))
       .toBeInTheDocument()
+    expect(screen.getByText(/25 days to payday/)).toBeInTheDocument()
+    expect(screen.getByText('Cash Flow This Cycle')).toBeInTheDocument()
+    expect(screen.getByText('Budget Progress')).toBeInTheDocument()
+    expect(screen.getByText('Accounts')).toBeInTheDocument()
     expect(screen.getByText('Needs attention')).toBeInTheDocument()
     expect(screen.getByText('Card bill is higher than cash'))
       .toBeInTheDocument()
     expect(screen.getByText('Rp500.000')).toBeInTheDocument()
     expect(screen.getByText('1 of 2 categories have no budget'))
       .toBeInTheDocument()
-    for (const gone of ['Accounts', 'Liabilities', 'Monthly', 'Allocation',
+    for (const gone of ['Liabilities', 'Monthly', 'Allocation',
       'Savings Goals', 'Setup', 'Upcoming', 'surplus']) {
       expect(screen.queryByText(new RegExp(gone, 'i'))).toBeNull()
     }
-    // No wrong budget % on Home (142% bug stays Phase 3).
-    expect(screen.queryByText(/%/)).toBeNull()
+    // Budget % is budgeted-only (100k/1M = 10%), never the 142% bug.
+    expect(screen.getByText('10% used')).toBeInTheDocument()
   })
 
   it('bills + recent without Correction; taps wired', () => {
@@ -154,9 +158,9 @@ describe('Home v3 render', () => {
 
   it('info icon reveals formula, hidden by default', () => {
     renderBeranda()
-    expect(screen.queryByText(/Cycle 25 Dec 2026/)).toBeNull()
+    expect(screen.queryByText(/Safe per day =/)).toBeNull()
     fireEvent.click(screen.getByRole('button',
       { name: 'How safe per day is calculated' }))
-    expect(screen.getByText(/Cycle 25 Dec 2026 – 24 Jan 2027/)).toBeInTheDocument()
+    expect(screen.getByText(/Safe per day =/)).toBeInTheDocument()
   })
 })

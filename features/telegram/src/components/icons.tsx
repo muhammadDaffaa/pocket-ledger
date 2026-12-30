@@ -18,6 +18,8 @@ const P = {
   // Tab 'settings' labelnya Dompet sejak nav v3 (Fase 1).
   settings: Wallet,
   wallet: Wallet,
+  perjalanan: Sprout,
+  analytics: ChartColumn,
   sliders: SlidersHorizontal,
   sprout: Sprout,
   eye: Eye,
