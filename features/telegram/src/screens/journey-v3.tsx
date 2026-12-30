@@ -495,7 +495,7 @@ export default function JourneyV3({ initData, dividend, isTest,
             last 12 months</small>
           {(() => {
             let cum = 0
-            return <TrendLines
+            return <TrendLines axis={false}
               ariaLabel="Cumulative dividends received over 12 months"
               labels={months12.filter((_, i) => i % 3 === 0)
                 .map((m) => m.label)}

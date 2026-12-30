@@ -140,30 +140,72 @@ export type FlowBucket = {
   label: string; income: number; expense: number
 }
 
+
+/** Nice axis ceiling (1/2/2.5/5/10 x 10^n) so ticks read like
+ *  the reference 0 / 7.5M / 15M, never raw maxima. */
+export function niceCeil(v: number): number {
+  if (v <= 0) return 1
+  const pow = 10 ** Math.floor(Math.log10(v))
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10]) {
+    if (v <= m * pow) return m * pow
+  }
+  return 10 * pow
+}
+export function axisLabel(v: number): string {
+  if (v === 0) return '0'
+  if (v >= 1_000_000) {
+    const m = v / 1_000_000
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`
+  }
+  if (v >= 1_000) return `${Math.round(v / 1_000)}k`
+  return `${Math.round(v)}`
+}
+export function ChartLegend({ items }: {
+  items: { name: string; color: string }[]
+}) {
+  return (
+    <div className="qw-chart-legend" aria-hidden="true">
+      {items.map((i) => (
+        <span key={i.name}><i style={{ background: i.color }} />
+          {i.name}</span>))}
+    </div>
+  )
+}
+
 /** Weekly paired bars (jade income / amber expense) like the
  *  reference Cash Flow This Month W1–W4. Heights from real
  *  bucket values only; caller supplies buckets or falls back. */
 export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
   buckets: FlowBucket[]; incomeLabel: string; expenseLabel: string
 }) {
-  const max = Math.max(1, ...buckets.flatMap(
-    (b) => [b.income, b.expense]))
+  const max = niceCeil(Math.max(1, ...buckets.flatMap(
+    (b) => [b.income, b.expense])))
   return (
     <div className="qw-flowbars" role="img"
       aria-label={buckets.map((b) =>
         `${b.label}: ${incomeLabel} ${b.income}, `
         + `${expenseLabel} ${b.expense}`).join('; ')}>
-      <div className="qw-flowbars-plot" aria-hidden="true">
-        {buckets.map((b) => (
-          <div key={b.label} className="qw-flowbars-group">
-            <span className="qw-bar qw-bar-in"
-              style={{ height: `${Math.max(3, (b.income / max) * 100)}%` }} />
-            <span className="qw-bar qw-bar-out"
-              style={{ height: `${Math.max(3, (b.expense / max) * 100)}%` }} />
+      <div className="qw-chart-body" aria-hidden="true">
+        <div className="qw-yaxis">
+          <span>{axisLabel(max)}</span>
+          <span>{axisLabel(max / 2)}</span>
+          <span>0</span>
+        </div>
+        <div className="qw-plot-wrap">
+          <div className="qw-gridlines"><i /><i /><i /></div>
+          <div className="qw-flowbars-plot">
+            {buckets.map((b) => (
+              <div key={b.label} className="qw-flowbars-group">
+                <span className="qw-bar qw-bar-in"
+                  style={{ height: `${Math.max(2, (b.income / max) * 100)}%` }} />
+                <span className="qw-bar qw-bar-out"
+                  style={{ height: `${Math.max(2, (b.expense / max) * 100)}%` }} />
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
       </div>
-      <div className="qw-flowbars-labels" aria-hidden="true">
+      <div className="qw-flowbars-labels qw-xlabels" aria-hidden="true">
         {buckets.map((b) => <span key={b.label}>{b.label}</span>)}
       </div>
     </div>
@@ -172,44 +214,54 @@ export function FlowBars({ buckets, incomeLabel, expenseLabel }: {
 
 /** Editorial trend lines (reference Analytics): two series,
  *  jade vs amber, dots at points, soft area under first series. */
-export function TrendLines({ series, labels, ariaLabel }: {
+export function TrendLines({ series, labels, ariaLabel, axis = true }: {
   series: { name: string; color: string; values: number[] }[]
-  labels: string[]; ariaLabel: string
+  labels: string[]; ariaLabel: string; axis?: boolean
 }) {
-  const W = 320; const H = 110; const PAD = 8
-  const all = series.flatMap((s) => s.values)
-  const max = Math.max(1, ...all); const min = Math.min(0, ...all)
-  const span = max - min || 1
+  const W = 320; const H = 130; const PAD = 6
+  const all = series.flatMap((x) => x.values)
+  const max = niceCeil(Math.max(1, ...all))
   const pt = (v: number, i: number, n: number) => [
     PAD + (n <= 1 ? W / 2 : (i / (n - 1)) * (W - PAD * 2)),
-    H - PAD - ((v - min) / span) * (H - PAD * 2),
+    H - PAD - (v / max) * (H - PAD * 2),
   ] as const
   return (
     <div className="qw-trend">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel}
-        preserveAspectRatio="none">
-        {[0.25, 0.55, 0.85].map((f) => (
-          <line key={f} x1={PAD} x2={W - PAD} y1={H * f} y2={H * f}
-            className="qw-trend-grid" />))}
-        {series.map((s, si) => {
-          const pts = s.values.map((v, i) => pt(v, i, s.values.length))
-          const d = pts.map(([x, y], i) =>
-            `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-          return (
-            <g key={s.name}>
-              {si === 0 && pts.length > 1 && (
-                <path d={`${d} L${pts[pts.length - 1][0]},${H - PAD} L${pts[0][0]},${H - PAD} Z`}
-                  fill={s.color} opacity="0.14" />)}
-              <path d={d} fill="none" stroke={s.color} strokeWidth="3"
-                strokeLinejoin="round" strokeLinecap="round" />
-              {pts.map(([x, y], i) => (
-                <circle key={i} cx={x} cy={y} r="3.4" fill={s.color}
-                  stroke="var(--v3-surface)" strokeWidth="1.6" />))}
-            </g>
-          )
-        })}
-      </svg>
-      <div className="qw-flowbars-labels" aria-hidden="true">
+      <div className="qw-chart-body">
+        {axis && (<div className="qw-yaxis" aria-hidden="true">
+          <span>{axisLabel(max)}</span>
+          <span>{axisLabel(max * 2 / 3)}</span>
+          <span>{axisLabel(max / 3)}</span>
+          <span>0</span>
+        </div>)}
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel}
+          preserveAspectRatio="none">
+          {[0, 1 / 3, 2 / 3, 1].map((f) => (
+            <line key={`h${f}`} x1={PAD} x2={W - PAD}
+              y1={PAD + f * (H - PAD * 2)} y2={PAD + f * (H - PAD * 2)}
+              className="qw-trend-grid" />))}
+          {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+            <line key={`v${f}`} x1={PAD + f * (W - PAD * 2)}
+              x2={PAD + f * (W - PAD * 2)} y1={PAD} y2={H - PAD}
+              className="qw-trend-grid" />))}
+          {series.map((ser) => {
+            const pts = ser.values.map((v, i) => pt(v, i, ser.values.length))
+            const d = pts.map(([x, y], i) =>
+              `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+            return (
+              <g key={ser.name}>
+                <path d={d} fill="none" stroke={ser.color} strokeWidth="2.6"
+                  strokeLinejoin="round" strokeLinecap="round" />
+                {pts.filter((_, i) => pts.length <= 12 || i % Math.ceil(pts.length / 8) === 0 || i === pts.length - 1)
+                  .map(([x, y], i) => (
+                    <circle key={i} cx={x} cy={y} r="3" fill={ser.color}
+                      stroke="var(--v3-surface)" strokeWidth="1.4" />))}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+      <div className={`qw-flowbars-labels${axis ? ' qw-xlabels' : ''}`} aria-hidden="true">
         {labels.map((l, i) => <span key={`${l}-${i}`}>{l}</span>)}
       </div>
     </div>

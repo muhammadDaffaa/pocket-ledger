@@ -19,7 +19,7 @@ import { compactIdr } from './beranda-v3'
 import { Icon } from '../components/icons'
 import { Ring } from '../components/core'
 import {
-  CategoryChip, DONUT_COLORS, FlowBars, HeroLeaf, TrendLines,
+  CategoryChip, ChartLegend, DONUT_COLORS, FlowBars, HeroLeaf, TrendLines,
   categoryVisual,
 } from '../category-visual'
 import { cycleWeeks } from './beranda-v3'
@@ -187,10 +187,13 @@ function Arus({ initData, data, comparison, categories, selected,
         ? <p className="v3-note">Not enough data for this cycle yet.</p>
         : (<>
           <div className="qw-flow-legend">
-            <span className="in">↑ Money in
-              <b>{compactIdr(cur.income)}</b></span>
-            <span className="out">↓ Money out
-              <b>{compactIdr(cur.expense)}</b></span>
+            <span className="in">↑ {compactIdr(cur.income)}
+              <small>Income</small></span>
+            <span className="out">↓ {compactIdr(cur.expense)}
+              <small>Expense</small></span>
+            <ChartLegend items={[
+              { name: 'Income', color: '#2F7D6B' },
+              { name: 'Expense', color: '#D9A05B' }]} />
           </div>
           {(() => {
             const daily = !custom && cur.is_current && flowBuckets
@@ -224,12 +227,11 @@ function Arus({ initData, data, comparison, categories, selected,
                     { name: 'Money out', color: '#D9A05B',
                       values: outSeries },
                   ]} />)}
-              {weeks.length > 0
-                ? <FlowBars buckets={weeks} incomeLabel="Income"
-                    expenseLabel="Expense" />
-                : <FlowBars incomeLabel="Income" expenseLabel="Expense"
-                    buckets={[{ label: custom ? 'Custom' : 'This cycle',
-                      income: cur.income, expense: cur.expense }]} />}
+              {inSeries.length <= 1 && (
+                <FlowBars buckets={weeks.length > 0 ? weeks
+                  : [{ label: custom ? 'Custom' : 'This cycle',
+                      income: cur.income, expense: cur.expense }]}
+                  incomeLabel="Income" expenseLabel="Expense" />)}
             </>)
           })()}
           <small>{custom
@@ -258,7 +260,7 @@ function Arus({ initData, data, comparison, categories, selected,
           <div className="v3-big">{Math.round((cur.net / cur.income) * 100)}%</div>
           <small>Net {compactIdr(cur.net)} of {compactIdr(cur.income)} in</small>
           {(comp?.periods?.length ?? 0) > 1
-            ? <TrendLines ariaLabel="Savings rate per cycle"
+            ? <TrendLines axis={false} ariaLabel="Savings rate per cycle"
                 labels={(comp?.periods ?? []).map((x) => x.short_label)}
                 series={[{ name: 'Savings rate', color: '#2F7D6B',
                   values: (comp?.periods ?? []).map((x) =>

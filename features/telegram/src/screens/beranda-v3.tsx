@@ -13,7 +13,7 @@ import {
   type RecurringOccurrence,
 } from '../api'
 import {
-  CategoryChip, FlowBars, HeroLeaf, categoryVisual,
+  CategoryChip, ChartLegend, FlowBars, HeroLeaf, categoryVisual,
 } from '../category-visual'
 import { idr, isMasked, money } from '../privacy'
 import { Icon } from '../components/icons'
@@ -122,16 +122,15 @@ export function cycleWeeks(buckets: CashflowBucket[],
     if (!b.period_start) continue
     const day = Math.floor((parse(b.period_start) - start) / DAY)
     if (day < 0 || day > 41) continue
-    const w = Math.floor(day / 7)
+    const w = Math.min(3, Math.floor(day / 7))
     const cur = weeks.get(w) ?? { income: 0, expense: 0 }
     cur.income += b.income; cur.expense += b.expense
     weeks.set(w, cur)
   }
   if (weeks.size === 0) return []
-  // Pad to the full cycle (W1..W5): future weeks are empty
-  // ghost bars, not invented amounts.
+  // Reference W1..W4: days 29+ fold into W4 (sums preserved).
   const cycleWeeksTotal = cycleEnd
-    ? Math.min(5, Math.ceil(
+    ? Math.min(4, Math.ceil(
         ((parse(cycleEnd) - start) / DAY + 1) / 7)) : 0
   const maxW = Math.max(...weeks.keys(), cycleWeeksTotal - 1)
   return Array.from({ length: maxW + 1 }, (_, w) => ({
@@ -412,20 +411,18 @@ export default function BerandaV3({ data, initData, trend,
           ? <p className="v3-note">Not enough data yet.</p>
           : (<>
             <div className="qw-flow-legend">
-              <span className="in">↑ Income
-                <b>{compactIdr(flow.income)}</b></span>
-              <span className="out">↓ Expense
-                <b>{compactIdr(flow.expense)}</b></span>
+              <span className="in">↑ {compactIdr(flow.income)}
+                <small>Income</small></span>
+              <span className="out">↓ {compactIdr(flow.expense)}
+                <small>Expense</small></span>
+              <ChartLegend items={[
+                { name: 'Income', color: '#2F7D6B' },
+                { name: 'Expense', color: '#D9A05B' }]} />
             </div>
             {(() => {
-              const days = flowBuckets
-                ? cycleDays(flowBuckets, cycle.start, cycle.end) : []
               const weeks = flowBuckets
                 ? cycleWeeks(flowBuckets, cycle.start, cycle.end) : []
-              return days.length > 2
-                ? <FlowBars buckets={days} incomeLabel="Income"
-                    expenseLabel="Expense" />
-                : weeks.length > 0
+              return weeks.length > 0
                 ? <FlowBars buckets={weeks} incomeLabel="Income"
                     expenseLabel="Expense" />
                 : <FlowBars incomeLabel="Income" expenseLabel="Expense"
