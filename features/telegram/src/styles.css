@@ -1252,3 +1252,60 @@ button[aria-expanded="true"].pl-budget-categories-head {
 .pl-page-switch button:focus-visible {
   outline: 3px solid var(--focus-ring); outline-offset: 2px;
 }
+
+/* UAT fix 30 Dec 2026 (Alex phone): Journey tap border was the
+   global aria-pressed inset ring on .pl-title-btn (pressed on
+   Journey page) + swap pill border — previous fix hit the wrong
+   element (.pl-page-switch). Remove in every state; focus-visible
+   outline stays for keyboard. */
+.pl-title-btn, .pl-title-btn[aria-pressed="true"],
+.pl-title-btn:active, .pl-title-swap,
+.pl-page-switch, .pl-page-switch button,
+.pl-page-switch button.is-active,
+.pl-page-switch button[aria-pressed="true"],
+.pl-page-switch button:active {
+  border: 0; box-shadow: none; outline: none;
+}
+.pl-title-btn:focus-visible, .pl-page-switch button:focus-visible {
+  outline: 3px solid var(--focus-ring); outline-offset: 2px;
+}
+
+/* Collapse heads overlap at phone width: badge was flex:none, so
+   long title + long amount + Close pill exceeded the row. Title
+   and badge now shrink with ellipsis; Close/Open never shrinks
+   or wraps. Applies to every collapse head variant. */
+.pl-collapse-head, .pl-home-collapse-head,
+.pl-budget-categories-head, .pl-recent-head {
+  flex-wrap: nowrap; overflow: hidden;
+}
+.pl-collapse-head .pl-card-title, .pl-home-collapse-title,
+.pl-budget-categories-title, .pl-recent-title {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pl-collapse-head .pl-collapse-badge,
+.pl-home-collapse-head .pl-pill,
+.pl-collapse-head .pl-pill {
+  flex: 0 1 auto; min-width: 0; max-width: 42%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pl-collapse-action, .pl-home-collapse-action {
+  flex: none; white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .pl-collapse-head .pl-collapse-badge,
+  .pl-home-collapse-head .pl-pill,
+  .pl-collapse-head .pl-pill { max-width: 36%; font-size: var(--text-micro); }
+  .pl-collapse-action, .pl-home-collapse-action {
+    font-size: var(--text-micro); padding-inline: var(--space-2);
+  }
+}
+.pl-collapse-head .pl-collapse-badge, .pl-home-collapse-head .pl-pill,
+.pl-collapse-head .pl-pill {
+  font-size: var(--text-micro); letter-spacing: -.02em;
+  padding-inline: var(--space-2); max-width: 46%;
+}
+.pl-collapse-head .pl-card-title, .pl-home-collapse-title,
+.pl-budget-categories-title, .pl-recent-title { flex: 1 1 0; }
+.pl-collapse-head .pl-collapse-badge, .pl-home-collapse-head .pl-pill,
+.pl-collapse-head .pl-pill { flex: 0 0 auto; max-width: none; }
