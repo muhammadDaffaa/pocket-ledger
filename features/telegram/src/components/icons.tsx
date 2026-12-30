@@ -3,7 +3,7 @@
 // (aria-hidden), labels stay text. Category emoji kept (user data).
 import {
   ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronDown, ChevronRight,
-  Eye, EyeOff, FlaskConical, Home, Info, Lock, Moon, Pencil, Plus,
+  Eye, EyeOff, FlaskConical, Home, Info, Lock, Monitor, Moon, Pencil, Plus,
   ReceiptText, Rocket, Search, SlidersHorizontal, Sun, Trash2, XCircle,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,6 +16,7 @@ const P = {
   eye: Eye,
   eyeOff: EyeOff,
   sun: Sun,
+  monitor: Monitor,
   moon: Moon,
   flask: FlaskConical,
   rocket: Rocket,

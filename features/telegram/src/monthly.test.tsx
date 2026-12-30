@@ -50,33 +50,19 @@ const months = [
     net_worth_change: 0, is_partial: true },
 ]
 
-describe('monthly assets vs liabilities', () => {
-  it('defaults to position view, toggles to cash flow, shows insight', async () => {
+describe('monthly card removed from Beranda v3', () => {
+  it('no Monthly/surplus card; hero only', async () => {
     renderApp(months)
-    fireEvent.click(await screen.findByRole('button', { name: /Monthly/ }))
-    expect(await screen.findByRole('tab', { name: 'Assets vs Liabilities' }))
-      .toHaveAttribute('aria-selected', 'true')
-    fireEvent.click(screen.getByRole('button', { name: /Month detail/ }))
-    expect(screen.getAllByText(/debt-to-asset/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/debt-to-asset 48%/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Net worth/).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('tab', { name: 'Cash flow' }))
-    expect(screen.getByRole('tab', { name: 'Cash flow' }))
-      .toHaveAttribute('aria-selected', 'true')
-    expect(sessionStorage.getItem('pl-ui-monthly-view')).toBe('cashflow')
-    expect(screen.getByText(/Income · 🔴 Expense/)).toBeInTheDocument()
+    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Monthly/ })).toBeNull()
+    expect(screen.queryByText(/surplus/i)).toBeNull()
+    expect(screen.queryByText(/debt-to-asset/)).toBeNull()
   })
 
-  it('empty state is compact and honest', async () => {
-    renderApp(months.map((m) => ({
-      ...m, income: 0, expense: 0, surplus: 0, tracked_assets: 0,
-      tracked_liabilities: 0, tracked_net_worth: 0,
-      debt_to_asset_ratio: null, net_worth_change: 0,
-    })))
-    fireEvent.click(await screen.findByRole('button', { name: /Monthly/ }))
-    expect(await screen.findByText(/No data yet/))
+  it('empty monthly data still renders Beranda honestly', async () => {
+    renderApp([])
+    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
+    expect(screen.getByText(/Belum ada tagihan atau transaksi/))
       .toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: /Assets versus liabilities/ }))
-      .not.toBeInTheDocument()
   })
 })

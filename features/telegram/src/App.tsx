@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createBudgetPeriod, deleteBudgetPeriod, deleteCategory, deleteSavingsGoal, deleteTransaction, getMiniAppSummary, setBudgetConfig, setBudgetPlan, setOverallLimit, SESSION_EXPIRED_MESSAGE, type BudgetHealth, type CalendarTx, type MiniAppSummary, type RecurringOccurrence } from './api'
 import { clearOverallDraft, clearPlanDraft, getOverallDraft, getPlanDraft, periodDraftKey, planDraftCategoryIds, saveOverallDraft } from './budgetDrafts'
 import { getTelegramWebApp } from './telegram'
-import { applyTheme, getStoredTheme, initTheme, persistTheme, type Theme } from './theme'
+import { applyTheme, getStoredThemeMode, persistThemeMode, resolveTheme, type Theme, type ThemeMode } from './theme'
 import AddForm, { type EditInitial } from './AddForm'
 import { editInitialFromTx } from './editTx'
 import SavingsGoalEditor from './SavingsGoalEditor'
@@ -13,7 +13,7 @@ import TransactionsV2 from './screens/transactions-v2'
 import AddSheet from './screens/add-sheet'
 import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
 import Shell, { type Page } from './Shell'
-import HomeScreen from './screens/Home'
+import BerandaV3 from './screens/beranda-v3'
 import BudgetScreen from './screens/Budget'
 import { Collapsible, errText, fmtDate, loadUiState, periodLabel, saveUiState, type Tab } from './ui-shared'
 import { Bar, Button, Card, Sheet } from './components'
@@ -26,9 +26,6 @@ const loadSettings = () => import('./Settings')
 const loadDividend = () => import('./DividendCard')
 const Settings = lazy(loadSettings)
 const DividendCard = lazy(loadDividend)
-// Phase D: Insights charts lazy only — not prefetched, so the
-// initial chunk stays at the V2.2 baseline until first opened.
-const Insights = lazy(() => import('./screens/Insights'))
 // UI v2 Fase 3: Budget sub-tab screens, lazy like Insights.
 const InsightV2 = lazy(() => import('./screens/insight-v2'))
 const UtilizationV2 = lazy(() => import('./screens/utilization-v2'))
@@ -60,7 +57,6 @@ export default function App() {
   const [initData, setInitData] = useState('')
   const [ceilingEdit, setCeilingEdit] = useState<{ id: number; value: string } | null>(null)
   const [busy, setBusy] = useState('')
-  const [safeOpen, setSafeOpen] = useState(false)
   const [expandedParent, setExpandedParent] = useState<number | null>(() => {
     try { const v = sessionStorage.getItem('pl-ui-expanded-parent'); return v ? Number(v) : null }
     catch { return null }
@@ -92,7 +88,10 @@ export default function App() {
       saveUiState('budget-categories', next)
       return next
     })
-  const [theme, setTheme] = useState<Theme>(() => initTheme())
+  const [themeMode, setThemeMode] = useState<ThemeMode>(
+    () => getStoredThemeMode())
+  const [theme, setTheme] = useState<Theme>(
+    () => resolveTheme(getStoredThemeMode()))
   const masked = useMasked()
   // Recent history intent: center Add collapses it (form first, no
   // long scroll); Transactions tab opens it. Signal re-applies the
@@ -106,7 +105,6 @@ export default function App() {
     setTab('transactions')
   }
   const [reimbOpen, setReimbOpen] = useState(false)
-  const [insightsOpen, setInsightsOpen] = useState(false)
   const [budgetSub, setBudgetSub] = useState<BudgetSub>('budget')
   // Two-page feel (Alex, 22 Dec 2026): tapping the Pocket Ledger
   // title swaps to the Dividend page and back. Only reachable
@@ -127,9 +125,12 @@ export default function App() {
   }, [])
 
   function toggleTheme() {
-    const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    persistTheme(next)
-    setTheme(next)
+    // Siklus Sistem -> Terang -> Gelap -> Sistem.
+    const next: ThemeMode = themeMode === 'system' ? 'light'
+      : themeMode === 'light' ? 'dark' : 'system'
+    persistThemeMode(next)
+    setThemeMode(next)
+    setTheme(resolveTheme(next))
   }
 
   useEffect(() => {
@@ -142,7 +143,9 @@ export default function App() {
       // so contrast stays >= 4.5:1 in both themes; Telegram hint_color
       // is too faint to read on cards.
       const onThemeChanged = () => {
-        if (!getStoredTheme()) setTheme(webApp.colorScheme)
+        if (getStoredThemeMode() === 'system') {
+          setTheme(webApp.colorScheme)
+        }
       }
       webApp.onEvent?.('themeChanged', onThemeChanged)
     }
@@ -457,43 +460,6 @@ export default function App() {
     </Collapsible>
   )
 
-  const allocationRows = (data?.budget?.parents ?? []).flatMap((b) => [
-    ...(b.tx_type === 'ALLOCATION'
-      ? [{ id: b.id, name: b.name, actual: b.allocation_actual ?? b.actual,
-           planned: b.ceiling }]
-      : []),
-    ...(b.children ?? [])
-      .filter((c) => c.tx_type === 'ALLOCATION')
-      .map((c) => ({ id: c.id, name: `${b.name} / ${c.name}`,
-                     actual: c.actual, planned: c.allocated })),
-  ]).filter((r) => r.planned > 0 || r.actual !== 0)
-  const allocationCard = allocationRows.length > 0 && (
-    <Collapsible title="Allocation" open={openCards.allocation ?? false}
-      onToggle={() => toggleCard('allocation')}
-      summary={<>filled {idr(allocationRows.reduce((a, r) => a + r.actual, 0))}{allocationRows.some((r) => r.planned > 0) ? <> / {idr(allocationRows.reduce((a, r) => a + r.planned, 0))}</> : null} · not spending</>}>
-      {allocationRows.map((r) => {
-        const pct = r.planned > 0
-          ? Math.min(100, Math.max(0, (r.actual / r.planned) * 100)) : 0
-        return (
-          <div key={r.id} className="pl-grid-block">
-            <div className="pl-grid-row">
-              <span className="pl-name">🟣 {r.name}</span>
-              <strong className="pl-amt">{idr(r.actual)}
-                {r.planned > 0
-                  ? <span className="pl-muted"> / {idr(r.planned)}</span>
-                  : <span className="pl-muted"> · no budget</span>}</strong>
-            </div>
-            {r.planned > 0 && (
-              <Bar value={r.actual} max={r.planned}
-                label={`${r.name} allocation progress`} />
-            )}
-          </div>
-        )
-      })}
-      <p className="pl-muted pl-hint">Tagged transfers/repayments fill this. Not spending.</p>
-    </Collapsible>
-  )
-
   async function saveBudgetConfig() {
     if (busy) return
     const per = selectedBudget(data)?.period
@@ -539,18 +505,18 @@ export default function App() {
   return (
     <Shell hasDividend={!!data?.dividend}
       isProduction={data?.environment === 'production'}
-      page={page} masked={masked} theme={theme} tab={tab}
+      page={page} masked={masked} theme={theme} themeMode={themeMode} tab={tab}
       onTogglePage={() => {
-        setReimbOpen(false); setInsightsOpen(false)
+        setReimbOpen(false)
         setPage((v) => v === 'dividend' ? 'ledger' : 'dividend')
       }}
       onSelectPage={(p) => {
-        if (p === 'dividend') { setReimbOpen(false); setInsightsOpen(false) }
+        if (p === 'dividend') { setReimbOpen(false) }
         setPage(p)
       }}
       onToggleTheme={toggleTheme}
       onSelectTab={(t) => {
-        setReimbOpen(false); setInsightsOpen(false); setPage('ledger')
+        setReimbOpen(false); setPage('ledger')
         const go = () => { if (t === 'transactions') showTransactions(); else setTab(t) }
         const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -585,60 +551,10 @@ export default function App() {
                 onBack={() => setReimbOpen(false)}
                 onChanged={() => load(initData)} />
             )}
-            {page === 'ledger' && tab === 'home' && insightsOpen && !reimbOpen && (
-              <Suspense fallback={ScreenFallback}>
-              <Insights data={data} initData={initData}
-                activeBudget={planningBudgets(data)
-                  .find((b) => b.period.is_current) ?? null}
-                onBack={() => setInsightsOpen(false)} />
-              </Suspense>
-            )}
-            {page === 'ledger' && tab === 'home' && !reimbOpen && !insightsOpen && (
-              <HomeScreen data={data} liabilities={liabilities}
-                initData={initData}
-                activeBudget={planningBudgets(data)
-                  .find((b) => b.period.is_current) ?? null}
-                openCards={openCards} toggleCard={toggleCard}
-                safeOpen={safeOpen} setSafeOpen={setSafeOpen}
-                allocationCard={allocationCard} goalsCard={goalsCard}
+            {page === 'ledger' && tab === 'home' && !reimbOpen && (
+              <BerandaV3 data={data} initData={initData}
                 onOpenReimburse={() => setReimbOpen(true)}
-                onOpenInsights={() => setInsightsOpen(true)}
-                onOpenBudgetTab={() => setTab('budget')}
-                onOpenBudgetSetup={(periodId, categoryId) => {
-                  const target = planningBudgets(data).find(
-                    (b) => b.period.id === periodId)
-                  if (target) {
-                    pickPeriod(target)
-                    setCategoriesOpen(periodDraftKey(target.period), true)
-                    const parent = target.parents.find(
-                      (b) => b.id === categoryId)
-                    if (parent) {
-                      // Expand the first missing ceiling in the
-                      // TARGET period (toggleParent would read the
-                      // previously selected period's draft).
-                      const draft = getPlanDraft(envOf(data),
-                        periodDraftKey(target.period), parent.id)
-                      setExpandedParent(parent.id)
-                      setCeilingEdit({ id: parent.id,
-                        value: draft ? draft.ceiling
-                          : (parent.ceiling ? String(parent.ceiling) : '') })
-                      setAllocEdit(Object.fromEntries(
-                        (parent.children ?? []).map((c) => [c.id,
-                          draft ? (draft.allocations[String(c.id)] ?? '')
-                            : (c.allocated ? String(c.allocated) : '')])))
-                    }
-                  }
-                  setTab('budget')
-                }}
-                onOpenAccounts={() => {
-                  try {
-                    const raw = sessionStorage.getItem('pl-ui-settings')
-                    const cur = raw ? JSON.parse(raw) : {}
-                    sessionStorage.setItem('pl-ui-settings',
-                      JSON.stringify({ ...cur, accounts: true }))
-                  } catch { /* private mode */ }
-                  setTab('settings')
-                }}
+                onOpenBudget={() => setTab('budget')}
                 onPayObligation={(occ: RecurringOccurrence) => {
                   setEdit(null); setAddDate(null)
                   setPayInitial({
@@ -655,14 +571,7 @@ export default function App() {
                   })
                   setAddOpen(true)
                 }}
-                onAddTransaction={() => {
-                  setEdit(null); setAddDate(null); setPayInitial(null)
-                  setAddOpen(true)
-                }}
-                onEditTransaction={openEditTx}
-                onAddOnDate={(d) => {
-                  setEdit(null); setPayInitial(null); setAddDate(d); setAddOpen(true)
-                }} />
+                onEditTransaction={openEditTx} />
             )}
 
             {page === 'ledger' && tab === 'transactions' && (

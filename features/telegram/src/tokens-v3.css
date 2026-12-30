@@ -25,13 +25,26 @@
   --v3-bg:#0d0f14;--v3-surface:#171a22;--v3-text:#f3f4f8;--v3-muted:#9aa1b2;
   --v3-accent:#8b8cff;--v3-green:#3ddc97;--v3-red:#ff6b6b;--v3-amber:#ffb547;
   --v3-track:#282c38;--v3-hero:#252653;--v3-on-accent:#0d0f14;
+  /* Alias lama harus diulang: :root[data-theme=dark] lama lebih
+     spesifik dari :root di atas (bg gelap kehijauan Fase 1). */
+  --bg:var(--v3-bg);--surface:var(--v3-surface);
+  --surface-sage:var(--v3-hero);--surface-sage-soft:var(--v3-track);
+  --surface-mint:var(--v3-hero);--surface-input:var(--v3-surface);
+  --text:var(--v3-text);--text-muted:var(--v3-muted);
+  --text-accent:var(--v3-accent);--accent:var(--v3-accent);
+  --accent-text:var(--v3-on-accent);--border:var(--v3-track);
+  --pos:var(--v3-green);--neg:var(--v3-red);--warn:var(--v3-amber);
+  --forest:var(--v3-accent);--forest-deep:var(--v3-text);
+  --lime:var(--v3-accent);--paper:var(--v3-bg);--ink:var(--v3-text);
+  --focus-ring:var(--v3-accent);--press-ring:var(--v3-accent);
+  background:var(--v3-bg);color:var(--v3-text);
 }
 /* Nav v3: Beranda | Insight | + | Transaksi | Dompet */
 .pl-tabbar{background:var(--v3-surface);border-radius:16px}
 .pl-tabbar button{color:var(--v3-muted);min-height:44px}
 .pl-tabbar button.on{background:transparent;color:var(--v3-accent)}
 :root[data-theme="dark"] .pl-tabbar button.on{color:var(--v3-accent)}
-.pl-tabbar .pl-tab-add{color:var(--v3-on-accent)}
+.pl-tabbar .pl-tab-add{color:var(--v3-muted)}
 .pl-tab-add-plus{background:var(--v3-accent);color:var(--v3-on-accent);border-radius:12px}
 /* Transisi antar tab: cross-fade 300ms View Transitions,
    fallback fade CSS. Kartu fade-in 450ms translateY 6px,
@@ -51,3 +64,8 @@
   .pl-tabpane,.pl-tabpane>*{animation:none!important}
   ::view-transition-old(root),::view-transition-new(root){animation:none!important}
 }
+/* Badge env: --forest/--lime sama-sama aksen di mapping v3. */
+.pl-environment{background:var(--v3-accent);color:var(--v3-on-accent);
+  border-color:transparent}
+.pl-env-prod{background:var(--v3-green);color:var(--v3-surface)}
+body{background:var(--v3-bg);color:var(--v3-text)}

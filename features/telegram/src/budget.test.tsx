@@ -72,7 +72,7 @@ describe('budget tab from a future-only state', () => {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     )))
     render(<ToastProvider><App /></ToastProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
 
     // L1 remaining visible; breakdown behind Details (V2.2 Phase B).
     expect(await screen.findByText(/^Remaining$/)).toBeInTheDocument()
@@ -143,7 +143,7 @@ function summaryWith(budgets: unknown[], extra: Record<string, unknown> = {}) {
 }
 
 async function openBudgetTab() {
-  fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
 }
 
 describe('categories affordance + budget drafts', () => {

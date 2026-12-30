@@ -173,7 +173,7 @@ describe('recent history hide/open + paging', () => {
           : new Response(JSON.stringify(summary),
             { status: 200, headers: { 'Content-Type': 'application/json' } })))
     render(<ToastProvider><App /></ToastProvider>)
-    await screen.findByText(/Available/)
+    await screen.findByText(/Uang tersedia/)
 
     fireEvent.click(screen.getByRole('button', { name: /Tambah transaksi/ }))
     expect(await screen.findByRole('dialog',

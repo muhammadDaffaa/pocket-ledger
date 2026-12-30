@@ -57,7 +57,7 @@ const summary = {
 }
 
 describe('allocation categories', () => {
-  it('shows home allocation progress and budget split', async () => {
+  it('no allocation card on Beranda; budget split stays in Insight', async () => {
     window.Telegram = {
       WebApp: {
         colorScheme: 'dark', themeParams: {}, initData: 'signed-test',
@@ -70,13 +70,12 @@ describe('allocation categories', () => {
     )))
     render(<ToastProvider><App /></ToastProvider>)
 
-    // Home saving/allocation progress card.
-    expect(await screen.findByText(/Allocation/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Allocation/ }))
-    expect(screen.getByText(/Financial Allocation/)).toBeInTheDocument()
-    expect(screen.getByText(/Transport \/ Car Installment/)).toBeInTheDocument()
+    // Fase 2 Beranda: allocation card removed (Dompet/Insight fase
+    // berikutnya); budget split below still verified.
+    expect(await screen.findByText(/Uang tersedia/)).toBeInTheDocument()
+    expect(screen.queryByText(/Financial Allocation/)).toBeNull()
 
-    fireEvent.click(await screen.findByRole('button', { name: /Budget/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Insight$/ }))
     fireEvent.click(await screen.findByRole('button', { name: /^Details/ }))
     expect(await screen.findByText(/Spent/)).toBeInTheDocument()
     expect(screen.getByText(/Allocated/)).toBeInTheDocument()
