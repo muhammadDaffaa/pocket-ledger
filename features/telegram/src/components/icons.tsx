@@ -8,6 +8,8 @@ import {
   Wallet, XCircle, TriangleAlert, CalendarClock, ArrowLeftRight,
   TrendingUp, Target, PieChart, ShieldCheck, Layers, Settings,
   PiggyBank, Landmark, Coins, ChartColumn, HeartPulse, ListChecks,
+  Baby, Car, ShoppingCart, ShoppingBag, Zap, GraduationCap,
+  Utensils, Clapperboard, Heart, Plane, ReceiptText as Receipt,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -56,6 +58,17 @@ const P = {
   chart: ChartColumn,
   health: HeartPulse,
   list: ListChecks,
+  baby: Baby,
+  car: Car,
+  cart: ShoppingCart,
+  bag: ShoppingBag,
+  zap: Zap,
+  graduation: GraduationCap,
+  utensils: Utensils,
+  clapper: Clapperboard,
+  heart: Heart,
+  plane: Plane,
+  receipt: Receipt,
 } satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof P

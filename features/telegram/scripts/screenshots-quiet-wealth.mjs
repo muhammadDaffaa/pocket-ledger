@@ -28,9 +28,9 @@ const budget = {
   ],
 }
 const recent = [
-  { id: 1, tx_type: 'EXPENSE', tx_date: '2026-12-28', description: 'Groceries TEST dummy', category_id: 111, movements: [{ account_id: 1, account: 'Bank TEST', balance_delta: -123456 }] },
+  { id: 1, tx_type: 'EXPENSE', tx_date: '2026-12-28', description: 'Groceries TEST dummy', category_id: 111, items: [{ category_id: 111, category: 'Groceries TEST', amount: 123456 }], movements: [{ account_id: 1, account: 'Bank TEST', balance_delta: -123456 }] },
   { id: 2, tx_type: 'INCOME', tx_date: '2026-12-27', description: 'Salary TEST dummy', category_id: null, movements: [{ account_id: 1, account: 'Bank TEST', balance_delta: 11111111 }] },
-  { id: 3, tx_type: 'EXPENSE', tx_date: '2026-12-26', description: 'Coffee TEST dummy', category_id: 111, movements: [{ account_id: 3, account: 'Cash TEST', balance_delta: -34567 }] },
+  { id: 3, tx_type: 'EXPENSE', tx_date: '2026-12-26', description: 'Coffee TEST dummy', category_id: 111, items: [{ category_id: 111, category: 'Food TEST', amount: 34567 }], movements: [{ account_id: 3, account: 'Cash TEST', balance_delta: -34567 }] },
 ]
 const summary = {
   environment: 'test', user: { first_name: 'TEST Dummy' },
@@ -133,7 +133,11 @@ const summary = {
           + 'Not received, not a promise.',
         next_12m_expected_idr: 750000, announced_count: 1,
         monthly_idr: 62500 } },
-    savings: { items: [], totals: {}, count: 0 },
+    savings: { items: [
+      { name: 'Stocks TEST', label: 'IDX TEST', currency: 'IDR', balance: 3600000 },
+      { name: 'RDPU TEST', label: 'RDPU TEST', currency: 'IDR', balance: 1800000 },
+      { name: 'RDN TEST', label: 'settlement TEST', currency: 'IDR', balance: 600000 },
+    ], totals: {}, count: 3 },
     holdings: { count: 1, groups: [{ currency: 'IDR',
       priced_cost_basis: 1000000, priced_market_value: 1200000,
       growth: 200000, growth_percent: 20, dividend_received: 50000,
@@ -160,6 +164,14 @@ const formData = {
     { id: 111, name: 'Groceries TEST', tx_type: 'EXPENSE', parent_category_id: 11, active: true },
     { id: 112, name: 'Transport TEST', tx_type: 'EXPENSE', parent_category_id: 11, active: true },
     { id: 13, name: 'Salary TEST', tx_type: 'INCOME', parent_category_id: null, active: true },
+    { id: 21, name: 'Food TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 22, name: 'Transport TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 23, name: 'Shopping TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 24, name: 'Bills TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 25, name: 'Health TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 26, name: 'Education TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 27, name: 'Entertainment TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
+    { id: 28, name: 'Baby Needs TEST', tx_type: 'EXPENSE', parent_category_id: null, active: true },
   ],
 }
 
@@ -275,7 +287,13 @@ for (const width of widths) {
     if (url.includes('/insights/account-breakdown')) return json({ budget_period_id: 1, period_start: '2026-12-25', period_end: '2027-01-24', total: 2141356, items: [
       { account_id: 1, name: 'Bank TEST', amount: 1800000 }, { account_id: 3, name: 'Cash TEST', amount: 341356 } ] })
     if (url.includes('/insights/custom-range')) return json({ start: '2026-12-01', end: '2026-12-30', income: 11111111, expense: 2141356, net: 8969755, segments: expenseCats.map((c) => ({ category_id: c.category_id, name: c.name, amount: Math.round(c.total / 12) })), accounts: [{ account_id: 1, name: 'Bank TEST', amount: 1800000 }], available: 4567890, total_assets: 5567890, debt: 1234567 })
-    if (url.includes('/insights/cashflow')) return json({ buckets: summary.monthly.map((m) => ({ label: m.label, income: m.income, expense: m.expense, net: m.surplus, is_partial: !!m.is_partial })) })
+    if (url.includes('/insights/cashflow')) return json({ buckets: Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 11, 1 + i))
+      const iso = d.toISOString().slice(0, 10)
+      const income = iso === '2026-12-27' ? 11111111 : 0
+      const expense = iso >= '2026-12-25' ? [420000, 380000, 510000, 290000, 340000, 201356][i - 24] ?? 0 : 120000
+      return { label: iso, period_start: iso, income, expense, net: income - expense, is_partial: i === 29 }
+    }) })
     if (url.includes('/summary')) return json(summary)
     if (url.includes('/form-data')) return json(formData)
     if (url.includes('/transactions/history')) return json({ items: recent, total: 3, page: 1, page_size: 5, pages: 1 })

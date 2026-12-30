@@ -1,22 +1,22 @@
 /* Journey v3 (Phase 5 part B): v3 tokens only, no emoji.
    Per-stock bar colours: categorical palette local to this screen. */
 :root{
-  --j3-c1:#183B32;--j3-c2:#5E8A72;--j3-c3:#B98751;
-  --j3-c4:#B5503C;--j3-c5:#A8C5B1;--j3-c6:#9DB0A5;
+  --j3-c1:#2F7D6B;--j3-c2:#D9A05B;--j3-c3:#5B7A8C;
+  --j3-c4:#C96F4A;--j3-c5:#8B5CA8;--j3-c6:#A8C5B1;
 }
 :root[data-theme="dark"]{
   --j3-c1:#7FB69E;--j3-c2:#6FC79B;--j3-c3:#D2A66B;
   --j3-c4:#E08A76;--j3-c5:#A8C5B1;--j3-c6:#9DB0A5;
 }
-.pl-tabpane-dividend{display:flex;flex-direction:column;gap:12px;
+.pl-tabpane-dividend{display:flex;flex-direction:column;gap:10px;
   width:100%;max-width:560px;margin-inline:auto}
-.j3{display:flex;flex-direction:column;gap:12px;color:var(--v3-text);
+.j3{display:flex;flex-direction:column;gap:10px;color:var(--v3-text);
   font-size:14px}
 .j3-head{display:flex;align-items:center;gap:8px}
-.j3-head h2{font-size:22px;font-weight:800;margin:0}
-.j3-card{background:var(--v3-surface);border-radius:20px;
-  padding:16px;display:flex;flex-direction:column;gap:12px}
-.j3-hero{background:#183B32;color:#F5F2EA;border:1px solid #183B32}
+.j3-head h2{font-size:26px;font-weight:700;margin:0;font-family:Georgia,"Times New Roman",serif}
+.j3-card{background:var(--v3-surface);border-radius:18px;
+  padding:14px;display:flex;flex-direction:column;gap:10px}
+.j3-hero{background:linear-gradient(135deg,#0E2A23,#183B32 48%,#2F7D6B 135%);color:#F5F2EA;border:1px solid transparent;box-shadow:0 14px 30px rgba(14,42,35,.28)}
 :root[data-theme="dark"] .j3-hero{background:#0E2A23;border-color:#2A3830}
 .j3-hero .j3-sub,.j3-hero .j3-note{color:#A8C5B1}
 .j3-hero .j3-badge{color:#183B32;background:#A8C5B1}

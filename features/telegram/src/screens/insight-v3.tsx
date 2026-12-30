@@ -7,17 +7,22 @@
 // transfer & bayar utang tidak dihitung keluar server-side.
 import { useEffect, useState } from 'react'
 import {
-  getAccountBreakdown, getAccountTrend, getCustomRange,
+  getAccountBreakdown, getAccountTrend, getCashflow, getCustomRange,
   getExpenseByCategory, getPeriodComparison,
   getTransactionHistory, type AccountTrend,
   type AccountBreakdown, type ExpenseByCategory,
-  type CustomRange, type MiniAppSummary,
+  type CashflowBucket, type CustomRange, type MiniAppSummary,
   type PeriodComparison, type TransactionHistoryPage,
 } from '../api'
 import { idr } from '../privacy'
 import { compactIdr } from './beranda-v3'
 import { Icon } from '../components/icons'
 import { Ring } from '../components/core'
+import {
+  CategoryChip, DONUT_COLORS, FlowBars, HeroLeaf, TrendLines,
+  categoryVisual,
+} from '../category-visual'
+import { cycleWeeks } from './beranda-v3'
 import './insight-v3.css'
 
 type Seg = 'budget' | 'utang'
@@ -26,8 +31,6 @@ const SEGS: { id: Seg; label: string; icon: 'budget' | 'target' }[] = [
   { id: 'budget', label: 'Budget', icon: 'budget' },
   { id: 'utang', label: 'Debt & goals', icon: 'target' },
 ]
-const DONUT_COLORS = ['#183B32', '#A8C5B1', '#B98751', '#5E8A72',
-  '#B5503C', '#9DB0A5']
 
 const pct = (v: number, max: number) =>
   max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : 0
@@ -38,22 +41,26 @@ const fmtDay = (iso: string) => {
       { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
-function Bar({ value, max, tone }: {
+function Bar({ value, max, tone, color }: {
   value: number; max: number; tone: 'g' | 'n' | 'a' | 'w'
+  color?: string
 }) {
   return (
     <div className="v3-track" aria-hidden="true">
       <i className={`v3-fill v3-fill-${tone}`}
-        style={{ width: `${pct(value, max)}%` }} />
+        style={{ width: `${pct(value, max)}%`,
+          ...(color ? { background: color } : {}) }} />
     </div>
   )
 }
 
-function Row({ label, sub, right, tone }: {
+function Row({ label, sub, right, tone, chip }: {
   label: string; sub?: string; right: string; tone?: string
+  chip?: boolean
 }) {
   return (
     <div className="v3-row">
+      {chip && <CategoryChip name={label} size={38} />}
       <span className="v3-row-main"><span>{label}</span>
         {sub && <small>{sub}</small>}</span>
       <b className={tone}>{right}</b>
@@ -83,6 +90,15 @@ function Arus({ initData, data, comparison, categories, selected,
   const [catTx, setCatTx] = useState<TransactionHistoryPage | null>(null)
   const [breakdown, setBreakdown] =
     useState<AccountBreakdown | null>(null)
+  const [flowBuckets, setFlowBuckets] =
+    useState<CashflowBucket[] | null>(null)
+  useEffect(() => {
+    let live = true
+    getCashflow(initData, '30d')
+      .then((b) => { if (live) setFlowBuckets(b) })
+      .catch(() => { /* aggregate pair bars remain */ })
+    return () => { live = false }
+  }, [initData])
   useEffect(() => {
     if (!selected || custom) return
     let live = true
@@ -162,22 +178,58 @@ function Arus({ initData, data, comparison, categories, selected,
   }
   return (<>
     <section className="v3-card" aria-label="Money in vs out selected period">
+      <b className="v3-head-ic"><Icon name="trending" size={16} />
+        Cash Flow Trend</b>
       <small>{period
         ? `${custom ? 'Custom' : 'Cycle'} ${fmtDay(period.start_date)} – ${fmtDay(period.end_date)}`
         : 'This cycle'}</small>
       {!cur
         ? <p className="v3-note">Not enough data for this cycle yet.</p>
         : (<>
-          <div>
-            <Row label="Money in" right={compactIdr(cur.income)} />
-            <Bar value={cur.income}
-              max={Math.max(cur.income, cur.expense)} tone="g" />
+          <div className="qw-flow-legend">
+            <span className="in"><i />Money in {compactIdr(cur.income)}</span>
+            <span className="out"><i />Money out {compactIdr(cur.expense)}</span>
           </div>
-          <div>
-            <Row label="Money out" right={compactIdr(cur.expense)} />
-            <Bar value={cur.expense}
-              max={Math.max(cur.income, cur.expense)} tone="n" />
-          </div>
+          {(() => {
+            const daily = !custom && cur.is_current && flowBuckets
+              ? flowBuckets.filter((b) => b.period_start
+                  && b.period_start >= cur.period_start
+                  && b.period_start <= cur.period_end) : []
+            const periods = comp?.periods ?? []
+            let cumIn = 0; let cumOut = 0
+            const inSeries = daily.length > 1
+              ? daily.map((b) => (cumIn += b.income))
+              : periods.map((x) => x.income)
+            const outSeries = daily.length > 1
+              ? daily.map((b) => (cumOut += b.expense))
+              : periods.map((x) => x.expense)
+            const labels = daily.length > 1
+              ? daily.filter((_, i) => i % 7 === 0
+                  || i === daily.length - 1)
+                  .map((b) => b.period_start!.slice(8))
+              : periods.map((x) => x.short_label)
+            const weeks = daily.length > 0
+              ? cycleWeeks(flowBuckets ?? [], cur.period_start, cur.period_end) : []
+            return (<>
+              {inSeries.length > 1 && (
+                <TrendLines ariaLabel={daily.length > 1
+                    ? 'Cash flow trend, cumulative money in and out this cycle'
+                    : 'Cash flow trend, money in and out per cycle'}
+                  labels={labels}
+                  series={[
+                    { name: 'Money in', color: '#2F7D6B',
+                      values: inSeries },
+                    { name: 'Money out', color: '#D9A05B',
+                      values: outSeries },
+                  ]} />)}
+              {weeks.length > 0
+                ? <FlowBars buckets={weeks} incomeLabel="Income"
+                    expenseLabel="Expense" />
+                : <FlowBars incomeLabel="Income" expenseLabel="Expense"
+                    buckets={[{ label: custom ? 'Custom' : 'This cycle',
+                      income: cur.income, expense: cur.expense }]} />}
+            </>)
+          })()}
           <small>{custom
             ? `Custom range · net ${compactIdr(custom.net)}`
             : cur && !cur.is_current
@@ -203,7 +255,13 @@ function Arus({ initData, data, comparison, categories, selected,
         : (<>
           <div className="v3-big">{Math.round((cur.net / cur.income) * 100)}%</div>
           <small>Net {compactIdr(cur.net)} of {compactIdr(cur.income)} in</small>
-          <Bar value={Math.max(0, cur.net)} max={cur.income} tone="g" />
+          {(comp?.periods?.length ?? 0) > 1
+            ? <TrendLines ariaLabel="Savings rate per cycle"
+                labels={(comp?.periods ?? []).map((x) => x.short_label)}
+                series={[{ name: 'Savings rate', color: '#2F7D6B',
+                  values: (comp?.periods ?? []).map((x) =>
+                    x.income > 0 ? (x.net / x.income) * 100 : 0) }]} />
+            : <Bar value={Math.max(0, cur.net)} max={cur.income} tone="g" />}
         </>)}
     </section>
     <section className="v3-card" aria-label="Expense breakdown">
@@ -216,11 +274,16 @@ function Arus({ initData, data, comparison, categories, selected,
               aria-label={`Expense breakdown, total ${compactIdr(totalOut)}`}>
               <circle cx="21" cy="21" r="15.9" fill="none"
                 stroke="var(--v3-track)" strokeWidth="6" />
+              <text x="21" y="20" textAnchor="middle"
+                fontSize="5.2" fontWeight="800" fill="var(--v3-text)">
+                {compactIdr(totalOut)}</text>
+              <text x="21" y="25.5" textAnchor="middle"
+                fontSize="3.4" fill="var(--v3-muted)">spent</text>
               {(() => { let off = 25; return top.map((x, i) => {
                 const frac = x.amount / totalOut
                 const el = (<circle key={x.category_id ?? x.name}
                   cx="21" cy="21" r="15.9" fill="none"
-                  stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
+                  stroke={categoryVisual(x.name).bar === '#183B32' && i > 0 ? DONUT_COLORS[i % DONUT_COLORS.length] : categoryVisual(x.name).bar}
                   strokeWidth="6"
                   strokeDasharray={`${frac * 100} ${100 - frac * 100}`}
                   strokeDashoffset={off} />)
@@ -230,7 +293,7 @@ function Arus({ initData, data, comparison, categories, selected,
               {top.slice(0, 5).map((x, i) => (
                 <li key={x.category_id ?? x.name}>
                   <span className="qw-swatch" aria-hidden="true"
-                    style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
+                    style={{ background: categoryVisual(x.name).bar === '#183B32' && i > 0 ? DONUT_COLORS[i % DONUT_COLORS.length] : categoryVisual(x.name).bar }} />
                   <span>{x.name}</span>
                   <b>{Math.round((x.amount / totalOut) * 100)}%</b>
                 </li>))}
@@ -242,19 +305,21 @@ function Arus({ initData, data, comparison, categories, selected,
       {top.length === 0
         ? <p className="v3-note">No spending this cycle yet.</p>
         : top.map((s) => (
-          <div key={s.category_id ?? s.name}>
+          <div key={s.category_id ?? s.name} className="qw-cat-block">
             <button type="button" className="v3-row v3-row-btn"
               aria-expanded={s.category_id != null
                 && openCat === s.category_id}
               onClick={() => tapCat(s.category_id)}>
-              <span className="v3-row-main"><span>{s.name}</span></span>
+              <CategoryChip name={s.name} size={38} />
+              <span className="v3-row-main"><span>{s.name}</span>
+                <small>{perDay(s.amount)}</small></span>
               <b>{compactIdr(s.amount)}
                 {totalOut > 0
                   ? ` · ${Math.round((s.amount / totalOut) * 100)}%` : ''}
-                {` · ${perDay(s.amount)}`}
               </b>
             </button>
-            <Bar value={s.amount} max={top[0].amount} tone="a" />
+            <Bar value={s.amount} max={top[0].amount} tone="a"
+              color={categoryVisual(s.name).bar} />
             {s.category_id != null && openCat === s.category_id && (
               <div className="v3-cat-tx">
                 {!catTx
@@ -284,9 +349,10 @@ function Arus({ initData, data, comparison, categories, selected,
           ? <p className="v3-note">No account spending in this period.</p>
           : items.map((a) => (
             <div key={a.account_id}>
-              <Row label={a.name}
+              <Row label={a.name} chip
                 right={`${compactIdr(a.amount)} · ${perDay(a.amount)}`} />
-              <Bar value={a.amount} max={items[0].amount} tone="a" />
+              <Bar value={a.amount} max={items[0].amount} tone="a"
+                color={categoryVisual(a.name).bar} />
             </div>))
       })()}
     </section>
@@ -360,17 +426,24 @@ function Budget({ data, onAtur, categories, selected, custom,
     return { elapsed: Math.round(elapsed), ahead: usedPct > elapsed + 10 }
   })()
   return (<>
-    <section className="v3-card v3-hero"
+    <section className="v3-card v3-hero qw-budget-hero"
       aria-label="Categories with a budget">
-      <small>Categories with a budget{hist ? ' · vs current ceilings' : ''}</small>
+      <small>Current cycle · categories with a budget{hist ? ' · vs current ceilings' : ''}</small>
       <div className="qw-ring-row">
         {berCeiling > 0 && (
           <Ring value={berActual} max={berCeiling} label="used" />)}
         <div>
+          <small>Spent so far</small>
           <div className="v3-big">{idr(berActual)}</div>
           <small>{berCeiling > 0
-            ? `of ${idr(berCeiling)} (${usedPct}%) · ${berCeiling - berActual >= 0 ? `${idr(berCeiling - berActual)} remaining` : `${idr(berActual - berCeiling)} over`}`
+            ? `Budgeted ${idr(berCeiling)} (${usedPct}%)`
             : 'No categories have a budget yet'}</small>
+          {berCeiling > 0 && (
+            <div className="qw-remaining">
+              <small>{berCeiling - berActual >= 0
+                ? 'Remaining' : 'Over budget'}</small>
+              <b>{idr(Math.abs(berCeiling - berActual))}</b>
+            </div>)}
         </div>
       </div>
       {berCeiling > 0 && (
@@ -397,15 +470,16 @@ function Budget({ data, onAtur, categories, selected, custom,
           const over = p.actual > p.ceiling
           const pc = Math.round((p.actual / p.ceiling) * 100)
           return (
-            <div key={p.id}>
-              <Row label={p.name}
+            <div key={p.id} className="qw-cat-block">
+              <Row label={p.name} chip
                 sub={`${compactIdr(p.actual)} / ${compactIdr(p.ceiling)}${over ? '' : ` · ${compactIdr(p.ceiling - p.actual)} left`}`}
                 tone={over ? 'v3-neg' : undefined}
                 right={over
                   ? `${pc}% · ${compactIdr(p.actual - p.ceiling)} over`
                   : `${pc}%`} />
               <Bar value={p.actual} max={p.ceiling}
-                tone={over ? 'n' : 'a'} />
+                tone={over ? 'n' : 'a'}
+                color={over ? undefined : categoryVisual(p.name).bar} />
             </div>
           )
         })}
@@ -420,7 +494,7 @@ function Budget({ data, onAtur, categories, selected, custom,
         ? <p className="v3-note">All spending is covered by a budget.</p>
         : [...belum].sort((a, b) => b.actual - a.actual)
           .slice(0, 5).map((p) => (
-            <Row key={p.id} label={p.name} right={idr(p.actual)} />
+            <Row key={p.id} label={p.name} chip right={idr(p.actual)} />
           ))}
       {belum.length > 5 && <small>+ {belum.length - 5} more categor{belum.length - 5 === 1 ? 'y' : 'ies'}</small>}
     </section>
@@ -457,6 +531,7 @@ function Utang({ data, trend, selected, custom }: {
         ?? pos.tracked_assets)} minus debt{' '}
         {compactIdr(snap?.debt ?? pos.tracked_liabilities)}</small>
       {snap && <small>Payoff, limits and goals below are current.</small>}
+      <HeroLeaf />
     </section>
     <section className="v3-card" aria-label="Payoff and limit progress">
       {items.length === 0
@@ -468,7 +543,7 @@ function Utang({ data, trend, selected, custom }: {
             : d.remaining_pct != null ? 100 - d.remaining_pct : null
           return (
             <div key={d.account_id ?? d.name}>
-              <Row label={d.name}
+              <Row label={d.name} chip
                 sub={inst?.paid_count != null && inst.total_count
                   ? `${inst.paid_count} of ${inst.total_count} instalments`
                     + (inst.next_due
@@ -510,7 +585,7 @@ function Utang({ data, trend, selected, custom }: {
           const pc = target > 0 ? (saved / target) * 100 : null
           return (
             <div key={g.id}>
-              <Row label={g.name}
+              <Row label={g.name} chip
                 sub={target > 0
                   ? `${compactIdr(saved)} / ${compactIdr(target)}`
                   : 'No target set'}
@@ -518,7 +593,8 @@ function Utang({ data, trend, selected, custom }: {
                   ? `${pc < 1 ? pc.toFixed(1)
                     : Math.round(pc)}%`
                   : compactIdr(saved)} />
-              {pc != null && <Bar value={saved} max={target} tone="a" />}
+              {pc != null && <Bar value={saved} max={target} tone="a"
+                color={categoryVisual(g.name).bar} />}
             </div>
           )
         })}

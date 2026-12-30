@@ -5,6 +5,7 @@ import { Bar, Button, Card, EmptyState, Pill, Row } from '../components'
 import { idr } from '../privacy'
 import { fmtDate } from '../ui-shared'
 import { Icon } from '../components/icons'
+import { CategoryChip, categoryVisual } from '../category-visual'
 import {
   groupTopSegments, HorizontalStack, StackLegend,
 } from '../StackedChart'
@@ -213,6 +214,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
       return (
         <div key={b.id} className="pl-budget-cat">
           <div className="pl-budget-cat-head">
+            <CategoryChip name={b.name} size={36} />
             <button type="button" className="pl-budget-cat-name"
               aria-expanded={expandedParent === b.id}
               onClick={() => toggleParent(b)}>
@@ -231,6 +233,7 @@ export default function BudgetScreen({ data, budgets, sel, env, busy,
           </div>
           {b.ceiling > 0 ? (<>
             <Bar value={b.actual} max={b.ceiling} over={over} warn={approaching}
+              color={categoryVisual(b.name).bar}
               label={`${b.name} ${b.tx_type === 'ALLOCATION' ? 'allocated' : 'spent'} ${pct.toFixed(0)} percent of ceiling`} />
             <p className="pl-hint pl-muted">
               {over

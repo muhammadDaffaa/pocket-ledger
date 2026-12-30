@@ -13,6 +13,7 @@ import {
 import { idr, signedIdr } from '../privacy'
 import { fundingLabel, isReimbursementFunding } from '../reimbursement'
 import { Icon } from '../components/icons'
+import { CategoryChip } from '../category-visual'
 import './transaksi-v3.css'
 
 export const TX_PAGE_SIZE = 20
@@ -89,6 +90,7 @@ function TxRow({ tx, onEdit, onDelete }: {
   if (locked) {
     return (
       <div className="v3-tx-row">
+        <CategoryChip size={40} name={categoryName ?? label} />
         <span className="v3-row-main">{main}</span>{amount}
       </div>
     )
@@ -125,6 +127,7 @@ function TxRow({ tx, onEdit, onDelete }: {
           startX.current = null
           setDx((v) => (v <= SWIPE_OPEN / 2 ? SWIPE_OPEN : 0))
         }}>
+        <CategoryChip size={40} name={categoryName ?? label} />
         <button type="button" className="v3-row-main v3-tx-open"
           aria-label={`Edit transaction ${label}`}
           onClick={() => {
@@ -252,19 +255,17 @@ export default function TransaksiV3({ initData, accounts,
                 () => applyFilters(currentFilters({ q: value })), 300)
             }} />
         </label>
-        <div className="v3-chip-row v3-filter-bar">
-          <label className="v3-tx-type">
-            <span className="v3-sr">Transaction type</span>
-            <select value={txType} aria-label="Transaction type"
-              onChange={(e) => {
-                setTxType(e.target.value)
-                applyFilters(currentFilters({ txType: e.target.value }))
-              }}>
-              {TYPE_CHIPS.map((c) => (
-                <option key={c.id || 'all'} value={c.id}>{c.label}</option>
-              ))}
-            </select>
-          </label>
+        <div className="v3-chip-row v3-filter-bar" role="group"
+          aria-label="Transaction type">
+          {TYPE_CHIPS.map((c) => (
+            <button key={c.id || 'all'} type="button"
+              className={`v3-chip${txType === c.id ? ' on' : ''}`}
+              aria-pressed={txType === c.id}
+              onClick={() => {
+                setTxType(c.id)
+                applyFilters(currentFilters({ txType: c.id }))
+              }}>{c.label}</button>
+          ))}
           <button type="button"
             className={`v3-chip${accountId || categoryId || startDate
               || endDate || showCorrection ? ' on' : ''}`}

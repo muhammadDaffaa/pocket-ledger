@@ -6,6 +6,7 @@ import { idr, idrRaw, signedIdr } from './privacy'
 import { Bar, BrandLogo, Button, Pill, Sheet } from './components'
 import { Icon } from './components/icons'
 import { fmtDate } from './ui-shared'
+import { CategoryChip } from './category-visual'
 
 export type EditInitial = {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'LIABILITY_REPAYMENT'
@@ -398,9 +399,6 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   return (
     <div className="pl-card pl-form v3-add">
       <h2 className="pl-form-title">{editing ? 'Edit transaction' : 'Add transaction'}</h2>
-      <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
-        <input className="pl-amount-input" inputMode="numeric" value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       <div className="pl-seg pl-type-seg" role="group" aria-label="Transaction type">
         {(['EXPENSE', 'INCOME', 'TRANSFER',
            ...(liabilities.length > 0 ? ['LIABILITY_REPAYMENT'] as const : [])] as const).map((t) => (
@@ -413,14 +411,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                 setAccount(accounts[0]?.account_id ?? 0) }}>{chip(t)}</button>
         ))}
       </div>
-      {!wifeMode && (
-      <label className="pl-field">{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
-        <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
-          {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
-          {type === 'EXPENSE' && creditCards.map((a) => (
-            <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>))}
-        </select></label>
-      )}
+      <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
+        <input className="pl-amount-input" inputMode="numeric" value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
       {type === 'TRANSFER' ? (
         <label className="pl-field">To account
           <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
@@ -433,6 +426,23 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </select></label>
       ) : (
         <>
+          {parentCats.length > 0 && (
+            <div className="qw-cat-grid" role="group"
+              aria-label="Category quick pick">
+              {parentCats.map((c) => (
+                <button key={c.id} type="button"
+                  className={parentId === c.id ? 'on' : ''}
+                  aria-pressed={parentId === c.id}
+                  onClick={() => {
+                    const firstSub = cats.find(
+                      (x) => x.parent_category_id === c.id)
+                    setCategory(firstSub?.id ?? c.id); mark('category')
+                  }}>
+                  <CategoryChip name={c.name} size={40} />
+                  <span>{c.name}</span>
+                </button>
+              ))}
+            </div>)}
           <label className="pl-field">Category
             <select aria-label="Category" value={parentId}
               onChange={(e) => {
@@ -482,7 +492,18 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
           </small>
         </label>
       )}
+      {!wifeMode && (
+      <label className="pl-field">{type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT' ? 'From account' : 'Account'}
+        <select value={account} onChange={(e) => { setAccount(Number(e.target.value)); mark('account') }}>
+          {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · {idr(a.balance_as_of)}</option>)}
+          {type === 'EXPENSE' && creditCards.map((a) => (
+            <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>))}
+        </select></label>
+      )}
       <label className="pl-field">Note<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Optional" /></label>
+      <label className="pl-field">Date<input type="date" value={date} max={jakartaTodayIso()}
+        min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
+        onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       <div className="v3-lainnya">
         <button type="button" className="v3-lainnya-btn"
           aria-expanded={lainnyaOpen}
@@ -507,9 +528,6 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
               is not tracked.</small>)}
         </label>
       )}
-      <label className="pl-field">Date<input type="date" value={date} max={jakartaTodayIso()}
-        min={(() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 10) })()}
-        onChange={(e) => { setDate(e.target.value); mark('date') }} /></label>
       {type === 'EXPENSE' && !wifeMode && periods.length > 0 && (
         <label className="pl-field">Budget period
           <select value={periodId ?? ''} onChange={(e) => { setPeriodId(Number(e.target.value)); setPeriodManual(true) }}>

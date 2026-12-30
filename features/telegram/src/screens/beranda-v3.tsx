@@ -7,10 +7,14 @@
 // account-trend read-only; tidak ada angka mockup di sini.
 import { useEffect, useRef, useState } from 'react'
 import {
-  getAccountTrend, getPeriodComparison, type AccountTrend,
-  type CalendarTx, type MiniAppSummary, type PeriodComparison,
+  getAccountTrend, getCashflow, getPeriodComparison,
+  type AccountTrend, type CalendarTx, type CashflowBucket,
+  type MiniAppSummary, type PeriodComparison,
   type RecurringOccurrence,
 } from '../api'
+import {
+  CategoryChip, FlowBars, HeroLeaf, categoryVisual,
+} from '../category-visual'
 import { idr, isMasked, money } from '../privacy'
 import { Icon } from '../components/icons'
 import './beranda-v3.css'
@@ -69,6 +73,38 @@ export function compactIdr(n: number): string {
   }
   if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1_000)}k`
   return idr(n)
+}
+
+/** Weekly in/out bars for the current cycle from real daily
+ *  cashflow buckets (30d endpoint): W1 = cycle days 1-7, etc.
+ *  Buckets before the cycle start are excluded; empty result
+ *  means caller falls back to the aggregate in/out pair. */
+export function cycleWeeks(buckets: CashflowBucket[],
+  cycleStart: string, cycleEnd?: string): { label: string;
+  income: number; expense: number }[] {
+  const start = parse(cycleStart)
+  const weeks = new Map<number, { income: number; expense: number }>()
+  for (const b of buckets) {
+    if (!b.period_start) continue
+    const day = Math.floor((parse(b.period_start) - start) / DAY)
+    if (day < 0 || day > 41) continue
+    const w = Math.floor(day / 7)
+    const cur = weeks.get(w) ?? { income: 0, expense: 0 }
+    cur.income += b.income; cur.expense += b.expense
+    weeks.set(w, cur)
+  }
+  if (weeks.size === 0) return []
+  // Pad to the full cycle (W1..W5): future weeks are empty
+  // ghost bars, not invented amounts.
+  const cycleWeeksTotal = cycleEnd
+    ? Math.min(5, Math.ceil(
+        ((parse(cycleEnd) - start) / DAY + 1) / 7)) : 0
+  const maxW = Math.max(...weeks.keys(), cycleWeeksTotal - 1)
+  return Array.from({ length: maxW + 1 }, (_, w) => ({
+    label: `W${w + 1}`,
+    income: weeks.get(w)?.income ?? 0,
+    expense: weeks.get(w)?.expense ?? 0,
+  }))
 }
 
 const fmtDay = (iso: string) => {
@@ -144,12 +180,13 @@ type Attention = {
 }
 
 export default function BerandaV3({ data, initData, trend,
-  comparison, onPayObligation, onOpenBudget, onOpenReimburse,
+  comparison, cashflow, onPayObligation, onOpenBudget, onOpenReimburse,
   onEditTransaction, onOpenAnalytics, onOpenAccounts }: {
   data: MiniAppSummary
   initData: string
   trend?: AccountTrend | null
   comparison?: PeriodComparison | null
+  cashflow?: CashflowBucket[] | null
   onPayObligation: (occ: RecurringOccurrence) => void
   onOpenBudget: () => void
   onOpenReimburse: () => void
@@ -165,6 +202,16 @@ export default function BerandaV3({ data, initData, trend,
       .then((v) => { if (live) setComp(v) }).catch(() => {})
     return () => { live = false }
   }, [initData, comparison])
+  const [flowBuckets, setFlowBuckets] =
+    useState<CashflowBucket[] | null>(cashflow ?? null)
+  useEffect(() => {
+    if (cashflow !== undefined) return
+    let live = true
+    getCashflow(initData, '30d')
+      .then((b) => { if (live) setFlowBuckets(b) })
+      .catch(() => { /* aggregate pair bars remain */ })
+    return () => { live = false }
+  }, [initData, cashflow])
   const [infoOpen, setInfoOpen] = useState(false)
   const pos = data.position
   const today = data.recurring?.today
@@ -264,7 +311,13 @@ export default function BerandaV3({ data, initData, trend,
           </button>
         </div>
         <div className="v3-big">{idr(heroValue)}</div>
+        {flow && (
+          <span className={`qw-delta${flow.net < 0 ? ' neg' : ''}`}>
+            <Icon name={flow.net < 0 ? 'down' : 'up'} size={13} />
+            Net {compactIdr(flow.net)} this cycle
+          </span>)}
         <Trend initData={initData} trend={trend} />
+        <HeroLeaf />
         {infoOpen && (
           <p className="v3-note">
             Cycle {fmtDay(cycle.start)} – {fmtDay(cycle.end)}. Safe per
@@ -300,19 +353,48 @@ export default function BerandaV3({ data, initData, trend,
         {!flow
           ? <p className="v3-note">Not enough data yet.</p>
           : (<>
-            <div className="v3-row"><span className="v3-row-main">
-              <span>Money in</span></span><b className="v3-pos">
-              {compactIdr(flow.income)}</b></div>
-            <div className="v3-track" aria-hidden="true"><i
-              className="v3-fill v3-fill-g" style={{ width: `${Math.max(flow.income, flow.expense) > 0 ? (flow.income / Math.max(flow.income, flow.expense)) * 100 : 0}%` }} /></div>
-            <div className="v3-row"><span className="v3-row-main">
-              <span>Money out</span></span><b>
-              {compactIdr(flow.expense)}</b></div>
-            <div className="v3-track" aria-hidden="true"><i
-              className="v3-fill v3-fill-a" style={{ width: `${Math.max(flow.income, flow.expense) > 0 ? (flow.expense / Math.max(flow.income, flow.expense)) * 100 : 0}%` }} /></div>
+            <div className="qw-flow-legend">
+              <span className="in"><i />Income {compactIdr(flow.income)}</span>
+              <span className="out"><i />Expense {compactIdr(flow.expense)}</span>
+            </div>
+            {(() => {
+              const weeks = flowBuckets
+                ? cycleWeeks(flowBuckets, cycle.start, cycle.end) : []
+              return weeks.length > 0
+                ? <FlowBars buckets={weeks} incomeLabel="Income"
+                    expenseLabel="Expense" />
+                : <FlowBars incomeLabel="Income" expenseLabel="Expense"
+                    buckets={[{ label: 'This cycle',
+                      income: flow.income, expense: flow.expense }]} />
+            })()}
             <small>Net {compactIdr(flow.net)}</small>
           </>)}
       </section>
+
+      {shownDues.length > 0 && (
+      <section className="v3-card" aria-label="Bills due">
+        {shownDues.length > 0 && (<>
+          <b className="v3-head-ic"><Icon name="calendar" size={16} /> Bills due</b>
+          {shownDues.map((o) => (
+            <button key={`${o.obligation_id}-${o.date}`} type="button"
+              className="v3-row v3-row-btn"
+              aria-label={`Pay ${o.name} ${idr(o.remaining_amount)} due ${fmtDay(o.date)}`}
+              onClick={() => onPayObligation(o)}>
+              <CategoryChip name={o.name} size={38} />
+              <span className="v3-row-main">
+                <span>{o.name}</span>
+                <small className={o.overdue ? 'v3-neg' : undefined}>
+                  {o.overdue
+                    ? `${o.days_late} day${o.days_late === 1 ? '' : 's'} overdue · ${fmtDay(o.date)}`
+                    : fmtDay(o.date)}
+                  {o.payment_status === 'partial' ? ' · partly paid' : ''}
+                </small>
+              </span>
+              <b>{idr(o.remaining_amount)}</b>
+            </button>
+          ))}
+        </>)}
+        </section>)}
 
       <section className="v3-card" aria-label="Budget progress">
         <div className="qw-head">
@@ -335,6 +417,18 @@ export default function BerandaV3({ data, initData, trend,
             <small>{budgetCeiling - budgetActual >= 0
               ? `${idr(budgetCeiling - budgetActual)} remaining`
               : `${idr(budgetActual - budgetCeiling)} over`}</small>
+            {budgeted.slice(0, 3).map((b) => (
+              <div key={b.id} className="qw-row-chip">
+                <CategoryChip name={b.name} size={32} />
+                <span className="v3-row-main"><span>{b.name}</span>
+                  <span className="v3-track" aria-hidden="true"><i
+                    className="v3-fill" style={{
+                      width: `${Math.min(100, b.ceiling > 0 ? (b.actual / b.ceiling) * 100 : 0)}%`,
+                      background: categoryVisual(b.name).bar }} /></span>
+                </span>
+                <b>{b.ceiling > 0
+                  ? `${Math.round((b.actual / b.ceiling) * 100)}%` : ''}</b>
+              </div>))}
           </>)}
       </section>
 
@@ -359,27 +453,8 @@ export default function BerandaV3({ data, initData, trend,
         </section>
       )}
 
-      <section className="v3-card" aria-label="Bills and recent transactions">
-        {shownDues.length > 0 && (<>
-          <b className="v3-head-ic"><Icon name="calendar" size={16} /> Bills due</b>
-          {shownDues.map((o) => (
-            <button key={`${o.obligation_id}-${o.date}`} type="button"
-              className="v3-row v3-row-btn"
-              aria-label={`Pay ${o.name} ${idr(o.remaining_amount)} due ${fmtDay(o.date)}`}
-              onClick={() => onPayObligation(o)}>
-              <span className="v3-row-main">
-                <span>{o.name}</span>
-                <small className={o.overdue ? 'v3-neg' : undefined}>
-                  {o.overdue
-                    ? `${o.days_late} day${o.days_late === 1 ? '' : 's'} overdue · ${fmtDay(o.date)}`
-                    : fmtDay(o.date)}
-                  {o.payment_status === 'partial' ? ' · partly paid' : ''}
-                </small>
-              </span>
-              <b>{idr(o.remaining_amount)}</b>
-            </button>
-          ))}
-        </>)}
+      {(recent.length > 0 || shownDues.length === 0) && (
+      <section className="v3-card" aria-label="Recent transactions">
         {recent.length > 0 && (<>
           <b className="v3-head-ic"><Icon name="transactions" size={16} /> Recent transactions</b>
           {recent.map((tx) => {
@@ -400,6 +475,9 @@ export default function BerandaV3({ data, initData, trend,
                   allocation_category_id: tx.allocation_category_id ?? null,
                   movements: tx.movements,
                 }, tx.tx_date)}>
+                <CategoryChip size={38} name={
+                  tx.items?.[0]?.category ?? tx.allocation_category
+                  ?? tx.description ?? type} />
                 <span className="v3-row-main">
                   <span>{tx.description || type.replaceAll('_', ' ')}</span>
                   <small>{fmtDay(tx.tx_date)}</small>
@@ -414,7 +492,7 @@ export default function BerandaV3({ data, initData, trend,
         {shownDues.length === 0 && recent.length === 0 && (
           <p className="v3-note">No bills or transactions yet.</p>
         )}
-      </section>
+      </section>)}
 
       <section className="v3-card" aria-label="Accounts">
         <div className="qw-head">
@@ -430,6 +508,7 @@ export default function BerandaV3({ data, initData, trend,
           ? <p className="v3-note">No accounts yet.</p>
           : accounts.slice(0, 5).map((a) => (
             <div key={a.account_id} className="v3-row">
+              <CategoryChip name={a.name} size={34} />
               <span className="v3-row-main"><span>{a.name}</span>
                 {a.currency === 'USD' && <small>USD (separate)</small>}
               </span>

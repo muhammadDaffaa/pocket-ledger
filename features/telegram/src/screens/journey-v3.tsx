@@ -15,6 +15,9 @@ import { idr, idrRaw, isMasked } from '../privacy'
 import { useToast } from '../toast'
 import { Sheet } from '../components'
 import { Icon } from '../components/icons'
+import {
+  DONUT_COLORS, Donut, HeroLeaf, TrendLines,
+} from '../category-visual'
 import './journey-v3.css'
 
 type Account = {
@@ -456,8 +459,54 @@ export default function JourneyV3({ initData, dividend, isTest,
         together without a label.
       </p>
 
+      {/* Reference composition: dividend hero, portfolio donut,
+          investment journey line. Summaries only — every detail
+          section below keeps its full logic. */}
+      <section className="j3-card j3-hero" aria-label="Dividend received">
+        <small className="j3-sub">Dividend Received · RECEIVED</small>
+        <strong className="j3-big">{idr(received)}</strong>
+        <div className="qw-hero-split">
+          <div><small>Expected (EXPECTED)</small>
+            <b>{idr(dividend.expected_total_idr)}</b></div>
+          <div><small>Received this year</small>
+            <b>{idr(received)}</b></div>
+        </div>
+        <HeroLeaf />
+      </section>
+
+      {compIdrTotal > 0 && (
+        <section className="j3-card" aria-label="Portfolio allocation">
+          <h3>Portfolio Allocation</h3>
+          <Donut ariaLabel="Portfolio allocation by recorded IDR"
+            centerTop={compIdrTotal >= 1_000_000 ? `Rp${(compIdrTotal / 1_000_000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}M` : idr(Math.round(compIdrTotal))}
+            centerBottom="recorded IDR"
+            items={compRows.filter((r) => r.value > 0).map((r, i) => ({
+              name: r.name.replace(' (recorded capital)', '')
+                .replace(' (money market fund)', ''),
+              value: r.value,
+              color: DONUT_COLORS[i % DONUT_COLORS.length],
+            }))} />
+        </section>)}
+
+      {months12.some((m) => m.total > 0) && (
+        <section className="j3-card" aria-label="Investment journey">
+          <h3>Investment Journey</h3>
+          <small className="j3-sub">Cumulative dividends received,
+            last 12 months</small>
+          {(() => {
+            let cum = 0
+            return <TrendLines
+              ariaLabel="Cumulative dividends received over 12 months"
+              labels={months12.filter((_, i) => i % 3 === 0)
+                .map((m) => m.label)}
+              series={[{ name: 'Cumulative received',
+                color: '#2F7D6B',
+                values: months12.map((m) => (cum += m.total)) }]} />
+          })()}
+        </section>)}
+
       {/* 1) Annual target */}
-      <details className="j3-card j3-hero" aria-label="Annual dividend target" open><summary className="j3-summary">Annual dividend target<span className="j3-chev" aria-hidden="true">›</span></summary>
+      <details className="j3-card" aria-label="Annual dividend target"><summary className="j3-summary">Annual dividend target<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
           <span className="j3-badge">RECEIVED</span>
         </div>

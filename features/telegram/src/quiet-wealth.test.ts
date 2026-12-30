@@ -19,6 +19,15 @@ describe('Quiet Wealth design lock', () => {
       expect(tokens).toContain(v)
     }
   })
+  it('colorful match: gradient hero, serif headings, chips, bars', () => {
+    for (const v of ['--qw-hero-grad', 'Georgia', '.qw-cat-chip',
+      '.qw-bar-in', '.qw-bar-out', '.qw-cat-grid', '.qw-delta',
+      'radial-gradient']) {
+      expect(tokens).toContain(v)
+    }
+    // serif is system stack only, no webfont download added
+    expect(tokens).not.toContain('fonts.googleapis')
+  })
   it('indigo and Manrope retired from token + journey layers', () => {
     for (const css of [tokens, journey]) {
       expect(css.toLowerCase()).not.toContain('#5b54e8')

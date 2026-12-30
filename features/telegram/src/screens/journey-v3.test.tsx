@@ -179,7 +179,7 @@ describe('JourneyV3 screen', () => {
     expect(screen.getByText(/over 25%/)).toBeInTheDocument()
     expect(screen.getByText(/fell 50%/)).toBeInTheDocument()
     // Composition + US separate, no silent conversion.
-    expect(screen.getByText('RDN cash')).toBeInTheDocument()
+    expect(screen.getAllByText('RDN cash').length).toBeGreaterThan(0)
     expect(screen.getByText(/not converted/)).toBeInTheDocument()
     // Per-stock detail: price + source + date, no schedule data.
     expect(screen.getByText(/source: snapshot manual/))
