@@ -164,6 +164,26 @@ function Arus({ initData, data, comparison, categories, selected,
   const perDay = (amount: number) =>
     `${compactIdr(Math.round(amount / days))}/day`
 
+  // Savings balance comes from the accounts themselves (reserved /
+  // savings / deposit IDR accounts), NOT from this cycle's income:
+  // early in a cycle income can still be Rp0 while savings exist.
+  const savingsAccounts = (data.position?.asset_accounts ?? [])
+    .filter((a) => a.active !== false && a.currency !== 'USD'
+      && (a.reserved
+        || ['SAVINGS', 'DEPOSIT', 'TIME_DEPOSIT', 'FIXED_DEPOSIT',
+          'SAVINGS_FUND'].includes((a.subtype ?? '').toUpperCase())))
+    .sort((a, b) => b.balance_as_of - a.balance_as_of)
+  const savingsBalance = savingsAccounts
+    .reduce((sum, a) => sum + a.balance_as_of, 0)
+  const trackedAssets = data.position?.tracked_assets ?? 0
+  // Rate = net / income of a cycle; fall back to the latest cycle
+  // that actually has income so it never reads empty mid-cycle.
+  const ratePeriod = cur && cur.income > 0 ? cur
+    : [...(comp?.periods ?? [])].reverse()
+        .find((x) => x.income > 0) ?? null
+  const rateIsCurrent = !!ratePeriod && !!cur
+    && ratePeriod.budget_period_id === cur.budget_period_id
+
   const tapCat = (id: number | null) => {
     if (id == null) return
     if (openCat === id) { setOpenCat(null); setCatTx(null); return }
@@ -230,19 +250,34 @@ function Arus({ initData, data, comparison, categories, selected,
     </section>
     <section className="v3-card" aria-label="Savings rate">
       <small>Savings Rate</small>
-      {!cur || cur.income <= 0
-        ? <p className="v3-note">Not enough data yet.</p>
-        : (<>
-          <div className="v3-big">{Math.round((cur.net / cur.income) * 100)}%</div>
-          <small>Net {compactIdr(cur.net)} of {compactIdr(cur.income)} in</small>
-          {(comp?.periods?.length ?? 0) > 0
-            ? <RateBars buckets={(comp?.periods ?? []).map((x) => ({
-                label: x.short_label,
-                detail: `${fmtDay(x.period_start)} – ${fmtDay(x.period_end)}`,
-                rate: x.income > 0 ? (x.net / x.income) * 100 : 0,
-                net: x.net, income: x.income }))} />
-            : <Bar value={Math.max(0, cur.net)} max={cur.income} tone="g" />}
-        </>)}
+      <div className="v3-big">{compactIdr(savingsBalance)}</div>
+      <small>in savings accounts{trackedAssets > 0
+        ? ` · ${Math.round((savingsBalance / trackedAssets) * 100)}% of tracked assets`
+        : ''}</small>
+      {savingsAccounts.length > 0
+        ? savingsAccounts.slice(0, 5).map((a) => (
+          <Row key={a.account_id} label={a.name}
+            sub={a.reserved ? 'Reserved' : 'Savings'}
+            right={compactIdr(a.balance_as_of)} />))
+        : <p className="v3-note">No savings accounts yet. Mark an account Reserved in Settings and it shows here.</p>}
+      {ratePeriod
+        ? (<>
+          <div className="v3-big">
+            {Math.round((ratePeriod.net / ratePeriod.income) * 100)}%
+          </div>
+          <small>{rateIsCurrent
+            ? `This cycle: net ${compactIdr(ratePeriod.net)} ÷ income ${compactIdr(ratePeriod.income)}`
+            : `No income recorded this cycle yet, so this uses ${ratePeriod.short_label}: net ${compactIdr(ratePeriod.net)} ÷ income ${compactIdr(ratePeriod.income)}`}</small>
+          {(comp?.periods ?? []).some((x) => x.income > 0)
+            ? <RateBars buckets={(comp?.periods ?? [])
+                .filter((x) => x.income > 0).map((x) => ({
+                  label: x.short_label,
+                  detail: `${fmtDay(x.period_start)} – ${fmtDay(x.period_end)}`,
+                  rate: (x.net / x.income) * 100,
+                  net: x.net, income: x.income }))} />
+            : null}
+        </>)
+        : <small>Rate = net ÷ income per cycle. It appears once income is recorded; the balance above is what you already have saved.</small>}
     </section>
     <section className="v3-card" aria-label="Expense breakdown">
       <small>Expense Breakdown</small>

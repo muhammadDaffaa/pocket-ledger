@@ -115,6 +115,33 @@ describe('InsightV3', () => {
       .toBeGreaterThanOrEqual(3)
   })
 
+  it('Savings: balance shows even when cycle income is Rp0', () => {
+    const data = summary()
+    data.position.asset_accounts = [
+      { account_id: 21, name: 'Calm TEST', subtype: 'SAVINGS',
+        balance_as_of: 500_000, currency: 'IDR', reserved: true,
+        active: true },
+      { account_id: 22, name: 'Rent TEST', subtype: 'BANK',
+        balance_as_of: 1_500_000, currency: 'IDR', reserved: true,
+        active: true },
+    ]
+    const comp: PeriodComparison = { ...comparison, periods: [
+      { budget_period_id: 0, label: 'Prev TEST', short_label: 'Nov',
+        period_start: '2026-11-25', period_end: '2026-12-24',
+        is_current: false, is_partial: false,
+        income: 10_000_000, expense: 6_000_000, net: 4_000_000 },
+      { ...comparison.periods[0], income: 0, expense: 2_100_000,
+        net: -2_100_000 },
+    ] }
+    render(<InsightV3 data={data} initData="t" mode="analytics"
+      comparison={comp} categories={categories} onAturBudget={vi.fn()} />)
+    expect(screen.getByText('Rp2M')).toBeInTheDocument()
+    expect(screen.getByText('Calm TEST')).toBeInTheDocument()
+    expect(screen.getByText(/No income recorded this cycle yet/))
+      .toBeInTheDocument()
+    expect(screen.getByText('40%')).toBeInTheDocument()
+  })
+
   it('Budget: hero is budgeted only, unbudgeted separate, over flagged', () => {
     render(<InsightV3 data={summary()} initData="t"
       comparison={comparison} categories={categories}
