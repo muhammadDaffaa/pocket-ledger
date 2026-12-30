@@ -173,6 +173,14 @@ def _account_subtype(row: dict) -> str:
     return str(row.get("subtype") or "").upper()
 
 
+def _util_bar(pct) -> str:
+    """Deterministic 10-cell text bar; pct None/invalid -> empty."""
+    if not isinstance(pct, (int, float)):
+        return ""
+    filled = max(0, min(10, round(float(pct) / 10)))
+    return " [" + "█" * filled + "░" * (10 - filled) + "]"
+
+
 def _account_balance_line(row: dict, group: str) -> str:
     name = str(row.get("name") or "Unnamed account")
     line = (
@@ -187,9 +195,13 @@ def _account_balance_line(row: dict, group: str) -> str:
         util = row.get("utilization_pct")
         util_text = f"{float(util):.1f}%" if isinstance(util, (int, float)) else "-"
         line += (
-            f"\n  Limit {format_idr(limit)} · used {util_text}"
+            f"\n  Limit {format_idr(limit)} · used {util_text}{_util_bar(util)}"
             f" · available {format_idr(row.get('available_limit'))}"
         )
+    remaining_pct = row.get("remaining_pct")
+    if group == "liabilities" and isinstance(remaining_pct, (int, float)):
+        paid = max(0.0, 100.0 - float(remaining_pct))
+        line += f"\n  Paid off {paid:.0f}%{_util_bar(paid)}"
     return line
 
 
@@ -582,7 +594,7 @@ def _budget_body(payload) -> str:
                  else f"remaining {format_idr(remaining)}")
         lines.append(
             f"{parent.get('name')}{badge}: {format_idr(actual)} / "
-            f"{format_idr(ceiling)} · {state}{util_text}"
+            f"{format_idr(ceiling)} · {state}{util_text}{_util_bar(util)}"
         )
     for parent in no_ceiling:
         if parent.get("actual"):
