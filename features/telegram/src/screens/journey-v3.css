@@ -16,7 +16,7 @@
 .j3-head h2{font-size:26px;font-weight:700;margin:0;font-family:var(--font-sans)}
 .j3-card{background:var(--v3-surface);border-radius:18px;
   padding:14px;display:flex;flex-direction:column;gap:10px}
-.j3-hero{background:linear-gradient(135deg,#0E2A23,#183B32 48%,#2F7D6B 135%);color:#F5F2EA;border:1px solid transparent;box-shadow:0 14px 30px rgba(14,42,35,.28)}
+.j3-hero{background:linear-gradient(135deg,#0E2A23,#183B32 48%,#2F7D6B 135%);color:#F5F2EA;border:1px solid transparent;box-shadow:none}
 :root[data-theme="dark"] .j3-hero{background:#0E2A23;border-color:#2A3830}
 .j3-hero .j3-sub,.j3-hero .j3-note{color:#A8C5B1}
 .j3-hero .j3-badge{color:#183B32;background:#A8C5B1}
@@ -62,7 +62,7 @@
   overflow-wrap:anywhere;display:flex;align-items:center;
   justify-content:center;text-align:center}
 .j3-seg button.on{background:var(--v3-surface);color:var(--v3-accent);
-  box-shadow:0 1px 4px rgb(0 0 0/.12)}
+  box-shadow:none}
 .j3-seg button:focus-visible,.j3-btn:focus-visible,
 .j3-barcol:focus-visible{outline:2px solid var(--v3-accent);
   outline-offset:2px}

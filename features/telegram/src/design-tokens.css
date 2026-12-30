@@ -52,8 +52,8 @@
   --row-pad-y: var(--space-2);
   --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px;
   --radius-xl: 24px; --radius-pill: 999px;
-  --shadow-card: 0 4px 14px color-mix(in srgb, var(--forest-deep) 6%, transparent);
-  --shadow-raised: 0 8px 20px color-mix(in srgb, var(--forest-deep) 18%, transparent);
+  --shadow-card: none;
+  --shadow-raised: none;
   --focus-ring: var(--accent);
   --press-ring: #174e43;
   --motion-fast: 120ms; --motion-base: 160ms; --motion-slow: 200ms;

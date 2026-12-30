@@ -28,7 +28,7 @@
   --lime:var(--qw-jade);--paper:var(--qw-ivory);--ink:var(--qw-text);
   --font-sans:"Plus Jakarta Sans",system-ui,sans-serif;
   --radius-md:12px;--radius-lg:16px;--radius-xl:20px;
-  --shadow-card:0 8px 24px rgba(24,59,50,.08);
+  --shadow-card: none;
   --focus-ring:var(--qw-pine);--press-ring:var(--qw-pine);
   --chart-1:#183B32;--chart-2:#D9A05B;--chart-3:#7FB69E;
   --chart-4:#C96F4A;--chart-5:#5B7A8C;--chart-6:#8B5CA8;
@@ -63,7 +63,7 @@
   --border:var(--qw-border);--pos:var(--qw-pos);--neg:var(--qw-neg);
   --warn:var(--qw-amber);--forest:#7FB69E;--forest-deep:#EDF2EE;
   --lime:var(--qw-jade);--paper:var(--qw-ivory);--ink:var(--qw-text);
-  --shadow-card:none;
+  --shadow-card: none;
   --focus-ring:#7FB69E;--press-ring:#7FB69E;
   --chart-1:#7FB69E;--chart-2:#D9A05B;--chart-3:#6FC79B;
   --chart-4:#E08A76;--chart-5:#8FB0C4;--chart-6:#B79AD6;
@@ -86,7 +86,7 @@ body{background:var(--v3-bg);color:var(--v3-text);
 /* Nav: Home | Transactions | + Add | Budget | Perjalanan */
 .pl-tabbar{background:var(--v3-surface);
   border-top:1px solid var(--v3-border);border-radius:20px 20px 0 0;
-  box-shadow:0 -8px 24px rgba(24,59,50,.08)}
+  box-shadow:none}
 :root[data-theme="dark"] .pl-tabbar{box-shadow:none}
 .pl-tabbar button{color:var(--v3-muted);min-height:52px;background:transparent}
 .pl-tabbar button.on{background:transparent;color:var(--v3-accent);
@@ -98,7 +98,7 @@ body{background:var(--v3-bg);color:var(--v3-text);
 :root[data-theme="dark"] .pl-tab-add-plus{background:#7FB69E;color:#0E2A23}
 /* Cards / hero / segmented shared polish */
 .v3-card,.j3-card{border:1px solid var(--v3-border);
-  box-shadow:var(--shadow-card)}
+  box-shadow:none}
 .v3-hero,.j3-hero{background:#183B32;color:#F5F2EA;border-color:#183B32}
 :root[data-theme="dark"] .v3-hero,
 :root[data-theme="dark"] .j3-hero{background:#0E2A23;
@@ -208,7 +208,7 @@ body{background:
 /* Gradient hero + sprout motif + delta pill */
 .v3-hero,.j3-hero{position:relative;overflow:hidden;
   background:var(--qw-hero-grad);border-color:transparent;
-  box-shadow:0 14px 30px rgba(14,42,35,.28)}
+  box-shadow:none}
 .v3-hero::after,.j3-hero::after{content:"";position:absolute;
   right:-70px;top:-90px;width:230px;height:230px;border-radius:50%;
   background:radial-gradient(circle,rgba(168,197,177,.5),transparent 68%);
@@ -291,7 +291,7 @@ body{background:
 :root[data-theme="dark"] .pl-tabbar button.on{
   background:rgba(127,182,158,.20)}
 .pl-tab-add-plus{background:linear-gradient(145deg,#24584A,#183B32);
-  box-shadow:0 8px 18px rgba(24,59,50,.35)}
+  box-shadow:none}
 /* Section heads serif-ish weight + chip rows in tx list */
 .v3-card>b,.v3-card .qw-head b{font-size:15px}
 .v3-tx-row{gap:11px;padding:9px 0;align-items:center}
@@ -300,7 +300,7 @@ body{background:
 .qw-trend svg{width:100%;height:112px;display:block}
 .qw-trend-grid{stroke:var(--v3-border);stroke-width:1;stroke-dasharray:3 4}
 .qw-budget-hero{background:var(--v3-surface)!important;color:var(--v3-text);
-  border:1px solid var(--v3-border)!important;box-shadow:var(--shadow-card)}
+  border:1px solid var(--v3-border)!important;box-shadow:none}
 .qw-budget-hero::after{display:none}
 .qw-budget-hero small{color:var(--v3-muted)}
 .qw-budget-hero .pl2-ring figcaption{color:var(--v3-muted)}
@@ -359,7 +359,7 @@ body{background:
   --v3-soft:#EEF3EC;--v3-border:#E7EAE2;--bg:#FBFAF6;
   --surface:#FFFFFF;--text:#1C2B25;--text-muted:#6B7A70;
   --border:#E7EAE2;--accent:#14382E;--forest:#14382E;
-  --shadow-card:none;--gutter:14px;--gap-section:14px}
+  --shadow-card: none;--gutter:14px;--gap-section:14px}
 :root[data-theme="dark"]{--qw-pine:#173D30;--qw-ivory:#0B1F19;
   --qw-surface:#122A22;--qw-surface-soft:#16332A;--qw-text:#F2F0E6;
   --qw-muted:#9DB0A5;--qw-border:#1E3D32;--v3-bg:#0B1F19;
@@ -815,7 +815,7 @@ button.qw-flowbars-group.on .qw-bar{
   transform:translateX(-50%);min-width:168px;max-width:78vw;
   background:#14382E;color:#F7F5EE;border-radius:12px;
   padding:9px 11px;display:flex;flex-direction:column;gap:3px;
-  box-shadow:0 10px 24px rgba(20,56,46,.28);pointer-events:none;
+  box-shadow:none;pointer-events:none;
   font-size:11.5px;line-height:1.35}
 .qw-flow-tip[data-align="start"]{transform:translateX(-12%)}
 .qw-flow-tip[data-align="end"]{transform:translateX(-88%)}
@@ -838,3 +838,10 @@ button.qw-flowbars-group.on .qw-bar{
 :root[data-theme="dark"] .qw-flow-tip::after{border-top-color:#0B1F19}
 @media(prefers-reduced-motion:reduce){
   button.qw-flowbars-group.on .qw-bar{filter:none}}
+
+/* Flat design (Alex 30 Dec 2026): no drop shadows anywhere,
+   separation comes from 1px borders only. */
+.qw-flow-tip{border:1px solid #2A4A3C}
+.v3-sheet .pl-sticky{border-top:1px solid var(--v3-border)}
+.pl2-segmented button.is-active,.j3-seg button.on{
+  border:1px solid var(--v3-border)}

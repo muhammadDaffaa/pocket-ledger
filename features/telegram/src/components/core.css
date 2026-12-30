@@ -11,7 +11,7 @@
 .pl2-ring strong { font-size: var(--text-lg); color: var(--text); font-variant-numeric: tabular-nums; }
 .pl2-segmented { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-sage-soft); border-radius: var(--radius-pill); }
 .pl2-segmented button { flex: 1; min-height: var(--touch-min); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted); font-weight: var(--weight-semibold); cursor: pointer; }
-.pl2-segmented button.is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
+.pl2-segmented button.is-active { background: var(--surface); color: var(--text); box-shadow:none; }
 .pl2-segmented button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pl2-empty { display: grid; gap: var(--space-1); padding: var(--space-5); text-align: center; color: var(--text-muted); background: var(--surface-sage-soft); border-radius: var(--radius-lg); }
 .pl2-empty strong { color: var(--text); }

@@ -129,7 +129,7 @@
 .v3-sheet .pl-sticky{position:sticky;bottom:0;z-index:2;
   background:var(--v3-surface);padding:12px 0
   calc(4px + env(safe-area-inset-bottom));
-  box-shadow:0 -8px 16px rgba(10,12,20,.08)}
+  box-shadow:none}
 .v3-sheet .pl-sticky .pl-btn{min-height:56px;font-size:16px}
 @media(prefers-reduced-motion:reduce){
   .v3-sheet{animation:none}
