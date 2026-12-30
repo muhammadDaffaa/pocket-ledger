@@ -625,6 +625,7 @@ export default function App() {
 
             {page === 'ledger' && tab === 'settings' && (
               <DompetV3 data={data} initData={initData}
+                onOpenJourney={data.dividend ? () => setPage('dividend') : undefined}
                 onDone={() => load(initData)} />
             )}
           </div>
