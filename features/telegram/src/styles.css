@@ -1102,8 +1102,8 @@ input, select, textarea { max-width: 100%; }
 .pl-stack-dot{flex:none;width:10px;height:10px;border-radius:3px}
 .pl-stack-legend-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-semibold)}
 .pl-stack-legend-detail{flex:none;white-space:nowrap;color:var(--text-muted);font-variant-numeric:tabular-nums}
-.pl-hstack{display:flex;gap:0;height:16px;border-radius:var(--radius-sm);overflow:hidden;background:var(--surface-sage-soft);margin-top:var(--space-3);max-width:100%}
-.pl-hstack>div{height:100%;min-width:0;border-radius:3px;border-left:2px solid var(--surface)}
+.pl-hstack{display:flex;gap:calc(var(--space-1) / 2);height:16px;border-radius:var(--radius-sm);overflow:hidden;background:var(--surface-sage-soft);margin-top:var(--space-3);max-width:100%}
+.pl-hstack>div{height:100%;min-width:0;border-radius:3px}
 .pl-stack-tooltip{background:var(--surface-mint);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);font-size:var(--text-sm);margin:var(--space-3) 0 0;overflow-wrap:anywhere}
 .pl-stack-tooltip strong{white-space:nowrap}
 /* Debt: % right, footer split, DSR threshold marker, stat cards */
@@ -1126,8 +1126,8 @@ input, select, textarea { max-width: 100%; }
 .pl-debt-item .pl-grid-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)}
 .pl-debt-item .pl-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-debt-item .pl-amt{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
-.pl-debt-stack{gap:0;background:none;overflow:visible}
-.pl-debt-stack>div{border-radius:3px;border-left:2px solid var(--surface)}
+.pl-debt-stack{gap:calc(var(--space-1) / 2);background:none;overflow:visible}
+.pl-debt-stack>div{border-radius:3px}
 .pl-budget-alloc{margin-top:var(--space-3)}
 .pl-journey .pl-stack-chart{margin-top:var(--space-2)}
 @media (max-width:380px){
