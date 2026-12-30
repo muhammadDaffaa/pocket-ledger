@@ -198,10 +198,22 @@ def _account_balance_line(row: dict, group: str) -> str:
             f"\n  Limit {format_idr(limit)} · used {util_text}{_util_bar(util)}"
             f" · available {format_idr(row.get('available_limit'))}"
         )
-    remaining_pct = row.get("remaining_pct")
-    if group == "liabilities" and isinstance(remaining_pct, (int, float)):
-        paid = max(0.0, 100.0 - float(remaining_pct))
-        line += f"\n  Paid off {paid:.0f}%{_util_bar(paid)}"
+    if group == "liabilities":
+        share = row.get("share_pct")
+        if isinstance(share, (int, float)):
+            line += f"\n  {float(share):.1f}% of whole debt{_util_bar(share)}"
+        inst = row.get("installment") or {}
+        if inst.get("total_count") and inst.get("remaining_count") is not None:
+            line += (
+                f"\n  Installment {inst.get('paid_count')}/{inst['total_count']} paid"
+                f" · {inst['remaining_count']} left"
+                f" × {format_idr(inst.get('amount'))}")
+        remaining_pct = row.get("remaining_pct")
+        if isinstance(remaining_pct, (int, float)):
+            paid = max(0.0, 100.0 - float(remaining_pct))
+            line += (
+                f"\n  Paid off {paid:.1f}%{_util_bar(paid)}"
+                f" · {float(remaining_pct):.1f}% left")
     return line
 
 
@@ -300,6 +312,22 @@ def _balance_body(position) -> str:
             show_subtotal=False,
         ))
     if liabilities:
+        health = position.get("debt_health") or {}
+        items = {i.get("account_id"): i
+                 for i in health.get("debt_items", [])
+                 if isinstance(i, dict)}
+        for row in liabilities:
+            item = items.get(row.get("account_id"))
+            if item:
+                for key in ("share_pct", "remaining_pct", "installment",
+                            "recorded_principal", "paid_recorded"):
+                    if item.get(key) is not None:
+                        row[key] = item[key]
+            if row.get("share_pct") is None and tracked_liabilities:
+                bal = _decimal_amount(row.get("balance_as_of"))
+                if bal is not None:
+                    row["share_pct"] = float(
+                        bal * 100 / tracked_liabilities)
         lines.append("")
         lines.extend(_balance_section(
             "🔴 Liabilities",
@@ -307,6 +335,25 @@ def _balance_body(position) -> str:
             "liabilities",
             _rows_subtotal(liabilities),
         ))
+    if tracked_liabilities and tracked_assets is not None:
+        lines.append("")
+        lines.append("⚖️ Debt vs assets")
+        if tracked_assets > 0:
+            ratio = float(tracked_liabilities / tracked_assets)
+            cover = float(tracked_assets * 100 / tracked_liabilities)
+            lines.append(
+                f"Debt {format_idr(tracked_liabilities)}"
+                f" = {ratio:.2f}x assets {format_idr(tracked_assets)}"
+                f"{_util_bar(min(100.0, ratio * 100))}")
+            lines.append(
+                f"Assets cover {cover:.1f}% of debt{_util_bar(cover)}")
+            lines.append(
+                "⚠️ debt > assets" if tracked_liabilities > tracked_assets
+                else "🟢 assets > debt")
+        else:
+            lines.append(
+                f"Debt {format_idr(tracked_liabilities)}"
+                " · assets Rp0 — cover 0%")
     lines.extend([
         DIVIDER,
         f"Total assets (IDR, incl. investment recorded cost): "

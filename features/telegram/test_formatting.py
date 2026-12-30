@@ -201,4 +201,22 @@ def test_reply_outputs_carry_live_freshness_and_current_values() -> None:
             "credit_limit": 7000000, "available_limit": 5212646,
             "utilization_pct": 25.53}]})
     assert "Updated:" in balance
-    assert "Limit Rp7.000.000 · used 25.5% · available Rp5.212.646" in balance
+    assert "Limit Rp7.000.000 · used 25.5%" in balance
+    assert "100.0% of whole debt" in balance
+    assert "Debt vs assets" in balance
+    car = menu._balance_body({
+        "available_balance": 0, "tracked_assets": 7231208,
+        "tracked_liabilities": 115637354,
+        "tracked_net_worth": -108406146, "asset_accounts": [],
+        "liability_accounts": [{
+            "account_id": 1, "name": "Car Debt", "subtype": "LOAN",
+            "balance_as_of": 112350000, "active": True,
+            "currency": "IDR"}],
+        "debt_health": {"debt_items": [{
+            "account_id": 1, "share_pct": 97.2,
+            "remaining_pct": 72.9,
+            "installment": {"amount": 3210000, "remaining_count": 35,
+                            "total_count": 48, "paid_count": 13}}]}})
+    assert "Installment 13/48 paid · 35 left" in car
+    assert "Paid off 27.1%" in car and "72.9% left" in car
+    assert "15.99x assets" in car and "cover 6.3% of debt" in car

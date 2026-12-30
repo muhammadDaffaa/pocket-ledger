@@ -1091,10 +1091,19 @@ def api_v1_financial_position(
     as_of: date,
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
-    return get_financial_position(
+    position = get_financial_position(
         as_of=as_of,
         session_factory=session_factory,
     )
+    # Whole-debt detail for Telegram Check Balance (Alex, 30 Dec
+    # 2026): share/remaining/installment per liability, read-only.
+    try:
+        from app.services.debt_health import get_debt_health
+        position["debt_health"] = get_debt_health(
+            today=as_of, session_factory=session_factory)
+    except Exception:
+        position["debt_health"] = None
+    return position
 
 
 @router.get("/analytics/investment", tags=["Analytics"])
