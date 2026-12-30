@@ -88,32 +88,14 @@ export function billStatusLine(o: RecurringOccurrence,
   today: string): { text: string; early?: boolean } {
   const due = fmtDay(o.date)
   if (o.payment_status === 'paid') {
-    const paidDay = o.paid_date ? fmtDay(o.paid_date) : null
-    const early = (o.paid_early_days ?? 0) > 0
-    const saved = (o.savings_amount ?? 0) > 0
-      ? ` · saved ${idr(o.savings_amount!)} vs ${idr(o.amount)}` : ''
-    const next = o.next_due_date
-      ? ` · next due ${fmtDay(o.next_due_date)}` : ''
-    return { text: `${early ? 'Paid early' : 'Paid'}${
-      paidDay ? ` ${paidDay}` : ''}${saved}${next}` }
+    return { text: o.next_due_date
+      ? `Next due ${fmtDay(o.next_due_date)}` : `Due ${due}` }
   }
-  if (o.overdue) {
-    return { text: `${o.days_late} day${o.days_late === 1 ? '' : 's'}`
-      + ` overdue · due ${due}` }
-  }
+  if (o.overdue) return { text: `Due ${due}` }
   const days = Math.round((parse(o.date) - parse(today)) / DAY)
-  const when = days === 0 ? `Due today · ${due}`
+  return { text: days === 0 ? `Due today · ${due}`
     : days === 1 ? `Due tomorrow · ${due}`
-    : `Due in ${days} days · ${due}`
-  const partial = o.payment_status === 'partial'
-    ? ` · partly paid ${idr(o.paid_amount)} of ${idr(o.amount)}` : ''
-  if (days <= EARLY_PAY_WINDOW_DAYS) {
-    return { early: true, text: `${when}${partial} · early-pay`
-      + ' window open — pay the actual amount if cheaper' }
-  }
-  const opens = isoOf(parse(o.date) - EARLY_PAY_WINDOW_DAYS * DAY)
-  return { text: `${when}${partial} · early-pay window opens`
-    + ` ${fmtDay(opens)}` }
+    : `Due in ${days} days · ${due}` }
 }
 
 export function compactIdr(n: number): string {
@@ -466,16 +448,13 @@ export default function BerandaV3({ data, initData, trend,
                 <span>{o.name}</span>
                 <small className={o.overdue ? 'v3-neg'
                   : line.early ? 'qw-bill-early' : undefined}>
-                  <span className="qw-bill-status">
-                    {paid ? ((o.paid_early_days ?? 0) > 0 ? 'Paid early' : 'Paid') : o.overdue ? 'Overdue'
-                      : o.payment_status === 'partial'
-                        ? 'Partly paid' : 'Unpaid'}</span>
-                  {' · '}{line.text.replace(/^(Paid early|Paid) ?/, '')}
+                  {line.text}
                 </small>
               </span>
-              <b>{idr(paid
-                ? (o.actual_paid_amount ?? o.paid_amount)
-                : o.remaining_amount)}</b>
+              <b className="qw-bill-status">{paid ? 'Paid'
+                : o.overdue ? 'Overdue'
+                : o.payment_status === 'partial'
+                  ? 'Partly paid' : 'Upcoming'}</b>
             </>)
             return paid ? (
               <div key={`${o.obligation_id}-${o.date}`}
@@ -486,7 +465,7 @@ export default function BerandaV3({ data, initData, trend,
             ) : (
               <button key={`${o.obligation_id}-${o.date}`} type="button"
                 className="v3-row v3-row-btn"
-                aria-label={`Pay ${o.name} ${idr(o.remaining_amount)} due ${fmtDay(o.date)}`}
+                aria-label={`${o.name} due ${fmtDay(o.date)}`}
                 onClick={() => onPayObligation(o)}>
                 {inner}
               </button>

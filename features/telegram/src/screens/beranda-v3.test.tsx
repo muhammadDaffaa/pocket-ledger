@@ -167,7 +167,7 @@ describe('Home v3 render', () => {
 })
 
 describe('Bills due status', () => {
-  it('paid early cheaper is grey with savings + next due; unpaid shows early-pay window', () => {
+  it('reminder only: name, date, status — no nominal or savings', () => {
     const data = summary()
     const base = data.recurring!.remaining_items[0].occurrences[0]
     data.recurring!.bill_statuses = [
@@ -180,15 +180,12 @@ describe('Bills due status', () => {
       { ...base, date: '2027-01-03' },
     ]
     renderBeranda(data)
-    expect(screen.getByText(/Paid early/)).toBeInTheDocument()
-    expect(screen.getByText(/saved Rp46\.310 vs Rp300\.000/))
-      .toBeInTheDocument()
-    expect(screen.getByText(/next due 05 Feb 2027/)).toBeInTheDocument()
-    expect(screen.getByText(/early-pay window open/)).toBeInTheDocument()
-    // Paid row is not a pay button; unpaid row is.
-    expect(screen.queryByRole('button',
-      { name: /Pay Paid Bill TEST/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /Pay Internet TEST/ }))
+    expect(screen.getByText('Paid')).toBeInTheDocument()
+    expect(screen.getByText(/Next due 05 Feb 2027/)).toBeInTheDocument()
+    expect(screen.getByText('Upcoming')).toBeInTheDocument()
+    expect(screen.queryByText(/Paid early|saved|early-pay/)).toBeNull()
+    expect(screen.queryByText(/Rp253\.690|Rp300\.000|Rp46\.310/)).toBeNull()
+    expect(screen.getByRole('button', { name: /Internet TEST due/ }))
       .toBeInTheDocument()
     expect(document.querySelector('.qw-bill-paid')).not.toBeNull()
   })

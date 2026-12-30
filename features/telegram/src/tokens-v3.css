@@ -694,7 +694,7 @@ body{background:var(--v3-bg);font-size:13px;line-height:1.4}
 .qw-bill-paid{color:var(--v3-muted)}
 .qw-bill-paid .qw-cat-chip{filter:grayscale(1);opacity:.55}
 .qw-bill-paid b,.qw-bill-paid .v3-row-main>span{color:var(--v3-muted)}
-.qw-bill-status{font-weight:700}
+.qw-bill-status{font-weight:700;font-size:11px;padding:4px 10px;border-radius:999px;background:var(--v3-chip,#e7efe9);color:var(--v3-pine,#183b32);white-space:nowrap}
 .qw-bill-early{color:var(--v3-green)}
 .qw-bill-saved{color:var(--v3-muted)}
 /* Bottom nav active: no box, pine + dot. */
