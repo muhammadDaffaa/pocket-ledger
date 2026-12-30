@@ -33,7 +33,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DB = REPO_ROOT / "production-data" / "pocket_ledger.db"
+DEFAULT_DB = Path(os.getenv("POCKET_LEDGER_DB_PATH", str(REPO_ROOT / "production-data" / "pocket_ledger.db")))
 DEFAULT_ENV_FILE = ".env.telegram.prod.local"
 JAKARTA = ZoneInfo("Asia/Jakarta")
 # Mirror app.services.liquidity: liquid unless reserved (locked) or an

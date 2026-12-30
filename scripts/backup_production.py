@@ -5,13 +5,14 @@ Uses the SQLite online backup API (safe while the app is running),
 verifies integrity, and prunes to the newest 14 backups.
 Never prints database contents.
 """
+import os
 import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
 
-SRC = Path("/home/raspi/pocket-ledger/production-data/pocket_ledger.db")
-DEST_DIR = Path.home() / "pocket-ledger-backups"
+SRC = Path(os.getenv("POCKET_LEDGER_DB_PATH", "/home/raspi/pocket-ledger/production-data/pocket_ledger.db"))
+DEST_DIR = Path(os.getenv("POCKET_LEDGER_BACKUP_DIR", str(Path.home() / "pocket-ledger-backups")))
 KEEP = 14
 
 

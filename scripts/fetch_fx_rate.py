@@ -25,7 +25,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from app.services.fx import parse_er_api, parse_frankfurter  # noqa: E402
 
-DEFAULT_DB = REPO_ROOT / "production-data" / "pocket_ledger.db"
+DEFAULT_DB = Path(os.getenv("POCKET_LEDGER_DB_PATH", str(REPO_ROOT / "production-data" / "pocket_ledger.db")))
 SOURCES = (
     ("https://api.frankfurter.dev/v1/latest?base=USD&symbols=IDR",
      parse_frankfurter),

@@ -1,17 +1,56 @@
 services:
-  pocket-ledger:
-    image: pocket-ledger-pocket-ledger:backend-20261205T1032Z
+  api:
+    image: pocket-ledger:latest
     build: .
+    container_name: pocket-ledger-api
     restart: unless-stopped
     init: true
     environment:
-      POCKET_LEDGER_MINIAPP_WRITES_ENABLED: "1"
+      DATABASE_URL: "sqlite:////app/production-data/pocket_ledger.db"
       POCKET_LEDGER_ENV: "production"
-      POCKET_LEDGER_DIVIDEND_ENABLED: "1"
       POCKET_LEDGER_BOT_ENV_FILE: ".env.telegram.prod.local"
-      DATABASE_URL: sqlite:////data/pocket_ledger.db
+      POCKET_LEDGER_MINIAPP_WRITES_ENABLED: "1"
+      POCKET_LEDGER_DIVIDEND_ENABLED: "1"
+      POCKET_LEDGER_DB_PATH: "/app/production-data/pocket_ledger.db"
+      POCKET_LEDGER_BACKUP_DIR: "/backups"
     volumes:
-      - ./production-data:/data
+      - ./production-data:/app/production-data
+      - ./data:/app/data
+      - ${HOME}/pocket-ledger-backups:/backups
       - ./.env.telegram.prod.local:/app/.env.telegram.prod.local:ro
-    ports:
-      - "127.0.0.1:8002:8000"
+    network_mode: host
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    command: ["uvicorn","app.main:app","--host","127.0.0.1","--port","${POCKET_LEDGER_API_PORT:-8002}"]
+  bot:
+    image: pocket-ledger:latest
+    container_name: pocket-ledger-bot
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    command: ["python","-m","features.telegram.bot"]
+    environment:
+      POCKET_LEDGER_BOT_ENV_FILE: ".env.telegram.prod.local"
+      POCKET_LEDGER_INTAKE_WRITES_ENABLED: "1"
+      POCKET_LEDGER_API_URL: "http://127.0.0.1:8002"
+      POCKET_LEDGER_BOT_ENVIRONMENT: "production"
+      POCKET_LEDGER_WRITES_ENABLED: "0"
+      POCKET_LEDGER_REIMBURSEMENT_WRITES_ENABLED: "1"
+      POCKET_LEDGER_GMAIL_INTAKE_ENABLED: "1"
+      POCKET_LEDGER_GMAIL_INTAKE_INBOX: "data/gmail-intake-prod-inbox"
+      POCKET_LEDGER_GMAIL_INTAKE_STATE: "data/gmail-intake-prod-state.json"
+      POCKET_LEDGER_DB_PATH: "/app/production-data/pocket_ledger.db"
+    volumes:
+      - ./production-data:/app/production-data:ro
+      - ./data:/app/data
+      - ./.env.telegram.prod.local:/app/.env.telegram.prod.local:ro

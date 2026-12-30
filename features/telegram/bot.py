@@ -201,7 +201,7 @@ def _internal_text() -> str:
             health = f"HTTP {r.status}"
     except Exception:
         health = "UNREACHABLE"
-    db = Path.home() / "pocket-ledger/production-data/pocket_ledger.db"
+    db = Path(os.getenv("POCKET_LEDGER_DB_PATH", str(Path.home() / "pocket-ledger/production-data/pocket_ledger.db")))
     try:
         age_min = max(0, int((time.time() - db.stat().st_mtime) // 60))
         db_age = f"{age_min} min ago"
