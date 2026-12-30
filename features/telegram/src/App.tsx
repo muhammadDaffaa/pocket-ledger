@@ -94,7 +94,6 @@ export default function App() {
     })
   const [theme, setTheme] = useState<Theme>(() => initTheme())
   const masked = useMasked()
-  const [recurringAddSignal, setRecurringAddSignal] = useState(0)
   // Recent history intent: center Add collapses it (form first, no
   // long scroll); Transactions tab opens it. Signal re-applies the
   // intent when already on the tab.
@@ -106,7 +105,6 @@ export default function App() {
     setPage('ledger')
     setTab('transactions')
   }
-  const [recurringPrefill, setRecurringPrefill] = useState<string | null>(null)
   const [reimbOpen, setReimbOpen] = useState(false)
   const [insightsOpen, setInsightsOpen] = useState(false)
   const [budgetSub, setBudgetSub] = useState<BudgetSub>('budget')
@@ -599,8 +597,6 @@ export default function App() {
                   .find((b) => b.period.is_current) ?? null}
                 openCards={openCards} toggleCard={toggleCard}
                 safeOpen={safeOpen} setSafeOpen={setSafeOpen}
-                recurringAddSignal={recurringAddSignal}
-                recurringPrefill={recurringPrefill}
                 allocationCard={allocationCard} goalsCard={goalsCard}
                 onOpenReimburse={() => setReimbOpen(true)}
                 onOpenInsights={() => setInsightsOpen(true)}
@@ -640,11 +636,6 @@ export default function App() {
                   } catch { /* private mode */ }
                   setTab('settings')
                 }}
-                onOpenRecurring={(prefill) => {
-                  setRecurringPrefill(prefill)
-                  setRecurringAddSignal((n) => n + 1)
-                }}
-                onRecurringDone={() => load(initData)}
                 onPayObligation={(occ: RecurringOccurrence) => {
                   setEdit(null); setAddDate(null)
                   setPayInitial({

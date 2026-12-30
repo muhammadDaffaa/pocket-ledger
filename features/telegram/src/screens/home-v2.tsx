@@ -211,7 +211,7 @@ export default function HomeV2Top({ data, activeBudget, initData,
         <h2 className="pl2-card-title">Due payments</h2>
         {dues.length === 0
           ? <EmptyState title="Nothing due"
-              hint="Upcoming obligations appear here." />
+              hint="Bills due soon appear here." />
           : dues.map((o) => (
             <button key={`${o.obligation_id}-${o.date}`} type="button"
               className={`pl2-due${o.overdue ? ' is-overdue' : ''}`}

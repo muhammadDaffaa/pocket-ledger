@@ -107,7 +107,8 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
   it('does not render the setup checklist card', async () => {
     stub()
     render(<ToastProvider><App /></ToastProvider>)
-    expect(await screen.findByText(/Upcoming obligations/)).toBeInTheDocument()
+    expect(await screen.findByText(/Due payments/)).toBeInTheDocument()
+    expect(screen.queryByText(/Upcoming obligations/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Setup checklist/)).not.toBeInTheDocument()
   })
 

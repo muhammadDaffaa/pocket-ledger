@@ -48,11 +48,9 @@ function renderHome(data: MiniAppSummary, onPay = vi.fn()) {
     initData="x" activeBudget={null}
     openCards={{ accounts: true, liabilities: true, monthly: false }}
     toggleCard={() => {}} safeOpen={false} setSafeOpen={() => {}}
-    recurringAddSignal={0} recurringPrefill={null}
     allocationCard={null} goalsCard={null}
     onOpenReimburse={() => {}} onOpenBudgetTab={() => {}}
     onOpenBudgetSetup={() => {}} onOpenAccounts={() => {}}
-    onOpenRecurring={() => {}} onRecurringDone={() => {}}
     onPayObligation={onPay} onAddTransaction={() => {}}
     onEditTransaction={() => {}} onAddOnDate={() => {}} />)
   return onPay
@@ -73,10 +71,10 @@ describe('G4 home', () => {
     const pays = screen.getAllByRole('button', { name: /Pay XL Home/ })
     const strip = pays.find((b) => /Due/.test(b.textContent ?? ''))!
     expect(strip).toBeTruthy()
-    // Strip + upcoming-list Pay (calendar revoked 28 Dec 2026);
-    // XL still surfaces in the list.
-    expect(pays).toHaveLength(2)
-    expect(screen.getByText('Upcoming obligations')).toBeInTheDocument()
+    // Upcoming obligations card revoked 30 Dec 2026: only the
+    // Due payments strip Pay remains.
+    expect(pays).toHaveLength(1)
+    expect(screen.queryByText('Upcoming obligations')).not.toBeInTheDocument()
     fireEvent.click(strip)
     expect(onPay).toHaveBeenCalledTimes(1)
     expect(onPay.mock.calls[0][0].name).toBe('XL Home')
@@ -84,10 +82,11 @@ describe('G4 home', () => {
 
   it('account + liability rows carry brand logos, custom falls back', () => {
     renderHome(fixture())
-    // BCA account + CC BCA liability + XL next-due strip = 3 logo
+    // BCA account + CC BCA liability = 2 logo (Upcoming list
+    // revoked 30 Dec 2026; Due strip logo may add more)
     // imgs (decorative: alt empty, name text sits beside them).
     const imgs = [...document.querySelectorAll('img')]
-    expect(imgs.length).toBeGreaterThanOrEqual(3)
+    expect(imgs.length).toBeGreaterThanOrEqual(2)
     expect(imgs.every((i) => i.getAttribute('alt') === '')).toBe(true)
     // KAS FISIK has no brand: glyph chip, account name still text.
     expect(screen.getByText('KAS FISIK')).toBeInTheDocument()

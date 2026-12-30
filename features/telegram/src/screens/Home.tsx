@@ -1,6 +1,5 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { BudgetHealth, CalendarTx, MiniAppSummary, RecurringOccurrence } from '../api'
-import RecurringCard from '../RecurringCard'
 import DebtHealth, { CcUtilization } from '../DebtHealth'
 import { ReimbursementStrip } from '../Reimbursement'
 import { computeSafeToSpend } from '../safeToSpend'
@@ -189,10 +188,10 @@ function MonthlyCard({ monthly }: { monthly: MiniAppSummary['monthly'] }) {
 }
 
 export default function HomeScreen({ data, liabilities: allLiabilities, initData, activeBudget,
-  openCards, toggleCard, safeOpen, setSafeOpen, recurringAddSignal,
-  recurringPrefill, allocationCard, goalsCard, onOpenReimburse,
-  onOpenBudgetTab, onOpenBudgetSetup, onOpenAccounts, onOpenRecurring,
-  onRecurringDone, onPayObligation, onAddTransaction, onEditTransaction,
+  openCards, toggleCard, safeOpen, setSafeOpen,
+  allocationCard, goalsCard, onOpenReimburse,
+  onOpenBudgetTab, onOpenBudgetSetup, onOpenAccounts,
+  onPayObligation, onAddTransaction, onEditTransaction,
   onAddOnDate, onOpenInsights }: {
   data: MiniAppSummary
   liabilities: MiniAppSummary['position']['liability_accounts']
@@ -202,16 +201,12 @@ export default function HomeScreen({ data, liabilities: allLiabilities, initData
   toggleCard: (key: string) => void
   safeOpen: boolean
   setSafeOpen: Dispatch<SetStateAction<boolean>>
-  recurringAddSignal: number
-  recurringPrefill: string | null
   allocationCard: ReactNode
   goalsCard: ReactNode
   onOpenReimburse: () => void
   onOpenBudgetTab: () => void
   onOpenBudgetSetup: (periodId: number | null, categoryId: number | null) => void
   onOpenAccounts: () => void
-  onOpenRecurring: (prefill: string | null) => void
-  onRecurringDone: () => void
   onPayObligation: (occ: RecurringOccurrence) => void
   onAddTransaction: () => void
   onEditTransaction: (tx: CalendarTx, date: string) => void
@@ -289,17 +284,6 @@ export default function HomeScreen({ data, liabilities: allLiabilities, initData
   claimCount={data.reimbursement?.claim_count ?? 0}
   onOpen={onOpenReimburse} />
 
-{data.recurring && (
-  <RecurringCard recurring={data.recurring}
-    openAddSignal={recurringAddSignal}
-    prefillName={recurringPrefill}
-    initData={initData} onDone={onRecurringDone}
-    liabilities={liabilities}
-    hideDueStrip
-    onPayObligation={onPayObligation}
-    onAddTransaction={onAddTransaction}
-/>
-)}
 
 <PlCollapsible title="Accounts" open={openCards.accounts}
   onToggle={() => toggleCard('accounts')}
