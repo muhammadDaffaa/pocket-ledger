@@ -60,7 +60,7 @@ describe('all-tabs audit fixes', () => {
     fireEvent.click(screen.getByRole('button', { name: /Liabilities/ }))
     // CC TEST appears once (Liabilities card), not again in Accounts.
     expect(screen.getAllByText(/CC TEST/)).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
     expect(await screen.findByText(/No transactions yet/)).toBeInTheDocument()
   })
 

@@ -1,0 +1,53 @@
+/* Rebuild v3 Fase 1: token + nav. Mockup v3 = spec.
+   Old sage/mint tokens overridden here; old CSS deleted per screen
+   as phases move (Fase 2-5). */
+@font-face{font-family:Manrope;src:url("./assets/fonts/manrope-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url("./assets/fonts/manrope-latin-700-normal.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:Manrope;src:url("./assets/fonts/manrope-latin-800-normal.woff2") format("woff2");font-weight:800;font-display:swap}
+:root{
+  --v3-bg:#f5f6fb;--v3-surface:#fff;--v3-text:#171a26;--v3-muted:#5d6478;
+  --v3-accent:#5b54e8;--v3-green:#0f9d68;--v3-red:#d63d4a;--v3-amber:#a35f00;
+  --v3-track:#e7e9f2;--v3-hero:#e6e4ff;--v3-on-accent:#fff;
+  --bg:var(--v3-bg);--surface:var(--v3-surface);--surface-sage:var(--v3-hero);
+  --surface-sage-soft:var(--v3-track);--surface-mint:var(--v3-hero);
+  --surface-input:var(--v3-surface);--text:var(--v3-text);
+  --text-muted:var(--v3-muted);--text-accent:var(--v3-accent);
+  --accent:var(--v3-accent);--accent-text:var(--v3-on-accent);
+  --border:var(--v3-track);--pos:var(--v3-green);--neg:var(--v3-red);
+  --warn:var(--v3-amber);--forest:var(--v3-accent);--forest-deep:var(--v3-text);
+  --lime:var(--v3-accent);--paper:var(--v3-bg);--ink:var(--v3-text);
+  --font-sans:Manrope,system-ui,sans-serif;
+  --radius-md:12px;--radius-lg:16px;--radius-xl:20px;
+  --focus-ring:var(--v3-accent);--press-ring:var(--v3-accent);
+  font-family:var(--font-sans);
+}
+:root[data-theme="dark"]{
+  --v3-bg:#0d0f14;--v3-surface:#171a22;--v3-text:#f3f4f8;--v3-muted:#9aa1b2;
+  --v3-accent:#8b8cff;--v3-green:#3ddc97;--v3-red:#ff6b6b;--v3-amber:#ffb547;
+  --v3-track:#282c38;--v3-hero:#252653;--v3-on-accent:#0d0f14;
+}
+/* Nav v3: Beranda | Insight | + | Transaksi | Dompet */
+.pl-tabbar{background:var(--v3-surface);border-radius:16px}
+.pl-tabbar button{color:var(--v3-muted);min-height:44px}
+.pl-tabbar button.on{background:transparent;color:var(--v3-accent)}
+:root[data-theme="dark"] .pl-tabbar button.on{color:var(--v3-accent)}
+.pl-tabbar .pl-tab-add{color:var(--v3-on-accent)}
+.pl-tab-add-plus{background:var(--v3-accent);color:var(--v3-on-accent);border-radius:12px}
+/* Transisi antar tab: cross-fade 300ms View Transitions,
+   fallback fade CSS. Kartu fade-in 450ms translateY 6px,
+   jeda 70ms per kartu, hanya saat layar dibuka (tabpane
+   remount per tab; data refresh tidak remount). */
+::view-transition-old(root),::view-transition-new(root){animation-duration:300ms}
+.pl-tabpane{animation:v3-fade 300ms ease-out}
+.pl-tabpane>*{animation:v3-card-in 450ms ease-out both}
+.pl-tabpane>*:nth-child(2){animation-delay:70ms}
+.pl-tabpane>*:nth-child(3){animation-delay:140ms}
+.pl-tabpane>*:nth-child(4){animation-delay:210ms}
+.pl-tabpane>*:nth-child(5){animation-delay:280ms}
+.pl-tabpane>*:nth-child(6){animation-delay:350ms}
+@keyframes v3-fade{from{opacity:0}}
+@keyframes v3-card-in{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){
+  .pl-tabpane,.pl-tabpane>*{animation:none!important}
+  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
+}

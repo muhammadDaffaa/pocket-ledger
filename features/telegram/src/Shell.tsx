@@ -84,10 +84,10 @@ export default function Shell({ hasDividend, isProduction, page, masked, theme,
     </button>
   ))}
   <button type="button" className="pl-tab-add"
-    aria-label="Add transaction"
+    aria-label="Tambah transaksi"
     onClick={onAdd}>
     <span className="pl-tab-add-plus" aria-hidden="true">＋</span>
-    <span>Add</span>
+    <span>Tambah</span>
   </button>
   {TABS.slice(2).map((t) => (
     <button key={t.id} className={tab === t.id ? 'on' : ''}

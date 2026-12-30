@@ -551,7 +551,10 @@ export default function App() {
       onToggleTheme={toggleTheme}
       onSelectTab={(t) => {
         setReimbOpen(false); setInsightsOpen(false); setPage('ledger')
-        if (t === 'transactions') showTransactions(); else setTab(t)
+        const go = () => { if (t === 'transactions') showTransactions(); else setTab(t) }
+        const doc = document as Document & { startViewTransition?: (cb: () => void) => void }
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        if (doc.startViewTransition && !reduce) doc.startViewTransition(go); else go()
       }}
       onAdd={() => { setEdit(null); setPayInitial(null); setAddDate(null); setAddOpen(true) }}>
       <section className="pl-content" aria-live="polite">
@@ -568,7 +571,7 @@ export default function App() {
                 onClick={() => setPage('ledger')}>
                 ⬅️ Pocket Ledger</button>
               <Suspense fallback={ScreenFallback}>
-              <DividendCard initData={initData}
+              <DividendCard initData={initData} accounts={data.position.asset_accounts} investmentCapital={data.position.asset_accounts.filter((a) => a.subtype === 'investment' && a.currency !== 'USD' && a.balance_as_of > 0).reduce((sum, a) => sum + a.balance_as_of, 0)}
                 dividend={data.dividend}
                 isTest={data.environment !== 'production'}
                 onChanged={() => load(initData)} />

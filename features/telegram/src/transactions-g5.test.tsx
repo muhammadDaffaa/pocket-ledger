@@ -110,7 +110,7 @@ describe('G5 Sheet replaces native confirm on Transactions/Add', () => {
     }))
     render(<ToastProvider><App /></ToastProvider>)
     await screen.findByText(/Available/)
-    fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
     fireEvent.click(await screen.findByRole('button',
       { name: 'Delete transaction Kopi' }))
     const sheet = await screen.findByRole('dialog',

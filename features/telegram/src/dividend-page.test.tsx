@@ -112,7 +112,7 @@ describe('Pocket Ledger switch = Journey page (DEVTEST)', () => {
       { name: 'Open Journey page' }))
     expect(await screen.findByText(/Received YTD 2026/))
       .toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Home/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Beranda/ }))
     expect(await screen.findByText(/Available/)).toBeInTheDocument()
     expect(screen.queryByText(/Received YTD/)).not.toBeInTheDocument()
 

@@ -175,13 +175,13 @@ describe('recent history hide/open + paging', () => {
     render(<ToastProvider><App /></ToastProvider>)
     await screen.findByText(/Available/)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }))
+    fireEvent.click(screen.getByRole('button', { name: /Tambah transaksi/ }))
     expect(await screen.findByRole('dialog',
-      { name: 'Add transaction' })).toBeInTheDocument()
+      { name: /Add transaction/ }))
     fireEvent.click(screen.getByRole('button',
       { name: 'Close add transaction' }))
 
-    fireEvent.click(screen.getByRole('button', { name: /Transactions/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
     expect(await screen.findByText(/Tx 12/)).toBeInTheDocument()
     expect(screen.getByLabelText('Search transactions'))
       .toBeInTheDocument()
