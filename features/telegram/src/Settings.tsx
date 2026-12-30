@@ -8,6 +8,7 @@ import { idr, idrRaw, money } from './privacy'
 import { BrandLogo, BrandLogoAttribution, Card, EditorSheet, Pill, Sheet } from './components'
 import ActionSheet from './screens/action-sheet'
 import { Icon } from './components/icons'
+import { CategoryChip } from './category-visual'
 
 async function post(initData: string, path: string, body: unknown) {
   const r = await fetch(path, {
@@ -369,6 +370,7 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
       <button type="button" className="pl2-cat-row"
         aria-label={`Category actions for ${c.name}`}
         onClick={() => setCatAction(c)}>
+        <CategoryChip name={c.name} size={32} />
         <span className="pl2-acc-main">
           <strong>{c.name}</strong>
           <small>{catTypeLabel(c, sub)}</small>
@@ -500,7 +502,8 @@ export default function Settings({ initData, accounts, liabilities, goals, onDon
           {(goals ?? []).map((g) => (
             <div className="pl-goal-block" key={g.id}>
             <div className="pl-grid-row pl-goal-row">
-              <span className="pl-name"> {g.name}
+              <CategoryChip name={g.name} size={32} />
+              <span className="pl-name">{g.name}
                 <small className="pl-muted"> · {idr(g.current_saved ?? g.current_amount ?? 0)} / {idr(g.target_amount ?? 0)}</small></span>
               <button type="button" className="pl-icon-btn"
                 aria-label={`Edit savings goal ${g.name}`}

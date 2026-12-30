@@ -699,6 +699,7 @@ class MiniAppTransaction(BaseModel):
     budget_period_id: int | None = None
     recurring_obligation_id: int | None = None
     recurring_due_date: date | None = None
+    recurring_settles: bool = False
     idempotency_key: str = Field(min_length=16, max_length=128)
 
 
@@ -801,6 +802,11 @@ def miniapp_create_transaction(
             start_date=tx_date, end_date=tx_date, limit=1,
             session_factory=session_factory)
         assigned_period_id = covering[0]["id"] if covering else None
+    if payload.recurring_settles \
+            and payload.recurring_obligation_id is None:
+        raise HTTPException(
+            422, "Marking a bill paid in full needs a recurring "
+                 "obligation link")
     if payload.recurring_obligation_id is not None and payload.tx_type not in (
         "EXPENSE", "LIABILITY_REPAYMENT"
     ):
@@ -826,6 +832,7 @@ def miniapp_create_transaction(
                 allocation_category_id=payload.allocation_category_id,
                 recurring_obligation_id=payload.recurring_obligation_id,
                 recurring_due_date=payload.recurring_due_date,
+                recurring_settles=payload.recurring_settles,
                 session_factory=session_factory)
         elif payload.tx_type == "TRANSFER":
             if not payload.to_account_id or payload.to_account_id == payload.account_id:
@@ -897,6 +904,7 @@ def miniapp_create_transaction(
                 description=desc,
                 recurring_obligation_id=payload.recurring_obligation_id,
                 recurring_due_date=payload.recurring_due_date,
+                recurring_settles=payload.recurring_settles,
                 session_factory=session_factory)
     except IdempotencyConflictError as exc:
         raise HTTPException(409, str(exc)) from exc

@@ -573,6 +573,8 @@ export default function App() {
                     date: data.recurring?.today ?? new Date().toISOString().slice(0, 10),
                     recurringObligationId: occ.obligation_id,
                     recurringDueDate: occ.date,
+                    recurringNominal: occ.amount,
+                    recurringRemaining: occ.remaining_amount,
                     prefill: true,
                   })
                   setAddOpen(true)

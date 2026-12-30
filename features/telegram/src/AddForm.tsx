@@ -15,6 +15,7 @@ export type EditInitial = {
   allocationCategoryId?: number | null
   description?: string; date?: string
   recurringObligationId?: number; recurringDueDate?: string
+  recurringNominal?: number; recurringRemaining?: number
   prefill?: boolean
 }
 
@@ -26,6 +27,7 @@ type QueueItem = {
   categoryId: number | null; categoryName: string | null
   allocationCategoryId: number | null; allocationName: string | null
   recurringObligationId: number | null; recurringDueDate: string | null
+  recurringSettles: boolean; recurringNominal: number | null
   // Wife-fronted expense: no account moves at purchase; the amount
   // becomes a reimbursement payable instead (wife is never an
   // account, her balance is never tracked or shown).
@@ -93,6 +95,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   const [confirming, setConfirming] = useState<'single' | 'queue' | null>(null)
   const [cancelQueueOpen, setCancelQueueOpen] = useState(false)
   const [paySource, setPaySource] = useState<'account' | 'wife'>('account')
+  // Bill pay draft: actual amount/date are editable; marking paid
+  // in full settles the occurrence even when actual < nominal
+  // (early/cheaper). Uncheck for a genuine partial payment.
+  const [settlesBill, setSettlesBill] = useState(
+    Boolean(initial?.recurringObligationId))
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   // Tambah v3: Paid with/tanggal/periode di "Lainnya" collapsible.
   const [lainnyaOpen, setLainnyaOpen] = useState(
@@ -198,6 +205,9 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       description: desc.trim(), date, key: newKey(),
       recurringObligationId: initial?.recurringObligationId ?? null,
       recurringDueDate: initial?.recurringDueDate ?? null,
+      recurringSettles: Boolean(initial?.recurringObligationId)
+        && settlesBill,
+      recurringNominal: initial?.recurringNominal ?? null,
     }
   }
 
@@ -301,6 +311,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       allocation_category_id: it.allocationCategoryId,
       recurring_obligation_id: it.recurringObligationId,
       recurring_due_date: it.recurringDueDate,
+      recurring_settles: it.recurringSettles,
       description: it.description || null, tx_date: it.date,
       budget_period_id: it.budgetPeriodId,
       idempotency_key: it.key,
@@ -414,6 +425,31 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
         <input className="pl-amount-input" inputMode="numeric" value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="Rp 0" /></label>
+      {initial?.recurringObligationId && initial.recurringDueDate && (
+        <div className="pl-impact" aria-label="Bill payment">
+          <div className="pl-row">
+            <span>Bill due {fmtDate(initial.recurringDueDate)}</span>
+            <strong>{initial.recurringNominal
+              ? `nominal ${idrRaw(initial.recurringNominal)}` : ''}</strong>
+          </div>
+          <p className="pl-muted pl-hint">
+            Enter the actual amount and payment date below. Paying
+            before the due date is fine.
+            {amt > 0 && initial.recurringNominal
+              && amt < initial.recurringNominal
+              ? ` Cheaper by ${idrRaw(initial.recurringNominal - amt)}`
+                + ' vs nominal.'
+              : ''}
+          </p>
+          <label className="pl-check-row">
+            <input type="checkbox" checked={settlesBill}
+              onChange={(e) => setSettlesBill(e.target.checked)} />
+            <span className="pl-name">Mark this bill as paid in full
+              <small className="pl-muted"> Uncheck only for a partial
+                payment — the rest stays due.</small></span>
+          </label>
+        </div>
+      )}
       {type === 'TRANSFER' ? (
         <label className="pl-field">To account
           <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>
@@ -513,7 +549,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
         </button>
         {lainnyaOpen && (
         <div className="v3-lainnya-body">
-      {type === 'EXPENSE' && !editing && (
+      {type === 'EXPENSE' && !editing && !initial?.recurringObligationId && (
         <label className="pl-field">Paid with
           <select aria-label="Paid with" value={paySource}
             onChange={(e) => setPaySource(
@@ -701,6 +737,19 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
                   {' '}· {fmtDate(it.date)}
                   {it.description ? ` · ${it.description}` : ''}</span>
                 <strong>{idrRaw(it.amount)}</strong>
+              </div>
+            ))}
+            {items.filter((it) => it.recurringObligationId).map((it) => (
+              <div className="pl-row" key={`bill-${it.localId}`}>
+                <span>Bill due {it.recurringDueDate
+                  ? fmtDate(it.recurringDueDate) : ''}
+                  {it.recurringNominal
+                    ? ` · nominal ${idrRaw(it.recurringNominal)}` : ''}
+                  {it.recurringNominal && it.amount < it.recurringNominal
+                    ? ` · saved ${idrRaw(it.recurringNominal - it.amount)}`
+                    : ''}</span>
+                <strong>{it.recurringSettles
+                  ? 'Paid in full' : 'Partial — rest stays due'}</strong>
               </div>
             ))}
             {single?.wifeReimburse ? (<>

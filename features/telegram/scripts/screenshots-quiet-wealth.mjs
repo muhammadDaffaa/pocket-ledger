@@ -25,6 +25,7 @@ const budget = {
     { id: 14, name: 'Transport TEST', ceiling: 800000, actual: 300000, expense_actual: 300000, allocation_actual: 0, remaining: 500000, utilization: 37.5, allocated: 800000, unallocated: 0, children: [] },
     { id: 15, name: 'Health TEST', ceiling: 600000, actual: 100000, expense_actual: 100000, allocation_actual: 0, remaining: 500000, utilization: 16.7, allocated: 600000, unallocated: 0, children: [] },
     { id: 16, name: 'Charity TEST', ceiling: 400000, actual: 50000, expense_actual: 50000, allocation_actual: 0, remaining: 350000, utilization: 12.5, allocated: 400000, unallocated: 0, children: [] },
+    { id: 17, name: 'Lifestyle TEST', ceiling: 0, actual: 210000, expense_actual: 210000, allocation_actual: 0, remaining: 0, utilization: null, allocated: 0, unallocated: 0, children: [] },
   ],
 }
 const recent = [
@@ -153,6 +154,35 @@ const summary = {
         dividend_yield_on_cost_percent: 5, total_return: 250000,
         total_return_percent: 25, allocation_percent: 100,
         source_note: 'TEST dummy snapshot' }] }] },
+  },
+  recurring: {
+    period_start: '2026-12-25', period_end: '2027-01-24',
+    today: '2026-12-30', total_period: 900000, total_remaining: 600000,
+    remaining_count: 2, items: [], remaining_items: [], days: [],
+    global_next_due: null, overdue: [],
+    bill_statuses: [
+      { obligation_id: 31, name: 'Internet TEST', date: '2027-01-03',
+        amount: 300000, paid_amount: 0, actual_paid_amount: 0,
+        savings_amount: 0, remaining_amount: 300000,
+        payment_status: 'unpaid', status: 'upcoming', overdue: false,
+        days_late: 0, category_id: 11, account_id: null,
+        pay_type: 'EXPENSE', paid_date: null, paid_early_days: 0,
+        next_due_date: null },
+      { obligation_id: 32, name: 'Electricity TEST', date: '2027-01-05',
+        amount: 500000, paid_amount: 488660, actual_paid_amount: 488660,
+        savings_amount: 11340, remaining_amount: 0,
+        payment_status: 'paid', status: 'upcoming', overdue: false,
+        days_late: 0, category_id: 11, account_id: null,
+        pay_type: 'EXPENSE', paid_date: '2026-12-28',
+        paid_early_days: 8, next_due_date: '2027-02-05' },
+      { obligation_id: 33, name: 'Water TEST', date: '2026-12-28',
+        amount: 100000, paid_amount: 0, actual_paid_amount: 0,
+        savings_amount: 0, remaining_amount: 100000,
+        payment_status: 'unpaid', status: 'past', overdue: true,
+        days_late: 2, category_id: 11, account_id: null,
+        pay_type: 'EXPENSE', paid_date: null, paid_early_days: 0,
+        next_due_date: null },
+    ],
   },
   recent, recent_total: 3,
 }
@@ -351,6 +381,28 @@ for (const width of widths) {
   await shot('perjalanan-2')
   await page.getByRole('button', { name: 'Accounts and settings' }).click()
   await shot('accounts-settings')
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.getByRole('button', { name: /Settings/ }).last().click()
+  await shot('settings')
+  await page.evaluate(() => window.scrollBy(0, 800))
+  await shot('settings-2')
+  await page.getByRole('button', { name: /^Budget$/ }).click()
+  await page.getByRole('button', { name: /Set up budget/ }).click()
+  await shot('budget-categories')
+  await page.evaluate(() => window.scrollBy(0, 800))
+  await shot('budget-categories-2')
+  await page.getByRole('button', { name: /Categories ·/ }).click()
+  await page.evaluate(() => window.scrollBy(0, 400))
+  await shot('budget-categories-open')
+  await page.evaluate(() => window.scrollBy(0, 900))
+  await shot('budget-categories-open-2')
+  await page.getByRole('button', { name: /^Perjalanan$/ }).click()
+  await page.locator('summary', { hasText: 'Per-stock detail' }).click()
+  await page.locator('summary', { hasText: 'Portfolio composition' }).click()
+  await page.evaluate(() => {
+    document.querySelector('.j3-holding')
+      ?.scrollIntoView({ block: 'center' }) })
+  await shot('perjalanan-holdings')
   await page.close()
 }
 await browser.close()

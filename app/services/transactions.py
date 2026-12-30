@@ -560,6 +560,7 @@ def _create_expense_impl(
     description: str | None = None,
     recurring_obligation_id: int | None = None,
     recurring_due_date: date | None = None,
+    recurring_settles: bool = False,
     idempotency_key: str | None = None,
     payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -592,6 +593,8 @@ def _create_expense_impl(
             description=description,
             recurring_obligation_id=recurring_obligation_id,
             recurring_due_date=recurring_due_date,
+            recurring_settles=bool(recurring_settles)
+            and recurring_obligation_id is not None,
         )
         db.add(transaction)
         db.flush()
@@ -864,6 +867,7 @@ def _create_liability_repayment_impl(
     allocation_category_id: int | None = None,
     recurring_obligation_id: int | None = None,
     recurring_due_date: date | None = None,
+    recurring_settles: bool = False,
     idempotency_key: str | None = None,
     payload_hash: str | None = None,
     session_factory: sessionmaker[Session] = SessionLocal,
@@ -923,6 +927,8 @@ def _create_liability_repayment_impl(
             allocation_amount=tag_amount,
             recurring_obligation_id=recurring_obligation_id,
             recurring_due_date=recurring_due_date,
+            recurring_settles=bool(recurring_settles)
+            and recurring_obligation_id is not None,
         )
         db.add(transaction)
         db.flush()

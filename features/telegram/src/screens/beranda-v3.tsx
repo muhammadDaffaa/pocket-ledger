@@ -64,6 +64,58 @@ export function collectDues(data: MiniAppSummary): RecurringOccurrence[] {
     .sort((a, b) => a.date.localeCompare(b.date))
 }
 
+export const EARLY_PAY_WINDOW_DAYS = 7
+
+/** One display row per bill: overdue/unpaid first, else the
+ *  paid-early occurrence (grey) with its next due. Falls back to
+ *  deriving from occurrences when an older payload has no
+ *  bill_statuses. */
+export function collectBillStatuses(data: MiniAppSummary):
+  RecurringOccurrence[] {
+  const r = data.recurring
+  if (!r) return []
+  if (r.bill_statuses?.length) {
+    return [...r.bill_statuses].sort((a, b) => {
+      const rank = (o: RecurringOccurrence) =>
+        o.overdue ? 0 : o.payment_status === 'paid' ? 2 : 1
+      return rank(a) - rank(b) || a.date.localeCompare(b.date)
+    })
+  }
+  return collectDues(data)
+}
+
+export function billStatusLine(o: RecurringOccurrence,
+  today: string): { text: string; early?: boolean } {
+  const due = fmtDay(o.date)
+  if (o.payment_status === 'paid') {
+    const paidDay = o.paid_date ? fmtDay(o.paid_date) : null
+    const early = (o.paid_early_days ?? 0) > 0
+    const saved = (o.savings_amount ?? 0) > 0
+      ? ` · saved ${idr(o.savings_amount!)} vs ${idr(o.amount)}` : ''
+    const next = o.next_due_date
+      ? ` · next due ${fmtDay(o.next_due_date)}` : ''
+    return { text: `${early ? 'Paid early' : 'Paid'}${
+      paidDay ? ` ${paidDay}` : ''}${saved}${next}` }
+  }
+  if (o.overdue) {
+    return { text: `${o.days_late} day${o.days_late === 1 ? '' : 's'}`
+      + ` overdue · due ${due}` }
+  }
+  const days = Math.round((parse(o.date) - parse(today)) / DAY)
+  const when = days === 0 ? `Due today · ${due}`
+    : days === 1 ? `Due tomorrow · ${due}`
+    : `Due in ${days} days · ${due}`
+  const partial = o.payment_status === 'partial'
+    ? ` · partly paid ${idr(o.paid_amount)} of ${idr(o.amount)}` : ''
+  if (days <= EARLY_PAY_WINDOW_DAYS) {
+    return { early: true, text: `${when}${partial} · early-pay`
+      + ' window open — pay the actual amount if cheaper' }
+  }
+  const opens = isoOf(parse(o.date) - EARLY_PAY_WINDOW_DAYS * DAY)
+  return { text: `${when}${partial} · early-pay window opens`
+    + ` ${fmtDay(opens)}` }
+}
+
 export function compactIdr(n: number): string {
   if (isMasked()) return idr(n)
   const abs = Math.abs(n); const sign = n < 0 ? '−' : ''
@@ -307,7 +359,7 @@ export default function BerandaV3({ data, initData, trend,
   const recent = data.recent
     .filter((tx) => tx.tx_type.toUpperCase() !== 'BALANCE_CORRECTION')
     .slice(0, 5)
-  const shownDues = dues.slice(0, 3)
+  const shownDues = collectBillStatuses(data).slice(0, 5)
   const flow = comp?.periods?.find((x) => x.is_current)
     ?? comp?.periods?.[comp.periods.length - 1] ?? null
   const budgeted = expenseParents.filter((b) => b.ceiling > 0)
@@ -404,27 +456,42 @@ export default function BerandaV3({ data, initData, trend,
 
       {shownDues.length > 0 && (
       <section className="v3-card" aria-label="Bills due">
-        {shownDues.length > 0 && (<>
           <b className="v3-head-ic"><Icon name="calendar" size={16} /> Bills due</b>
-          {shownDues.map((o) => (
-            <button key={`${o.obligation_id}-${o.date}`} type="button"
-              className="v3-row v3-row-btn"
-              aria-label={`Pay ${o.name} ${idr(o.remaining_amount)} due ${fmtDay(o.date)}`}
-              onClick={() => onPayObligation(o)}>
+          {shownDues.map((o) => {
+            const paid = o.payment_status === 'paid'
+            const line = billStatusLine(o, today)
+            const inner = (<>
               <CategoryChip name={o.name} size={38} />
               <span className="v3-row-main">
                 <span>{o.name}</span>
-                <small className={o.overdue ? 'v3-neg' : undefined}>
-                  {o.overdue
-                    ? `${o.days_late} day${o.days_late === 1 ? '' : 's'} overdue · ${fmtDay(o.date)}`
-                    : fmtDay(o.date)}
-                  {o.payment_status === 'partial' ? ' · partly paid' : ''}
+                <small className={o.overdue ? 'v3-neg'
+                  : line.early ? 'qw-bill-early' : undefined}>
+                  <span className="qw-bill-status">
+                    {paid ? ((o.paid_early_days ?? 0) > 0 ? 'Paid early' : 'Paid') : o.overdue ? 'Overdue'
+                      : o.payment_status === 'partial'
+                        ? 'Partly paid' : 'Unpaid'}</span>
+                  {' · '}{line.text.replace(/^(Paid early|Paid) ?/, '')}
                 </small>
               </span>
-              <b>{idr(o.remaining_amount)}</b>
-            </button>
-          ))}
-        </>)}
+              <b>{idr(paid
+                ? (o.actual_paid_amount ?? o.paid_amount)
+                : o.remaining_amount)}</b>
+            </>)
+            return paid ? (
+              <div key={`${o.obligation_id}-${o.date}`}
+                className="v3-row qw-bill-paid"
+                aria-label={`${o.name} paid`}>
+                {inner}
+              </div>
+            ) : (
+              <button key={`${o.obligation_id}-${o.date}`} type="button"
+                className="v3-row v3-row-btn"
+                aria-label={`Pay ${o.name} ${idr(o.remaining_amount)} due ${fmtDay(o.date)}`}
+                onClick={() => onPayObligation(o)}>
+                {inner}
+              </button>
+            )
+          })}
         </section>)}
 
       <section className="v3-card" aria-label="Budget progress">
@@ -449,16 +516,18 @@ export default function BerandaV3({ data, initData, trend,
               ? `${idr(budgetCeiling - budgetActual)} remaining`
               : `${idr(budgetActual - budgetCeiling)} over`}</small>
             {budgeted.slice(0, 3).map((b) => (
-              <div key={b.id} className="qw-row-chip">
-                <CategoryChip name={b.name} size={32} />
-                <span className="v3-row-main"><span>{b.name}</span>
-                  <span className="v3-track" aria-hidden="true"><i
-                    className="v3-fill" style={{
-                      width: `${Math.min(100, b.ceiling > 0 ? (b.actual / b.ceiling) * 100 : 0)}%`,
-                      background: categoryVisual(b.name).bar }} /></span>
-                </span>
-                <b>{b.ceiling > 0
-                  ? `${Math.round((b.actual / b.ceiling) * 100)}%` : ''}</b>
+              <div key={b.id} className="qw-row-block">
+                <div className="qw-row-chip">
+                  <CategoryChip name={b.name} size={32} />
+                  <span className="v3-row-main"><span>{b.name}</span>
+                  </span>
+                  <b>{b.ceiling > 0
+                    ? `${Math.round((b.actual / b.ceiling) * 100)}%` : ''}</b>
+                </div>
+                <span className="v3-track" aria-hidden="true"><i
+                  className="v3-fill" style={{
+                    width: `${Math.min(100, b.ceiling > 0 ? (b.actual / b.ceiling) * 100 : 0)}%`,
+                    background: categoryVisual(b.name).bar }} /></span>
               </div>))}
           </>)}
       </section>

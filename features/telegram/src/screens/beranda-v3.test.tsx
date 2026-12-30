@@ -165,3 +165,31 @@ describe('Home v3 render', () => {
     expect(screen.getByText(/Safe per day =/)).toBeInTheDocument()
   })
 })
+
+describe('Bills due status', () => {
+  it('paid early cheaper is grey with savings + next due; unpaid shows early-pay window', () => {
+    const data = summary()
+    const base = data.recurring!.remaining_items[0].occurrences[0]
+    data.recurring!.bill_statuses = [
+      { ...base, obligation_id: 8, name: 'Paid Bill TEST',
+        date: '2027-01-05', amount: 300_000, paid_amount: 253_690,
+        actual_paid_amount: 253_690, savings_amount: 46_310,
+        remaining_amount: 0, payment_status: 'paid',
+        paid_date: '2026-12-30', paid_early_days: 6,
+        next_due_date: '2027-02-05' },
+      { ...base, date: '2027-01-03' },
+    ]
+    renderBeranda(data)
+    expect(screen.getByText(/Paid early/)).toBeInTheDocument()
+    expect(screen.getByText(/saved Rp46\.310 vs Rp300\.000/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/next due 05 Feb 2027/)).toBeInTheDocument()
+    expect(screen.getByText(/early-pay window open/)).toBeInTheDocument()
+    // Paid row is not a pay button; unpaid row is.
+    expect(screen.queryByRole('button',
+      { name: /Pay Paid Bill TEST/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Pay Internet TEST/ }))
+      .toBeInTheDocument()
+    expect(document.querySelector('.qw-bill-paid')).not.toBeNull()
+  })
+})

@@ -223,6 +223,8 @@ def recurring_calendar(
                     "obligation_id": row.id, "name": row.name,
                     "amount": row.amount, "date": due,
                     "paid_amount": 0,
+                    "settles": False,
+                    "paid_dates": [],
                     "category_id": row.category_id,
                     "account_id": (pay_account[row.id].id
                                    if pay_account[row.id] else None),
@@ -246,6 +248,9 @@ def recurring_calendar(
             key = (tx.recurring_obligation_id, tx.recurring_due_date)
             if key in occ:
                 occ[key]["paid_amount"] += _payment_amount(tx, accounts_by_id)
+                occ[key]["paid_dates"].append(tx.tx_date)
+                if getattr(tx, "recurring_settles", False):
+                    occ[key]["settles"] = True
 
         # 2) Strict legacy match. A destination/category shared by
         # more than one active obligation is ambiguous: no match.
@@ -285,6 +290,7 @@ def recurring_calendar(
                 (o for o in occ.values()
                  if o["obligation_id"] == obligation_id
                  and abs((o["date"] - tx_date).days) <= LEGACY_WINDOW_DAYS
+                 and not o["settles"]
                  and o["paid_amount"] < o["amount"]),
                 key=lambda o: (abs((o["date"] - tx_date).days),
                                o["date"]))
@@ -293,22 +299,35 @@ def recurring_calendar(
                     break
                 take = min(left, target["amount"] - target["paid_amount"])
                 target["paid_amount"] += take
+                target["paid_dates"].append(tx_date)
                 left -= take
 
         def occurrence_payload(o: dict) -> dict:
-            paid = min(o["paid_amount"], o["amount"])
-            remaining = o["amount"] - paid
-            status = ("paid" if remaining == 0
-                      else "partial" if paid > 0 else "unpaid")
+            actual = o["paid_amount"]
+            settled = bool(o["settles"]) or actual >= o["amount"]
+            paid = min(actual, o["amount"])
+            remaining = 0 if settled else o["amount"] - paid
+            status = ("paid" if settled
+                      else "partial" if actual > 0 else "unpaid")
             overdue = o["date"] < today and remaining > 0
+            paid_date = max(o["paid_dates"]) if o["paid_dates"] else None
             return {
                 "obligation_id": o["obligation_id"],
                 "name": o["name"],
                 "date": o["date"].isoformat(),
                 "amount": o["amount"],
                 "paid_amount": paid,
+                "actual_paid_amount": actual,
+                "savings_amount": (max(0, o["amount"] - actual)
+                                   if settled else 0),
                 "remaining_amount": remaining,
                 "payment_status": status,
+                "paid_date": (paid_date.isoformat()
+                              if paid_date else None),
+                "paid_early_days": (
+                    max(0, (o["date"] - paid_date).days)
+                    if settled and paid_date else 0),
+                "next_due_date": None,
                 "status": ("past" if o["date"] < today
                            else "today" if o["date"] == today
                            else "upcoming"),
@@ -363,9 +382,12 @@ def recurring_calendar(
                 "account_name": account.name if account else None,
                 "occurrences": occurrences,
                 "next_due": next(
-                    (o["date"] for o in occurrences
-                     if o["remaining_amount"] > 0
-                     and o["date"] >= today.isoformat()), None),
+                    (x["date"] for x in sorted(
+                        (y for y in all_occ
+                         if y["obligation_id"] == row.id),
+                        key=lambda y: y["date"])
+                     if x["remaining_amount"] > 0
+                     and x["date"] >= today.isoformat()), None),
             })
 
         tx_by_date: dict[date, list[dict]] = {}
@@ -415,6 +437,41 @@ def recurring_calendar(
         if open_occ:
             remaining_items.append({**item, "occurrences": open_occ})
     remaining_items.sort(key=lambda i: i["occurrences"][0]["date"])
+    # One display status per bill for Home "Bills due": an overdue
+    # or upcoming unpaid occurrence, or the paid-early occurrence
+    # (grey) with the following due date. A paid occurrence whose
+    # due date already passed gives way to the next unpaid one.
+    bill_statuses = []
+    for row in rows:
+        mine = sorted(
+            (o for o in all_occ if o["obligation_id"] == row.id),
+            key=lambda x: x["date"])
+        unpaid = [o for o in mine if o["remaining_amount"] > 0]
+        overdue_mine = [o for o in unpaid if o["overdue"]]
+        paid_future = [o for o in mine
+                       if o["payment_status"] == "paid"
+                       and o["date"] >= today.isoformat()]
+        upcoming = [o for o in unpaid
+                    if o["date"] >= today.isoformat()]
+        if overdue_mine:
+            chosen = overdue_mine[0]
+        elif paid_future and (not upcoming
+                              or paid_future[0]["date"]
+                              < upcoming[0]["date"]):
+            chosen = dict(paid_future[0])
+            chosen["next_due_date"] = next(
+                (o["date"] for o in unpaid
+                 if o["date"] > chosen["date"]), None)
+        elif upcoming:
+            chosen = upcoming[0]
+        elif paid_future:
+            chosen = dict(paid_future[0])
+        else:
+            continue
+        bill_statuses.append(chosen)
+    bill_statuses.sort(key=lambda o: (
+        0 if o["overdue"] else 2 if o["payment_status"] == "paid"
+        else 1, o["date"]))
     return {
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
@@ -428,4 +485,5 @@ def recurring_calendar(
         "days": days,
         "global_next_due": global_next,
         "overdue": overdue,
+        "bill_statuses": bill_statuses,
     }

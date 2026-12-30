@@ -350,3 +350,56 @@ def test_legacy_match_unique_only_ambiguous_unpaid(session_factory, ledger):
     statuses = {i["name"]: i["occurrences"][0]["payment_status"]
                 for i in cal["items"]}
     assert statuses == {"Food bill": "unpaid", "Food bill 2": "unpaid"}
+
+
+def test_paid_early_cheaper_settles_with_savings(session_factory, ledger):
+    from app.services.transactions import (
+        ItemInput, PaymentInput, create_expense)
+    oid = create_recurring_obligation(
+        name="Internet", amount=300_000, due_day=5,
+        category_id=ledger["food"], start_date=date(2027, 1, 5),
+        session_factory=session_factory)
+    # Actual cheaper amount paid before the 05 Jan due date,
+    # explicitly marked paid in full.
+    create_expense(
+        tx_date=date(2026, 12, 30), budget_period_id=ledger["period"],
+        items=[ItemInput(category_id=ledger["food"], amount=253_690)],
+        payments=[PaymentInput(account_id=ledger["bank"],
+                               amount=253_690)],
+        recurring_obligation_id=oid,
+        recurring_due_date=date(2027, 1, 5),
+        recurring_settles=True,
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    status = cal["bill_statuses"][0]
+    assert status["payment_status"] == "paid"
+    assert status["remaining_amount"] == 0
+    assert status["actual_paid_amount"] == 253_690
+    assert status["savings_amount"] == 46_310
+    assert status["paid_date"] == "2026-12-30"
+    assert status["paid_early_days"] == 6
+    assert status["next_due_date"] == "2027-02-05"
+    assert cal["items"][0]["next_due"] == "2027-02-05"
+
+
+def test_cheaper_without_settles_flag_stays_partial(
+        session_factory, ledger):
+    from app.services.transactions import (
+        ItemInput, PaymentInput, create_expense)
+    oid = create_recurring_obligation(
+        name="Internet", amount=300_000, due_day=5,
+        category_id=ledger["food"], start_date=date(2027, 1, 5),
+        session_factory=session_factory)
+    create_expense(
+        tx_date=date(2026, 12, 30), budget_period_id=ledger["period"],
+        items=[ItemInput(category_id=ledger["food"], amount=253_690)],
+        payments=[PaymentInput(account_id=ledger["bank"],
+                               amount=253_690)],
+        recurring_obligation_id=oid,
+        recurring_due_date=date(2027, 1, 5),
+        session_factory=session_factory)
+    cal = _dec_cal(session_factory)
+    status = cal["bill_statuses"][0]
+    assert status["payment_status"] == "partial"
+    assert status["remaining_amount"] == 46_310
+    assert status["savings_amount"] == 0

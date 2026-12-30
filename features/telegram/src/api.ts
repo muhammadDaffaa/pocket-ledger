@@ -587,6 +587,7 @@ export type RecurringCalendar = {
   remaining_items: RecurringItem[]
   global_next_due?: RecurringOccurrence | null
   overdue?: RecurringOccurrence[]
+  bill_statuses?: RecurringOccurrence[]
   days: { date: string; day: number; is_today: boolean; is_past: boolean
           total: number
           items: RecurringOccurrence[]
@@ -605,6 +606,9 @@ export type CalendarTx = { id: number; tx_type: string
 export type RecurringOccurrence = {
   obligation_id: number; name: string; date: string; amount: number
   paid_amount: number; remaining_amount: number
+  actual_paid_amount?: number; savings_amount?: number
+  paid_date?: string | null; paid_early_days?: number
+  next_due_date?: string | null
   payment_status: 'paid' | 'partial' | 'unpaid'
   status: 'past' | 'today' | 'upcoming'
   overdue: boolean; days_late: number

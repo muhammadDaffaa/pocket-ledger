@@ -133,14 +133,14 @@ body{background:var(--v3-bg);color:var(--v3-text);
   border-radius:20px;padding:14px 16px;display:flex;gap:12px;
   align-items:flex-start;color:var(--v3-text);font-size:14px}
 .qw-alert .pl-icon{color:var(--v3-amber);flex:none;margin-top:2px}
-.qw-cycle-chip{display:inline-flex;align-items:center;gap:6px;
+.qw-cycle-chip{display:inline-flex;align-items:center;gap:8px;
   background:var(--v3-soft);border:1px solid var(--v3-border);
   color:var(--v3-text);border-radius:999px;padding:6px 12px;
   font-size:12px;font-weight:700;width:fit-content}
 .qw-donut-wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .qw-donut{width:112px;height:112px;flex:none}
 .qw-legend{list-style:none;margin:0;padding:0;display:flex;
-  flex-direction:column;gap:6px;font-size:12px;min-width:0;flex:1}
+  flex-direction:column;gap:8px;font-size:12px;min-width:0;flex:1}
 .qw-legend li{display:flex;align-items:center;gap:8px;min-width:0}
 .qw-legend .qw-swatch{width:10px;height:10px;border-radius:3px;flex:none}
 .qw-legend b{margin-left:auto;font-variant-numeric:tabular-nums;
@@ -172,7 +172,7 @@ body{background:var(--v3-bg);color:var(--v3-text);
 .v3-card .v3-head-ic,h3.v3-head-ic,h2.v3-head-ic,b.v3-head-ic{display:inline-flex;align-items:center;gap:6px}
 .v3-head-ic .pl-icon{flex:none;color:var(--v3-accent)}
 .v3-hero .v3-head-ic .pl-icon{color:#A8C5B1}
-.v3-seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+.v3-seg button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
 
 .v3-sheet .pl-field .pl-amount-input{color:#F5F2EA}
 .v3-sheet .pl-field .pl-amount-input::placeholder{color:#A8C5B1;opacity:1}
@@ -267,7 +267,7 @@ body{background:
 /* Add: category icon grid (reference Add Transaction) */
 .qw-cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .qw-cat-grid button{display:flex;flex-direction:column;
-  align-items:center;gap:6px;min-height:74px;padding:10px 4px 8px;
+  align-items:center;gap:8px;min-height:74px;padding:10px 4px 8px;
   border:1.5px solid transparent;border-radius:16px;
   background:var(--v3-soft);color:var(--v3-text);font:inherit;
   font-size:11.5px;font-weight:700;line-height:1.25;cursor:pointer;
@@ -536,7 +536,7 @@ body{background:var(--v3-bg);font-size:13px;line-height:1.4}
 .v3-neg{color:#B5503C}
 .v3-pos{color:#2E7D5B}
 /* Segmented (analytics/budget/add/journey) */
-.v3-seg,.j3-seg{background:transparent;padding:0;gap:6px;margin:0}
+.v3-seg,.j3-seg{background:transparent;padding:0;gap:8px;margin:0}
 .v3-seg button,.j3-seg button{min-height:32px;height:32px;flex:none;
   padding:0 14px;border-radius:99px;font-size:12px;font-weight:700;
   background:var(--v3-soft);color:var(--v3-muted);box-shadow:none}
@@ -558,7 +558,7 @@ body{background:var(--v3-bg);font-size:13px;line-height:1.4}
 .qw-budget-hero .v3-big{font-size:18px;font-weight:800}
 .qw-budget-hero small{font-size:12px}
 .qw-remaining{background:transparent;padding:2px 0;border-radius:0;
-  flex-direction:row;gap:6px;align-items:baseline}
+  flex-direction:row;gap:8px;align-items:baseline}
 .qw-remaining b{font-size:13px}
 .qw-alert{background:#FBF0DC;border:0;border-radius:14px;
   padding:11px 12px;gap:9px;font-size:13px}
@@ -604,7 +604,7 @@ body{background:var(--v3-bg);font-size:13px;line-height:1.4}
   min-height:42px;border-radius:10px;font-size:13px;
   background:var(--v3-surface);border:1px solid var(--v3-border)}
 .v3-sheet .pl-field .pl-amount-input{border:0;background:transparent}
-.qw-cat-grid{gap:6px;max-height:168px}
+.qw-cat-grid{gap:8px;max-height:168px}
 .qw-cat-grid button{min-height:64px;padding:7px 2px 5px;gap:4px;
   background:transparent;border-radius:12px;font-size:11px;
   font-weight:600}
@@ -655,3 +655,67 @@ body{background:var(--v3-bg);font-size:13px;line-height:1.4}
 .v3-sheet .pl-field:has(.pl-amount-input){font-size:0;gap:0}
 .v3-sheet .pl-amt-preview{font-size:11px;text-align:center}
 .v3-card .qw-head b,.v3-card>b{font-size:15px}
+
+/* ===== Row alignment + bottom nav (30 Dec 2026, Alex screenshots)
+   One row contract everywhere: icon left, text left-aligned
+   directly next to the icon (flex:1, never centred/floating
+   from space-between), amount right, progress full width under
+   the row with its left edge aligned to the icon edge.
+   Bottom nav active: pine icon/label + subtle dot only — no
+   outlined box / pressed ring. Grey is reserved for paid bills. */
+.v3-row,.v3-tx-row,.qw-row-chip,.j3-row,.pl-row,.pl2-acc-row,
+.pl2-cat-row,.pl-budget-cat-head,.pl-account-row,.pl-cat-row,
+.pl-grid-row,.pl-check-row,.pl-recent-row,.qw-legend li,
+.j3-levels li,.pl-stack-legend li,.pl-budget-period-row{
+  justify-content:flex-start;text-align:left}
+.v3-row-main,.pl-row-main,.pl2-acc-main,.pl-name,
+.pl-budget-cat-name,.pl-budget-period-name,.qw-legend li>span:nth-child(2),
+.j3-row>span,.j3-levels li>span:first-child{
+  flex:1 1 auto;min-width:0;text-align:left}
+.v3-row-main{align-items:flex-start}
+.v3-row-main>span,.v3-row-main>small,.pl-row-main>span,
+.pl-row-main>small{text-align:left}
+.pl2-acc-main{justify-items:start;text-align:left}
+.v3-row>b,.v3-tx-row>b,.qw-row-chip>b,.j3-row>b:not(:first-child),
+.j3-levels li>b,.pl-row>strong,.pl-row-value,.pl-amt,
+.pl2-acc-amt,.qw-legend b,.pl-stack-legend-detail{
+  margin-left:auto;text-align:right;flex:0 1 auto}
+.j3-row>b:first-child{margin-left:0;text-align:left;flex:none}
+.v3-row-btn,.v3-tx-open,button.v3-row{text-align:left}
+.qw-cat-chip,.pl-row-leading,.pl2-acc-row>svg,.v3-dompet-entry-icon{
+  flex:none}
+.v3-track,.j3-bar,.pl-bar{width:100%;margin-left:0;margin-right:0;
+  box-sizing:border-box}
+.qw-cat-block .v3-track{margin-left:0}
+.qw-row-block{display:flex;flex-direction:column;gap:4px}
+.qw-row-block .v3-track{margin-top:0}
+.pl-budget-cat .pl-hint,.qw-cat-block small{text-align:left}
+/* Bills due: only paid rows are grey. */
+.qw-bill-paid{color:var(--v3-muted)}
+.qw-bill-paid .qw-cat-chip{filter:grayscale(1);opacity:.55}
+.qw-bill-paid b,.qw-bill-paid .v3-row-main>span{color:var(--v3-muted)}
+.qw-bill-status{font-weight:700}
+.qw-bill-early{color:var(--v3-green)}
+.qw-bill-saved{color:var(--v3-muted)}
+/* Bottom nav active: no box, pine + dot. */
+.pl-tabbar button{position:relative;border:0;box-shadow:none;
+  background:transparent}
+.pl-tabbar button.on,.pl-tabbar button.on:active,
+.pl-tabbar button:active{background:transparent;border:0;
+  box-shadow:none;color:#14382E;font-weight:800}
+:root[data-theme="dark"] .pl-tabbar button.on{color:#A8C5B1}
+.pl-tabbar button.on::after{content:"";position:absolute;
+  left:50%;bottom:3px;width:4px;height:4px;border-radius:50%;
+  background:#14382E;transform:translateX(-50%)}
+:root[data-theme="dark"] .pl-tabbar button.on::after{background:#A8C5B1}
+.pl-tabbar button.on .pl-tab-icon{transform:none}
+.pl-row>span:last-child:not(:first-child):not(.pl-row-main):not(.v3-row-main){
+  margin-left:auto;text-align:right}
+.pl-impact-name{display:inline-flex;align-items:center;gap:8px;
+  flex:1 1 auto;min-width:0;text-align:left}
+.pl-collapse-head,.pl-home-collapse-head,
+.pl-budget-categories-head,.pl-recent-head{padding-inline:0}
+.pl-tabpane-home .v3-row-btn{border-radius:0}
+.v3-hero>small,.j3-hero>small{color:#C9D8CC}
+.pl-budget-cat-head .pl-amt{white-space:nowrap;text-align:right}
+.pl-budget-cat-name small{white-space:nowrap}

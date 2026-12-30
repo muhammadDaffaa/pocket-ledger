@@ -414,6 +414,12 @@ class Transaction(Base):
         ForeignKey("recurring_obligations.id", ondelete="SET NULL")
     )
     recurring_due_date: Mapped[Optional[date]] = mapped_column(Date)
+    # Paid-in-full marker (30 Dec 2026): the actual amount paid may
+    # be below nominal (paid early / cheaper) yet still settle the
+    # occurrence. Only meaningful with the recurring link above;
+    # partial payments leave it False and the rest stays due.
+    recurring_settles: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0")
     # Wife reimbursement links (20 Dec 2026, Model A accrual): claim
     # expense has funding='wife_reimburse' and NO account movement
     # (wife fronted her own money; she is never an account/balance).
