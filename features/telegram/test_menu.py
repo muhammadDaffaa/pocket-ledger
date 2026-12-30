@@ -540,7 +540,7 @@ def test_investment_body_separates_and_labels_missing() -> None:
         _investment_summary(), _investment_position())
     assert "📈 Investment" in body
     assert "Not counted in Available" in body
-    assert "no FX estimate" in body
+    assert "broker-reported IDR" in body
     # Investment accounts shown; liquid accounts are not investment.
     assert "Saving IDX: Rp3.918.308" in body
     assert "Saving US: $49.99" in body
@@ -607,3 +607,31 @@ def test_balance_body_investment_not_in_available_no_fx() -> None:
     # No FX estimate pollutes Balance anymore.
     assert "est." not in body and "USD/IDR" not in body
     assert "Rp900.000" not in body
+
+
+def test_balance_and_investment_show_broker_idr_not_dollar() -> None:
+    # Alex, 30 Dec 2026: Ajaib shows AMDY Rp327.023; reply buttons
+    # must show that IDR figure, not $17.70, and RDN stays Rp0.
+    position = _investment_position()
+    for row in position["asset_accounts"]:
+        if row["name"] == "RDN":
+            row["balance_as_of"] = 0
+        if row["name"] == "Saving US":
+            row["balance_as_of"] = 1770
+            row["display_idr_value"] = 327023
+            row["display_idr_date"] = "2026-12-30"
+    body = telegram_menu._balance_body(position)
+    assert "RDN: Rp0" in body
+    assert "Saving US: Rp327.023" in body
+    assert "$17.70" not in body and "USD assets" not in body
+
+    summary = _investment_summary()
+    usd = summary["holdings"]["groups"][1]
+    usd["market_value_idr"] = 327023
+    usd["items"][0].update({
+        "market_value_idr": 327023, "cost_basis_idr": 327226,
+        "growth_idr": -203})
+    body = telegram_menu._investment_body(summary, position)
+    assert "Saving US: Rp327.023" in body
+    assert "AMDY:" in body and "value Rp327.023" in body
+    assert "P/L -Rp203" in body

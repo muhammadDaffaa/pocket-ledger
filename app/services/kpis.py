@@ -18,6 +18,7 @@ from app.models.domain import (
     Category,
     FxRate,
     SavingsGoal,
+    StockHoldingSnapshot,
     Transaction,
     TransactionItem,
 )
@@ -661,6 +662,37 @@ def get_financial_position(
                         account.credit_limit - max(0, balance)
                         if account.credit_limit else None),
                 })
+
+        # Broker-reported IDR display value for foreign holdings
+        # (Alex, 30 Dec 2026): reply buttons show the actual Ajaib
+        # IDR figure (e.g. AMDY Rp327.023), never dollar, never an
+        # FX estimate. Only when exactly one active foreign asset
+        # account exists in that currency and every holding in it
+        # carries a broker IDR value; otherwise MISSING (None).
+        try:
+            holding_rows = db.scalars(
+                select(StockHoldingSnapshot)).all()
+        except Exception:
+            db.rollback()
+            holding_rows = []
+        by_currency: dict[str, list] = {}
+        for h in holding_rows:
+            if (h.currency or "IDR") != "IDR":
+                by_currency.setdefault(h.currency, []).append(h)
+        for currency, rows in by_currency.items():
+            targets = [r for r in asset_accounts
+                       if r["active"] and r["currency"] == currency]
+            if len(targets) != 1:
+                continue
+            if not rows or any(
+                    getattr(h, "market_value_idr", None) is None
+                    for h in rows):
+                continue
+            dates = [h.price_date for h in rows if h.price_date]
+            targets[0]["display_idr_value"] = sum(
+                h.market_value_idr for h in rows)
+            targets[0]["display_idr_date"] = (
+                max(dates).isoformat() if dates else None)
 
         fx = None
         try:

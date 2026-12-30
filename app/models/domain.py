@@ -863,5 +863,10 @@ class StockHoldingSnapshot(Base):
     last_price: Mapped[Optional[float]] = mapped_column(Float)
     price_date: Mapped[Optional[date]] = mapped_column(Date)
     dividend_received: Mapped[Optional[float]] = mapped_column(Float)
+    # Broker-reported IDR values (Alex, 30 Dec 2026): Ajaib shows
+    # US holdings in IDR; display that actual figure, never an FX
+    # estimate. Nullable: MISSING stays MISSING.
+    market_value_idr: Mapped[Optional[int]] = mapped_column(Integer)
+    cost_basis_idr: Mapped[Optional[int]] = mapped_column(Integer)
     source_note: Mapped[Optional[str]] = mapped_column(String(500))
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)

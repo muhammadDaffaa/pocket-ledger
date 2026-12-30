@@ -183,10 +183,19 @@ def _util_bar(pct) -> str:
 
 def _account_balance_line(row: dict, group: str) -> str:
     name = str(row.get("name") or "Unnamed account")
-    line = (
-        f"{name}: "
-        f"{format_money(row.get('balance_as_of'), row.get('currency'))}"
-    )
+    display_idr = _decimal_amount(row.get("display_idr_value"))
+    if (str(row.get("currency") or "IDR").upper() != "IDR"
+            and display_idr is not None):
+        # Broker-reported IDR figure (Ajaib screenshot), not dollar
+        # and not an FX estimate (Alex, 30 Dec 2026).
+        when = row.get("display_idr_date")
+        suffix = f" · broker IDR value {_fmt_date(when)}" if when else " · broker IDR value"
+        line = f"{name}: {format_idr(display_idr)}{suffix}"
+    else:
+        line = (
+            f"{name}: "
+            f"{format_money(row.get('balance_as_of'), row.get('currency'))}"
+        )
     balance = _decimal_amount(row.get("balance_as_of"))
     if balance is not None and balance < 0 and group != "liabilities":
         line += "\n  ⚠️ negative balance — correction needed, not available money"
@@ -367,11 +376,16 @@ def _balance_body(position) -> str:
     fx = position.get("fx_estimate")
     if not foreign and isinstance(fx, dict) and fx.get("usd_cents"):
         foreign = {"USD": fx["usd_cents"]}
+    shown_idr = {
+        str(r.get("currency") or "").upper()
+        for r in assets
+        if _decimal_amount(r.get("display_idr_value")) is not None
+    }
     lines.extend(
         f"{code} assets: {format_money(amount, code)} "
         "(separate, not converted, not available)"
         for code, amount in sorted(foreign.items())
-        if amount
+        if amount and code.upper() not in shown_idr
     )
     lines.extend([DIVIDER, mode_label()])
     return "\n".join(lines)
@@ -412,8 +426,8 @@ def _investment_body(summary, position) -> str:
     price/dividend stays MISSING. Wife-visible, same rule as
     the Mini App Journey (Alex, 27 Dec 2026)."""
     lines = ["📈 Investment", DIVIDER, _updated_line(),
-             "Not counted in Available. IDR and USD stay separate "
-             "(no FX estimate)."]
+             "Not counted in Available. US holdings show the "
+             "broker-reported IDR value (no FX estimate)."]
     assets = []
     if isinstance(position, dict):
         assets = _active_account_rows(position.get("asset_accounts"))
@@ -465,12 +479,28 @@ def _investment_body(summary, position) -> str:
                         if isinstance(pct, (int, float)) else "")
             div = item.get("dividend_received")
             total = item.get("total_return")
-            lines.append(
-                f"{ticker}: {_fmt_qty(item.get('quantity'))} sh · "
-                f"cost {_fmt_holding_money(item.get('cost_basis'), currency)}"
-                f" · value {_fmt_holding_money(item.get('market_value'), currency)}"
-                f" · P/L {_fmt_signed_holding_money(item.get('growth'), currency)}"
-                f"{pct_text}")
+            if item.get("market_value_idr") is not None:
+                if item.get("growth_idr") is not None and item.get("cost_basis_idr"):
+                    pct_text = f" ({item['growth_idr'] * 100 / item['cost_basis_idr']:+.2f}%)"
+                growth_idr = item.get("growth_idr")
+                growth_text = (
+                    f" · P/L {format_idr(growth_idr)}"
+                    if growth_idr is not None else "")
+                cost_text = (
+                    f"cost {format_idr(item.get('cost_basis_idr'))} · "
+                    if item.get("cost_basis_idr") is not None else "")
+                lines.append(
+                    f"{ticker}: {_fmt_qty(item.get('quantity'))} sh · "
+                    f"{cost_text}"
+                    f"value {format_idr(item.get('market_value_idr'))}"
+                    f"{growth_text}{pct_text}")
+            else:
+                lines.append(
+                    f"{ticker}: {_fmt_qty(item.get('quantity'))} sh · "
+                    f"cost {_fmt_holding_money(item.get('cost_basis'), currency)}"
+                    f" · value {_fmt_holding_money(item.get('market_value'), currency)}"
+                    f" · P/L {_fmt_signed_holding_money(item.get('growth'), currency)}"
+                    f"{pct_text}")
             lines.append(
                 "  dividends received: "
                 + (_fmt_holding_money(div, currency)
@@ -482,13 +512,18 @@ def _investment_body(summary, position) -> str:
             lines.append(
                 f"⚠️ {group['missing_price_count']} holding(s) without "
                 "a price — excluded from totals below (MISSING).")
-        lines.append(
-            f"{currency} priced total: cost "
-            f"{_fmt_holding_money(group.get('priced_cost_basis'), currency)}"
-            f" · value "
-            f"{_fmt_holding_money(group.get('priced_market_value'), currency)}"
-            f" · P/L "
-            f"{_fmt_signed_holding_money(group.get('growth'), currency)}")
+        if group.get("market_value_idr") is not None:
+            lines.append(
+                f"{currency} priced total (broker IDR): "
+                f"value {format_idr(group.get('market_value_idr'))}")
+        else:
+            lines.append(
+                f"{currency} priced total: cost "
+                f"{_fmt_holding_money(group.get('priced_cost_basis'), currency)}"
+                f" · value "
+                f"{_fmt_holding_money(group.get('priced_market_value'), currency)}"
+                f" · P/L "
+                f"{_fmt_signed_holding_money(group.get('growth'), currency)}")
         if group.get("total_return") is not None:
             lines.append(
                 f"{currency} total return incl. received dividends: "

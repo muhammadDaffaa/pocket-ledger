@@ -305,6 +305,13 @@ def _holdings_summary(rows) -> dict:
             "total_return": round(total, 2) if total is not None else None,
             "total_return_percent": (round(total * 100 / cost, 2)
                                      if total is not None and cost else None),
+            "market_value_idr": getattr(r, "market_value_idr", None),
+            "cost_basis_idr": getattr(r, "cost_basis_idr", None),
+            "growth_idr": (
+                r.market_value_idr - r.cost_basis_idr
+                if getattr(r, "market_value_idr", None) is not None
+                and getattr(r, "cost_basis_idr", None) is not None
+                else None),
             "source_note": r.source_note,
         }
         groups.setdefault(r.currency, []).append(item)
@@ -347,6 +354,14 @@ def _holdings_summary(rows) -> dict:
             "total_return_percent": (
                 round(total_return * 100 / cost, 2)
                 if total_return is not None and cost else None),
+            "market_value_idr": (
+                sum(x["market_value_idr"] for x in items)
+                if items and all(x["market_value_idr"] is not None
+                                 for x in items) else None),
+            "cost_basis_idr": (
+                sum(x["cost_basis_idr"] for x in items)
+                if items and all(x["cost_basis_idr"] is not None
+                                 for x in items) else None),
             "missing_dividend_count": len(priced_div_missing),
             # Snapshot label: latest verified price date in group.
             "snapshot_date": max(price_dates) if price_dates else None,
