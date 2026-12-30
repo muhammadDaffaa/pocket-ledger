@@ -50,8 +50,8 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
         liabilities={liabilities} balance={9030939} netWorth={5000000}
         budgetParents={parents} onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
-    const picker = screen.getByLabelText(/Account/) as HTMLSelectElement
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
+    const picker = screen.getByLabelText(/Akun/) as HTMLSelectElement
     const labels = [...picker.options].map((o) => o.textContent)
     expect(labels.some((t) => t?.includes('CC BCA'))).toBe(true)
     expect(labels.some((t) => t?.includes('Car Debt'))).toBe(false)
@@ -62,12 +62,12 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
     // Impact: CC debt 913.869 -> 2.192.869, total balance unchanged.
     expect(await screen.findByText(/2\.192\.869/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
     const card = await screen.findByRole('dialog',
-      { name: /Confirm transaction/ })
+      { name: /Konfirmasi transaksi/ })
     expect(card).toHaveTextContent(/CC BCA/)
     expect(posts).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi simpan/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toMatchObject({
       tx_type: 'EXPENSE', amount: 1279000, account_id: 5,
@@ -82,12 +82,12 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
         liabilities={liabilities} balance={9030939}
         budgetParents={parents} onDone={() => {}} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
-    const picker = screen.getByLabelText(/Account/) as HTMLSelectElement
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
+    const picker = screen.getByLabelText(/Akun/) as HTMLSelectElement
     fireEvent.change(picker, { target: { value: '5' } })
     expect(picker).toHaveValue('5')
-    fireEvent.click(screen.getByRole('button', { name: /Income/ }))
-    expect(screen.getByLabelText(/Account/)).toHaveValue('1')
+    fireEvent.click(screen.getByRole('button', { name: /Masuk/ }))
+    expect(screen.getByLabelText(/Akun/)).toHaveValue('1')
   })
 
   it('editing a CC expense prefills CC BCA, not BCA (tx #35)', async () => {
@@ -105,8 +105,8 @@ describe('expense paid by credit card (Alex 23 Dec 2026)', () => {
         liabilities={liabilities} balance={9030939}
         budgetParents={parents} onDone={() => {}} initial={initial} />
     </ToastProvider>)
-    expect(await screen.findByText(/Edit Transaction/)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Account/)).toHaveValue('5')
+    expect(await screen.findByText(/Ubah transaksi/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Akun/)).toHaveValue('5')
   })
 
   it('edit prefill: asset expense, transfer, and repay keep their accounts', () => {

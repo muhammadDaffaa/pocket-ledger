@@ -1,0 +1,132 @@
+/* Transaksi + Tambah v3 (Fase 4): mockup v3 = spec.
+   Token tokens-v3.css, kartu .v3-card dari beranda-v3.css,
+   stagger .pl-tabpane>* dari tokens-v3.css. Touch >=44px,
+   tanpa emoji, light/dark via token, reduced-motion di bawah. */
+.v3-tx{display:flex;flex-direction:column;gap:12px;width:100%;
+  max-width:560px;margin-inline:auto}
+.v3-search{display:flex;align-items:center;gap:8px;min-height:44px;
+  padding:0 12px;border-radius:999px;background:var(--v3-track);
+  color:var(--v3-muted)}
+.v3-search input{flex:1;min-width:0;border:0;background:none;
+  color:var(--v3-text);font:inherit;min-height:44px;outline:none}
+.v3-search:focus-within{outline:2px solid var(--v3-accent);
+  outline-offset:1px}
+.v3-chip-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.v3-chip-row::-webkit-scrollbar{display:none}
+.v3-chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;
+  border:1px solid var(--v3-track);background:var(--v3-surface);
+  color:var(--v3-muted);font:inherit;font-weight:700;font-size:13px;
+  cursor:pointer;transition:transform 150ms ease-out}
+.v3-chip.on{background:var(--v3-accent);border-color:var(--v3-accent);
+  color:var(--v3-on-accent)}
+.v3-chip:active{transform:scale(.96)}
+.v3-tx-group{display:flex;flex-direction:column}
+.v3-tx-date{display:flex;flex-wrap:wrap;gap:2px 12px;
+  align-items:baseline;justify-content:space-between;
+  margin:12px 0 4px;font-size:13px;color:var(--v3-text);
+  font-variant-numeric:tabular-nums}
+.v3-tx-date small{display:block;color:var(--v3-muted);font-size:11px;
+  font-weight:400;text-align:right}
+.v3-tx-row{display:flex;align-items:center;gap:12px;min-height:56px;
+  padding:8px 0;border-top:1px solid var(--v3-track);
+  font-variant-numeric:tabular-nums;color:var(--v3-text)}
+.v3-tx-row b{white-space:nowrap}
+.v3-tx-title{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.v3-tx-row small{color:var(--v3-muted);font-size:12px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.v3-tx-swipe{position:relative;overflow:hidden}
+.v3-tx-front{position:relative;background:var(--v3-surface);
+  touch-action:pan-y;transition:transform 200ms ease-out}
+.v3-tx-delete{position:absolute;top:0;right:0;bottom:0;width:88px;
+  border:0;background:var(--v3-red);color:#fff;font:inherit;
+  font-weight:800;font-size:13px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.v3-tx-open{background:none;border:0;padding:0;cursor:pointer;
+  font:inherit;color:inherit;min-height:44px}
+.v3-pager{display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding-top:12px;font-variant-numeric:tabular-nums}
+.v3-pager button{min-height:44px;padding:0 16px;border-radius:999px;
+  border:1px solid var(--v3-track);background:var(--v3-surface);
+  color:var(--v3-text);font:inherit;font-weight:700;cursor:pointer}
+.v3-pager button:disabled{opacity:.45;cursor:default}
+
+/* Tambah: bottom sheet v3 */
+.v3-sheet-backdrop{position:fixed;inset:0;z-index:60;
+  background:rgba(10,12,20,.45);display:flex;align-items:flex-end;
+  justify-content:center}
+.v3-sheet{--v3-vvh:100dvh;width:min(100%,560px);
+  max-height:min(var(--v3-vvh),94dvh);display:flex;
+  flex-direction:column;background:var(--v3-surface);
+  color:var(--v3-text);border-radius:24px 24px 0 0;
+  animation:v3-sheet-in 300ms ease-out}
+@keyframes v3-sheet-in{from{transform:translateY(24px);opacity:.6}}
+.v3-sheet-head{display:flex;align-items:center;justify-content:center;
+  position:relative;padding:8px 16px 0;min-height:44px}
+.v3-sheet-grip{width:44px;height:5px;border-radius:999px;
+  background:var(--v3-track)}
+.v3-icon-btn{min-width:44px;min-height:44px;display:inline-flex;
+  align-items:center;justify-content:center;background:none;border:0;
+  border-radius:999px;color:var(--v3-muted);cursor:pointer}
+.v3-sheet-head .v3-icon-btn{position:absolute;right:8px;top:4px}
+.v3-sheet-body{overflow-y:auto;overscroll-behavior:contain;
+  padding:0 16px 0;scroll-padding-bottom:112px}
+.v3-sheet-body>*:last-child{
+  margin-bottom:calc(16px + env(safe-area-inset-bottom))}
+/* AddForm lama di dalam sheet v3: markup sama, kulit v3. */
+.v3-sheet .pl-card{background:none;border:0;box-shadow:none;
+  padding:0;color:var(--v3-text)}
+.v3-sheet .pl-form{gap:14px;padding-bottom:8px}
+.v3-sheet .pl-form-title{font-size:20px;font-weight:800}
+.v3-sheet .pl-field{display:flex;flex-direction:column;gap:6px;
+  font-size:13px;font-weight:700;color:var(--v3-muted)}
+.v3-sheet .pl-field input,.v3-sheet .pl-field select{
+  min-height:48px;border:1px solid var(--v3-track);border-radius:14px;
+  background:var(--v3-surface);color:var(--v3-text);font:inherit;
+  font-size:15px;padding:0 12px;width:100%;box-sizing:border-box}
+.v3-sheet .pl-field input:focus,.v3-sheet .pl-field select:focus{
+  outline:2px solid var(--v3-accent);outline-offset:1px}
+.v3-sheet .pl-field .pl-amount-input{min-height:76px;font-size:36px;
+  font-weight:800;font-variant-numeric:tabular-nums;text-align:center;
+  background:var(--v3-hero);border-color:transparent;border-radius:20px}
+.v3-sheet .pl-amt-preview{color:var(--v3-accent)}
+.v3-sheet .pl-type-seg{display:flex;background:var(--v3-track);
+  border-radius:16px;padding:4px;gap:0}
+.v3-sheet .pl-type-seg button{flex:1;min-height:44px;border:0;
+  background:none;color:var(--v3-muted);font:inherit;font-weight:700;
+  font-size:12px;border-radius:12px;cursor:pointer;padding:0 2px;
+  white-space:nowrap;transition:transform 150ms ease-out}
+.v3-sheet .pl-type-seg button.on{background:var(--v3-accent);
+  color:var(--v3-on-accent)}
+.v3-sheet .pl-type-seg button:active{transform:scale(.94)}
+.v3-cat-chips{display:flex;flex-wrap:wrap;gap:8px}
+.v3-lainnya{border-top:1px solid var(--v3-track);padding-top:4px}
+.v3-lainnya-btn{width:100%;min-height:44px;display:flex;
+  align-items:center;justify-content:space-between;background:none;
+  border:0;padding:0;color:var(--v3-text);font:inherit;
+  font-weight:800;cursor:pointer}
+.v3-lainnya-body{display:flex;flex-direction:column;gap:14px;
+  padding-top:8px}
+.v3-sheet .pl-btn{min-height:52px;border-radius:16px;font-weight:800}
+.v3-sheet .pl-btn-primary{background:var(--v3-accent);
+  color:var(--v3-on-accent);border:0}
+.v3-sheet .pl-btn-secondary{background:var(--v3-track);
+  color:var(--v3-text);border:0}
+.v3-sheet .pl-btn-danger{background:var(--v3-red);color:#fff;border:0}
+.v3-sheet .pl-queue,.v3-sheet .pl-impact,.v3-sheet .pl-confirm{
+  background:var(--v3-bg);border:1px solid var(--v3-track);
+  border-radius:20px;padding:14px;display:flex;flex-direction:column;
+  gap:10px}
+.v3-sheet .pl-confirm{border-color:var(--v3-accent)}
+/* Tombol simpan nempel bawah sheet, aman keyboard (tinggi sheet
+   mengikuti visualViewport) + safe-area. */
+.v3-sheet .pl-sticky{position:sticky;bottom:0;z-index:2;
+  background:var(--v3-surface);padding:12px 0
+  calc(4px + env(safe-area-inset-bottom));
+  box-shadow:0 -8px 16px rgba(10,12,20,.08)}
+.v3-sheet .pl-sticky .pl-btn{min-height:56px;font-size:16px}
+@media(prefers-reduced-motion:reduce){
+  .v3-sheet{animation:none}
+  .v3-chip,.v3-tx-front,.v3-sheet .pl-type-seg button{transition:none}
+}

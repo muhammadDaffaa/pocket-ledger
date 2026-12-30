@@ -177,13 +177,13 @@ describe('recent history hide/open + paging', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Tambah transaksi/ }))
     expect(await screen.findByRole('dialog',
-      { name: /Add transaction/ }))
+      { name: /Tambah transaksi/ }))
     fireEvent.click(screen.getByRole('button',
-      { name: 'Close add transaction' }))
+      { name: 'Tutup tambah transaksi' }))
 
     fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
     expect(await screen.findByText(/Tx 12/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Search transactions'))
+    expect(screen.getByLabelText('Cari transaksi'))
       .toBeInTheDocument()
   })
 

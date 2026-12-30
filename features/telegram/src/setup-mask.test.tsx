@@ -154,7 +154,7 @@ describe('balance mask (setup checklist removed 30 Dec 2026)', () => {
     await screen.findByText(/Uang tersedia/)
     fireEvent.click(screen.getByRole('button', { name: 'Hide balances' }))
     fireEvent.click(screen.getByRole('button', { name: /Tambah transaksi/ }))
-    const amount = await screen.findByLabelText(/Amount \(Rp\)/)
+    const amount = await screen.findByLabelText(/Nominal \(Rp\)/)
     fireEvent.change(amount, { target: { value: '75000' } })
     // Typed preview visible (user's own entry), balances masked.
     expect(screen.getByText('Rp75.000')).toBeInTheDocument()

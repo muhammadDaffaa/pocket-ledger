@@ -49,45 +49,44 @@ describe('quick-entry confirmation card (P0 phase 3)', () => {
   it('flags defaults, discard keeps input, confirm writes once', async () => {
     const posts: unknown[] = []
     renderForm(posts)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '25000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
     const card = await screen.findByRole('dialog',
-      { name: /Confirm transaction/ })
-    expect(card).toHaveTextContent(/Default — check: account, category, date/)
-    expect(card).toHaveTextContent(/Food remaining after/)
+      { name: /Konfirmasi transaksi/ })
+    expect(card).toHaveTextContent(/Bawaan — cek: akun, kategori, tanggal/)
+    expect(card).toHaveTextContent(/Food sisa setelah/)
     expect(card).toHaveTextContent(/Rp375\.000/)
     // Only Confirm/Discard while card open (Alex UAT 19 Dec).
     expect(screen.queryByRole('button',
-      { name: /Save Transaction/ })).not.toBeInTheDocument()
+      { name: /Simpan transaksi/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button',
-      { name: /Add to queue/ })).not.toBeInTheDocument()
+      { name: /Tambah ke antrean/ })).not.toBeInTheDocument()
     expect(posts).toHaveLength(0)
 
-    fireEvent.click(screen.getByRole('button', { name: /Discard/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Batal — kembali ke form/ }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('50000')).toHaveValue('25000')
     expect(posts).toHaveLength(0)
 
     // Touching category clears its default flag.
-    fireEvent.change(screen.getByLabelText(/Category/),
-      { target: { value: '17' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Transport' }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
     expect(await screen.findByRole('dialog'))
-      .toHaveTextContent(/Default — check: account, date/)
-    fireEvent.click(screen.getByRole('button', { name: /Confirm save/ }))
+      .toHaveTextContent(/Bawaan — cek: akun, tanggal/)
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi simpan/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
   })
 
   it('failed save keeps card and input', async () => {
     const posts: unknown[] = []
     renderForm(posts, true)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '25000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Konfirmasi simpan/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(await screen.findByText(/Failed to save/)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -113,17 +112,17 @@ describe('quick-entry confirmation card (P0 phase 3)', () => {
           date: '2026-12-19', recurringObligationId: 3,
           recurringDueDate: '2027-01-03', prefill: true }} />
     </ToastProvider>)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
     // Description prefilled with obligation name, not placeholder.
-    expect(screen.getByPlaceholderText('Optional'))
+    expect(screen.getByPlaceholderText('Opsional'))
       .toHaveValue('CC BCA bill')
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
     const card = await screen.findByRole('dialog',
-      { name: /Confirm transaction/ })
+      { name: /Konfirmasi transaksi/ })
     expect(card).toHaveTextContent(/CC BCA/)
-    expect(card).toHaveTextContent(/Default — check: account/)
+    expect(card).toHaveTextContent(/Bawaan — cek: akun/)
     expect(posts).toHaveLength(0)
-    fireEvent.click(screen.getByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Konfirmasi simpan/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toMatchObject({
       tx_type: 'LIABILITY_REPAYMENT', amount: 900, account_id: 1,

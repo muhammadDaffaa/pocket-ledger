@@ -9,8 +9,8 @@ import SavingsGoalEditor from './SavingsGoalEditor'
 import GoalBreakdown from './GoalBreakdown'
 import { useToast } from './toast'
 import { idr, idrRaw, useMasked } from './privacy'
-import TransactionsV2 from './screens/transactions-v2'
-import AddSheet from './screens/add-sheet'
+import TransaksiV3 from './screens/transaksi-v3'
+import TambahSheetV3 from './screens/tambah-v3'
 import ReimbursementPanel, { toSourceAccounts } from './Reimbursement'
 import Shell, { type Page } from './Shell'
 import BerandaV3 from './screens/beranda-v3'
@@ -391,12 +391,12 @@ export default function App() {
     setPendingDelete(null)
     try {
       await deleteTransaction(initData, pending.id)
-      toast.success(`Transaction ${pending.label} ${idrRaw(Math.abs(pending.amount))} deleted. Balances reverted.`)
+      toast.success(`Transaksi ${pending.label} ${idrRaw(Math.abs(pending.amount))} dihapus. Saldo kembali seperti semula.`)
       setEdit(null)
       if (pending.refresh) load(initData)
       pending.resolve(true)
     } catch (e) {
-      toast.error(`Failed to delete transaction ${pending.label}: ${errText(e, 'unknown error')}. Nothing was deleted.`)
+      toast.error(`Gagal menghapus transaksi ${pending.label}: ${errText(e, 'unknown error')}. Tidak ada yang dihapus.`)
       pending.resolve(false)
     }
   }
@@ -572,7 +572,7 @@ export default function App() {
             )}
 
             {page === 'ledger' && tab === 'transactions' && (
-              <TransactionsV2 initData={initData}
+              <TransaksiV3 initData={initData}
                 accounts={[...data.position.asset_accounts,
                   ...liabilities]}
                 refreshSignal={txRefreshSignal}
@@ -635,7 +635,7 @@ export default function App() {
       </section>
 
       {addOpen && data && (
-        <AddSheet title={edit ? 'Edit transaction' : 'Add transaction'}
+        <TambahSheetV3 title={edit ? 'Ubah transaksi' : 'Tambah transaksi'}
           onClose={() => { setAddOpen(false); setEdit(null); setPayInitial(null) }}>
           <AddForm key={edit ? `edit-${edit.id}` : payInitial ? `pay-${payInitial.recurringObligationId}-${payInitial.recurringDueDate}` : `add-${addDate ?? 'today'}`} initData={initData}
             accounts={data.position.asset_accounts.filter((a) => a.currency !== 'USD')}
@@ -657,16 +657,16 @@ export default function App() {
           {edit && (<>
             <Button variant="secondary" className="pl-btn-full"
               onClick={() => { setEdit(null); setAddOpen(false) }}>
-              Cancel edit
+              Batal ubah
             </Button>
             <Button variant="danger" className="pl-btn-full"
               onClick={() => removeTx(edit.id,
                 edit.initial.description || `Transaction #${edit.id}`,
                 edit.initial.amount)}>
-              Delete transaction
+              Hapus transaksi
             </Button>
           </>)}
-        </AddSheet>
+        </TambahSheetV3>
       )}
       {editingGoal && data && (
         <SavingsGoalEditor initData={initData} goal={editingGoal}
@@ -676,10 +676,10 @@ export default function App() {
       )}
       <Sheet open={pendingDelete !== null} danger
         title={pendingDelete
-          ? `Delete transaction "${pendingDelete.label}" (${idrRaw(Math.abs(pendingDelete.amount))})?`
+          ? `Hapus transaksi "${pendingDelete.label}" (${idrRaw(Math.abs(pendingDelete.amount))})?`
           : ''}
-        description="Balances and allocation actuals will revert."
-        confirmLabel="Delete" cancelLabel="Keep"
+        description="Saldo dan alokasi akan kembali seperti semula."
+        confirmLabel="Hapus" cancelLabel="Tetap simpan"
         onCancel={() => {
           pendingDelete?.resolve(false); setPendingDelete(null)
         }}

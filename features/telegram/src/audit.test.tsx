@@ -61,7 +61,7 @@ describe('all-tabs audit fixes', () => {
     expect(screen.queryByRole('button', { name: /Liabilities/ })).toBeNull()
     expect(screen.queryByText(/Monthly|Allocation|Savings Goals/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Transaksi/ }))
-    expect(await screen.findByText(/No transactions yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Belum ada transaksi/)).toBeInTheDocument()
   })
 
   it('add form load error offers Retry', async () => {
@@ -75,7 +75,7 @@ describe('all-tabs audit fixes', () => {
     }))
     render(<ToastProvider><AddForm initData="x" accounts={[]} liabilities={[]}
       balance={0} netWorth={0} budgetParents={[]} onDone={() => {}} /></ToastProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
-    expect(await screen.findByText(/Writes disabled/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /Coba lagi/ }))
+    expect(await screen.findByText(/Tulis dinonaktifkan/)).toBeInTheDocument()
   })
 })

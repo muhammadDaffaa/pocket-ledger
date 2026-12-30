@@ -129,18 +129,18 @@ function renderAddForm(posts: unknown[]) {
     </ToastProvider>)
 }
 
-describe('allocation picker in Add Transaction', () => {
+describe('allocation picker in Tambah transaksi', () => {
   it('expense form never lists allocation; transfer suggestion pre-selects and can be cleared', async () => {
     const posts: Record<string, unknown>[] = []
     renderAddForm(posts)
     // Expense (default): no Allocation picker, no allocation options.
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
-    expect(screen.queryByLabelText('Allocation')).not.toBeInTheDocument()
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Alokasi')).not.toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /Financial Allocation/ }))
       .not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Transfer/ }))
-    const picker = await screen.findByLabelText('Allocation') as HTMLSelectElement
+    const picker = await screen.findByLabelText('Alokasi') as HTMLSelectElement
     // Destination defaults to Calm Fund -> Financial Allocation.
     expect(picker.value).toBe('34')
     expect(screen.getByRole('option', { name: 'Transport › Car Installment' }))
@@ -148,11 +148,11 @@ describe('allocation picker in Add Transaction', () => {
     expect(screen.queryByRole('option', { name: 'Food' })).not.toBeInTheDocument()
 
     // Destination without suggestion clears the pre-select.
-    fireEvent.change(screen.getByLabelText(/To account/),
+    fireEvent.change(screen.getByLabelText(/Ke akun/),
       { target: { value: '4' } })
     expect(picker.value).toBe('')
     // Back to Calm Fund re-suggests; user clears it manually.
-    fireEvent.change(screen.getByLabelText(/To account/),
+    fireEvent.change(screen.getByLabelText(/Ke akun/),
       { target: { value: '3' } })
     expect(picker.value).toBe('34')
     fireEvent.change(picker, { target: { value: '' } })
@@ -160,10 +160,10 @@ describe('allocation picker in Add Transaction', () => {
 
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '1000000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
     // P0 phase 3: nothing writes before explicit Confirm.
     expect(posts).toHaveLength(0)
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Konfirmasi simpan/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].tx_type).toBe('TRANSFER')
     expect(posts[0].allocation_category_id).toBeNull()
@@ -172,16 +172,16 @@ describe('allocation picker in Add Transaction', () => {
   it('repayment pre-selects Car Installment and sends the tag', async () => {
     const posts: Record<string, unknown>[] = []
     renderAddForm(posts)
-    expect(await screen.findByText(/Add Transaction/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Pay debt/ }))
-    const picker = await screen.findByLabelText('Allocation') as HTMLSelectElement
+    expect(await screen.findByText(/Tambah transaksi/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Bayar utang/ }))
+    const picker = await screen.findByLabelText('Alokasi') as HTMLSelectElement
     expect(picker.value).toBe('54')
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '3210000' } })
-    fireEvent.click(screen.getByRole('button', { name: /Save Transaction/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Simpan transaksi/ }))
     // P0 phase 3: nothing writes before explicit Confirm.
     expect(posts).toHaveLength(0)
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm save/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Konfirmasi simpan/ }))
     await vi.waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].tx_type).toBe('LIABILITY_REPAYMENT')
     expect(posts[0].allocation_category_id).toBe(54)
