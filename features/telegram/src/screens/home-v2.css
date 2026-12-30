@@ -86,8 +86,8 @@
 .pl2-rings--2 { grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--border); padding-top: var(--space-2); }
 .pl2-debt-row { display: grid; gap: var(--space-1); padding: var(--row-pad-y) 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .pl2-debt-row:first-of-type { border-top: 0; }
-.pl2-debt-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); justify-content: space-between; align-items: baseline; }
+.pl2-debt-head { display: flex; flex-direction: column; gap: 2px; }
 .pl2-debt-head span { flex: 1 1 40%; min-width: 0; overflow-wrap: anywhere; }
-.pl2-debt-head strong { text-align: right; overflow-wrap: anywhere; }
+.pl2-debt-head strong { text-align: left; overflow-wrap: anywhere; font-size: 1.05em; }
 .pl2-debt-bar { height: 10px; border-radius: var(--radius-pill); background: var(--surface-sage-soft); overflow: hidden; }
 .pl2-debt-bar-fill { height: 100%; border-radius: var(--radius-pill); background: var(--chart-neg); min-width: 2px; }
