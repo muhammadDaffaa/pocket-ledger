@@ -107,8 +107,9 @@ describe('cycle + safe per day', () => {
 describe('Home v3 render', () => {
   it('hero, safe per day after bills, card + budget attention, no old cards', () => {
     renderBeranda()
-    expect(screen.getByText('Hello, TEST')).toBeInTheDocument()
-    expect(screen.getByText('Available balance')).toBeInTheDocument()
+    expect(screen.getByText('Hello,')).toBeInTheDocument()
+    expect(screen.getByText('TEST')).toBeInTheDocument()
+    expect(screen.getByText('Available Balance')).toBeInTheDocument()
     // (2.000.000 - 300.000) / 25 = 68.000 -> Rp68k
     expect(screen.getByText(/Safe to spend today ±Rp68k/))
       .toBeInTheDocument()

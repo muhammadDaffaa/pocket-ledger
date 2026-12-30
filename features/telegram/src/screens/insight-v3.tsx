@@ -187,8 +187,10 @@ function Arus({ initData, data, comparison, categories, selected,
         ? <p className="v3-note">Not enough data for this cycle yet.</p>
         : (<>
           <div className="qw-flow-legend">
-            <span className="in"><i />Money in {compactIdr(cur.income)}</span>
-            <span className="out"><i />Money out {compactIdr(cur.expense)}</span>
+            <span className="in">↑ Money in
+              <b>{compactIdr(cur.income)}</b></span>
+            <span className="out">↓ Money out
+              <b>{compactIdr(cur.expense)}</b></span>
           </div>
           {(() => {
             const daily = !custom && cur.is_current && flowBuckets

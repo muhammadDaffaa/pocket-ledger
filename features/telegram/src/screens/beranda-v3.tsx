@@ -107,6 +107,30 @@ export function cycleWeeks(buckets: CashflowBucket[],
   }))
 }
 
+/** Daily in/out buckets inside the cycle (reference: many thin
+ *  daily bars, not chunky W1-W5). Real buckets only; missing
+ *  days stay absent, never invented. */
+export function cycleDays(buckets: CashflowBucket[],
+  cycleStart: string, cycleEnd: string): { label: string;
+  income: number; expense: number }[] {
+  const byDay = new Map(buckets
+    .filter((b) => b.period_start
+      && b.period_start >= cycleStart && b.period_start <= cycleEnd)
+    .map((b) => [b.period_start!, b]))
+  const total = Math.min(31, Math.round(
+    (parse(cycleEnd) - parse(cycleStart)) / DAY) + 1)
+  // Pad the full cycle: future days are empty ghost bars (same
+  // precedent as cycleWeeks), so bars stay thin like reference.
+  return Array.from({ length: total }, (_, i) => {
+    const iso = isoOf(parse(cycleStart) + i * DAY)
+    const b = byDay.get(iso)
+    return {
+      label: i % 7 === 0 ? iso.slice(8) : '',
+      income: b?.income ?? 0, expense: b?.expense ?? 0,
+    }
+  })
+}
+
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? iso
@@ -294,15 +318,15 @@ export default function BerandaV3({ data, initData, trend,
   const accounts = pos.asset_accounts.filter((a) => a.active !== false)
 
   return (<>
-      <h1 className="v3-halo">Hello, {data.user.first_name}</h1>
+      <h1 className="v3-halo"><span className="qw-greet"><span>Hello,</span><span>{data.user.first_name}</span></span></h1>
       <span className="qw-cycle-chip">
         <Icon name="calendar" size={14} />
         Cycle {fmtDay(cycle.start)} – {fmtDay(cycle.end)}
       </span>
 
-      <section className="v3-card v3-hero" aria-label="Available balance">
+      <section className="v3-card v3-hero" aria-label="Available Balance">
         <div className="v3-hero-head">
-          <small className="v3-head-ic qw-eyebrow"><Icon name="wallet" size={16} /> Available balance</small>
+          <small className="v3-head-ic qw-eyebrow"><Icon name="wallet" size={16} /> Available Balance</small>
           <button type="button" className="v3-info-btn"
             aria-expanded={infoOpen}
             aria-label="How safe per day is calculated"
@@ -354,13 +378,20 @@ export default function BerandaV3({ data, initData, trend,
           ? <p className="v3-note">Not enough data yet.</p>
           : (<>
             <div className="qw-flow-legend">
-              <span className="in"><i />Income {compactIdr(flow.income)}</span>
-              <span className="out"><i />Expense {compactIdr(flow.expense)}</span>
+              <span className="in">↑ Income
+                <b>{compactIdr(flow.income)}</b></span>
+              <span className="out">↓ Expense
+                <b>{compactIdr(flow.expense)}</b></span>
             </div>
             {(() => {
+              const days = flowBuckets
+                ? cycleDays(flowBuckets, cycle.start, cycle.end) : []
               const weeks = flowBuckets
                 ? cycleWeeks(flowBuckets, cycle.start, cycle.end) : []
-              return weeks.length > 0
+              return days.length > 2
+                ? <FlowBars buckets={days} incomeLabel="Income"
+                    expenseLabel="Expense" />
+                : weeks.length > 0
                 ? <FlowBars buckets={weeks} incomeLabel="Income"
                     expenseLabel="Expense" />
                 : <FlowBars incomeLabel="Income" expenseLabel="Expense"

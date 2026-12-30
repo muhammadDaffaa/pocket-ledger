@@ -413,7 +413,7 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
       </div>
       <label className="pl-field">Amount (Rp){amt > 0 && <span className="pl-amt-preview">{idrRaw(amt)}</span>}
         <input className="pl-amount-input" inputMode="numeric" value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="50000" /></label>
+          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="Rp 0" /></label>
       {type === 'TRANSFER' ? (
         <label className="pl-field">To account
           <select value={toAccount} onChange={(e) => { setToAccount(Number(e.target.value)); setAllocationTouched(false); mark('destination') }}>

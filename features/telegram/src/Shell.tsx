@@ -44,7 +44,7 @@ export default function Shell({ isProduction, masked, theme,
   )
   return (
     <main className="pl-shell">
-      <header className="pl-header">
+      <header className={`pl-header${tab === 'home' && !settingsOpen ? ' pl-header-home' : ''}`}>
         <p>
           <span className="pl-leaf" aria-hidden="true">
             <Icon name="sprout" size={18} />

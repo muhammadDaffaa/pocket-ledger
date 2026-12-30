@@ -13,7 +13,7 @@
 .j3{display:flex;flex-direction:column;gap:10px;color:var(--v3-text);
   font-size:14px}
 .j3-head{display:flex;align-items:center;gap:8px}
-.j3-head h2{font-size:26px;font-weight:700;margin:0;font-family:Georgia,"Times New Roman",serif}
+.j3-head h2{font-size:26px;font-weight:700;margin:0;font-family:var(--font-sans)}
 .j3-card{background:var(--v3-surface);border-radius:18px;
   padding:14px;display:flex;flex-direction:column;gap:10px}
 .j3-hero{background:linear-gradient(135deg,#0E2A23,#183B32 48%,#2F7D6B 135%);color:#F5F2EA;border:1px solid transparent;box-shadow:0 14px 30px rgba(14,42,35,.28)}

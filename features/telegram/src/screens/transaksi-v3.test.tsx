@@ -165,7 +165,7 @@ describe('Tambah v3', () => {
     expect(screen.getByLabelText(/Date/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Budget period/)).toBeInTheDocument()
 
-    fireEvent.change(screen.getByPlaceholderText('50000'),
+    fireEvent.change(screen.getByPlaceholderText('Rp 0'),
       { target: { value: '25000' } })
     fireEvent.change(screen.getByLabelText('Category'),
       { target: { value: '17' } })
