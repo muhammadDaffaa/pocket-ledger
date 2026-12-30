@@ -73,15 +73,14 @@ describe('TransaksiV3', () => {
     fireEvent.click(screen.getByRole('button', { name: /Done/ }))
 
     // Filter chips hit the same history API params as v2.
-    fireEvent.click(screen.getByRole('button', { name: 'Expense' }))
+    fireEvent.change(screen.getByLabelText('Transaction type'), { target: { value: 'EXPENSE' } })
     await waitFor(() => expect(urls.some(
       (u) => u.includes('tx_type=EXPENSE'))).toBe(true))
     fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Bank TEST' }))
+    fireEvent.change(screen.getByLabelText('Filter by account'), { target: { value: '1' } })
     await waitFor(() => expect(urls.some(
       (u) => u.includes('account_id=1'))).toBe(true))
-    fireEvent.click(await screen.findByRole('button',
-      { name: 'Living' }))
+    fireEvent.change(await screen.findByLabelText('Filter by category'), { target: { value: '11' } })
     await waitFor(() => expect(urls.some(
       (u) => u.includes('category_id=11'))).toBe(true))
     expect(screen.getByLabelText('Search transactions')).toBeInTheDocument()

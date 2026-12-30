@@ -137,3 +137,15 @@
 .v3-filter-sheet p{margin:6px 0 0;font-weight:800;color:var(--v3-muted);
   font-size:13px}
 .v3-filter-sheet .v3-chip-row{flex-wrap:wrap;overflow:visible}
+
+.v3-sr{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap}
+.v3-tx-type select,.v3-filter-field select,.v3-filter-field input{
+  min-height:44px;border:1px solid var(--v3-track);border-radius:999px;
+  background:var(--v3-surface);color:var(--v3-text);font:inherit;
+  font-weight:700;font-size:13px;padding:0 14px}
+.v3-filter-field{display:flex;flex-direction:column;gap:6px;
+  font-weight:800;color:var(--v3-muted);font-size:13px}
+.v3-filter-field select,.v3-filter-field input{border-radius:14px;
+  width:100%;box-sizing:border-box}
+.v3-filter-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px}

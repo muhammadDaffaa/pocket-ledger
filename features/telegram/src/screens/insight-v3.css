@@ -30,3 +30,10 @@
   scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .v3-period-row::-webkit-scrollbar{display:none}
 .v3-period-range{color:var(--v3-muted);font-weight:700;margin-top:-6px}
+
+.v3-custom-range{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.v3-custom-range label{display:flex;flex-direction:column;gap:4px;
+  font-size:12px;font-weight:700;color:var(--v3-muted)}
+.v3-custom-range input{min-height:44px;border:1px solid var(--v3-track);
+  border-radius:12px;background:var(--v3-surface);color:var(--v3-text);
+  font:inherit;padding:0 10px}

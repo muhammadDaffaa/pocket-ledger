@@ -1290,6 +1290,77 @@ def get_period_comparison(
     }
 
 
+def get_custom_range(*, start: date, end: date,
+                     session_factory: sessionmaker[Session] = SessionLocal) -> dict:
+    """Read-only Insight custom date range (Alex 30 Dec 2026).
+
+    Income/expense + parent-category segments + account outflow for
+    tx_date in [start, end]; transfers/repayments/corrections never
+    count. Snapshot (assets/debt/available) reconstructed at end.
+    """
+    if not isinstance(start, date) or not isinstance(end, date):
+        raise KPIQueryError("start and end dates are required")
+    if end < start:
+        raise KPIQueryError("end must be on or after start")
+    if (end - start).days > 366:
+        raise KPIQueryError("range must be 367 days or less")
+    with session_factory() as db:
+        categories = {c.id: c for c in db.scalars(select(Category)).all()}
+        def total(tx_type):
+            return int(db.scalar(
+                select(func.coalesce(func.sum(TransactionItem.amount), 0))
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(Transaction.tx_type == tx_type,
+                       Transaction.tx_date >= start,
+                       Transaction.tx_date <= end)) or 0)
+        income, expense = total("INCOME"), total("EXPENSE")
+        seg_totals, seg_names = {}, {}
+        for category_id, amount in db.execute(
+                select(TransactionItem.category_id, TransactionItem.amount)
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .where(Transaction.tx_type == "EXPENSE",
+                       Transaction.tx_date >= start,
+                       Transaction.tx_date <= end)).all():
+            cat = categories.get(category_id)
+            if cat is None:
+                pid, name = None, "Other"
+            elif cat.parent_category_id is not None and categories.get(cat.parent_category_id):
+                parent = categories[cat.parent_category_id]
+                pid, name = parent.id, parent.name
+            else:
+                pid, name = cat.id, cat.name
+            seg_names[pid] = name
+            seg_totals[pid] = seg_totals.get(pid, 0) + int(amount or 0)
+        segments = sorted(
+            ({"category_id": k, "name": seg_names[k], "amount": v}
+             for k, v in seg_totals.items() if v > 0),
+            key=lambda x: -x["amount"])
+        by = {}
+        for aid, name, kind, delta in db.execute(
+                select(Account.id, Account.name, Account.kind,
+                       AccountMovement.balance_delta)
+                .join(AccountMovement, AccountMovement.account_id == Account.id)
+                .join(Transaction, Transaction.id == AccountMovement.transaction_id)
+                .where(Transaction.tx_type == "EXPENSE",
+                       Transaction.tx_date >= start,
+                       Transaction.tx_date <= end)).all():
+            amount = -delta if delta < 0 else (delta if kind is AccountKind.LIABILITY else 0)
+            if amount <= 0:
+                continue
+            item = by.setdefault(aid, {"account_id": aid, "name": name, "amount": 0})
+            item["amount"] += amount
+        accounts = sorted(by.values(), key=lambda x: -x["amount"])
+    trend = get_account_trend(as_of=end, range_="30d",
+                              session_factory=session_factory)
+    snap = trend["buckets"][-1] if trend["buckets"] else {}
+    return {"start": start, "end": end, "income": income,
+            "expense": expense, "net": income - expense,
+            "segments": segments, "accounts": accounts,
+            "available": snap.get("available", 0),
+            "total_assets": snap.get("total_assets", 0),
+            "debt": snap.get("debt", 0)}
+
+
 ACCOUNT_TREND_RANGES = ("30d", "cycles")
 
 

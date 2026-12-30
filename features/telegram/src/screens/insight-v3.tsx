@@ -7,11 +7,11 @@
 // transfer & bayar utang tidak dihitung keluar server-side.
 import { useEffect, useState } from 'react'
 import {
-  getAccountBreakdown, getAccountTrend, getExpenseByCategory,
-  getPeriodComparison,
+  getAccountBreakdown, getAccountTrend, getCustomRange,
+  getExpenseByCategory, getPeriodComparison,
   getTransactionHistory, type AccountTrend,
   type AccountBreakdown, type ExpenseByCategory,
-  type MiniAppSummary,
+  type CustomRange, type MiniAppSummary,
   type PeriodComparison, type TransactionHistoryPage,
 } from '../api'
 import { idr } from '../privacy'
@@ -62,11 +62,12 @@ function Row({ label, sub, right, tone }: {
 /* ---------- Arus ---------- */
 
 function Arus({ initData, data, comparison, categories, selected,
-  previous }: {
+  previous, custom }: {
   initData: string; data: MiniAppSummary
   comparison?: PeriodComparison | null
   categories?: ExpenseByCategory | null
   selected?: Period | null; previous?: Period | null
+  custom?: CustomRange | null
 }) {
   const [comp, setComp] = useState(comparison ?? null)
   const [cats, setCats] = useState(categories ?? null)
@@ -76,7 +77,7 @@ function Arus({ initData, data, comparison, categories, selected,
   const [breakdown, setBreakdown] =
     useState<AccountBreakdown | null>(null)
   useEffect(() => {
-    if (!selected) return
+    if (!selected || custom) return
     let live = true
     getAccountBreakdown(initData, selected.budget_period_id)
       .then((v) => { if (live) setBreakdown(v) })
@@ -103,14 +104,22 @@ function Arus({ initData, data, comparison, categories, selected,
     return () => { live = false }
   }, [initData, comparison, categories])
 
-  const cur = selected
+  const cur = custom ? {
+      budget_period_id: -1, label: 'Custom', short_label: 'Custom',
+      period_start: custom.start, period_end: custom.end,
+      is_current: false, is_partial: false,
+      income: custom.income, expense: custom.expense,
+      net: custom.net }
+    : selected
     ?? comp?.periods?.find((p) => p.is_current)
     ?? comp?.periods?.[comp.periods.length - 1]
   const dayN = comp?.comparison
   const period = cur
     ? { start_date: cur.period_start, end_date: cur.period_end }
     : data.budget?.period
-  const bucket = (cur
+  const bucket = custom
+    ? { total: custom.expense, segments: custom.segments }
+    : (cur
     ? cats?.buckets?.find(
       (b) => b.budget_period_id === cur.budget_period_id)
     : undefined)
@@ -126,7 +135,7 @@ function Arus({ initData, data, comparison, categories, selected,
     if (!cur) return 1
     const start = new Date(`${cur.period_start}T00:00:00Z`).getTime()
     const end = new Date(`${cur.period_end}T00:00:00Z`).getTime()
-    const cap = cur.is_current ? Math.min(Date.now(), end) : end
+    const cap = Math.min(Date.now(), end)
     return Math.max(1, Math.round((cap - start) / 86400000) + 1)
   })()
   const perDay = (amount: number) =>
@@ -147,7 +156,7 @@ function Arus({ initData, data, comparison, categories, selected,
   return (<>
     <section className="v3-card" aria-label="Money in vs out selected period">
       <small>{period
-        ? `Cycle ${fmtDay(period.start_date)} – ${fmtDay(period.end_date)}`
+        ? `${custom ? 'Custom' : 'Cycle'} ${fmtDay(period.start_date)} – ${fmtDay(period.end_date)}`
         : 'This cycle'}</small>
       {!cur
         ? <p className="v3-note">Not enough data for this cycle yet.</p>
@@ -162,7 +171,9 @@ function Arus({ initData, data, comparison, categories, selected,
             <Bar value={cur.expense}
               max={Math.max(cur.income, cur.expense)} tone="n" />
           </div>
-          <small>{cur && !cur.is_current
+          <small>{custom
+            ? `Custom range · net ${compactIdr(custom.net)}`
+            : cur && !cur.is_current
             ? previous
               ? `Vs previous cycle: out ${compactIdr(cur.expense)}`
                 + ` vs ${compactIdr(previous.expense)}`
@@ -219,16 +230,17 @@ function Arus({ initData, data, comparison, categories, selected,
     </section>
     <section className="v3-card" aria-label="Spending by account">
       <small>Spending by account · burn rate {perDay(totalOut)}</small>
-      {!breakdown || breakdown.items.length === 0
-        ? <p className="v3-note">No account spending in this period.</p>
-        : breakdown.items.map((a) => (
-          <div key={a.account_id}>
-            <Row label={a.name}
-              right={`${compactIdr(a.amount)} · ${perDay(a.amount)}`} />
-            <Bar value={a.amount}
-              max={breakdown.items[0].amount} tone="a" />
-          </div>
-        ))}
+      {(() => {
+        const items = custom ? custom.accounts : breakdown?.items
+        return !items || items.length === 0
+          ? <p className="v3-note">No account spending in this period.</p>
+          : items.map((a) => (
+            <div key={a.account_id}>
+              <Row label={a.name}
+                right={`${compactIdr(a.amount)} · ${perDay(a.amount)}`} />
+              <Bar value={a.amount} max={items[0].amount} tone="a" />
+            </div>))
+      })()}
     </section>
   </>)
 }
@@ -248,12 +260,15 @@ export function splitBudget(data: MiniAppSummary) {
   }
 }
 
-function Budget({ data, onAtur, categories, selected }: {
+function Budget({ data, onAtur, categories, selected, custom }: {
   data: MiniAppSummary; onAtur: () => void
   categories?: ExpenseByCategory | null; selected?: Period | null
+  custom?: CustomRange | null
 }) {
   const current = splitBudget(data)
-  const bucket = selected && !selected.is_current
+  const bucket = custom
+    ? { segments: custom.segments }
+    : selected && !selected.is_current
     ? categories?.buckets?.find(
       (b) => b.budget_period_id === selected.budget_period_id)
     : undefined
@@ -328,9 +343,9 @@ function Budget({ data, onAtur, categories, selected }: {
 
 /* ---------- Utang & target ---------- */
 
-function Utang({ data, trend, selected }: {
+function Utang({ data, trend, selected, custom }: {
   data: MiniAppSummary; trend?: AccountTrend | null
-  selected?: Period | null
+  selected?: Period | null; custom?: CustomRange | null
 }) {
   const pos = data.position
   const dh = data.debt_health
@@ -341,13 +356,15 @@ function Utang({ data, trend, selected }: {
     (s, p) => s + (p.allocation_actual ?? p.actual), 0)
   const allocCeiling = alloc.reduce((s, p) => s + p.ceiling, 0)
   const goals = data.goals ?? []
-  const snap = selected && !selected.is_current
+  const snap = custom
+    ? { total_assets: custom.total_assets, debt: custom.debt }
+    : selected && !selected.is_current
     ? trend?.buckets?.find(
       (b) => b.budget_period_id === selected.budget_period_id)
     : undefined
   return (<>
     <section className="v3-card v3-hero" aria-label="Net worth">
-      <small>Net worth{snap ? ' at period end' : ''}</small>
+      <small>Net worth{snap ? (custom ? ' at range end' : ' at period end') : ''}</small>
       <div className="v3-big">{compactIdr(snap
         ? snap.total_assets - snap.debt : pos.tracked_net_worth)}</div>
       <small>Assets {compactIdr(snap?.total_assets
@@ -436,6 +453,23 @@ export default function InsightV3({ data, initData, comparison,
   const [cats, setCats] = useState(categories ?? null)
   const [trend, setTrend] = useState<AccountTrend | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const today = new Date().toISOString().slice(0, 10)
+  const monthAgo = new Date(Date.now() - 29 * 86400000)
+    .toISOString().slice(0, 10)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customStart, setCustomStart] = useState(monthAgo)
+  const [customEnd, setCustomEnd] = useState(today)
+  const [custom, setCustom] = useState<CustomRange | null>(null)
+  const [customError, setCustomError] = useState('')
+  const applyCustom = () => {
+    if (!customStart || !customEnd || customEnd < customStart) {
+      setCustomError('Pick a valid date range.'); return
+    }
+    setCustomError('')
+    getCustomRange(initData, customStart, customEnd)
+      .then(setCustom)
+      .catch(() => setCustomError('Custom range failed to load.'))
+  }
   useEffect(() => {
     let live = true
     if (comparison === undefined) {
@@ -464,19 +498,40 @@ export default function InsightV3({ data, initData, comparison,
           aria-label="Filter by period">
           {[...periods].reverse().map((x) => (
             <button key={x.budget_period_id} type="button"
-              className={`v3-chip${selected?.budget_period_id
+              className={`v3-chip${!custom && selected?.budget_period_id
                 === x.budget_period_id ? ' on' : ''}`}
-              aria-pressed={selected?.budget_period_id
+              aria-pressed={!custom && selected?.budget_period_id
                 === x.budget_period_id}
-              onClick={() => setSelectedId(x.budget_period_id)}>
+              onClick={() => { setCustom(null); setCustomOpen(false); setSelectedId(x.budget_period_id) }}>
               {x.is_current ? 'Current cycle' : x.short_label}
             </button>
           ))}
+          <button type="button"
+            className={`v3-chip${custom ? ' on' : ''}`}
+            aria-pressed={!!custom} aria-expanded={customOpen}
+            onClick={() => setCustomOpen((v) => !v)}>Custom</button>
         </div>
       )}
-      {selected && (
+      {(customOpen || custom) && (
+        <div className="v3-custom-range">
+          <label>From<input type="date" value={customStart}
+            max={customEnd || today} aria-label="Custom range start"
+            onChange={(e) => setCustomStart(e.target.value)} /></label>
+          <label>To<input type="date" value={customEnd}
+            min={customStart} max={today} aria-label="Custom range end"
+            onChange={(e) => setCustomEnd(e.target.value)} /></label>
+          <button type="button" className="v3-chip on"
+            onClick={applyCustom}>Apply</button>
+          {customError && <small role="alert">{customError}</small>}
+        </div>
+      )}
+      {(custom || selected) && (
         <small className="v3-period-range">
-          {fmtDay(selected.period_start)} – {fmtDay(selected.period_end)}
+          {custom
+            ? `${fmtDay(custom.start)} – ${fmtDay(custom.end)}`
+            : selected
+              ? `${fmtDay(selected.period_start)} – ${fmtDay(selected.period_end)}`
+              : ''}
         </small>
       )}
       <div className="v3-seg" role="tablist" aria-label="Insight sections">
@@ -489,12 +544,14 @@ export default function InsightV3({ data, initData, comparison,
       </div>
       {seg === 'arus' && (
         <Arus initData={initData} data={data} comparison={comp}
-          categories={cats} selected={selected} previous={previous} />)}
+          categories={cats} selected={selected} previous={previous}
+          custom={custom} />)}
       {seg === 'budget' && (
         <Budget data={data} onAtur={onAturBudget} categories={cats}
-          selected={selected} />)}
+          selected={selected} custom={custom} />)}
       {seg === 'utang' && (
-        <Utang data={data} trend={trend} selected={selected} />)}
+        <Utang data={data} trend={trend} selected={selected}
+          custom={custom} />)}
     </div>
   )
 }

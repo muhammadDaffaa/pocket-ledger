@@ -266,6 +266,8 @@ def miniapp_transaction_history(
     tx_type: str = "",
     account_id: int | None = None,
     category_id: int | None = None,
+    start_date: str = "",
+    end_date: str = "",
     x_telegram_init_data: str = Header(default=""),
     session_factory: sessionmaker[Session] = Depends(get_session_factory),
 ) -> dict:
@@ -288,7 +290,7 @@ def miniapp_transaction_history(
     type_filter = None
     if tx_type:
         try:
-            type_filter = _TxType(tx_type)
+            type_filter = _TxType(tx_type.strip().upper())
         except ValueError:
             raise HTTPException(
                 422, "tx_type must be one of "
@@ -297,16 +299,24 @@ def miniapp_transaction_history(
         raise HTTPException(422, "account_id must be positive")
     if category_id is not None and category_id < 1:
         raise HTTPException(422, "category_id must be positive")
+    from datetime import date as _date
+    try:
+        start_d = _date.fromisoformat(start_date) if start_date else None
+        end_d = _date.fromisoformat(end_date) if end_date else None
+    except ValueError:
+        raise HTTPException(422, "start_date/end_date must be YYYY-MM-DD")
+    if start_d and end_d and end_d < start_d:
+        raise HTTPException(422, "end_date must be on or after start_date")
     from app.services.catalog import count_transactions
     total = count_transactions(
-        tx_type=type_filter, search=q.strip() or None,
+        start_date=start_d, end_date=end_d, tx_type=type_filter, search=q.strip() or None,
         account_id=account_id, category_id=category_id,
         session_factory=session_factory)
     pages = max(1, (total + page_size - 1) // page_size)
     page = min(page, pages)
     history = list_transactions(
         limit=page_size, offset=(page - 1) * page_size,
-        tx_type=type_filter, search=q.strip() or None,
+        start_date=start_d, end_date=end_d, tx_type=type_filter, search=q.strip() or None,
         account_id=account_id, category_id=category_id,
         session_factory=session_factory)
     items = _history_items(history)
@@ -569,6 +579,26 @@ def miniapp_insights_account_breakdown(
             "period_end": period.end_date.isoformat(),
             "total": sum(x["amount"] for x in items), "items": items}
 
+
+@router.get("/insights/custom-range")
+def miniapp_insights_custom_range(
+    start: str,
+    end: str,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Read-only custom date range for Insight (30 Dec 2026)."""
+    _authorize(x_telegram_init_data)
+    from datetime import date as _date
+    from app.services.kpis import KPIQueryError, get_custom_range
+    try:
+        result = get_custom_range(
+            start=_date.fromisoformat(start), end=_date.fromisoformat(end),
+            session_factory=session_factory)
+    except (ValueError, KPIQueryError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {**result, "start": result["start"].isoformat(),
+            "end": result["end"].isoformat()}
 
 @router.get("/recurring-calendar")
 def miniapp_recurring_calendar(

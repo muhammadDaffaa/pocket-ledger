@@ -169,6 +169,7 @@ export type TransactionHistoryPage = {
 export type TransactionFilters = {
   q?: string; txType?: string
   accountId?: number | null; categoryId?: number | null
+  startDate?: string; endDate?: string
 }
 
 export async function getMiniAppSummary(initData: string): Promise<MiniAppSummary> {
@@ -344,6 +345,8 @@ export async function getTransactionHistory(
   if (filters.txType) params.set('tx_type', filters.txType)
   if (filters.accountId) params.set('account_id', String(filters.accountId))
   if (filters.categoryId) params.set('category_id', String(filters.categoryId))
+  if (filters.startDate) params.set('start_date', filters.startDate)
+  if (filters.endDate) params.set('end_date', filters.endDate)
   const r = await fetch(
     `/api/miniapp/transactions/history?${params.toString()}`,
     { headers: { Accept: 'application/json', 'X-Telegram-Init-Data': initData } })
@@ -960,4 +963,22 @@ export async function getAccountBreakdown(
                  'X-Telegram-Init-Data': initData } })
   if (!r.ok) throw await miniAppError(r, 'Account breakdown failed')
   return r.json() as Promise<AccountBreakdown>
+}
+
+export type CustomRange = {
+  start: string; end: string; income: number; expense: number
+  net: number
+  segments: { category_id: number | null; name: string; amount: number }[]
+  accounts: { account_id: number; name: string; amount: number }[]
+  available: number; total_assets: number; debt: number
+}
+export async function getCustomRange(
+  initData: string, start: string, end: string,
+): Promise<CustomRange> {
+  const r = await fetch(
+    `/api/miniapp/insights/custom-range?start=${start}&end=${end}`, {
+      headers: { Accept: 'application/json',
+                 'X-Telegram-Init-Data': initData } })
+  if (!r.ok) throw await miniAppError(r, 'Custom range failed')
+  return r.json() as Promise<CustomRange>
 }

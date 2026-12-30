@@ -160,6 +160,9 @@ export default function TransaksiV3({ initData, accounts,
   const [txType, setTxType] = useState('')
   const [accountId, setAccountId] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [parentCatId, setParentCatId] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [showCorrection, setShowCorrection] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [categories, setCategories] = useState<
@@ -209,8 +212,16 @@ export default function TransaksiV3({ initData, accounts,
     q, txType,
     accountId: accountId ? Number(accountId) : null,
     categoryId: categoryId ? Number(categoryId) : null,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
     ...over,
   })
+  const clearAll = () => {
+    setQ(''); setTxType(''); setAccountId('')
+    setCategoryId(''); setParentCatId('')
+    setStartDate(''); setEndDate(''); setShowCorrection(false)
+    applyFilters({})
+  }
 
   const hiddenCorrection = items.filter(
     (t) => t.tx_type === 'BALANCE_CORRECTION').length
@@ -222,23 +233,8 @@ export default function TransaksiV3({ initData, accounts,
     if (last && last.date === tx.tx_date) last.rows.push(tx)
     else groups.push({ date: tx.tx_date, rows: [tx] })
   }
-  const hasFilters = !!(q || txType || accountId || categoryId)
-
-  const chipRow = (
-    label: string,
-    chips: { id: string; label: string }[],
-    value: string,
-    pick: (id: string) => void,
-  ) => (
-    <div className="v3-chip-row" role="group" aria-label={label}>
-      {chips.map((c) => (
-        <button key={c.id || 'all'} type="button"
-          className={`v3-chip${value === c.id ? ' on' : ''}`}
-          aria-pressed={value === c.id}
-          onClick={() => pick(c.id)}>{c.label}</button>
-      ))}
-    </div>
-  )
+  const hasFilters = !!(q || txType || accountId || categoryId
+    || startDate || endDate)
 
   return (
     <div className="v3-tx">
@@ -257,31 +253,32 @@ export default function TransaksiV3({ initData, accounts,
             }} />
         </label>
         <div className="v3-chip-row v3-filter-bar">
-          {TYPE_CHIPS.map((c) => (
-            <button key={c.id || 'all'} type="button"
-              className={`v3-chip${txType === c.id ? ' on' : ''}`}
-              aria-pressed={txType === c.id}
-              onClick={() => {
-                setTxType(c.id)
-                applyFilters(currentFilters({ txType: c.id }))
-              }}>{c.label}</button>
-          ))}
+          <label className="v3-tx-type">
+            <span className="v3-sr">Transaction type</span>
+            <select value={txType} aria-label="Transaction type"
+              onChange={(e) => {
+                setTxType(e.target.value)
+                applyFilters(currentFilters({ txType: e.target.value }))
+              }}>
+              {TYPE_CHIPS.map((c) => (
+                <option key={c.id || 'all'} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+          </label>
           <button type="button"
-            className={`v3-chip${accountId || categoryId
-              || showCorrection ? ' on' : ''}`}
+            className={`v3-chip${accountId || categoryId || startDate
+              || endDate || showCorrection ? ' on' : ''}`}
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen(true)}>
-            Filters{[accountId, categoryId].filter(Boolean).length
-              ? ` (${[accountId, categoryId].filter(Boolean).length})`
+            Filters{[accountId, categoryId, startDate || endDate]
+              .filter(Boolean).length
+              ? ` (${[accountId, categoryId, startDate || endDate]
+                  .filter(Boolean).length})`
               : ''}
           </button>
           {hasFilters && (
             <button type="button" className="v3-chip"
-              onClick={() => {
-                setQ(''); setTxType(''); setAccountId('')
-                setCategoryId('')
-                applyFilters({})
-              }}>Clear · {total}</button>
+              onClick={clearAll}>Clear · {total}</button>
           )}
         </div>
         {filtersOpen && (
@@ -298,30 +295,82 @@ export default function TransaksiV3({ initData, accounts,
               </div>
               <div className="v3-sheet-body">
                 <h2>Filters</h2>
-                <p>Account</p>
-                {chipRow('Filter by account',
-                  [{ id: '', label: 'All accounts' },
-                    ...accounts.map((a) => ({
-                      id: String(a.account_id), label: a.name }))],
-                  accountId, (id) => {
-                    setAccountId(id)
-                    applyFilters(currentFilters({
-                      accountId: id ? Number(id) : null }))
-                  })}
-                {categories.length > 0 && (<>
-                  <p>Category</p>
-                  {chipRow('Filter by category',
-                    [{ id: '', label: 'All categories' },
-                      ...categories.map((c) => ({
-                        id: String(c.id),
-                        label: c.parent_category_id
-                          ? `— ${c.name}` : c.name }))],
-                    categoryId, (id) => {
-                      setCategoryId(id)
+                <label className="v3-filter-field">Account
+                  <select value={accountId} aria-label="Filter by account"
+                    onChange={(e) => {
+                      setAccountId(e.target.value)
                       applyFilters(currentFilters({
-                        categoryId: id ? Number(id) : null }))
-                    })}
+                        accountId: e.target.value
+                          ? Number(e.target.value) : null }))
+                    }}>
+                    <option value="">All accounts</option>
+                    {accounts.map((a) => (
+                      <option key={a.account_id} value={a.account_id}>
+                        {a.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {categories.length > 0 && (<>
+                  <label className="v3-filter-field">Category
+                    <select value={parentCatId}
+                      aria-label="Filter by category"
+                      onChange={(e) => {
+                        setParentCatId(e.target.value)
+                        setCategoryId(e.target.value)
+                        applyFilters(currentFilters({
+                          categoryId: e.target.value
+                            ? Number(e.target.value) : null }))
+                      }}>
+                      <option value="">All categories</option>
+                      {categories.filter((c) => !c.parent_category_id)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="v3-filter-field">Subcategory
+                    <select
+                      value={categoryId && categoryId !== parentCatId
+                        ? categoryId : ''}
+                      aria-label="Filter by subcategory"
+                      disabled={!parentCatId}
+                      onChange={(e) => {
+                        const id = e.target.value || parentCatId
+                        setCategoryId(id)
+                        applyFilters(currentFilters({
+                          categoryId: id ? Number(id) : null }))
+                      }}>
+                      <option value="">All subcategories</option>
+                      {categories.filter((c) =>
+                        String(c.parent_category_id) === parentCatId)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                    </select>
+                  </label>
                 </>)}
+                <div className="v3-filter-dates">
+                  <label className="v3-filter-field">From
+                    <input type="date" value={startDate}
+                      max={endDate || undefined}
+                      aria-label="Filter start date"
+                      onChange={(e) => {
+                        setStartDate(e.target.value)
+                        applyFilters(currentFilters({
+                          startDate: e.target.value || undefined }))
+                      }} />
+                  </label>
+                  <label className="v3-filter-field">To
+                    <input type="date" value={endDate}
+                      min={startDate || undefined}
+                      aria-label="Filter end date"
+                      onChange={(e) => {
+                        setEndDate(e.target.value)
+                        applyFilters(currentFilters({
+                          endDate: e.target.value || undefined }))
+                      }} />
+                  </label>
+                </div>
                 <div className="v3-chip-row">
                   <button type="button"
                     className={`v3-chip${showCorrection ? ' on' : ''}`}
@@ -335,11 +384,8 @@ export default function TransaksiV3({ initData, accounts,
                   </button>
                   {hasFilters && (
                     <button type="button" className="v3-chip"
-                      onClick={() => {
-                        setQ(''); setTxType(''); setAccountId('')
-                        setCategoryId(''); setShowCorrection(false)
-                        applyFilters({})
-                      }}>Clear filters · {total} results</button>
+                      onClick={clearAll}>
+                      Clear filters · {total} results</button>
                   )}
                 </div>
                 <button type="button" className="v3-chip on"
