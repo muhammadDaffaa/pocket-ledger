@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" font-family="system-ui,sans-serif">
+<rect width="1100" height="640" fill="#f5f6fb"/>
+<text x="40" y="45" font-size="26" font-weight="800" fill="#171a22">Pocket Ledger — System Flow (30 Dec 2026)</text>
+<g font-size="15" fill="#171a22">
+<rect x="40" y="90" width="210" height="90" rx="16" fill="#fff" stroke="#5b54e8" stroke-width="2"/>
+<text x="60" y="125" font-weight="700">Telegram</text>
+<text x="60" y="150">Alex + Wife</text><text x="60" y="170">Production bot</text>
+<rect x="40" y="230" width="210" height="70" rx="16" fill="#fff" stroke="#999"/>
+<text x="60" y="260" font-weight="700">Gmail intake</text>
+<text x="60" y="285">BCA / Jago / GoPay</text>
+<rect x="40" y="350" width="210" height="70" rx="16" fill="#fff" stroke="#999"/>
+<text x="60" y="380" font-weight="700">Dev bot (UAT)</text>
+<text x="60" y="405">dummy data only</text>
+
+<rect x="360" y="90" width="230" height="90" rx="16" fill="#e9e7ff" stroke="#5b54e8" stroke-width="2"/>
+<text x="380" y="125" font-weight="700">Bot process (Pi)</text>
+<text x="380" y="150">0-token reply buttons</text><text x="380" y="170">utilization bars, live data</text>
+<rect x="360" y="230" width="230" height="90" rx="16" fill="#e9e7ff" stroke="#5b54e8" stroke-width="2"/>
+<text x="380" y="265" font-weight="700">Draft queue</text>
+<text x="380" y="290">editable draft</text><text x="380" y="310">Confirm-only write</text>
+<rect x="360" y="370" width="230" height="90" rx="16" fill="#fff" stroke="#999"/>
+<text x="380" y="405" font-weight="700">UAT API :8015</text>
+<text x="380" y="430">TEST dummy DB</text>
+
+<rect x="700" y="90" width="230" height="90" rx="16" fill="#e9e7ff" stroke="#5b54e8" stroke-width="2"/>
+<text x="720" y="125" font-weight="700">FastAPI :8002 (Pi)</text>
+<text x="720" y="150">signed initData auth</text><text x="720" y="170">/api/miniapp/*</text>
+<rect x="700" y="230" width="230" height="90" rx="16" fill="#fff" stroke="#5b54e8" stroke-width="2"/>
+<text x="720" y="265" font-weight="700">Mini App dist</text>
+<text x="720" y="290">React 19 + Vite + TS</text><text x="720" y="310">Home Insight Add Tx Wallet</text>
+<rect x="700" y="370" width="230" height="90" rx="16" fill="#171a22"/>
+<text x="720" y="405" font-weight="700" fill="#fff">SQLite Production DB</text>
+<text x="720" y="430" fill="#ccc">transactions + movements</text>
+
+<g stroke="#5b54e8" stroke-width="2.5" fill="none" marker-end="url(#a)">
+<path d="M250 135 H355"/><path d="M250 265 H355"/><path d="M250 385 H355"/>
+<path d="M475 180 V225"/><path d="M590 135 H695"/>
+<path d="M815 180 V225"/><path d="M815 320 V365"/>
+<path d="M590 275 C 660 275, 660 415, 695 415"/>
+</g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="#5b54e8"/></marker></defs>
+<text x="40" y="530" font-size="14" fill="#555">Read: Telegram → signed initData → API → SQLite. Write: draft → Confirm → transaction + movements (idempotent).</text>
+<text x="40" y="558" font-size="14" fill="#555">Wife: Production read + Claim only. USD separate, no FX estimate. Deploy: UAT → Alex go → backup → merge → verify → GitHub push.</text>
+<text x="40" y="586" font-size="14" fill="#555">Exposed to Telegram via Tailscale Funnel HTTPS. HTML no-store, hashed assets immutable, menu URL versioned.</text>
+</g></svg>
