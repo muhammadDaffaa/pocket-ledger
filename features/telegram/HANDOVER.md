@@ -138,3 +138,17 @@ English UI (Alex, 29 Dec 2026). Production deploy only on Alex's explicit go per
   Pi untouched. Open UAT items: real Telegram phone keyboard on
   the Add sheet; branch backend needed in TEST for the Fase 3
   period-comparison endpoint and Fase 4 history filters/subtotals.
+
+## Design pilot 30 Dec 2026 (Alex GO, UAT only)
+Lucide 1.96.0 exact (named imports, icons.tsx API unchanged) +
+Lighthouse 13.9.1 exact dev-only. Bundle initial JS gzip
+113,197 -> 116,013 B (+2.8KB, within 10KB gate); CSS unchanged.
+Tests 218/218, build PASS, Playwright dummy screenshots 320
+(home/budget/add; script later timeout on add-sheet click intercept,
+pre-existing harness issue). Lighthouse mobile lab shell (no Telegram
+initData): performance 98, accessibility 100, best-practices 96,
+LCP 2.2s, CLS 0, TBT 60ms — baseline only, not UX proof.
+Impeccable pinned 98b3a9d TEST: NOT run — clone failed execution-risk
+check, needs Alex explicit go to process that repo. DESIGN.md
+reconciled (system font v2, no FX estimate, pilot gates).
+Production untouched; deploy only on Alex go after UAT.

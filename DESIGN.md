@@ -9,7 +9,7 @@ VoltAgent/awesome-design-md (format), Leonxlnx/taste-skill
 
 ## Identity
 Calm premium finance. Sage/mint/forest (`--forest #174e43`),
-paper surfaces, Plus Jakarta Sans Variable self-hosted, tabular
+paper surfaces, system font (UI v2, 29 Dec 2026; webfont removed), tabular
 digits. English copy; stored user data names stay as entered.
 Phone-first 390×844, works 320–1440, light + dark parity.
 
@@ -37,7 +37,7 @@ Phone-first 390×844, works 320–1440, light + dark parity.
 ## Finance UX rules
 - Confirm-only writes; draft shows impact before→after.
 - Numbers never invented; empty = honest empty/MISSING, not Rp0.
-- IDR/USD separate; FX estimate labelled with rate + date.
+- IDR/USD separate; no FX estimate in Mini App (actual broker figures only).
 - Dividends: RECEIVED only in heroes; expected labelled.
 - Debt: utilization % right, footer remaining | limit, DSR with
   30/40% markers, payoff only labelled ESTIMATE.
@@ -59,3 +59,15 @@ zero vertical/overlapping text. Valid once → Production.
 ## Pressed / selected affordance
 
 Every button, tab, segmented option, chip and card expander shows its pressed/selected state with an inset square ring (`--press-ring`) plus a fill change — never color alone. Selected = `aria-pressed`/`aria-selected`/`.on`; expanded card heads get a left accent bar + tint. Visible in light and dark.
+
+## Design pilot (30 Dec 2026, Alex GO)
+- Icons: Lucide (ISC) named imports only, via `components/icons.tsx`
+  Icon/IconName API; no emoji as UI icons (category emoji = user data).
+- Visual critic: Impeccable TEST pinned/offline only, never auto-activate
+  alongside other design skills; findings are proposals, not auto-fixes.
+- Quality: Playwright dummy screenshots 320/390 light+dark + Lighthouse
+  dev-only baseline (lab signal, never sole UX proof). Regression fail:
+  initial JS gzip +>10KB unapproved, overflow 320/390, touch <44px,
+  body contrast <4.5:1, reduced-motion broken.
+- DESIGN.md is governance; CSS variables in design-tokens.css are the
+  executable token truth. Forest token value lives there, not here.
