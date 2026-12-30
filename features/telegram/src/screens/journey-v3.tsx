@@ -15,9 +15,7 @@ import { idr, idrRaw, isMasked } from '../privacy'
 import { useToast } from '../toast'
 import { Sheet } from '../components'
 import { Icon } from '../components/icons'
-import {
-  DONUT_COLORS, Donut, HeroLeaf, TrendLines,
-} from '../category-visual'
+import { Donut, HeroLeaf } from '../category-visual'
 import './journey-v3.css'
 
 type Account = {
@@ -27,6 +25,10 @@ type Account = {
 export type JourneyV3Props = {
   initData: string; dividend: DividendSummary; isTest: boolean
   investmentCapital?: number; accounts?: Account[]
+  // Real API position (summary.position); absent in unit fixtures
+  // that do not exercise the hero — never faked as Rp0.
+  position?: { tracked_assets: number
+    tracked_liabilities: number; tracked_net_worth: number }
   onChanged: () => void
 }
 
@@ -204,7 +206,7 @@ function Bar({ value, warn }: { value: number; warn?: boolean }) {
 }
 
 export default function JourneyV3({ initData, dividend, isTest,
-  investmentCapital: propCapital = 0, accounts = [],
+  investmentCapital: propCapital = 0, accounts = [], position,
   onChanged }: JourneyV3Props) {
   const investmentCapital = deriveInvestmentCapital(
     dividend, accounts, propCapital)
@@ -342,6 +344,18 @@ export default function JourneyV3({ initData, dividend, isTest,
     { name: 'RDPU (money market fund)', value: comp.rdpu },
     { name: 'RDN cash', value: comp.cash },
   ]
+  // Reference donut: Stocks / Mutual Funds / Others (% of the
+  // positive recorded IDR balances; a negative RDPU balance is
+  // shown as 0% here and stays exact in Portfolio composition).
+  const allocRows = [
+    { name: 'Stocks', value: Math.max(0, comp.stocks),
+      color: '#183B32' },
+    { name: 'Mutual Funds', value: Math.max(0, comp.rdpu),
+      color: '#7FB69E' },
+    { name: 'Others', value: Math.max(0, comp.cash),
+      color: '#D9A05B' },
+  ]
+  const allocTotal = allocRows.reduce((a, r) => a + r.value, 0)
 
   // Portfolio condition + forecast.
   const marketValue = idrGroups.reduce(
@@ -459,50 +473,73 @@ export default function JourneyV3({ initData, dividend, isTest,
         together without a label.
       </p>
 
-      {/* Reference composition: dividend hero, portfolio donut,
-          investment journey line. Summaries only — every detail
-          section below keeps its full logic. */}
-      <section className="j3-card j3-hero" aria-label="Dividend received">
-        <small className="j3-sub">Dividend Received · RECEIVED</small>
+      {/* Reference composition (30 Dec 2026): Net Worth hero,
+          Investment Journey dividends card with 12-month bars,
+          Portfolio Allocation donut. Real API data only; every
+          detail collapse below keeps its full logic. */}
+      {position && (
+        <section className="j3-card j3-hero" aria-label="Net worth">
+          <small className="j3-sub">Net Worth</small>
+          <strong className="j3-big">
+            {idr(position.tracked_net_worth)}</strong>
+          <div className="qw-hero-split">
+            <div><small>Assets</small>
+              <b>{idr(position.tracked_assets)}</b></div>
+            <div><small>Liabilities</small>
+              <b>{idr(position.tracked_liabilities)}</b></div>
+          </div>
+          <HeroLeaf />
+        </section>)}
+
+      <section className="j3-card" aria-label="Investment journey">
+        <div className="j3-card-head">
+          <h3>Investment Journey</h3>
+          <span className="j3-badge">RECEIVED</span>
+        </div>
+        <small className="j3-sub">Dividends Received · {dividend.year}</small>
         <strong className="j3-big">{idr(received)}</strong>
-        <div className="qw-hero-split">
+        <div className="j3-split">
           <div><small>Expected (EXPECTED)</small>
             <b>{idr(dividend.expected_total_idr)}</b></div>
-          <div><small>Received this year</small>
+          <div><small>Received (RECEIVED)</small>
             <b>{idr(received)}</b></div>
         </div>
-        <HeroLeaf />
+        <div className="j3-monthbars" role="img"
+          aria-label={'Dividends received per month, last 12 months: '
+            + months12.map((m) =>
+              `${m.label} ${m.year} ${idr(m.total)}`).join(', ')}>
+          {months12.map((m, i) => (
+            <div className="j3-monthcol" key={m.key}>
+              <span className="j3-monthtrack">
+                <span className={'j3-monthbar'
+                  + (i === months12.length - 1 ? ' last' : '')
+                  + (m.total > 0 ? '' : ' empty')}
+                  style={{ height: m.total > 0
+                    ? `${Math.max(6, m.total / maxMonth * 100)}%`
+                    : '4px' }} />
+              </span>
+              <small>{m.label}</small>
+            </div>))}
+        </div>
+        <p className="j3-note">
+          Monthly bars are RECEIVED only, last 12 months.
+          Expected is scheduled, not received yet.
+        </p>
       </section>
 
-      {compIdrTotal > 0 && (
+      {allocTotal > 0 && (
         <section className="j3-card" aria-label="Portfolio allocation">
           <h3>Portfolio Allocation</h3>
           <Donut ariaLabel="Portfolio allocation by recorded IDR"
-            centerTop={compIdrTotal >= 1_000_000 ? `Rp${(compIdrTotal / 1_000_000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}M` : idr(Math.round(compIdrTotal))}
+            centerTop={allocTotal >= 1_000_000
+              ? `Rp${(allocTotal / 1_000_000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}M`
+              : idr(Math.round(allocTotal))}
             centerBottom="recorded IDR"
-            items={compRows.filter((r) => r.value > 0).map((r, i) => ({
-              name: r.name.replace(' (recorded capital)', '')
-                .replace(' (money market fund)', ''),
-              value: r.value,
-              color: DONUT_COLORS[i % DONUT_COLORS.length],
-            }))} />
-        </section>)}
-
-      {months12.some((m) => m.total > 0) && (
-        <section className="j3-card" aria-label="Investment journey">
-          <h3>Investment Journey</h3>
-          <small className="j3-sub">Cumulative dividends received,
-            last 12 months</small>
-          {(() => {
-            let cum = 0
-            return <TrendLines axis={false}
-              ariaLabel="Cumulative dividends received over 12 months"
-              labels={months12.filter((_, i) => i % 3 === 0)
-                .map((m) => m.label)}
-              series={[{ name: 'Cumulative received',
-                color: '#2F7D6B',
-                values: months12.map((m) => (cum += m.total)) }]} />
-          })()}
+            items={allocRows} />
+          <p className="j3-note">
+            Recorded IDR balances. Mutual Funds is RDPU; Others is
+            RDN settlement cash. US holdings stay separate.
+          </p>
         </section>)}
 
       {/* 1) Annual target */}

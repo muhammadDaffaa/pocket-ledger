@@ -204,6 +204,48 @@ describe('JourneyV3 screen', () => {
       .toBeInTheDocument()
   })
 
+  it('reference top: net worth hero, journey split + 12 bars, '
+    + 'allocation donut Stocks/Mutual Funds/Others', () => {
+    render(<ToastProvider>
+      <JourneyV3 initData="x" dividend={dividend} isTest={false}
+        investmentCapital={10_000_000}
+        position={{ tracked_assets: 15_000_000,
+          tracked_liabilities: 5_000_000,
+          tracked_net_worth: 10_000_000 }}
+        onChanged={() => {}} />
+    </ToastProvider>)
+    // Net Worth hero: assets | liabilities from API position.
+    expect(screen.getByLabelText('Net worth')).toBeInTheDocument()
+    expect(screen.getByText('Net Worth')).toBeInTheDocument()
+    expect(screen.getByText('Assets')).toBeInTheDocument()
+    expect(screen.getByText('Liabilities')).toBeInTheDocument()
+    expect(screen.getByText('Rp15.000.000')).toBeInTheDocument()
+    expect(screen.getAllByText('Rp5.000.000').length).toBeGreaterThan(0)
+    // Journey card: Expected | Received split, 12 monthly bars.
+    expect(screen.getByLabelText('Investment journey'))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Dividends Received/)).toBeInTheDocument()
+    expect(screen.getByText('Expected (EXPECTED)'))
+      .toBeInTheDocument()
+    expect(screen.getByText('Received (RECEIVED)'))
+      .toBeInTheDocument()
+    const bars = document.querySelectorAll('.j3-monthcol')
+    expect(bars).toHaveLength(12)
+    expect(bars[11].textContent).toContain('Sep')
+    // Donut legend: fixture stocks Rp10M, RDPU Rp0, RDN Rp60,355.
+    const alloc = screen.getByLabelText('Portfolio allocation')
+    expect(alloc.textContent).toContain('Stocks')
+    expect(alloc.textContent).toContain('Mutual Funds')
+    expect(alloc.textContent).toContain('Others')
+    expect(alloc.textContent).toContain('99%')
+    expect(alloc.textContent).toContain('0%')
+    // Collapse sections below are preserved, in order.
+    const heads = [...document.querySelectorAll('summary')]
+      .map((h) => h.textContent?.replace('›', '').trim())
+    expect(heads[0]).toBe('Annual dividend target')
+    expect(heads).toContain('Portfolio composition')
+  })
+
   it('capital derived from savings when App prop is Rp0', () => {
     render(<ToastProvider>
       <JourneyV3 initData="x" dividend={dividend} isTest={false}

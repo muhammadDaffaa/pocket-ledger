@@ -147,3 +147,31 @@ details.j3-card::details-content{opacity:0;block-size:0;overflow:hidden;
 details.j3-card[open]::details-content{opacity:1;block-size:auto}
 @media(prefers-reduced-motion:reduce){
   .j3-chev,details.j3-card::details-content{transition:none}}
+
+/* Reference top composition: Expected|Received split + 12-month
+   dividend bars. Flat, no shadows, Quiet Wealth pine/jade. */
+.j3-split{display:grid;grid-template-columns:1fr 1fr;gap:0;
+  border-top:1px solid var(--v3-track);padding-top:12px}
+.j3-split>div+div{border-left:1px solid var(--v3-track);
+  padding-left:12px}
+.j3-split small{display:block;color:var(--v3-muted);font-size:11px;
+  font-weight:700}
+.j3-split b{display:block;font-size:16px;margin-top:4px;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.j3-monthbars{display:flex;align-items:flex-end;gap:4px;
+  height:118px;padding-top:4px}
+.j3-monthcol{flex:1 1 0;min-width:0;display:flex;
+  flex-direction:column;align-items:center;gap:4px;height:100%}
+.j3-monthtrack{flex:1;width:100%;max-width:22px;display:flex;
+  align-items:flex-end}
+.j3-monthbar{display:block;width:100%;border-radius:5px 5px 2px 2px;
+  background:#A8C5B1}
+.j3-monthbar.last{background:#183B32}
+:root[data-theme="dark"] .j3-monthbar{background:#3E5C4E}
+:root[data-theme="dark"] .j3-monthbar.last{background:#7FB69E}
+.j3-monthbar.empty{background:var(--v3-track)}
+.j3-monthcol small{font-size:10px;color:var(--v3-muted);
+  font-weight:700}
+.j3 .j3-badge{background:var(--v3-track);color:var(--v3-accent)}
+.j3 .j3-badge.warn{color:var(--v3-amber)}
+.j3 .j3-hero .j3-badge{color:#183B32;background:#A8C5B1}

@@ -536,7 +536,7 @@ export default function App() {
             )}
             {!view && tab === 'perjalanan' && (data.dividend ? (
               <Suspense fallback={ScreenFallback}>
-              <JourneyV3 initData={initData} accounts={data.position.asset_accounts} investmentCapital={data.position.asset_accounts.filter((a) => a.subtype === 'investment' && a.currency !== 'USD' && a.balance_as_of > 0).reduce((sum, a) => sum + a.balance_as_of, 0)}
+              <JourneyV3 initData={initData} position={data.position} accounts={data.position.asset_accounts} investmentCapital={data.position.asset_accounts.filter((a) => a.subtype === 'investment' && a.currency !== 'USD' && a.balance_as_of > 0).reduce((sum, a) => sum + a.balance_as_of, 0)}
                 dividend={data.dividend}
                 isTest={data.environment !== 'production'}
                 onChanged={() => load(initData)} />
