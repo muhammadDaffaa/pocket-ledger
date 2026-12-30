@@ -525,6 +525,51 @@ def miniapp_insights_period_comparison(
     }
 
 
+@router.get("/insights/account-breakdown")
+def miniapp_insights_account_breakdown(
+    budget_period_id: int,
+    x_telegram_init_data: str = Header(default=""),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
+) -> dict:
+    """Expense outflow by funding account for one budget period.
+
+    Read-only. Asset outflow is negative movement; liability
+    (credit card) outflow is positive debt movement. Transfers
+    and repayments never count (EXPENSE only)."""
+    _authorize(x_telegram_init_data)
+    from app.models.domain import (Account, AccountKind,
+                                   AccountMovement, BudgetPeriod,
+                                   Transaction, TransactionType)
+    with session_factory() as db:
+        period = db.get(BudgetPeriod, budget_period_id)
+        if period is None:
+            raise HTTPException(404, "budget period not found")
+        rows = db.execute(
+            select(Account.id, Account.name, Account.kind,
+                   AccountMovement.balance_delta)
+            .join(AccountMovement,
+                  AccountMovement.account_id == Account.id)
+            .join(Transaction,
+                  Transaction.id == AccountMovement.transaction_id)
+            .where(Transaction.budget_period_id == budget_period_id,
+                   Transaction.tx_type == TransactionType.EXPENSE)
+        ).all()
+    by: dict[int, dict] = {}
+    for aid, name, kind, delta in rows:
+        amount = -delta if delta < 0 else (
+            delta if str(kind).endswith("LIABILITY") else 0)
+        if amount <= 0:
+            continue
+        item = by.setdefault(aid, {"account_id": aid, "name": name,
+                                   "amount": 0})
+        item["amount"] += amount
+    items = sorted(by.values(), key=lambda x: -x["amount"])
+    return {"budget_period_id": budget_period_id,
+            "period_start": period.start_date.isoformat(),
+            "period_end": period.end_date.isoformat(),
+            "total": sum(x["amount"] for x in items), "items": items}
+
+
 @router.get("/recurring-calendar")
 def miniapp_recurring_calendar(
     view: str = "calendar",

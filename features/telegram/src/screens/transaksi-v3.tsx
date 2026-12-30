@@ -161,6 +161,7 @@ export default function TransaksiV3({ initData, accounts,
   const [accountId, setAccountId] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [showCorrection, setShowCorrection] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [categories, setCategories] = useState<
     { id: number; name: string; parent_category_id?: number | null }[]>([])
   const filtersRef = useRef<TransactionFilters>({})
@@ -255,38 +256,24 @@ export default function TransaksiV3({ initData, accounts,
                 () => applyFilters(currentFilters({ q: value })), 300)
             }} />
         </label>
-        {chipRow('Filter by type', TYPE_CHIPS, txType, (id) => {
-          setTxType(id)
-          applyFilters(currentFilters({ txType: id }))
-        })}
-        {chipRow('Filter by account',
-          [{ id: '', label: 'All accounts' },
-            ...accounts.map((a) => ({
-              id: String(a.account_id), label: a.name }))],
-          accountId, (id) => {
-            setAccountId(id)
-            applyFilters(currentFilters({
-              accountId: id ? Number(id) : null }))
-          })}
-        {categories.length > 0 && chipRow('Filter by category',
-          [{ id: '', label: 'All categories' },
-            ...categories.map((c) => ({
-              id: String(c.id),
-              label: c.parent_category_id ? `— ${c.name}` : c.name }))],
-          categoryId, (id) => {
-            setCategoryId(id)
-            applyFilters(currentFilters({
-              categoryId: id ? Number(id) : null }))
-          })}
-        <div className="v3-chip-row">
+        <div className="v3-chip-row v3-filter-bar">
+          {TYPE_CHIPS.map((c) => (
+            <button key={c.id || 'all'} type="button"
+              className={`v3-chip${txType === c.id ? ' on' : ''}`}
+              aria-pressed={txType === c.id}
+              onClick={() => {
+                setTxType(c.id)
+                applyFilters(currentFilters({ txType: c.id }))
+              }}>{c.label}</button>
+          ))}
           <button type="button"
-            className={`v3-chip${showCorrection ? ' on' : ''}`}
-            aria-pressed={showCorrection}
-            onClick={() => setShowCorrection((v) => !v)}>
-            {showCorrection
-              ? 'Hide balance corrections'
-              : `Show balance corrections${
-                  hiddenCorrection > 0 ? ` (${hiddenCorrection})` : ''}`}
+            className={`v3-chip${accountId || categoryId
+              || showCorrection ? ' on' : ''}`}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(true)}>
+            Filters{[accountId, categoryId].filter(Boolean).length
+              ? ` (${[accountId, categoryId].filter(Boolean).length})`
+              : ''}
           </button>
           {hasFilters && (
             <button type="button" className="v3-chip"
@@ -294,9 +281,74 @@ export default function TransaksiV3({ initData, accounts,
                 setQ(''); setTxType(''); setAccountId('')
                 setCategoryId('')
                 applyFilters({})
-              }}>Clear filters · {total} results</button>
+              }}>Clear · {total}</button>
           )}
         </div>
+        {filtersOpen && (
+          <div className="v3-sheet-backdrop" role="dialog"
+            aria-modal="true" aria-label="Transaction filters"
+            onClick={() => setFiltersOpen(false)}>
+            <div className="v3-sheet v3-filter-sheet"
+              onClick={(e) => e.stopPropagation()}>
+              <div className="v3-sheet-head">
+                <div className="v3-sheet-grip" />
+                <button type="button" className="v3-icon-btn"
+                  aria-label="Close filters"
+                  onClick={() => setFiltersOpen(false)}>×</button>
+              </div>
+              <div className="v3-sheet-body">
+                <h2>Filters</h2>
+                <p>Account</p>
+                {chipRow('Filter by account',
+                  [{ id: '', label: 'All accounts' },
+                    ...accounts.map((a) => ({
+                      id: String(a.account_id), label: a.name }))],
+                  accountId, (id) => {
+                    setAccountId(id)
+                    applyFilters(currentFilters({
+                      accountId: id ? Number(id) : null }))
+                  })}
+                {categories.length > 0 && (<>
+                  <p>Category</p>
+                  {chipRow('Filter by category',
+                    [{ id: '', label: 'All categories' },
+                      ...categories.map((c) => ({
+                        id: String(c.id),
+                        label: c.parent_category_id
+                          ? `— ${c.name}` : c.name }))],
+                    categoryId, (id) => {
+                      setCategoryId(id)
+                      applyFilters(currentFilters({
+                        categoryId: id ? Number(id) : null }))
+                    })}
+                </>)}
+                <div className="v3-chip-row">
+                  <button type="button"
+                    className={`v3-chip${showCorrection ? ' on' : ''}`}
+                    aria-pressed={showCorrection}
+                    onClick={() => setShowCorrection((v) => !v)}>
+                    {showCorrection
+                      ? 'Hide balance corrections'
+                      : `Show balance corrections${
+                          hiddenCorrection > 0
+                            ? ` (${hiddenCorrection})` : ''}`}
+                  </button>
+                  {hasFilters && (
+                    <button type="button" className="v3-chip"
+                      onClick={() => {
+                        setQ(''); setTxType(''); setAccountId('')
+                        setCategoryId(''); setShowCorrection(false)
+                        applyFilters({})
+                      }}>Clear filters · {total} results</button>
+                  )}
+                </div>
+                <button type="button" className="v3-chip on"
+                  onClick={() => setFiltersOpen(false)}>
+                  Done · {total} results</button>
+              </div>
+            </div>
+          </div>
+        )}
         {error && (
           <p className="v3-note" role="alert">{error}{' '}
             <button type="button" className="v3-chip"

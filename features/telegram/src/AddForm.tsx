@@ -119,6 +119,11 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
   }
   const cats = [...rawCats].sort((a, b) =>
     catLabel(a).localeCompare(catLabel(b)) || a.id - b.id)
+  const parentCats = cats.filter((c) => !c.parent_category_id)
+  const selectedCat = cats.find((c) => c.id === category)
+  const parentId = selectedCat?.parent_category_id
+    ?? selectedCat?.id ?? parentCats[0]?.id ?? 0
+  const subCats = cats.filter((c) => c.parent_category_id === parentId)
   useEffect(() => { if (cats.length && !cats.some((c) => c.id === category)) setCategory(cats[0].id) }, [type, form]) // eslint-disable-line
 
   // Allocation picker: ONLY allocation-type categories incl.
@@ -427,17 +432,36 @@ export default function AddForm({ initData, accounts, liabilities = [], balance,
             {liabilities.map((a) => <option key={a.account_id} value={a.account_id}>{a.name} · debt {idr(a.balance_as_of)}</option>)}
           </select></label>
       ) : (
-        <div className="pl-field"><span>Category</span>
-          <div className="v3-cat-chips" role="group" aria-label="Category">
-            {cats.map((c) => (
-              <button key={c.id} type="button"
-                className={`v3-chip${category === c.id ? ' on' : ''}`}
-                aria-pressed={category === c.id}
-                onClick={() => { setCategory(c.id); mark('category') }}>
-                {catLabel(c)}</button>
-            ))}
-          </div>
-        </div>
+        <>
+          <label className="pl-field">Category
+            <select aria-label="Category" value={parentId}
+              onChange={(e) => {
+                const pid = Number(e.target.value)
+                const firstSub = cats.find(
+                  (c) => c.parent_category_id === pid)
+                setCategory(firstSub?.id ?? pid); mark('category')
+              }}>
+              {parentCats.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select></label>
+          {subCats.length > 0 && (
+            <label className="pl-field">Subcategory
+              <select aria-label="Subcategory"
+                value={selectedCat?.parent_category_id ? category : ''}
+                onChange={(e) => {
+                  setCategory(e.target.value
+                    ? Number(e.target.value) : parentId)
+                  mark('category')
+                }}>
+                <option value="">— {parentCats.find(
+                  (c) => c.id === parentId)?.name ?? 'Parent'} only —</option>
+                {subCats.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select></label>
+          )}
+        </>
       )}
       {(type === 'TRANSFER' || type === 'LIABILITY_REPAYMENT') && (
         <label className="pl-field">Allocation (optional)

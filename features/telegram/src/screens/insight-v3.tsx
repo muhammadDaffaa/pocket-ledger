@@ -7,8 +7,11 @@
 // transfer & bayar utang tidak dihitung keluar server-side.
 import { useEffect, useState } from 'react'
 import {
-  getExpenseByCategory, getPeriodComparison, getTransactionHistory,
-  type ExpenseByCategory, type MiniAppSummary,
+  getAccountBreakdown, getAccountTrend, getExpenseByCategory,
+  getPeriodComparison,
+  getTransactionHistory, type AccountTrend,
+  type AccountBreakdown, type ExpenseByCategory,
+  type MiniAppSummary,
   type PeriodComparison, type TransactionHistoryPage,
 } from '../api'
 import { idr } from '../privacy'
@@ -17,6 +20,7 @@ import { Icon } from '../components/icons'
 import './insight-v3.css'
 
 type Seg = 'arus' | 'budget' | 'utang'
+type Period = PeriodComparison['periods'][number]
 const SEGS: { id: Seg; label: string; icon: 'flow' | 'budget' | 'target' }[] = [
   { id: 'arus', label: 'Flow', icon: 'flow' },
   { id: 'budget', label: 'Budget', icon: 'budget' },
@@ -57,16 +61,28 @@ function Row({ label, sub, right, tone }: {
 
 /* ---------- Arus ---------- */
 
-function Arus({ initData, data, comparison, categories }: {
+function Arus({ initData, data, comparison, categories, selected,
+  previous }: {
   initData: string; data: MiniAppSummary
   comparison?: PeriodComparison | null
   categories?: ExpenseByCategory | null
+  selected?: Period | null; previous?: Period | null
 }) {
   const [comp, setComp] = useState(comparison ?? null)
   const [cats, setCats] = useState(categories ?? null)
   const [failed, setFailed] = useState(false)
   const [openCat, setOpenCat] = useState<number | null>(null)
   const [catTx, setCatTx] = useState<TransactionHistoryPage | null>(null)
+  const [breakdown, setBreakdown] =
+    useState<AccountBreakdown | null>(null)
+  useEffect(() => {
+    if (!selected) return
+    let live = true
+    getAccountBreakdown(initData, selected.budget_period_id)
+      .then((v) => { if (live) setBreakdown(v) })
+      .catch(() => { if (live) setBreakdown(null) })
+    return () => { live = false }
+  }, [initData, selected?.budget_period_id]) // eslint-disable-line
   useEffect(() => {
     if (comparison !== undefined && categories !== undefined) return
     let live = true
@@ -87,11 +103,18 @@ function Arus({ initData, data, comparison, categories }: {
     return () => { live = false }
   }, [initData, comparison, categories])
 
-  const cur = comp?.periods?.find((p) => p.is_current)
+  const cur = selected
+    ?? comp?.periods?.find((p) => p.is_current)
     ?? comp?.periods?.[comp.periods.length - 1]
   const dayN = comp?.comparison
-  const period = data.budget?.period
-  const bucket = cats?.buckets?.find((b) => b.is_partial)
+  const period = cur
+    ? { start_date: cur.period_start, end_date: cur.period_end }
+    : data.budget?.period
+  const bucket = (cur
+    ? cats?.buckets?.find(
+      (b) => b.budget_period_id === cur.budget_period_id)
+    : undefined)
+    ?? cats?.buckets?.find((b) => b.is_partial)
     ?? cats?.buckets?.[cats.buckets.length - 1]
   const segs = [...(bucket?.segments ?? [])]
     .filter((s) => s.amount > 0)
@@ -99,6 +122,15 @@ function Arus({ initData, data, comparison, categories }: {
   const top = segs.slice(0, 7)
   const rest = segs.slice(7).reduce((s, x) => s + x.amount, 0)
   const totalOut = bucket?.total ?? segs.reduce((s, x) => s + x.amount, 0)
+  const days = (() => {
+    if (!cur) return 1
+    const start = new Date(`${cur.period_start}T00:00:00Z`).getTime()
+    const end = new Date(`${cur.period_end}T00:00:00Z`).getTime()
+    const cap = cur.is_current ? Math.min(Date.now(), end) : end
+    return Math.max(1, Math.round((cap - start) / 86400000) + 1)
+  })()
+  const perDay = (amount: number) =>
+    `${compactIdr(Math.round(amount / days))}/day`
 
   const tapCat = (id: number | null) => {
     if (id == null) return
@@ -113,7 +145,7 @@ function Arus({ initData, data, comparison, categories }: {
       Couldn't load Insight. Try again later.</p></section>
   }
   return (<>
-    <section className="v3-card" aria-label="Money in vs out this cycle">
+    <section className="v3-card" aria-label="Money in vs out selected period">
       <small>{period
         ? `Cycle ${fmtDay(period.start_date)} – ${fmtDay(period.end_date)}`
         : 'This cycle'}</small>
@@ -130,15 +162,20 @@ function Arus({ initData, data, comparison, categories }: {
             <Bar value={cur.expense}
               max={Math.max(cur.income, cur.expense)} tone="n" />
           </div>
-          <small>{!dayN || dayN.previous_expense == null
-            ? 'Vs last cycle: not enough data yet'
-            : `Day ${dayN.day_n}: out ${compactIdr(dayN.current_expense)}`
-              + ` vs ${compactIdr(dayN.previous_expense)} last cycle`
-              + (dayN.delta != null
-                ? dayN.delta === 0 ? ' (same)'
-                  : ` (${compactIdr(Math.abs(dayN.delta))} ${
-                    dayN.delta > 0 ? 'more' : 'less'})`
-                : '')}</small>
+          <small>{cur && !cur.is_current
+            ? previous
+              ? `Vs previous cycle: out ${compactIdr(cur.expense)}`
+                + ` vs ${compactIdr(previous.expense)}`
+              : 'Vs previous cycle: not enough data yet'
+            : !dayN || dayN.previous_expense == null
+              ? 'Vs last cycle: not enough data yet'
+              : `Day ${dayN.day_n}: out ${compactIdr(dayN.current_expense)}`
+                + ` vs ${compactIdr(dayN.previous_expense)} last cycle`
+                + (dayN.delta != null
+                  ? dayN.delta === 0 ? ' (same)'
+                    : ` (${compactIdr(Math.abs(dayN.delta))} ${
+                      dayN.delta > 0 ? 'more' : 'less'})`
+                  : '')}</small>
         </>)}
     </section>
     <section className="v3-card" aria-label="Where the money went">
@@ -155,6 +192,7 @@ function Arus({ initData, data, comparison, categories }: {
               <b>{compactIdr(s.amount)}
                 {totalOut > 0
                   ? ` · ${Math.round((s.amount / totalOut) * 100)}%` : ''}
+                {` · ${perDay(s.amount)}`}
               </b>
             </button>
             <Bar value={s.amount} max={top[0].amount} tone="a" />
@@ -179,6 +217,19 @@ function Arus({ initData, data, comparison, categories }: {
         ))}
       {rest > 0 && <Row label="Other" right={compactIdr(rest)} />}
     </section>
+    <section className="v3-card" aria-label="Spending by account">
+      <small>Spending by account · burn rate {perDay(totalOut)}</small>
+      {!breakdown || breakdown.items.length === 0
+        ? <p className="v3-note">No account spending in this period.</p>
+        : breakdown.items.map((a) => (
+          <div key={a.account_id}>
+            <Row label={a.name}
+              right={`${compactIdr(a.amount)} · ${perDay(a.amount)}`} />
+            <Bar value={a.amount}
+              max={breakdown.items[0].amount} tone="a" />
+          </div>
+        ))}
+    </section>
   </>)
 }
 
@@ -197,17 +248,41 @@ export function splitBudget(data: MiniAppSummary) {
   }
 }
 
-function Budget({ data, onAtur }: {
+function Budget({ data, onAtur, categories, selected }: {
   data: MiniAppSummary; onAtur: () => void
+  categories?: ExpenseByCategory | null; selected?: Period | null
 }) {
-  const { ber, belum, berActual, berCeiling, belumActual } =
-    splitBudget(data)
+  const current = splitBudget(data)
+  const bucket = selected && !selected.is_current
+    ? categories?.buckets?.find(
+      (b) => b.budget_period_id === selected.budget_period_id)
+    : undefined
+  const ceilings = new Map((data.budget?.parents ?? [])
+    .map((x) => [x.id, x.ceiling]))
+  const hist = bucket ? {
+    ber: bucket.segments.filter((x) => x.category_id != null
+      && (ceilings.get(x.category_id) ?? 0) > 0).map((x) => ({
+      id: x.category_id as number, name: x.name, actual: x.amount,
+      ceiling: ceilings.get(x.category_id as number) as number })),
+    belum: bucket.segments.filter((x) => !(x.category_id != null
+      && (ceilings.get(x.category_id) ?? 0) > 0)).map((x, i) => ({
+      id: x.category_id ?? -i - 1, name: x.name, actual: x.amount,
+      ceiling: 0 })),
+  } : null
+  const ber = hist?.ber ?? current.ber
+  const belum = hist?.belum ?? current.belum
+  const berActual = hist
+    ? ber.reduce((sum, x) => sum + x.actual, 0) : current.berActual
+  const berCeiling = hist
+    ? ber.reduce((sum, x) => sum + x.ceiling, 0) : current.berCeiling
+  const belumActual = hist
+    ? belum.reduce((sum, x) => sum + x.actual, 0) : current.belumActual
   const usedPct = berCeiling > 0
     ? Math.round((berActual / berCeiling) * 100) : null
   return (<>
     <section className="v3-card v3-hero"
       aria-label="Categories with a budget">
-      <small>Categories with a budget</small>
+      <small>Categories with a budget{hist ? ' · vs current ceilings' : ''}</small>
       <div className="v3-big">{idr(berActual)}</div>
       <small>{berCeiling > 0
         ? `of ${idr(berCeiling)} (${usedPct}%)`
@@ -253,7 +328,10 @@ function Budget({ data, onAtur }: {
 
 /* ---------- Utang & target ---------- */
 
-function Utang({ data }: { data: MiniAppSummary }) {
+function Utang({ data, trend, selected }: {
+  data: MiniAppSummary; trend?: AccountTrend | null
+  selected?: Period | null
+}) {
   const pos = data.position
   const dh = data.debt_health
   const items = (dh?.debt_items ?? []).filter((d) => d.owed > 0)
@@ -263,12 +341,19 @@ function Utang({ data }: { data: MiniAppSummary }) {
     (s, p) => s + (p.allocation_actual ?? p.actual), 0)
   const allocCeiling = alloc.reduce((s, p) => s + p.ceiling, 0)
   const goals = data.goals ?? []
+  const snap = selected && !selected.is_current
+    ? trend?.buckets?.find(
+      (b) => b.budget_period_id === selected.budget_period_id)
+    : undefined
   return (<>
     <section className="v3-card v3-hero" aria-label="Net worth">
-      <small>Net worth</small>
-      <div className="v3-big">{compactIdr(pos.tracked_net_worth)}</div>
-      <small>Assets {compactIdr(pos.tracked_assets)} minus debt{' '}
-        {compactIdr(pos.tracked_liabilities)}</small>
+      <small>Net worth{snap ? ' at period end' : ''}</small>
+      <div className="v3-big">{compactIdr(snap
+        ? snap.total_assets - snap.debt : pos.tracked_net_worth)}</div>
+      <small>Assets {compactIdr(snap?.total_assets
+        ?? pos.tracked_assets)} minus debt{' '}
+        {compactIdr(snap?.debt ?? pos.tracked_liabilities)}</small>
+      {snap && <small>Payoff, limits and goals below are current.</small>}
     </section>
     <section className="v3-card" aria-label="Payoff and limit progress">
       {items.length === 0
@@ -347,9 +432,53 @@ export default function InsightV3({ data, initData, comparison,
   onAturBudget: () => void
 }) {
   const [seg, setSeg] = useState<Seg>('arus')
+  const [comp, setComp] = useState(comparison ?? null)
+  const [cats, setCats] = useState(categories ?? null)
+  const [trend, setTrend] = useState<AccountTrend | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  useEffect(() => {
+    let live = true
+    if (comparison === undefined) {
+      getPeriodComparison(initData)
+        .then((v) => { if (live) setComp(v) }).catch(() => {})
+    }
+    if (categories === undefined) {
+      getExpenseByCategory(initData, 'cycle')
+        .then((v) => { if (live) setCats(v) }).catch(() => {})
+    }
+    getAccountTrend(initData, 'cycles')
+      .then((v) => { if (live) setTrend(v) }).catch(() => {})
+    return () => { live = false }
+  }, [initData, comparison, categories])
+  const periods = comp?.periods ?? []
+  const selected = periods.find((x) => x.budget_period_id === selectedId)
+    ?? periods.find((x) => x.is_current)
+    ?? periods[periods.length - 1] ?? null
+  const idx = selected ? periods.indexOf(selected) : -1
+  const previous = idx > 0 ? periods[idx - 1] : null
   return (
     <div className="v3-insight">
       <h1 className="v3-halo">Insight</h1>
+      {periods.length > 0 && (
+        <div className="v3-period-row" role="group"
+          aria-label="Filter by period">
+          {[...periods].reverse().map((x) => (
+            <button key={x.budget_period_id} type="button"
+              className={`v3-chip${selected?.budget_period_id
+                === x.budget_period_id ? ' on' : ''}`}
+              aria-pressed={selected?.budget_period_id
+                === x.budget_period_id}
+              onClick={() => setSelectedId(x.budget_period_id)}>
+              {x.is_current ? 'Current cycle' : x.short_label}
+            </button>
+          ))}
+        </div>
+      )}
+      {selected && (
+        <small className="v3-period-range">
+          {fmtDay(selected.period_start)} – {fmtDay(selected.period_end)}
+        </small>
+      )}
       <div className="v3-seg" role="tablist" aria-label="Insight sections">
         {SEGS.map((s) => (
           <button key={s.id} type="button" role="tab"
@@ -359,10 +488,13 @@ export default function InsightV3({ data, initData, comparison,
         ))}
       </div>
       {seg === 'arus' && (
-        <Arus initData={initData} data={data}
-          comparison={comparison} categories={categories} />)}
-      {seg === 'budget' && <Budget data={data} onAtur={onAturBudget} />}
-      {seg === 'utang' && <Utang data={data} />}
+        <Arus initData={initData} data={data} comparison={comp}
+          categories={cats} selected={selected} previous={previous} />)}
+      {seg === 'budget' && (
+        <Budget data={data} onAtur={onAturBudget} categories={cats}
+          selected={selected} />)}
+      {seg === 'utang' && (
+        <Utang data={data} trend={trend} selected={selected} />)}
     </div>
   )
 }

@@ -130,3 +130,10 @@
   .v3-sheet{animation:none}
   .v3-chip,.v3-tx-front,.v3-sheet .pl-type-seg button{transition:none}
 }
+
+.v3-filter-sheet .v3-sheet-body{display:flex;flex-direction:column;
+  gap:10px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.v3-filter-sheet h2{margin:0;font-size:20px}
+.v3-filter-sheet p{margin:6px 0 0;font-weight:800;color:var(--v3-muted);
+  font-size:13px}
+.v3-filter-sheet .v3-chip-row{flex-wrap:wrap;overflow:visible}

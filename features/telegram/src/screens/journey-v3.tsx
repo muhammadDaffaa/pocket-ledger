@@ -457,9 +457,8 @@ export default function JourneyV3({ initData, dividend, isTest,
       </p>
 
       {/* 1) Annual target */}
-      <section className="j3-card j3-hero" aria-label="Annual dividend target">
+      <details className="j3-card j3-hero" aria-label="Annual dividend target" open><summary className="j3-summary">Annual dividend target<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
-          <h3>{dividend.year} dividend target</h3>
           <span className="j3-badge">RECEIVED</span>
         </div>
         <p className="j3-sub">Received so far this year</p>
@@ -504,12 +503,11 @@ export default function JourneyV3({ initData, dividend, isTest,
               onClick={saveTarget}>Save target</button>
           </div>
         )}
-      </section>
+      </details>
 
       {/* 2) Passive income */}
-      <section className="j3-card" aria-label="Estimated passive income">
+      <details className="j3-card" aria-label="Estimated passive income"><summary className="j3-summary">Estimated passive income<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
-          <h3 className="v3-head-ic"><Icon name="coins" size={16} /> Passive income</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <Seg label="Passive income period" value={period}
@@ -546,12 +544,11 @@ export default function JourneyV3({ initData, dividend, isTest,
         </ul>
         {passive.reached && !passive.next && (
           <p className="j3-note">All levels reached on this estimate.</p>)}
-      </section>
+      </details>
 
       {/* 3) 12-month dividend bars */}
-      <section className="j3-card" aria-label="Dividends received, 12 months">
+      <details className="j3-card" aria-label="Dividends received, 12 months"><summary className="j3-summary">Dividends received, 12 months<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
-          <h3 className="v3-head-ic"><Icon name="calendar" size={16} /> Dividends received (12 months)</h3>
           <span className="j3-badge">RECEIVED</span>
         </div>
         <div className="j3-bars" role="group"
@@ -612,11 +609,11 @@ export default function JourneyV3({ initData, dividend, isTest,
             Total recorded as received: {idr(totalReceivedAll)}.
           </p>
         )}
-      </section>
+      </details>
 
       {/* 4) Dividend source health */}
-      <section className="j3-card" aria-label="Dividend source health">
-        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="health" size={16} /> Dividend health</h3></div>
+      <details className="j3-card" aria-label="Dividend source health"><summary className="j3-summary">Dividend source health<span className="j3-chev" aria-hidden="true">›</span></summary>
+        <div className="j3-card-head"></div>
         {largest && largestShare !== null ? (<>
           <div className="j3-rows">
             <div className="j3-row">
@@ -652,11 +649,11 @@ export default function JourneyV3({ initData, dividend, isTest,
             health cannot be assessed.
           </p>
         )}
-      </section>
+      </details>
 
       {/* 5) Portfolio composition */}
-      <section className="j3-card" aria-label="Portfolio composition">
-        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="pie" size={16} /> Portfolio composition</h3></div>
+      <details className="j3-card" aria-label="Portfolio composition"><summary className="j3-summary">Portfolio composition<span className="j3-chev" aria-hidden="true">›</span></summary>
+        <div className="j3-card-head"></div>
         {compIdrTotal > 0 || comp.us !== 0 ? (<>
           {compRows.map((r) => (
             <div key={r.name} className="j3-comp">
@@ -684,11 +681,11 @@ export default function JourneyV3({ initData, dividend, isTest,
         </>) : (
           <p className="j3-note">No composition data yet.</p>
         )}
-      </section>
+      </details>
 
       {/* 6) Per-stock detail */}
-      <section className="j3-card" aria-label="Per-stock detail">
-        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="list" size={16} /> Per-stock detail</h3></div>
+      <details className="j3-card" aria-label="Per-stock detail"><summary className="j3-summary">Per-stock detail<span className="j3-chev" aria-hidden="true">›</span></summary>
+        <div className="j3-card-head"></div>
         {dividend.holdings.groups.every((g) => !g.items.length) && (
           <p className="j3-note">No stock holdings data yet.</p>)}
         {dividend.holdings.groups.map((g) => (
@@ -759,11 +756,11 @@ export default function JourneyV3({ initData, dividend, isTest,
           <p className="j3-note">
             US stocks are shown in USD, separate from IDR.
           </p>)}
-      </section>
+      </details>
 
       {/* Portfolio condition (above the forecast) */}
-      <section className="j3-card" aria-label="Portfolio condition">
-        <div className="j3-card-head"><h3 className="v3-head-ic"><Icon name="shield" size={16} /> Portfolio condition</h3></div>
+      <details className="j3-card" aria-label="Portfolio condition"><summary className="j3-summary">Portfolio condition<span className="j3-chev" aria-hidden="true">›</span></summary>
+        <div className="j3-card-head"></div>
         <div className="j3-rows">
           <div className="j3-row"><span>Investment capital</span>
             <b>{idr(investmentCapital)}</b></div>
@@ -804,12 +801,11 @@ export default function JourneyV3({ initData, dividend, isTest,
                 : `Time to reach the annual dividend target: about ${monthsTarget} months on the Moderate scenario with a ${idr(deposit)}/mo deposit (estimate).`
             : 'Time to target cannot be calculated because no target is set.'}
         </p>
-      </section>
+      </details>
 
       {/* 3-scenario forecast */}
-      <section className="j3-card" aria-label="Growth forecast">
+      <details className="j3-card" aria-label="Growth forecast"><summary className="j3-summary">Growth forecast<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
-          <h3 className="v3-head-ic"><Icon name="trending" size={16} /> Growth forecast</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <Seg label="Scenario" value={scenario} onChange={setScenario}
@@ -849,12 +845,11 @@ export default function JourneyV3({ initData, dividend, isTest,
           plus deposits. This is an estimate, not a promise;
           actual results can differ a lot.
         </p>
-      </section>
+      </details>
 
       {/* Automatic dividend ladder */}
-      <section className="j3-card" aria-label="Dividend ladder">
+      <details className="j3-card" aria-label="Dividend ladder"><summary className="j3-summary">Dividend ladder<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
-          <h3 className="v3-head-ic"><Icon name="layers" size={16} /> Dividend ladder</h3>
           <span className="j3-badge">ESTIMATE</span>
         </div>
         <p className="j3-note">
@@ -882,25 +877,24 @@ export default function JourneyV3({ initData, dividend, isTest,
               </small>)}
           </div>
         ))}
-      </section>
+      </details>
 
       {/* Insights, max 4 */}
       {insights.length > 0 && (
-        <section className="j3-card" aria-label="Insight">
-          <div className="j3-card-head"><h3>Insight</h3></div>
+        <details className="j3-card" aria-label="Insight"><summary className="j3-summary">Insight<span className="j3-chev" aria-hidden="true">›</span></summary>
+          <div className="j3-card-head"></div>
           {insights.map((i) => (
             <div key={i.t} className="j3-insight">
               <b>{i.t}</b>
               <p className="j3-note">{i.d}</p>
             </div>
           ))}
-        </section>
+        </details>
       )}
 
       {/* Next EXPECTED + mark received */}
-      <section className="j3-card" aria-label="Next scheduled dividends">
+      <details className="j3-card" aria-label="Next scheduled dividends"><summary className="j3-summary">Next scheduled dividends<span className="j3-chev" aria-hidden="true">›</span></summary>
         <div className="j3-card-head">
-          <h3 className="v3-head-ic"><Icon name="calendar" size={16} /> Next dividends</h3>
           <span className="j3-badge warn">EXPECTED</span>
         </div>
         {dividend.next.length === 0
@@ -924,7 +918,7 @@ export default function JourneyV3({ initData, dividend, isTest,
               </span>
             </div>
           ))}
-      </section>
+      </details>
 
       {/* Record dividend: draft -> review -> Confirm */}
       {!draft && (
@@ -937,7 +931,7 @@ export default function JourneyV3({ initData, dividend, isTest,
           onSubmit={(e) => {
             e.preventDefault(); if (draftValid) setReview(true)
           }}>
-          <h3>Dividend draft</h3>
+          
           <label>Ticker
             <input value={draft.ticker} required maxLength={30}
               placeholder="e.g. BBCA"
@@ -991,8 +985,8 @@ export default function JourneyV3({ initData, dividend, isTest,
         </form>
       )}
       {draft && review && (
-        <section className="j3-card" aria-label="Confirm dividend record">
-          <h3>Confirm dividend record</h3>
+        <details className="j3-card" aria-label="Confirm dividend record" open><summary className="j3-summary">Confirm dividend record<span className="j3-chev" aria-hidden="true">›</span></summary>
+          
           <p>
             {draft.ticker.trim().toUpperCase()} · {idrRaw(draftAmount)}
             {' · '}{draft.status}
@@ -1012,7 +1006,7 @@ export default function JourneyV3({ initData, dividend, isTest,
               disabled={busy !== ''} onClick={saveDraft}>
               {busy === 'save' ? 'Saving…' : 'Confirm and save'}</button>
           </div>
-        </section>
+        </details>
       )}
 
       {isTest && <StockbitImport initData={initData}
@@ -1083,9 +1077,8 @@ function StockbitImport({ initData, onChanged }: {
   }
 
   return (
-    <section className="j3-card" aria-label="Stockbit PDF import (TEST)">
+    <details className="j3-card" aria-label="Stockbit PDF import (TEST)"><summary className="j3-summary">Stockbit PDF import (TEST)<span className="j3-chev" aria-hidden="true">›</span></summary>
       <div className="j3-card-head">
-        <h3>Stockbit PDF import</h3>
         <span className="j3-badge warn">TEST</span>
       </div>
       <p className="j3-note">
@@ -1140,6 +1133,6 @@ function StockbitImport({ initData, onChanged }: {
           </button>
         </div>
       </>)}
-    </section>
+    </details>
   )
 }

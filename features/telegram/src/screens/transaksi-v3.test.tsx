@@ -61,6 +61,7 @@ describe('TransaksiV3', () => {
       .toBeInTheDocument()
     // Correction hidden by default, toggle shows it.
     expect(screen.queryByText('Koreksi TEST')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
     fireEvent.click(screen.getByRole('button',
       { name: /Show balance corrections \(1\)/ }))
     expect(screen.getByText('Koreksi TEST')).toBeInTheDocument()
@@ -69,11 +70,13 @@ describe('TransaksiV3', () => {
     fireEvent.click(screen.getByRole('button',
       { name: /Hide balance corrections/ }))
     expect(screen.queryByText('Koreksi TEST')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Done/ }))
 
     // Filter chips hit the same history API params as v2.
     fireEvent.click(screen.getByRole('button', { name: 'Expense' }))
     await waitFor(() => expect(urls.some(
       (u) => u.includes('tx_type=EXPENSE'))).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Bank TEST' }))
     await waitFor(() => expect(urls.some(
       (u) => u.includes('account_id=1'))).toBe(true))
@@ -126,7 +129,7 @@ describe('Tambah v3', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('nominal, kategori chip, Lainnya, Confirm -> POST sama', async () => {
+  it('nominal, kategori dropdown, Lainnya, Confirm -> POST sama', async () => {
     const posts: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(
       async (url: string, init?: RequestInit) => {
@@ -165,10 +168,9 @@ describe('Tambah v3', () => {
 
     fireEvent.change(screen.getByPlaceholderText('50000'),
       { target: { value: '25000' } })
-    fireEvent.click(screen.getByRole('button',
-      { name: 'Transport TEST' }))
-    expect(screen.getByRole('button', { name: 'Transport TEST' }))
-      .toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(screen.getByLabelText('Category'),
+      { target: { value: '17' } })
+    expect(screen.getByLabelText('Category')).toHaveValue('17')
     fireEvent.click(screen.getByRole('button',
       { name: /Save transaction/ }))
     expect(await screen.findByRole('dialog',

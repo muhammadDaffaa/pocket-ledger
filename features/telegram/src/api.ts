@@ -945,3 +945,19 @@ export function stockbitImportConfirm(
   }>(initData, '/api/miniapp/dividends/stockbit-import/confirm',
      'POST', { rows, confirm: true }, 'Failed to confirm import')
 }
+
+export type AccountBreakdown = {
+  budget_period_id: number; period_start: string; period_end: string
+  total: number
+  items: { account_id: number; name: string; amount: number }[]
+}
+export async function getAccountBreakdown(
+  initData: string, budgetPeriodId: number,
+): Promise<AccountBreakdown> {
+  const r = await fetch(
+    `/api/miniapp/insights/account-breakdown?budget_period_id=${budgetPeriodId}`,
+    { headers: { Accept: 'application/json',
+                 'X-Telegram-Init-Data': initData } })
+  if (!r.ok) throw await miniAppError(r, 'Account breakdown failed')
+  return r.json() as Promise<AccountBreakdown>
+}

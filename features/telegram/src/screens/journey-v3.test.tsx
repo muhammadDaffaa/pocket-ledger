@@ -157,11 +157,11 @@ describe('JourneyV3 screen', () => {
           balance_as_of: 60_355, currency: 'IDR' }]}
         onChanged={() => {}} />
     </ToastProvider>)
-    const heads = screen.getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent?.trim())
+    const heads = [...document.querySelectorAll('summary')]
+      .map((h) => h.textContent?.replace('›', '').trim())
     expect(heads.slice(0, 6)).toEqual([
-      '2026 dividend target', 'Passive income',
-      'Dividends received (12 months)', 'Dividend health',
+      'Annual dividend target', 'Estimated passive income',
+      'Dividends received, 12 months', 'Dividend source health',
       'Portfolio composition', 'Per-stock detail',
     ])
     expect(screen.getByText(/Remaining to target/)).toBeInTheDocument()

@@ -122,3 +122,22 @@
 @media(prefers-reduced-motion:reduce){
   .j3-bar-fill{transition:none}
 }
+
+.j3-summary{display:flex;align-items:center;justify-content:space-between;
+  gap:12px;min-height:44px;cursor:pointer;font-weight:800;
+  list-style:none}
+.j3-summary::-webkit-details-marker{display:none}
+.j3-summary span{color:var(--v3-muted);font-size:12px;font-weight:700}
+details.j3-card:not([open])>*:not(summary){display:none}
+details.j3-card[open] .j3-card-head h3{display:none}
+
+.j3-chev{display:inline-flex;align-items:center;justify-content:center;
+  width:28px;height:28px;border-radius:999px;background:var(--v3-track);
+  font-size:18px;line-height:1;transition:transform 300ms ease-out}
+details.j3-card[open] .j3-chev{transform:rotate(90deg)}
+details.j3-card::details-content{opacity:0;block-size:0;overflow:hidden;
+  transition:opacity 300ms ease-out,block-size 300ms ease-out,
+  content-visibility 300ms allow-discrete}
+details.j3-card[open]::details-content{opacity:1;block-size:auto}
+@media(prefers-reduced-motion:reduce){
+  .j3-chev,details.j3-card::details-content{transition:none}}
